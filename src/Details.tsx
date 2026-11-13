@@ -75,7 +75,6 @@ export function CellDetails({
               <div><dt>Features</dt><dd>{protocol.feature_set}{protocol.feature_k ? ` · K=${protocol.feature_k}` : ''}</dd></div>
               <div><dt>Space</dt><dd>{protocol.space}{protocol.space_method ? ` · ${protocol.space_method}` : ''}</dd></div>
               <div><dt>Weighting</dt><dd>{protocol.weighting}{protocol.weight_source ? ` · ${protocol.weight_source}` : ''}</dd></div>
-              <div><dt>Post-metric</dt><dd>{protocol.post_metric_summary || protocol.post_metric_status}</dd></div>
             </dl>
             {protocol.details ? <p>{protocol.details}</p> : null}
           </article>

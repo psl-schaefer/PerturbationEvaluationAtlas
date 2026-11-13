@@ -147,7 +147,7 @@ Implemented interface decision:
 
 ## Separate atomic protocols from post-metric reporting pipelines
 
-**Status:** agreed direction; not implemented
+**Status:** atomic-card cleanup implemented; reporting-pipeline interface pending
 **Recorded:** 2026-11-13
 
 The current detail panel displays `Post-metric` inside each **Atomic protocol**
@@ -219,10 +219,34 @@ scope, evidence, and uncertainty. A terse field such as
 `normalize:dataset+metric:other` is useful as an internal diagnostic but is not
 an adequate scientific description.
 
+The raw `Post-metric` row has now been removed from the atomic-protocol card.
+The structured data remain available for the future reporting-pipeline view.
+
 This is also a candidate revision to the canonical domain model rather than
 only a cosmetic interface change. Do not implement it until the relationship
 between atomic protocols, reporting pipelines, and existing summary records has
 been settled.
+
+## Clarify GARM perturbation-ranking descriptions
+
+**Status:** canonical source-text revision pending
+**Recorded:** 2026-11-13
+
+The GARM PrtR Pearson and Spearman descriptions currently say "predicted and
+observed response effects." Here, "response" is specifically a per-gene
+pseudobulk expression change in log1p-transformed TPM space. GARM defines its
+sign as mean non-targeting-control expression minus mean perturbed expression.
+
+Replace the vague descriptions in the canonical MetricHub records with:
+
+- **PrtR Pearson:** For each gene, compute Pearson correlation across held-out
+  perturbations between predicted and observed control-minus-perturbed
+  pseudobulk expression changes, then average the gene-level correlations with
+  equal weight.
+- **PrtR Spearman:** The analogous calculation using Spearman correlation.
+
+Apply this at the MetricHub source-record layer before the next public export;
+do not encode a paper-specific wording override in the atlas UI.
 
 ## Treat Kernfeld cell-label accuracy as cross-perturbation cluster agreement
 
