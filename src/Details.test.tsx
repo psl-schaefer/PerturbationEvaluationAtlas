@@ -1,0 +1,142 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { CellDetails } from './Details'
+import type { Evidence, MatrixCell, Protocol, ProtocolContext } from './types'
+
+function protocol(id: string, title: string, evidenceIds: string): Protocol {
+  return {
+    protocol_id: id, work_id: 'work-1', paper: 'paper-1', role: 'benchmark_paper',
+    population: 'PBULK', centering: 'control-centered', reference_basis: 'control',
+    reference_details: '', feature_set: 'All', feature_ranking: '', feature_k: '',
+    feature_k_bin: '', space: 'GEX', space_method: '', weighting: 'uniform',
+    weight_source: '', weight_reference: '', weight_data: '', weight_transform: '',
+    metric_family: 'centroid', metric_reported: title, metric_canonical: title.toLowerCase(),
+    ranking_equivalence_family: title.toLowerCase(), matrix_column: 'Shared wide protocol',
+    confidence: 'explicit', evidence_ids: evidenceIds, normalization: '',
+    evaluation_sampling: '', response_transform: '', cross_perturbation_group: '',
+    cross_perturbation_method: '', de_object: '', de_evidence: '', de_calling: '',
+    post_metric_status: '', post_metric_summary: '', details: `${title} description`,
+  }
+}
+
+function context(id: string, protocolId: string, evidenceIds = ''): ProtocolContext {
+  return {
+    protocol_context_id: id, protocol_id: protocolId, work_id: 'work-1', paper: 'paper-1',
+    role: 'benchmark_paper', context_id: 'context-1', dataset: 'dataset-1',
+    dataset_reported: 'Dataset One', dataset_identity_relation: 'canonical',
+    dataset_identity_details: '', perturbation_modality: 'single_gene',
+    generalization_target: 'unseen_perturbation', evaluation_sampling: '',
+    reporting_tier: 'main', reporting_tier_evidence_ids: '', reporting_tier_details: '',
+    evidence_ids: evidenceIds, details: '',
+  }
+}
+
+function evidence(
+  id: string, excerpt: string, sourceType = 'paper', overrides: Partial<Evidence> = {},
+): Evidence {
+  return {
+    evidence_id: id, work_id: 'work-1', paper: 'paper-1', source_type: sourceType,
+    source_url: 'https://example.org/source', document_sha256: '', line_start: '', line_end: '',
+    locator: `${sourceType} locator`, excerpt, interpretation: `Interpretation for ${id}`,
+    repo_url: '', commit: '', file_path: '', permalink: '', protocol_ids: '', context_ids: '',
+    ...overrides,
+  }
+}
+
+const cell: MatrixCell = {
+  paperId: 'paper-1', wideProtocolId: 'Shared wide protocol',
+  protocolIds: ['protocol-a', 'protocol-b'], contextIds: ['context-a', 'context-b'],
+}
+
+describe('CellDetails evidence hierarchy', () => {
+  it('renders each atomic protocol evidence directly inside its own card', () => {
+    const protocols = [
+      protocol('protocol-a', 'Protocol A', 'evidence-a;shared-evidence'),
+      protocol('protocol-b', 'Protocol B', 'evidence-b;shared-evidence'),
+    ]
+    const contexts = [context('context-a', 'protocol-a'), context('context-b', 'protocol-b')]
+    const evidenceRecords = [
+      evidence('evidence-a', 'Only protocol A evidence'),
+      evidence('evidence-b', 'Only protocol B evidence', 'supplement'),
+      evidence('shared-evidence', 'Shared atomic evidence', 'code'),
+    ]
+
+    const html = renderToStaticMarkup(<CellDetails
+      cell={cell}
+      protocolsById={new Map(protocols.map((item) => [item.protocol_id, item]))}
+      contextsById={new Map(contexts.map((item) => [item.protocol_context_id, item]))}
+      evidenceById={new Map(evidenceRecords.map((item) => [item.evidence_id, item]))}
+    />)
+
+    const protocolA = html.indexOf('Protocol A')
+    const protocolAEvidence = html.indexOf('Only protocol A evidence')
+    const protocolB = html.indexOf('Protocol B')
+    const protocolBEvidence = html.indexOf('Only protocol B evidence')
+
+    expect(protocolA).toBeLessThan(protocolAEvidence)
+    expect(protocolAEvidence).toBeLessThan(protocolB)
+    expect(protocolB).toBeLessThan(protocolBEvidence)
+    expect(html.match(/Shared atomic evidence/g)).toHaveLength(2)
+  })
+
+  it('keeps dataset and task evidence outside the atomic protocol cards', () => {
+    const protocols = [
+      protocol('protocol-a', 'Protocol A', 'evidence-a'),
+      protocol('protocol-b', 'Protocol B', 'evidence-b'),
+    ]
+    const contexts = [
+      context('context-a', 'protocol-a', 'context-evidence'),
+      context('context-b', 'protocol-b', 'context-evidence'),
+    ]
+    const evidenceRecords = [
+      evidence('evidence-a', 'Only protocol A evidence'),
+      evidence('evidence-b', 'Only protocol B evidence'),
+      evidence('context-evidence', 'Dataset and task evidence excerpt'),
+    ]
+
+    const html = renderToStaticMarkup(<CellDetails
+      cell={cell}
+      protocolsById={new Map(protocols.map((item) => [item.protocol_id, item]))}
+      contextsById={new Map(contexts.map((item) => [item.protocol_context_id, item]))}
+      evidenceById={new Map(evidenceRecords.map((item) => [item.evidence_id, item]))}
+    />)
+
+    const protocolB = html.indexOf('Protocol B')
+    const contextHeading = html.indexOf('Dataset and task evidence')
+    const contextEvidence = html.indexOf('Dataset and task evidence excerpt')
+
+    expect(protocolB).toBeLessThan(contextHeading)
+    expect(contextHeading).toBeLessThan(contextEvidence)
+    expect(html.match(/Dataset and task evidence excerpt/g)).toHaveLength(1)
+  })
+
+  it('distinguishes source types and exposes immutable code permalinks', () => {
+    const protocolA = protocol(
+      'protocol-a', 'Protocol A',
+      'paper-evidence;supplement-evidence;source-data-evidence;documentation-evidence;code-evidence',
+    )
+    const evidenceRecords = [
+      evidence('paper-evidence', 'Paper excerpt'),
+      evidence('supplement-evidence', 'Supplement excerpt', 'supplement'),
+      evidence('source-data-evidence', 'Source data excerpt', 'source_data'),
+      evidence('documentation-evidence', 'Documentation excerpt', 'project_documentation'),
+      evidence('code-evidence', 'Code excerpt', 'code', {
+        permalink: 'https://github.com/example/project/blob/abc123/metrics.py#L10-L20',
+        repo_url: 'https://github.com/example/project', commit: 'abc123', file_path: 'metrics.py',
+      }),
+    ]
+
+    const html = renderToStaticMarkup(<CellDetails
+      cell={{ ...cell, protocolIds: ['protocol-a'], contextIds: ['context-a'] }}
+      protocolsById={new Map([[protocolA.protocol_id, protocolA]])}
+      contextsById={new Map([['context-a', context('context-a', 'protocol-a')]])}
+      evidenceById={new Map(evidenceRecords.map((item) => [item.evidence_id, item]))}
+    />)
+
+    for (const source of ['paper', 'supplement', 'source-data', 'documentation', 'code']) {
+      expect(html).toContain(`evidence-${source}`)
+    }
+    expect(html).toContain('Immutable code permalink')
+    expect(html).toContain('https://github.com/example/project/blob/abc123/metrics.py#L10-L20')
+  })
+})

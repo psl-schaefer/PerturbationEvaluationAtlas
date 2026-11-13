@@ -13,6 +13,17 @@ function confidenceLabel(value: string) {
   return CONFIDENCE_LABELS[value] ?? `Evidence: ${formatToken(value)}`
 }
 
+function evidencePresentation(sourceType: string) {
+  if (sourceType === 'paper') return { kind: 'paper', label: 'Paper' }
+  if (sourceType === 'supplement') return { kind: 'supplement', label: 'Supplement' }
+  if (sourceType === 'source_data') return { kind: 'source-data', label: 'Source data' }
+  if (sourceType === 'project_documentation' || sourceType === 'documentation') {
+    return { kind: 'documentation', label: 'Documentation' }
+  }
+  if (sourceType === 'code') return { kind: 'code', label: 'Code' }
+  return { kind: 'other', label: formatToken(sourceType || 'Other evidence') }
+}
+
 export function PaperDetails({ paper, visibleCount }: { paper: Paper; visibleCount: number }) {
   return (
     <div className="details-content">
@@ -49,10 +60,9 @@ export function CellDetails({
 }) {
   const protocols = cell.protocolIds.map((id) => protocolsById.get(id)).filter(Boolean) as Protocol[]
   const contexts = cell.contextIds.map((id) => contextsById.get(id)).filter(Boolean) as ProtocolContext[]
-  const evidenceIds = new Set<string>()
-  protocols.forEach((protocol) => splitIds(protocol.evidence_ids).forEach((id) => evidenceIds.add(id)))
-  contexts.forEach((context) => splitIds(context.evidence_ids).forEach((id) => evidenceIds.add(id)))
-  const evidence = [...evidenceIds].map((id) => evidenceById.get(id)).filter(Boolean) as Evidence[]
+  const contextEvidenceIds = new Set(contexts.flatMap((context) => splitIds(context.evidence_ids)))
+  const contextEvidence = [...contextEvidenceIds]
+    .map((id) => evidenceById.get(id)).filter(Boolean) as Evidence[]
   return (
     <div className="details-content">
       <p className="detail-type">Evaluation protocol</p>
@@ -64,38 +74,59 @@ export function CellDetails({
       </div>
       <section>
         <h3>Atomic protocols ({protocols.length})</h3>
-        {protocols.map((protocol) => (
-          <article className="atomic-protocol" key={protocol.protocol_id}>
-            <h4>{protocol.metric_reported || protocol.metric_canonical}</h4>
-            <dl className="compact-list">
-              <div><dt>Canonical metric</dt><dd>{protocol.metric_canonical}</dd></div>
-              <div><dt>Representation</dt><dd>{protocol.population}</dd></div>
-              <div><dt>Centering</dt><dd>{protocol.centering}</dd></div>
-              <div><dt>Reference</dt><dd>{protocol.reference_basis || 'none'}</dd></div>
-              <div><dt>Features</dt><dd>{protocol.feature_set}{protocol.feature_k ? ` · K=${protocol.feature_k}` : ''}</dd></div>
-              <div><dt>Space</dt><dd>{protocol.space}{protocol.space_method ? ` · ${protocol.space_method}` : ''}</dd></div>
-              <div><dt>Weighting</dt><dd>{protocol.weighting}{protocol.weight_source ? ` · ${protocol.weight_source}` : ''}</dd></div>
-            </dl>
-            {protocol.details ? <p>{protocol.details}</p> : null}
-          </article>
-        ))}
+        {protocols.map((protocol) => {
+          const evidence = splitIds(protocol.evidence_ids)
+            .map((id) => evidenceById.get(id)).filter(Boolean) as Evidence[]
+          return (
+            <article className="atomic-protocol" key={protocol.protocol_id}>
+              <h4>{protocol.metric_reported || protocol.metric_canonical}</h4>
+              <dl className="compact-list">
+                <div><dt>Canonical metric</dt><dd>{protocol.metric_canonical}</dd></div>
+                <div><dt>Representation</dt><dd>{protocol.population}</dd></div>
+                <div><dt>Centering</dt><dd>{protocol.centering}</dd></div>
+                <div><dt>Reference</dt><dd>{protocol.reference_basis || 'none'}</dd></div>
+                <div><dt>Features</dt><dd>{protocol.feature_set}{protocol.feature_k ? ` · K=${protocol.feature_k}` : ''}</dd></div>
+                <div><dt>Space</dt><dd>{protocol.space}{protocol.space_method ? ` · ${protocol.space_method}` : ''}</dd></div>
+                <div><dt>Weighting</dt><dd>{protocol.weighting}{protocol.weight_source ? ` · ${protocol.weight_source}` : ''}</dd></div>
+              </dl>
+              {protocol.details ? <p>{protocol.details}</p> : null}
+              <section className="linked-evidence" aria-label={`Evidence for ${protocol.metric_reported || protocol.metric_canonical}`}>
+                <h5>Linked evidence ({evidence.length})</h5>
+                {evidence.map((item) => <EvidenceCard evidence={item} key={item.evidence_id} />)}
+              </section>
+            </article>
+          )
+        })}
       </section>
-      <section>
-        <h3>Evidence ({evidence.length})</h3>
-        {evidence.map((item) => <EvidenceCard evidence={item} key={item.evidence_id} />)}
-      </section>
+      {contextEvidence.length ? (
+        <section className="context-evidence" aria-labelledby="context-evidence-heading">
+          <h3 id="context-evidence-heading">Dataset and task evidence ({contextEvidence.length})</h3>
+          <p className="section-description">
+            Evidence supporting the selected dataset identity and prediction-task context.
+          </p>
+          {contextEvidence.map((item) => <EvidenceCard evidence={item} key={item.evidence_id} />)}
+        </section>
+      ) : null}
     </div>
   )
 }
 
 function EvidenceCard({ evidence }: { evidence: Evidence }) {
   const link = evidence.permalink || evidence.source_url
+  const source = evidencePresentation(evidence.source_type)
   return (
-    <article className="evidence-card">
-      <header><span>{formatToken(evidence.source_type)}</span><strong>{evidence.locator || evidence.file_path}</strong></header>
+    <article className={`evidence-card evidence-${source.kind}`}>
+      <header><span>{source.label}</span><strong>{evidence.locator || evidence.file_path}</strong></header>
       <blockquote>{evidence.excerpt}</blockquote>
       {evidence.interpretation ? <p><strong>Interpretation.</strong> {evidence.interpretation}</p> : null}
-      {link ? <a href={link} target="_blank" rel="noreferrer">Open public evidence ↗</a> : null}
+      {evidence.source_type === 'code' && evidence.permalink ? (
+        <div className="immutable-code-link">
+          <a href={evidence.permalink} target="_blank" rel="noreferrer">Immutable code permalink ↗</a>
+          {evidence.commit || evidence.file_path ? (
+            <code>{[evidence.commit, evidence.file_path].filter(Boolean).join(' · ')}</code>
+          ) : null}
+        </div>
+      ) : link ? <a href={link} target="_blank" rel="noreferrer">Open public evidence ↗</a> : null}
     </article>
   )
 }
