@@ -83,7 +83,10 @@ above the paper rows:
   vertical padding;
 - compress the dataset/task/tier/role/year controls;
 - compress the protocol-filter row;
-- reduce or merge the matrix title, counts, and usage hint;
+- remove the large repeated dataset–task heading above the matrix: it is fully
+  redundant with the selected Dataset and Task controls at the top;
+- retain only useful matrix status information, such as visible paper/protocol
+  counts and possibly a very compact interaction hint;
 - tighten annotation-band row heights and labels where readability permits.
 
 The design goal is that several paper rows are visible immediately when the
