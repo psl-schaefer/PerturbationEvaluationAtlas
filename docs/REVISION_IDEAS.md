@@ -27,3 +27,40 @@ Questions to settle when implementing:
 - whether hovering should highlight the full span of affected protocol columns;
 - whether the same behavior should extend to all annotation rows (metric group,
   reference population, feature set, size, space, and weighting).
+
+## Use online-publication dates for chronological sorting
+
+**Status:** confirmed metadata correction; not implemented  
+**Recorded:** 2026-11-13
+
+The record `niBenchmarkingBiologicalKnowledgegraph2027` currently appears in
+the atlas as **Ni et al. (2027)** with the date `2027-02-01`. This date was not
+created by the atlas: it is imported directly from the corresponding
+LiteratureDB/Zotero record.
+
+The two dates describe different publication events:
+
+- Elsevier assigns the article to *Computational Biology and Chemistry*, volume
+  126, part 2, dated February 2027;
+- PubMed records it as published ahead of print on **2026-10-09** (PMID
+  42860076), which is also consistent with the DOI
+  `10.1016/j.compbiolchem.2026.109480` and 2026 PII.
+
+For the atlas chronology and year filter, use the first public online date,
+`2026-10-09`, rather than the future issue-assignment date. Preserve the 2027
+issue date separately if the bibliographic model later distinguishes online and
+issue publication dates.
+
+Implementation sequence for later:
+
+1. correct the Zotero/LiteratureDB publication date to `2026-10-09`;
+2. decide whether the citation key should remain stable or be migrated from its
+   current `...2027` suffix;
+3. rerun the explicit MetricHub-to-atlas export and verify chronological order;
+4. consider auditing other records where an ahead-of-print date and future issue
+   date differ.
+
+Sources:
+
+- <https://pubmed.ncbi.nlm.nih.gov/42860076/>
+- <https://www.sciencedirect.com/science/article/pii/S1476927126006079>
