@@ -139,7 +139,7 @@ metadata.
 
 ## Separate atomic protocols from post-metric reporting pipelines
 
-**Status:** proposed for discussion; not implemented
+**Status:** agreed direction; not implemented
 **Recorded:** 2026-11-13
 
 The current detail panel displays `Post-metric` inside each **Atomic protocol**
@@ -215,3 +215,45 @@ This is also a candidate revision to the canonical domain model rather than
 only a cosmetic interface change. Do not implement it until the relationship
 between atomic protocols, reporting pipelines, and existing summary records has
 been settled.
+
+## Treat Kernfeld cell-label accuracy as cross-perturbation cluster agreement
+
+**Status:** proposed classification refinement; not implemented
+**Recorded:** 2026-11-13
+
+Kernfeld et al.'s reported **cell label accuracy** is broadly a
+cross-perturbation relational-structure evaluation. Louvain clusters are learned
+from the geometry of many perturbation profiles, a random-forest classifier is
+trained to reproduce those cluster assignments, and matched observed and
+predicted held-out profiles are scored by whether the classifier assigns them to
+the same cluster. The score therefore asks whether predictions preserve a
+cross-perturbation state partition, not merely whether two expression vectors
+are close coordinate by coordinate.
+
+It is closely related to the existing neighborhood and clustering evaluations,
+but its construction should remain distinguishable in the long ontology:
+
+- **Kernfeld:** learn one fixed reference partition/classifier from training
+  profiles, then test whether each matched observed and predicted held-out pair
+  receives the same reference-cluster assignment;
+- **STATE cluster agreement:** derive observed and predicted clusterings
+  separately, then compare the resulting partitions using ARI;
+- **PRESAGE neighborhood agreement:** compare local nearest-neighbor relations
+  without first discretizing the response space into clusters.
+
+Recommended treatment:
+
+- place Kernfeld under the broad `relational_structure` cross-perturbation
+  group;
+- use a readable broad label such as **cluster agreement** in the wide view;
+- retain a controlled long-table distinction such as
+  `reference_cluster_assignment_agreement` versus the existing independently
+  clustered partition agreement;
+- preserve the paper-reported name `Cell label accuracy`, but use a clearer
+  canonical description such as **reference-cluster assignment accuracy**;
+- explain that the evaluated objects are pseudobulk perturbation profiles and
+  the labels are dataset-specific Louvain clusters, not curated single-cell
+  types.
+
+This refinement should be reviewed alongside all existing cross-perturbation
+families before changing the canonical MetricHub ontology.
