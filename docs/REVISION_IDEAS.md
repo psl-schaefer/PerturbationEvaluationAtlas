@@ -136,3 +136,65 @@ Either:
 
 The UI should distinguish scientific protocol semantics from curation-workflow
 metadata.
+
+## Separate atomic protocols from post-metric reporting pipelines
+
+**Status:** proposed for discussion; not implemented
+**Recorded:** 2026-11-13
+
+The current detail panel displays `Post-metric` inside each **Atomic protocol**
+card. This follows the version-1 MetricHub schema rule: normalization or
+aggregation steps that consume only one atomic metric remain attached to that
+protocol, while aggregation across several metrics is represented by a linked
+summary. The intent was to preserve the complete score-producing pipeline and
+its execution order, because normalizing before aggregation can differ from
+aggregating before normalization.
+
+However, this presentation conflicts with the atlas glossary, which defines an
+atomic protocol as the specific **representation–metric construction**. A
+normalization or aggregation performed after that metric has produced a score
+is not part of the construction itself. The current one-to-one attachment also
+handles papers poorly when the same atomic protocol is reported through several
+different downstream pipelines.
+
+Proposed conceptual separation:
+
+1. **Atomic protocol:** the representation, feature selection, reference,
+   weighting, and metric needed to produce one base evaluation score.
+2. **Reporting pipeline:** an ordered sequence of score normalization and
+   aggregation steps linked to one or more atomic protocols and the contexts in
+   which it was reported.
+3. **Reported summary or leaderboard score:** the result of a reporting
+   pipeline that combines multiple inputs, when applicable.
+
+The boundary should be operational: reductions intrinsic to the metric formula
+(for example, averaging squared errors over genes or computing Wasserstein over
+cells) remain part of the atomic protocol. Operations applied after the base
+score exists—such as baseline normalization or aggregation over perturbations,
+datasets, folds, seeds, or metrics—belong to the reporting pipeline.
+
+For the pictured Kernfeld example:
+
+- the atomic protocol is Spearman applied to the specified control-referenced
+  DE/LFC representation;
+- `normalize:dataset+metric:other` describes the separate reporting pipeline:
+  scores are expressed relative to the training-data-mean predictor for each
+  dataset and metric, oriented so improvement is positive, and clipped for
+  display;
+- that processing is shared across the paper's metric panel and should not look
+  like an intrinsic property of Spearman.
+
+Recommended interface treatment for the next iteration:
+
+- remove `Post-metric` from the atomic-protocol property list;
+- retain the information in the public data;
+- show it in a separately labelled, optionally collapsible **Reported score
+  processing** section, with readable descriptions instead of compact internal
+  strings;
+- continue excluding post-metric steps from wide-protocol identity unless a
+  later analysis explicitly studies normalization or aggregation choices.
+
+This is also a candidate revision to the canonical domain model rather than
+only a cosmetic interface change. Do not implement it until the relationship
+between atomic protocols, reporting pipelines, and existing summary records has
+been settled.
