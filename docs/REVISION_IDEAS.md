@@ -64,3 +64,37 @@ Sources:
 
 - <https://pubmed.ncbi.nlm.nih.gov/42860076/>
 - <https://www.sciencedirect.com/science/article/pii/S1476927126006079>
+
+## Drastically reduce vertical interface chrome
+
+**Status:** requested; not implemented  
+**Recorded:** 2026-11-13
+
+On a typical Mac display, the masthead, two filter rows, matrix introduction, and
+eight annotation bands together consume nearly the entire initial viewport. The
+first paper rows are consequently below the fold or barely visible. This makes
+the application feel like a configuration form rather than a matrix-first audit
+tool.
+
+The next layout iteration should substantially reduce the height of everything
+above the paper rows:
+
+- make the atlas masthead much shorter, with a smaller title and tighter
+  vertical padding;
+- compress the dataset/task/tier/role/year controls;
+- compress the protocol-filter row;
+- reduce or merge the matrix title, counts, and usage hint;
+- tighten annotation-band row heights and labels where readability permits.
+
+The design goal is that several paper rows are visible immediately when the
+page opens on a normal laptop viewport, while retaining the current filters and
+sticky matrix semantics.
+
+Questions to settle when implementing:
+
+- whether the large explanatory title should become a compact single-line
+  masthead or move into an information/about surface;
+- whether filters should remain fully visible, use a compact toolbar, or support
+  an optional collapsed state;
+- which controls must remain sticky during vertical scrolling;
+- the minimum readable height for the eight semantic annotation bands.
