@@ -105,3 +105,34 @@ Questions to settle when implementing:
   an optional collapsed state;
 - which controls must remain sticky during vertical scrolling;
 - the minimum readable height for the eight semantic annotation bands.
+
+## Replace cryptic internal status badges
+
+**Status:** requested for review; not implemented  
+**Recorded:** 2026-11-13
+
+The protocol detail panel currently displays raw internal values such as
+`explicit` and `Encoded` as unexplained badges:
+
+- `explicit` is the protocol-level curation confidence. It means the relevant
+  evaluation choice was stated directly in the paper, supplement, or another
+  linked primary source, rather than inferred by the curator. Other current
+  values include `code_backed`, `inferred`, and `uncertain`.
+- `encoded` is the `post_metric_status`. It means the reported operations after
+  the atomic metric—such as normalization or aggregation—have been represented
+  in the structured `post_metric_steps` schema. For the pictured Kernfeld
+  protocol, the corresponding structured summary is
+  `normalize:dataset+metric:other`.
+
+These fields are useful for auditing but their raw values are not
+self-explanatory. Do not leave them as naked badges in the public interface.
+Either:
+
+- replace them with descriptive labels such as **Evidence status: explicitly
+  reported** and **Post-metric processing: structured** plus hover definitions;
+- move them into a clearly labelled provenance/audit section; or
+- remove `encoded` from the summary badges when the detailed post-metric row
+  already communicates the same information.
+
+The UI should distinguish scientific protocol semantics from curation-workflow
+metadata.
