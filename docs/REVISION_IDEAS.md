@@ -191,8 +191,25 @@ Recommended interface treatment for the next iteration:
 - show it in a separately labelled, optionally collapsible **Reported score
   processing** section, with readable descriptions instead of compact internal
   strings;
+- allow more than one named reporting pipeline to originate from the same
+  atomic protocol;
+- render each pipeline as an ordered sequence of explicit operations and scopes,
+  rather than trying to compress potentially several reductions into one short
+  token. For example, a score may first be averaged over perturbations within a
+  dataset, normalized against a dataset-specific baseline, averaged over
+  datasets, ranked within each metric, and finally combined across metrics;
+- when a paper reports alternative paths, preserve them as separate branches
+  tied to the relevant figure, table, or leaderboard rather than forcing them
+  into one linear summary;
 - continue excluding post-metric steps from wide-protocol identity unless a
   later analysis explicitly studies normalization or aggregation choices.
+
+The public interface could present this as an expandable flow such as **base
+metric score → aggregate perturbations within dataset → normalize to baseline →
+aggregate datasets**, with every step exposing its exact function, weighting,
+scope, evidence, and uncertainty. A terse field such as
+`normalize:dataset+metric:other` is useful as an internal diagnostic but is not
+an adequate scientific description.
 
 This is also a candidate revision to the canonical domain model rather than
 only a cosmetic interface change. Do not implement it until the relationship
