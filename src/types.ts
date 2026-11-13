@@ -1,0 +1,151 @@
+export type PublicationRole = 'benchmark_paper' | 'model_paper' | 'competition'
+export type ReportingTier = 'main' | 'main_and_supplementary' | 'supplementary'
+
+export interface Paper {
+  work_id: string
+  paper: string
+  citekey: string
+  title: string
+  authors: string[]
+  authors_display: string
+  date: string
+  date_precision: string
+  sort_date: string
+  year: number | null
+  publication_role: PublicationRole
+  item_type: string
+  venue: string
+  doi: string
+  url: string
+  notes: string[]
+  citation_count: number | null
+  citation_source: string
+  citation_retrieved_at: string
+}
+
+export interface Protocol {
+  protocol_id: string
+  work_id: string
+  paper: string
+  role: PublicationRole
+  population: string
+  centering: string
+  reference_basis: string
+  reference_details: string
+  feature_set: string
+  feature_ranking: string
+  feature_k: string
+  feature_k_bin: string
+  space: string
+  space_method: string
+  weighting: string
+  weight_source: string
+  weight_reference: string
+  weight_data: string
+  weight_transform: string
+  metric_family: string
+  metric_reported: string
+  metric_canonical: string
+  ranking_equivalence_family: string
+  matrix_column: string
+  confidence: string
+  evidence_ids: string
+  normalization: string
+  evaluation_sampling: string
+  response_transform: string
+  cross_perturbation_group: string
+  cross_perturbation_method: string
+  de_object: string
+  de_evidence: string
+  de_calling: string
+  post_metric_status: string
+  post_metric_summary: string
+  details: string
+  [key: string]: string
+}
+
+export interface ProtocolContext {
+  protocol_context_id: string
+  protocol_id: string
+  work_id: string
+  paper: string
+  role: PublicationRole
+  context_id: string
+  dataset: string
+  dataset_reported: string
+  dataset_identity_relation: string
+  dataset_identity_details: string
+  perturbation_modality: string
+  generalization_target: string
+  evaluation_sampling: string
+  reporting_tier: string
+  reporting_tier_evidence_ids: string
+  reporting_tier_details: string
+  evidence_ids: string
+  details: string
+}
+
+export interface Evidence {
+  evidence_id: string
+  work_id: string
+  paper: string
+  source_type: string
+  source_url: string
+  document_sha256: string
+  line_start: string
+  line_end: string
+  locator: string
+  excerpt: string
+  interpretation: string
+  repo_url: string
+  commit: string
+  file_path: string
+  permalink: string
+  protocol_ids: string
+  context_ids: string
+  [key: string]: string
+}
+
+export interface Dataset {
+  id: string
+  name: string
+}
+
+export interface Manifest {
+  schema_version: number
+  generated_at: string
+  source_repository: string
+  source_commit: string
+  source_dirty: boolean
+  counts: Record<string, number>
+}
+
+export interface AtlasData {
+  papers: Paper[]
+  protocols: Protocol[]
+  contexts: ProtocolContext[]
+  evidence: Evidence[]
+  datasets: Dataset[]
+  manifest: Manifest
+}
+
+export interface WideProtocol {
+  id: string
+  metricGroup: string
+  metric: string
+  population: string
+  referencePopulation: string
+  featureSet: string
+  size: string
+  space: string
+  weighting: string
+  prevalence: number
+}
+
+export interface MatrixCell {
+  paperId: string
+  wideProtocolId: string
+  protocolIds: string[]
+  contextIds: string[]
+}
+
