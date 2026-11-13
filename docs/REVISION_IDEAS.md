@@ -218,7 +218,7 @@ been settled.
 
 ## Treat Kernfeld cell-label accuracy as cross-perturbation cluster agreement
 
-**Status:** proposed classification refinement; not implemented
+**Status:** agreed classification direction; not implemented
 **Recorded:** 2026-11-13
 
 Kernfeld et al.'s reported **cell label accuracy** is broadly a
