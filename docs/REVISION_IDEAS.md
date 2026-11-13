@@ -87,6 +87,10 @@ above the paper rows:
   redundant with the selected Dataset and Task controls at the top;
 - retain only useful matrix status information, such as visible paper/protocol
   counts and possibly a very compact interaction hint;
+- remove the vertically rotated publication-role labels beside the paper rows
+  (for example, the clipped `BENCHMARK PAPERS` marker): they are unreadable and
+  add no useful information when the role filter and row ordering already expose
+  the grouping;
 - tighten annotation-band row heights and labels where readability permits.
 
 The design goal is that several paper rows are visible immediately when the
