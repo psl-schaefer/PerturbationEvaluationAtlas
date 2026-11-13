@@ -2,6 +2,17 @@ import { formatToken, paperLabel, ROLE_LABELS, splitIds } from './model'
 import type { Evidence, MatrixCell, Paper, Protocol, ProtocolContext } from './types'
 import type { Hover } from './ui-types'
 
+const CONFIDENCE_LABELS: Record<string, string> = {
+  explicit: 'Evidence: explicitly reported',
+  code_backed: 'Evidence: code-backed',
+  inferred: 'Evidence: curator inference',
+  uncertain: 'Evidence: uncertain',
+}
+
+function confidenceLabel(value: string) {
+  return CONFIDENCE_LABELS[value] ?? `Evidence: ${formatToken(value)}`
+}
+
 export function PaperDetails({ paper, visibleCount }: { paper: Paper; visibleCount: number }) {
   return (
     <div className="details-content">
@@ -48,9 +59,8 @@ export function CellDetails({
       <h2>{cell.wideProtocolId}</h2>
       {paper ? <p className="paper-reference">{paperLabel(paper)} · {paper.title}</p> : null}
       <div className="status-row">
-        {[...new Set(protocols.map((item) => item.confidence).filter(Boolean))].map((status) => <span key={status}>{status}</span>)}
-        {[...new Set(protocols.map((item) => item.post_metric_status).filter((value) => value && value !== 'not_applicable'))]
-          .map((status) => <span key={status}>{formatToken(status)}</span>)}
+        {[...new Set(protocols.map((item) => item.confidence).filter(Boolean))]
+          .map((status) => <span key={status}>{confidenceLabel(status)}</span>)}
       </div>
       <section>
         <h3>Atomic protocols ({protocols.length})</h3>

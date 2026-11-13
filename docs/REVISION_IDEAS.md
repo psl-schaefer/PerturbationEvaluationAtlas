@@ -108,7 +108,7 @@ Questions to settle when implementing:
 
 ## Replace cryptic internal status badges
 
-**Status:** requested for review; not implemented  
+**Status:** implemented in the subsequent UI cleanup
 **Recorded:** 2026-11-13
 
 The protocol detail panel currently displays raw internal values such as
@@ -136,6 +136,14 @@ Either:
 
 The UI should distinguish scientific protocol semantics from curation-workflow
 metadata.
+
+Implemented interface decision:
+
+- remove the raw `post_metric_status` badge (`Encoded`) from the protocol
+  summary;
+- retain `post_metric_status` in the exported data;
+- render confidence as a descriptive evidence label, for example
+  **Evidence: explicitly reported**, rather than the raw token `explicit`.
 
 ## Separate atomic protocols from post-metric reporting pipelines
 
