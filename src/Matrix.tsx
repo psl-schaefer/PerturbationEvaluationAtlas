@@ -1,5 +1,5 @@
 import type { CSSProperties, MouseEvent } from 'react'
-import { cellKey, ROLE_LABELS } from './model'
+import { cellKey } from './model'
 import { colorFor } from './palette'
 import type { MatrixCell, Paper, WideProtocol } from './types'
 import type { Hover, Selection } from './ui-types'
@@ -8,15 +8,40 @@ const BAND_FIELDS: Array<{
   key: keyof WideProtocol
   label: string
   colorKey: string
+  description: string
 }> = [
-  { key: 'metricGroup', label: 'Metric group', colorKey: 'metricGroup' },
-  { key: 'metric', label: 'Metric', colorKey: 'metricGroup' },
-  { key: 'population', label: 'Representation', colorKey: 'population' },
-  { key: 'referencePopulation', label: 'Reference population', colorKey: 'referencePopulation' },
-  { key: 'featureSet', label: 'Feature set', colorKey: 'featureSet' },
-  { key: 'size', label: 'Size (K)', colorKey: 'size' },
-  { key: 'space', label: 'Space', colorKey: 'space' },
-  { key: 'weighting', label: 'Weighting', colorKey: 'weighting' },
+  {
+    key: 'metricGroup', label: 'Metric group', colorKey: 'metricGroup',
+    description: 'Broad family of the reported evaluation metric.',
+  },
+  {
+    key: 'metric', label: 'Metric', colorKey: 'metricGroup',
+    description: 'Readable metric identity used for the matrix column.',
+  },
+  {
+    key: 'population', label: 'Representation', colorKey: 'population',
+    description: 'Population-level object presented to the metric.',
+  },
+  {
+    key: 'referencePopulation', label: 'Reference population', colorKey: 'referencePopulation',
+    description: 'Population or background used to define the evaluated response.',
+  },
+  {
+    key: 'featureSet', label: 'Feature set', colorKey: 'featureSet',
+    description: 'Gene or feature subset on which the metric is evaluated.',
+  },
+  {
+    key: 'size', label: 'Size (K)', colorKey: 'size',
+    description: 'Readable range for the selected feature count.',
+  },
+  {
+    key: 'space', label: 'Space', colorKey: 'space',
+    description: 'Coordinate or embedding space in which comparison occurs.',
+  },
+  {
+    key: 'weighting', label: 'Weighting', colorKey: 'weighting',
+    description: 'Whether features contribute uniformly or receive unequal weights.',
+  },
 ]
 
 function runs(protocols: WideProtocol[], field: keyof WideProtocol) {
@@ -91,6 +116,11 @@ export function Matrix({
                   className={`band-cell ${band.key === 'metricGroup' ? 'major-band' : ''}`}
                   style={{ top: bandIndex * 23, backgroundColor }}
                   title={run.value}
+                  onMouseMove={(event) => onHover({
+                    type: 'band', label: band.label, value: run.value,
+                    description: band.description, columnCount: run.length, ...point(event),
+                  })}
+                  onMouseLeave={() => onHover(null)}
                 >
                   {run.length >= minimum ? run.value : ''}
                 </th>
@@ -105,7 +135,6 @@ export function Matrix({
           return (
             <tr key={paper.paper} className={roleChanged ? 'role-start' : ''}>
               <th className="paper-cell">
-                {roleChanged ? <span className="role-kicker">{ROLE_LABELS[paper.publication_role]}</span> : null}
                 <button
                   type="button"
                   onMouseMove={(event) => onHover({

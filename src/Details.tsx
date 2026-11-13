@@ -109,6 +109,16 @@ export function HoverCard({
       </div>
     )
   }
+  if (hover.type === 'band') {
+    return (
+      <div className="hover-card band-hover-card" style={{ left: hover.x, top: hover.y }}>
+        <p className="hover-kicker">{hover.label}</p>
+        <h3>{hover.value}</h3>
+        <p>{hover.description}</p>
+        <footer>{hover.columnCount} visible protocol column{hover.columnCount === 1 ? '' : 's'}</footer>
+      </div>
+    )
+  }
   const protocols = hover.cell.protocolIds.map((id) => protocolsById.get(id)).filter(Boolean) as Protocol[]
   const evidenceIds = new Set(protocols.flatMap((item) => splitIds(item.evidence_ids)))
   const sourceTypes = [...new Set([...evidenceIds].map((id) => evidenceById.get(id)?.source_type).filter(Boolean))]

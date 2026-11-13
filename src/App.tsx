@@ -206,7 +206,6 @@ function App() {
   if (error) return <main className="state-message"><h1>Could not load the atlas</h1><p>{error}</p></main>
   if (!data) return <main className="state-message"><p>Loading curated evidence…</p></main>
 
-  const datasetName = data.datasets.find((item) => item.id === dataset)?.name ?? dataset
   const selectedPaper = selection?.type === 'paper' ? papersById.get(selection.paperId) : undefined
   const selectedCell = selection?.type === 'cell' ? selection.cell : undefined
 
@@ -259,10 +258,10 @@ function App() {
         </div>
       </section>
 
-      <section className="matrix-intro"><div>
-        <h2>{datasetName} · {taskLabel(effectiveTask)}</h2>
-        <p>{visiblePapers.length} papers · {visibleProtocols.length} distinct visible protocols · dark cells indicate reported use</p>
-      </div><p className="matrix-hint">Hover to inspect. Click a paper or filled cell to pin its evidence.</p></section>
+      <section className="matrix-intro">
+        <p><strong>{visiblePapers.length}</strong> papers · <strong>{visibleProtocols.length}</strong> visible protocols · dark cells indicate reported use</p>
+        <p className="matrix-hint">Hover to inspect · click a paper or filled cell to pin evidence</p>
+      </section>
 
       <div className={`workspace ${selection ? 'has-panel' : ''}`}>
         <section className="matrix-scroll" aria-label="Evaluation protocol matrix">
