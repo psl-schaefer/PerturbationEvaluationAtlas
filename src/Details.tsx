@@ -1,6 +1,19 @@
-import { formatToken, paperLabel, ROLE_LABELS, splitIds } from './model'
+import { formatToken, paperLabel, ROLE_LABELS, splitIds, wideProtocolTitle } from './model'
 import type { Evidence, MatrixCell, Paper, Protocol, ProtocolContext } from './types'
 import type { Hover } from './ui-types'
+
+type JsonObject = Record<string, unknown>
+
+function parsed(value: string): JsonObject | null {
+  if (!value) return null
+  try { return JSON.parse(value) as JsonObject } catch { return null }
+}
+
+function displayValue(value: unknown): string {
+  if (value === null || value === undefined || value === '') return 'Not specified'
+  if (typeof value === 'object') return JSON.stringify(value)
+  return String(value)
+}
 
 const CONFIDENCE_LABELS: Record<string, string> = {
   explicit: 'Evidence: explicitly reported',
@@ -63,10 +76,11 @@ export function CellDetails({
   const contextEvidenceIds = new Set(contexts.flatMap((context) => splitIds(context.evidence_ids)))
   const contextEvidence = [...contextEvidenceIds]
     .map((id) => evidenceById.get(id)).filter(Boolean) as Evidence[]
+  const displayTitle = protocols[0] ? wideProtocolTitle(protocols[0]) : formatToken(cell.wideProtocolId)
   return (
     <div className="details-content">
       <p className="detail-type">Evaluation protocol</p>
-      <h2>{cell.wideProtocolId}</h2>
+      <h2>{displayTitle}</h2>
       {paper ? <p className="paper-reference">{paperLabel(paper)} · {paper.title}</p> : null}
       <div className="status-row">
         {[...new Set(protocols.map((item) => item.confidence).filter(Boolean))]
@@ -77,6 +91,11 @@ export function CellDetails({
         {protocols.map((protocol) => {
           const evidence = splitIds(protocol.evidence_ids)
             .map((id) => evidenceById.get(id)).filter(Boolean) as Evidence[]
+          const observed = parsed(protocol.observed_representation)
+          const predicted = parsed(protocol.predicted_representation)
+          const sameRepresentation = protocol.observed_representation === protocol.predicted_representation
+          const featureDe = parsed(protocol.feature_de_definition)
+          const deDefinition = parsed(protocol.de_definition)
           return (
             <article className="atomic-protocol" key={protocol.protocol_id}>
               <h4>{protocol.metric_reported || protocol.metric_canonical}</h4>
@@ -84,12 +103,34 @@ export function CellDetails({
                 <div><dt>Canonical metric</dt><dd>{protocol.metric_canonical}</dd></div>
                 <div><dt>Representation</dt><dd>{protocol.population}</dd></div>
                 <div><dt>Centering</dt><dd>{protocol.centering}</dd></div>
-                <div><dt>Reference</dt><dd>{protocol.reference_basis || 'none'}</dd></div>
+                <div><dt>Reference</dt><dd>{protocol.reference_population || 'none'}</dd></div>
                 <div><dt>Features</dt><dd>{protocol.feature_set}{protocol.feature_k ? ` · K=${protocol.feature_k}` : ''}</dd></div>
-                <div><dt>Space</dt><dd>{protocol.space}{protocol.space_method ? ` · ${protocol.space_method}` : ''}</dd></div>
+                <div><dt>Feature ranking</dt><dd>{protocol.feature_ranking_basis || 'none'}</dd></div>
+                <div><dt>Space</dt><dd>{protocol.space}</dd></div>
                 <div><dt>Weighting</dt><dd>{protocol.weighting}{protocol.weight_source ? ` · ${protocol.weight_source}` : ''}</dd></div>
+                <div><dt>Evaluated object</dt><dd>{formatToken(protocol.metric_family)}</dd></div>
+                <div><dt>Cross-perturbation</dt><dd>{protocol.cross_perturbation_group ? formatToken(protocol.cross_perturbation_group) : 'Per condition'}</dd></div>
+                <div><dt>Code review</dt><dd>{formatToken(protocol.code_review_outcome)}</dd></div>
               </dl>
               {protocol.details ? <p>{protocol.details}</p> : null}
+              {sameRepresentation ? (
+                <RepresentationPipeline
+                  title="Observed and predicted representation"
+                  value={observed}
+                  protocol={protocol}
+                  evidenceById={evidenceById}
+                />
+              ) : (
+                <div className="representation-pair">
+                  <RepresentationPipeline title="Observed representation" value={observed} protocol={protocol} evidenceById={evidenceById} />
+                  <RepresentationPipeline title="Predicted representation" value={predicted} protocol={protocol} evidenceById={evidenceById} />
+                </div>
+              )}
+              {featureDe ? <StructuredDetails title="Feature-selection DE definition" value={featureDe} /> : null}
+              {deDefinition ? <StructuredDetails title="Evaluated DE definition" value={deDefinition} /> : null}
+              {protocol.code_review_details ? (
+                <details className="structured-details"><summary>Code review</summary><p>{protocol.code_review_details}</p></details>
+              ) : null}
               <section className="linked-evidence" aria-label={`Evidence for ${protocol.metric_reported || protocol.metric_canonical}`}>
                 <h5>Linked evidence ({evidence.length})</h5>
                 {evidence.map((item) => <EvidenceCard evidence={item} key={item.evidence_id} />)}
@@ -108,6 +149,53 @@ export function CellDetails({
         </section>
       ) : null}
     </div>
+  )
+}
+
+function StructuredDetails({ title, value }: { title: string; value: JsonObject }) {
+  return (
+    <details className="structured-details">
+      <summary>{title}</summary>
+      <dl className="compact-list">
+        {Object.entries(value).map(([key, item]) => (
+          <div key={key}><dt>{formatToken(key)}</dt><dd>{displayValue(item)}</dd></div>
+        ))}
+      </dl>
+    </details>
+  )
+}
+
+function RepresentationPipeline({
+  title, value, protocol, evidenceById,
+}: {
+  title: string
+  value: JsonObject | null
+  protocol: Protocol
+  evidenceById: Map<string, Evidence>
+}) {
+  if (!value) return null
+  const output = (value.output ?? {}) as JsonObject
+  const steps = Array.isArray(value.steps) ? value.steps as JsonObject[] : []
+  const linkedEvidence = (ids: unknown) => (Array.isArray(ids) ? ids : [])
+    .map((id) => evidenceById.get(`${protocol.paper}__${String(id)}`))
+    .filter(Boolean) as Evidence[]
+  return (
+    <details className="representation-pipeline">
+      <summary>{title}: {displayValue(output.population)} · {displayValue(output.space)}</summary>
+      {steps.length ? <ol>{steps.map((step, index) => {
+        const support = linkedEvidence(step.evidence)
+        return (
+          <li key={`${String(step.operation)}-${index}`}>
+            <strong>{formatToken(String(step.operation ?? `Step ${index + 1}`))}</strong>
+            <span>{Object.entries(step).filter(([key]) => !['operation', 'evidence'].includes(key)).map(([key, item]) => `${formatToken(key)}: ${displayValue(item)}`).join(' · ')}</span>
+            {support.length ? <div className="component-evidence">{support.map((item) => (
+              <a key={item.evidence_id} href={item.permalink || item.source_url} target="_blank" rel="noreferrer">{evidencePresentation(item.source_type).label}</a>
+            ))}</div> : null}
+          </li>
+        )
+      })}</ol> : <p>No intermediate transformation was reported.</p>}
+      {value.details ? <p>{String(value.details)}</p> : null}
+    </details>
   )
 }
 
@@ -165,8 +253,8 @@ export function HoverCard({
   const confidence = [...new Set(protocols.map((item) => item.confidence).filter(Boolean))]
   return (
     <div className="hover-card" style={{ left: hover.x, top: hover.y }}>
-      <p className="hover-kicker">{hover.protocol.metricGroup}</p>
-      <h3>{hover.cell.wideProtocolId}</h3>
+      <p className="hover-kicker">{hover.protocol.metricFamily}</p>
+      <h3>{protocols[0] ? wideProtocolTitle(protocols[0]) : formatToken(hover.cell.wideProtocolId)}</h3>
       <p>{protocols.length} atomic protocol{protocols.length === 1 ? '' : 's'} · {sourceTypes.join(' + ') || 'evidence linked'}</p>
       <footer>{confidence.join(', ') || 'confidence not recorded'} · click for evidence</footer>
     </div>

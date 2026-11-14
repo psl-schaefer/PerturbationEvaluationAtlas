@@ -1,0 +1,851 @@
+paper:
+  work_id: lit_01M5Y5BQYZ19TAT3CCFSEH6ZKN
+  citekey: stack
+  role: model_paper
+  record_type: paper
+coverage: complete_reported_direct_transcriptomic_response_metric_panel; excludes_embedding_probes_scib_and_interpretive_atlas_analyses
+contexts:
+- id: dong_novel_cell_types
+  datasets:
+  - dong_cytokines
+  perturbation_modality: cytokine
+  generalization_target: unseen_context
+  evidence:
+  - evaluation_design
+  - dataset_construction
+  details: Perturbed cells from sampled cell types provide the prompt; control cells from non-overlapping cell types
+    are the query, and measured perturbed cells from those held-out cell types are the target.
+- id: op3_novel_cell_types
+  datasets:
+  - op3
+  perturbation_modality: single_compound
+  generalization_target: unseen_context
+  evidence:
+  - evaluation_design
+  - dataset_construction
+  details: Drug-perturbed cells from sampled PBMC cell types provide the prompt; control cells from non-overlapping
+    cell types are the query, and measured perturbed cells from those held-out cell types are the target.
+- id: dong_novel_donor_single_and_combination_cytokines
+  datasets:
+  - dong_cytokines
+  perturbation_modality: cytokine
+  generalization_target: mixed
+  evidence:
+  - evaluation_design
+  - dataset_construction
+  details: Parse T cells provide cytokine prompts while Dong control T cells from another donor/study provide queries.
+    The seven targets contain four single cytokines and three cytokine combinations; combination predictions are
+    weighted sums of single-cytokine predictions, so this mixes unseen-context and unseen-combination evaluation.
+evidence:
+- id: evaluation_design
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.01.09.698608
+  document_sha256: ac6c6b5c9b57e979b4e23c7ca48195ee53d6c478594604426384bfce33a6f5e4
+  line_start: 74
+  line_end: 115
+  locator: Results, post-training and Box 1 cell-prompting tasks
+  excerpt: 'The evaluation data includes seven datasets that were never seen during either Stack pre-training or
+    post-training ... Perturbation effect prediction in novel cell types from same sample: We use randomly sampled
+    perturbed cell types as the prompt, and control cells from remaining cell types as the query ... Perturbation
+    effect prediction in novel samples: We use one single perturbed cell type (T cells here) as the prompt, and
+    control T cells from another donor in a different dataset as the query.'
+  interpretation: Establishes the zero-shot held-out-cell-type and cross-study/donor response-prediction tasks and
+    distinguishes them from the observational and integration tasks excluded from this extraction.
+- id: metric_definitions
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.01.09.698608
+  document_sha256: ac6c6b5c9b57e979b4e23c7ca48195ee53d6c478594604426384bfce33a6f5e4
+  line_start: 406
+  line_end: 421
+  locator: Methods 4.6.3, Evaluation metrics
+  excerpt: using cell-eval v0.6.6 with default parameters, employing Wilcoxon rank-sum tests for DE detection and
+    Benjamini-Hochberg correction ... top 2000 log-normalized highly variable genes ... Pearson Delta ... absolute
+    expression changes ... DE Spearman LFC ... significantly differentially expressed genes in the ground truth
+    ... PR-AUC ... binary DE labels and -log10(p-values) ... Spearman effect size ... number of differentially expressed
+    genes (adjusted p-value <0.05) ... DE Overlap Accuracy ... DE Precision-at-N ... Jaccard index.
+  interpretation: Defines the shared feature universe and DE procedure and the seven direct response metrics retained
+    in the pilot.
+- id: dataset_construction
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.01.09.698608
+  document_sha256: ac6c6b5c9b57e979b4e23c7ca48195ee53d6c478594604426384bfce33a6f5e4
+  line_start: 423
+  line_end: 430
+  locator: Methods 4.6.4, Evaluation datasets
+  excerpt: OpenProblems drug perturbation ... Cytokine stimulation (Dong et al., 2023) ... For setting 1, the OpenProblems
+    dataset used prompts and queries sampled from the same donor ... For settings 2, prompts used T cells from one
+    Parse donor under cytokine conditions ... queries used control T cells from donors a or b ... corresponding
+    individual and combination conditions ... optimal weight was selected based on Pearson Delta.
+  interpretation: Resolves the two measured evaluation datasets and the single-versus-combination composition of
+    the cross-study cytokine setting.
+protocols:
+- id: pearson_delta
+  contexts:
+  - dong_novel_cell_types
+  - op3_novel_cell_types
+  - dong_novel_donor_single_and_combination_cytokines
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 2000
+      evidence: &id001
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: synthetic controls generated from unperturbed prompt cells
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-normalized log-transformed expression; evaluation restricted to 2,000 HVGs selected from
+      concatenated target and query cells
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 2000
+      evidence: &id002
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id002
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: synthetic controls generated from unperturbed prompt cells
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id002
+    details: library-size-normalized log-transformed expression; evaluation restricted to 2,000 HVGs selected from
+      concatenated target and query cells
+  comparison_features:
+    feature_set: HVG
+    details: top 2,000 HVGs selected from concatenated measured target and input-query cells
+    k: 2000
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Pearson Delta
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence: &id009
+  - evaluation_design
+  - metric_definitions
+  - dataset_construction
+  confidence: explicit
+  reference_details: synthetic controls generated from unperturbed prompt cells
+  response_transform: absolute
+  details: Pearson correlation across genes between predicted and measured absolute pseudobulk expression changes
+    relative to their respective synthetic/control references. The exact final reduction across cell types, perturbations,
+    and prompt/query draws is not fully specified.
+- id: de_lfc_spearman
+  contexts:
+  - dong_novel_cell_types
+  - op3_novel_cell_types
+  - dong_novel_donor_single_and_combination_cytokines
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 2000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-normalized log-transformed expression; evaluation restricted to 2,000 HVGs selected from
+      concatenated target and query cells
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 2000
+      evidence: &id003
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id003
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id003
+    details: library-size-normalized log-transformed expression; evaluation restricted to 2,000 HVGs selected from
+      concatenated target and query cells
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: observed FDR<0.05 genes within the 2,000-HVG universe
+    k: 2000
+    de_definition:
+      method: wilcoxon_rank_sum
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: adjusted_p_value
+      evaluated_object: top_k_set
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      threshold_combination: all
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 2000
+      top_k_rule: fixed
+      details: observed FDR<0.05 genes within the 2,000-HVG universe
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: DE Spearman LFC
+  metric_canonical: spearman
+  ranking_equivalence_family: spearman
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence: &id010
+  - evaluation_design
+  - metric_definitions
+  - dataset_construction
+  confidence: explicit
+  reference_details: synthetic controls generated from unperturbed prompt cells
+  response_transform: none
+  details: Per-condition Spearman correlation across observed significant genes between predicted and measured log-fold
+    changes; the exact final reduction is not fully specified.
+  de_definition:
+    method: wilcoxon_rank_sum
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: effect_size
+    evaluated_object: continuous_evidence
+    thresholds: []
+    applies_to: both
+    top_k: 2000
+    top_k_rule: fixed
+    ranking_details: observed FDR<0.05 genes within the 2,000-HVG universe
+    details: observed FDR<0.05 genes within the 2,000-HVG universe Per-condition Spearman correlation across observed
+      significant genes between predicted and measured log-fold changes; the exact final reduction is not fully
+      specified.
+- id: de_average_precision
+  contexts:
+  - dong_novel_cell_types
+  - op3_novel_cell_types
+  - dong_novel_donor_single_and_combination_cytokines
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 2000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-normalized log-transformed expression; evaluation restricted to 2,000 HVGs selected from
+      concatenated target and query cells
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 2000
+      evidence: &id004
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id004
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id004
+    details: library-size-normalized log-transformed expression; evaluation restricted to 2,000 HVGs selected from
+      concatenated target and query cells
+  comparison_features:
+    feature_set: HVG
+    details: top 2,000 HVGs selected from concatenated measured target and input-query cells
+    k: 2000
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: PR-AUC
+  metric_canonical: average_precision
+  ranking_equivalence_family: average-precision
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence: &id011
+  - evaluation_design
+  - metric_definitions
+  - dataset_construction
+  confidence: explicit
+  reference_details: synthetic controls generated from unperturbed prompt cells
+  response_transform: none
+  details: sklearn average_precision_score using observed DE status as the binary label and predicted -log10 p-values
+    as scores within the 2,000-HVG universe; the exact final reduction is not fully specified.
+  de_definition:
+    method: wilcoxon_rank_sum
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: adjusted_p_value
+    evaluated_object: ranked_genes
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    applies_to: both
+    top_k: 2000
+    top_k_rule: fixed
+    ranking_details: top 2,000 HVGs selected from concatenated measured target and input-query cells
+    details: top 2,000 HVGs selected from concatenated measured target and input-query cells sklearn average_precision_score
+      using observed DE status as the binary label and predicted -log10 p-values as scores within the 2,000-HVG
+      universe; the exact final reduction is not fully specified.
+- id: cross_perturbation_deg_count_spearman
+  contexts:
+  - dong_novel_cell_types
+  - op3_novel_cell_types
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 2000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-normalized log-transformed expression; evaluation restricted to 2,000 HVGs selected from
+      concatenated target and query cells
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 2000
+      evidence: &id005
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id005
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id005
+    details: library-size-normalized log-transformed expression; evaluation restricted to 2,000 HVGs selected from
+      concatenated target and query cells
+  comparison_features:
+    feature_set: HVG
+    details: top 2,000 HVGs selected from concatenated measured target and input-query cells
+    k: 2000
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Spearman effect size
+  metric_canonical: spearman
+  ranking_equivalence_family: spearman
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - evaluation_design
+  - metric_definitions
+  - dataset_construction
+  confidence: explicit
+  reference_details: synthetic controls generated from unperturbed prompt cells
+  response_transform: none
+  cross_perturbation_group: effect_size
+  cross_perturbation_method: cross_perturbation_effect_size_agreement
+  details: Cross-perturbation Spearman correlation between predicted and measured counts of FDR<0.05 DEGs after
+    averaging predictions across random seeds within each cell-type/perturbation. It is replaced by DE Precision-at-N
+    in the seven-condition cross-study setting.
+  de_definition:
+    method: wilcoxon_rank_sum
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: adjusted_p_value
+    evaluated_object: continuous_evidence
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    applies_to: both
+    top_k: 2000
+    top_k_rule: fixed
+    ranking_details: top 2,000 HVGs selected from concatenated measured target and input-query cells
+    details: top 2,000 HVGs selected from concatenated measured target and input-query cells Cross-perturbation
+      Spearman correlation between predicted and measured counts of FDR<0.05 DEGs after averaging predictions across
+      random seeds within each cell-type/perturbation. It is replaced by DE Precision-at-N in the seven-condition
+      cross-study setting.
+- id: de_overlap_at_truth_size
+  contexts:
+  - dong_novel_cell_types
+  - op3_novel_cell_types
+  - dong_novel_donor_single_and_combination_cytokines
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 2000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-normalized log-transformed expression; evaluation restricted to 2,000 HVGs selected from
+      concatenated target and query cells
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 2000
+      evidence: &id006
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id006
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id006
+    details: library-size-normalized log-transformed expression; evaluation restricted to 2,000 HVGs selected from
+      concatenated target and query cells
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: separate observed and predicted absolute-LFC rankings after DE calling
+    k: 2000
+    de_definition:
+      method: wilcoxon_rank_sum
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: both
+      ranking_basis: effect_size
+      top_k: 2000
+      top_k_rule: fixed
+      details: separate observed and predicted absolute-LFC rankings after DE calling
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: DE Overlap Accuracy
+  metric_canonical: set_overlap_at_truth_size
+  ranking_equivalence_family: set-overlap-at-truth-size
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence: &id012
+  - evaluation_design
+  - metric_definitions
+  - dataset_construction
+  confidence: explicit
+  reference_details: synthetic controls generated from unperturbed prompt cells
+  response_transform: none
+  details: Intersection of the observed and predicted top-N DEG rankings divided by N, where N is the number of
+    observed DEGs; the exact final reduction is not fully specified.
+  de_definition:
+    method: wilcoxon_rank_sum
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: effect_size
+    evaluated_object: binary_calls
+    thresholds: []
+    applies_to: both
+    top_k: 2000
+    top_k_rule: fixed
+    ranking_details: separate observed and predicted absolute-LFC rankings after DE calling
+    details: separate observed and predicted absolute-LFC rankings after DE calling Intersection of the observed
+      and predicted top-N DEG rankings divided by N, where N is the number of observed DEGs; the exact final reduction
+      is not fully specified.
+- id: de_jaccard
+  contexts:
+  - dong_novel_cell_types
+  - op3_novel_cell_types
+  - dong_novel_donor_single_and_combination_cytokines
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 2000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-normalized log-transformed expression; evaluation restricted to 2,000 HVGs selected from
+      concatenated target and query cells
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 2000
+      evidence: &id007
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id007
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id007
+    details: library-size-normalized log-transformed expression; evaluation restricted to 2,000 HVGs selected from
+      concatenated target and query cells
+  comparison_features:
+    feature_set: HVG
+    details: top 2,000 HVGs selected from concatenated measured target and input-query cells
+    k: 2000
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Jaccard similarity
+  metric_canonical: jaccard
+  ranking_equivalence_family: jaccard
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence: &id013
+  - evaluation_design
+  - metric_definitions
+  - dataset_construction
+  confidence: explicit
+  reference_details: synthetic controls generated from unperturbed prompt cells
+  response_transform: none
+  details: Intersection over union of separately called predicted and observed DEG sets; the exact final reduction
+    is not fully specified.
+  de_definition:
+    method: wilcoxon_rank_sum
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: adjusted_p_value
+    evaluated_object: binary_calls
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    applies_to: both
+    top_k: 2000
+    top_k_rule: fixed
+    ranking_details: top 2,000 HVGs selected from concatenated measured target and input-query cells
+    details: top 2,000 HVGs selected from concatenated measured target and input-query cells Intersection over union
+      of separately called predicted and observed DEG sets; the exact final reduction is not fully specified.
+- id: de_precision_at_predicted_size
+  contexts:
+  - dong_novel_donor_single_and_combination_cytokines
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 2000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-normalized log-transformed expression; evaluation restricted to 2,000 HVGs selected from
+      concatenated target and query cells
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 2000
+      evidence: &id008
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id008
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id008
+    details: library-size-normalized log-transformed expression; evaluation restricted to 2,000 HVGs selected from
+      concatenated target and query cells
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: separate observed and predicted absolute-LFC rankings after DE calling
+    k: 2000
+    de_definition:
+      method: wilcoxon_rank_sum
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: both
+      ranking_basis: effect_size
+      top_k: 2000
+      top_k_rule: fixed
+      details: separate observed and predicted absolute-LFC rankings after DE calling
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: DE Precision-at-N
+  metric_canonical: set_overlap_at_n
+  ranking_equivalence_family: set-overlap-at-n
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence: &id014
+  - evaluation_design
+  - metric_definitions
+  - dataset_construction
+  confidence: explicit
+  reference_details: synthetic controls generated from unperturbed prompt cells
+  response_transform: none
+  details: Intersection of observed and predicted top-N DEG rankings divided by N, where N is the number of predicted
+    DEGs; used instead of cross-perturbation DEG-count Spearman in the seven-condition cross-study setting.
+  de_definition:
+    method: wilcoxon_rank_sum
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: effect_size
+    evaluated_object: binary_calls
+    thresholds: []
+    applies_to: both
+    top_k: 2000
+    top_k_rule: fixed
+    ranking_details: separate observed and predicted absolute-LFC rankings after DE calling
+    details: separate observed and predicted absolute-LFC rankings after DE calling Intersection of observed and
+      predicted top-N DEG rankings divided by N, where N is the number of predicted DEGs; used instead of cross-perturbation
+      DEG-count Spearman in the seven-condition cross-study setting.
+reporting_pipelines:
+- id: pearson_delta__reported
+  label: Reported Pearson Delta
+  inputs:
+  - pearson_delta
+  status: unresolved
+  evidence: *id009
+  confidence: explicit
+  details: Pearson correlation across genes between predicted and measured absolute pseudobulk expression changes
+    relative to their respective synthetic/control references. The exact final reduction across cell types, perturbations,
+    and prompt/query draws is not fully specified.
+  steps: []
+- id: de_lfc_spearman__reported
+  label: Reported DE Spearman LFC
+  inputs:
+  - de_lfc_spearman
+  status: unresolved
+  evidence: *id010
+  confidence: explicit
+  details: Per-condition Spearman correlation across observed significant genes between predicted and measured log-fold
+    changes; the exact final reduction is not fully specified.
+  steps: []
+- id: de_average_precision__reported
+  label: Reported PR-AUC
+  inputs:
+  - de_average_precision
+  status: unresolved
+  evidence: *id011
+  confidence: explicit
+  details: sklearn average_precision_score using observed DE status as the binary label and predicted -log10 p-values
+    as scores within the 2,000-HVG universe; the exact final reduction is not fully specified.
+  steps: []
+- id: de_overlap_at_truth_size__reported
+  label: Reported DE Overlap Accuracy
+  inputs:
+  - de_overlap_at_truth_size
+  status: unresolved
+  evidence: *id012
+  confidence: explicit
+  details: Intersection of the observed and predicted top-N DEG rankings divided by N, where N is the number of
+    observed DEGs; the exact final reduction is not fully specified.
+  steps: []
+- id: de_jaccard__reported
+  label: Reported Jaccard similarity
+  inputs:
+  - de_jaccard
+  status: unresolved
+  evidence: *id013
+  confidence: explicit
+  details: Intersection over union of separately called predicted and observed DEG sets; the exact final reduction
+    is not fully specified.
+  steps: []
+- id: de_precision_at_predicted_size__reported
+  label: Reported DE Precision-at-N
+  inputs:
+  - de_precision_at_predicted_size
+  status: unresolved
+  evidence: *id014
+  confidence: explicit
+  details: Intersection of observed and predicted top-N DEG rankings divided by N, where N is the number of predicted
+    DEGs; used instead of cross-perturbation DEG-count Spearman in the seven-condition cross-study setting.
+  steps: []

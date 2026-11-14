@@ -2,24 +2,27 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  buildCells, sortPapers, taskLabel, tierMatches, visibleIdentity, wideProtocol,
+  buildCells, sortPapers, taskLabel, tierMatches, visibleIdentity, wideProtocol, wideProtocolTitle,
 } from './model'
 import type { Paper, Protocol, ProtocolContext } from './types'
 
 function protocol(overrides: Partial<Protocol> = {}): Protocol {
   return {
     protocol_id: 'protocol-1', work_id: 'work-1', paper: 'paper-1', role: 'model_paper',
-    population: 'pbulk', centering: 'control_centered', reference_basis: 'control',
-    reference_details: '', feature_set: 'DEG-effect', feature_ranking: 'effect',
-    feature_k: '20', feature_k_bin: '1-50', space: 'GEX', space_method: '',
+    record_type: 'paper', coverage: '', reporting_tiers: 'main', contexts: 'context-1',
+    datasets: 'dataset-1', observed_representation: '', predicted_representation: '',
+    population: 'PBULK', centering: 'control-centered', reference_population: 'control',
+    reference_details: '', feature_set: 'DEG', feature_ranking_basis: 'effect', feature_details: '',
+    feature_k: '20', feature_k_bin: '1-50', feature_universe_set: '', feature_universe_k: '',
+    feature_universe_ranking: '', feature_de_definition: '', space: 'GEX',
     weighting: 'uniform', weight_source: '', weight_reference: '', weight_data: '',
     weight_transform: '', metric_family: 'centroid', metric_reported: 'Pearson',
-    metric_canonical: 'pearson', ranking_equivalence_family: 'pearson',
-    matrix_column: 'pearson | pbulk | control-centered | DEG-effect | 1-50 | GEX | uniform',
-    confidence: 'explicit', evidence_ids: '', normalization: '', evaluation_sampling: '',
-    response_transform: '', cross_perturbation_group: '', cross_perturbation_method: '',
-    de_object: '', de_evidence: '', de_calling: '', post_metric_status: '',
-    post_metric_summary: '', details: '', ...overrides,
+    metric_canonical: 'pearson', ranking_equivalence_family: 'pearson', wide_display_family: 'pearson',
+    matrix_column: 'PBULK__GEX__control-centered__DEG-effect-1-50__uniform__pearson',
+    confidence: 'explicit', evidence_ids: '', evaluation_sampling: '',
+    cross_perturbation_group: '', cross_perturbation_method: '', de_definition: '',
+    code_review_outcome: 'no_verifiable_code', code_review_evidence_ids: '',
+    code_review_details: '', details: '', ...overrides,
   }
 }
 
@@ -35,14 +38,17 @@ function context(overrides: Partial<ProtocolContext> = {}): ProtocolContext {
 }
 
 describe('wide protocol model', () => {
-  it('collapses DEG ranking variants only in the visible identity', () => {
+  it('uses the reviewed build-time display identity without frontend reinterpretation', () => {
     const value = protocol()
-    expect(visibleIdentity(value)).toContain(' | DEG | ')
-    expect(value.matrix_column).toContain('DEG-effect')
+    expect(visibleIdentity(value)).toBe(value.matrix_column)
   })
 
   it('never assigns a top-K bin to all-gene protocols', () => {
     expect(wideProtocol(protocol({ feature_set: 'All', feature_k_bin: '>1000' })).size).toBe('N/A')
+  })
+
+  it('renders a readable display-bin title without exposing the internal matrix key', () => {
+    expect(wideProtocolTitle(protocol())).toBe('Pearson · PBULK · Control-Centered · DEG (1-50) · GEX')
   })
 
   it('keeps main and supplementary tier semantics distinct', () => {
@@ -54,7 +60,7 @@ describe('wide protocol model', () => {
 
   it('merges atomic records into one paper-by-visible-protocol cell', () => {
     const first = protocol()
-    const second = protocol({ protocol_id: 'protocol-2', feature_set: 'DEG-significance' })
+    const second = protocol({ protocol_id: 'protocol-2', feature_ranking_basis: 'significance' })
     const cells = buildCells(
       [context(), context({ protocol_context_id: 'context-2', protocol_id: 'protocol-2' })],
       new Map([[first.protocol_id, first], [second.protocol_id, second]]),
@@ -92,8 +98,8 @@ describe('exported public snapshot', () => {
   const protocols = JSON.parse(readFileSync(resolve(dataRoot, 'protocols.json'), 'utf8')) as Protocol[]
   const contexts = JSON.parse(readFileSync(resolve(dataRoot, 'contexts.json'), 'utf8')) as ProtocolContext[]
 
-  it('contains the six curated competitions', () => {
-    expect(papers.filter((paper) => paper.publication_role === 'competition')).toHaveLength(6)
+  it('contains the five challenge records in the audited v3 database', () => {
+    expect(papers.filter((paper) => paper.publication_role === 'competition')).toHaveLength(5)
     expect(papers.filter((paper) => paper.publication_role === 'competition').every((paper) => paper.year)).toBe(true)
   })
 

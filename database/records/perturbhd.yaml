@@ -1,0 +1,1831 @@
+paper:
+  work_id: lit_01M5Y5BQYZJVFK7MCF85C2P00J
+  citekey: perturbhd
+  role: independent_benchmark
+  record_type: paper
+coverage: complete_reported_regression_and_discovery_protocols_on_four_crispri_screens
+contexts:
+- id: four_crispri_screens_unseen_gene
+  datasets:
+  - replogle_k562_essential
+  - replogle_rpe1_essential
+  - nadig2025_hepg2
+  - nadig2025_jurkat
+  perturbation_modality: single_gene
+  generalization_target: unseen_perturbation
+  evidence:
+  - dataset_design
+  - split_design
+  details: Three random perturbation-disjoint splits per dataset, each holding out 25% of perturbation identities.
+    The overlapping K562 genome-wide screen is used only as an experimental replicate for K562 essential, not as
+    another prediction task.
+evidence:
+- id: dataset_design
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.04.23.719015v1
+  document_sha256: 91f7e3e2dfd5777a8d31549f1553272292915770282ac2e5a97b436dc5b4521d
+  line_start: 77
+  line_end: 83
+  locator: Methods, Perturb-seq datasets and preprocessing
+  excerpt: We uniformly processed four CRISPRi Perturb-seq screens ... K562 essential, RPE1 essential, HepG2 essential,
+    and Jurkat essential ... Counts were normalized to 10,000 counts per cell, log1p transformed, and filtered to
+    ... 5,000 highly variable genes.
+  interpretation: Establishes the four concrete single-gene datasets, expression preprocessing, and control-centered
+    effect-size construction; K562 genome-wide is explicitly a replicate for K562 essential.
+- id: split_design
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.04.23.719015v1
+  document_sha256: 91f7e3e2dfd5777a8d31549f1553272292915770282ac2e5a97b436dc5b4521d
+  line_start: 85
+  line_end: 88
+  locator: Methods, Perturb-seq models
+  excerpt: The mean baseline was defined to predict that all perturbations have the same effect, equivalent to the
+    mean effect size vector across training perturbations. All models were fit and evaluated over three random data
+    splits (25% of perturbations held-out as test set).
+  interpretation: Establishes unseen-perturbation evaluation, three split seeds, and the training-perturbation-mean
+    reference predictor.
+- id: regression_metrics
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.04.23.719015v1
+  document_sha256: 91f7e3e2dfd5777a8d31549f1553272292915770282ac2e5a97b436dc5b4521d
+  line_start: 90
+  line_end: 92
+  locator: Methods, Regression and retrieval metrics
+  excerpt: We evaluated mean absolute error (MAE), mean squared error (MSE), and Pearson correlation ... across
+    all 5,000 gene phenotypes per test perturbation ... 'top 100' variants ... Systema correlation variants subtract
+    the average observed perturbation effect vector in the training set.
+  interpretation: 'Defines the eight reported raw regression protocols: three metrics over all or top-100 genes
+    plus two Systema Pearson variants.'
+- id: regression_metric_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: packages/perturb-hd/src/perturb_hd/regression.py
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/packages/perturb-hd/src/perturb_hd/regression.py#L48-L97
+  excerpt: "    # --- Compute metrics for each group × topk × reference combination ---\n    results = defaultdict(list)\n\
+    \    for key, curr in df.groupby(pred_unit, observed=True):\n        results[pred_unit].append(key)\n      \
+    \  for k in topk_values:\n            topk_suffix = f\"_top{k}\" if k != -1 else \"\"\n            for variant_suffix\
+    \ in variant_suffixes:\n                # Column names follow the pattern: {metric}[_systema][_top{k}]\n   \
+    \             metrics = _compute_metrics(curr, k, systema=variant_suffix == \"_systema\")\n                for\
+    \ metric, value in metrics.items():\n                    results[f\"{metric}{variant_suffix}{topk_suffix}\"\
+    ].append(value)\n\n    return pd.DataFrame(results)\n\ndef _compute_metrics(group_df: pd.DataFrame, k: int,\
+    \ systema: bool = False):\n    y_hat = group_df[\"effect_pred\"]\n    y = group_df[\"effect\"]\n\n    # Subtract\
+    \ the per-gene reference baseline from both y and y_hat before\n    # computing metrics. This removes systematic\
+    \ effects shared across perts,\n    # leaving only the signal specific to each prediction.\n    if systema:\n\
+    \        ref = group_df[\"effect_ref\"]\n        y_hat = y_hat - ref\n        y = y - ref\n\n    # Restrict\
+    \ to the k genes with the largest absolute effects. For systema metrics,\n    # this filters on the reference-adjusted\
+    \ observed effect so topk reflects the\n    # most informative genes in the same space as the metrics.\n   \
+    \ if k != -1:\n        group_df = (\n            group_df.assign(abs_effect=y.abs())\n            .sort_values(\"\
+    abs_effect\", ascending=False)\n            .head(k)\n        )\n        mask = group_df.index\n        y_hat\
+    \ = y_hat.loc[mask]\n        y = y.loc[mask]\n\n    resid = y - y_hat\n    with warnings.catch_warnings():\n\
+    \        warnings.simplefilter(\"ignore\", ConstantInputWarning)\n        corr: float = pearsonr(y_hat, y)[0]\n\
+    \    if pd.isna(corr) and y_hat.nunique() == 1:\n        corr = 0\n    return {\n        \"mae\": resid.abs().mean(),\n\
+    \        \"mse\": (resid ** 2).mean(),\n        \"corr\": corr,\n    }"
+  interpretation: Confirms per-perturbation MAE, MSE, and Pearson; observed absolute-effect top-100 selection; and
+    Systema centering before top-100 selection.
+- id: reported_metric_selection
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: analysis/notebooks/regression_metrics.ipynb
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/notebooks/regression_metrics.ipynb#L224-L255
+  excerpt: "metrics = [\"mae\", \"mae_top100\", \"mse\", \"mse_top100\", \"corr\", \"corr_top100\", \"corr_systema\"\
+    , \"corr_systema_top100\"]\nMETRIC_TITLES = {\n    \"mae\": \"MAE (↓)\",\n    \"mse\": \"MSE (↓)\",\n    \"\
+    corr\": \"Corr (↑)\",\n    \"corr_systema\": \"Corr Systema (↑)\",\n    \"mae_top100\": \"MAE\\\\n(Top 100)\
+    \ (↓)\",\n    \"mse_top100\": \"MSE\\\\n(Top 100) (↓)\",\n    \"corr_top100\": \"Corr\\\\n(Top 100) (↑)\",\n\
+    \    \"corr_systema_top100\": \"Corr Systema\\\\n(Top 100) (↑)\",\n}"
+  interpretation: Confirms that only Systema Pearson, not the helper's additionally computed Systema MAE/MSE columns,
+    enters the reported metric panel.
+- id: regression_metric_selection_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: analysis/notebooks/fig2_compare_metrics_hit_discovery.ipynb
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/notebooks/fig2_compare_metrics_hit_discovery.ipynb#L58-L65
+  excerpt: "REGRESSION_METRICS = [\n    \"mae\", \"mse\", \"corr\", \"corr_systema\",\n    \"mae_top100\", \"mse_top100\"\
+    , \"corr_top100\", \"corr_systema_top100\",\n]\n\nMODEL_COLORS = dict(zip(MODEL_DISPLAY_NAMES.values(), sns.color_palette(\"\
+    tab10\", len(MODEL_DISPLAY_NAMES))))\n\nMETRICS_TO_NORMALIZE = [m for m in REGRESSION_METRICS if m.startswith(\"\
+    mae\") or m.startswith(\"mse\") or m in (\"corr\", \"corr_top100\")]"
+  interpretation: Selects the eight reported regression metrics and the six non-Systema variants that undergo mean-baseline
+    division.
+- id: regression_perturbation_aggregation_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: analysis/notebooks/fig2_compare_metrics_hit_discovery.ipynb
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/notebooks/fig2_compare_metrics_hit_discovery.ipynb#L111-L129
+  excerpt: "# Load regression metrics (split_gem), average over perts then over seeds\nreg_df_split_gem = pd.read_parquet(cache_dir\
+    \ / \"analysis_data/regression_metrics/metrics-split_gem.pq\")\nreg_df_all_gem = pd.read_parquet(cache_dir /\
+    \ \"analysis_data/regression_metrics/metrics-all_gem.pq\")\n\nreg_df = pd.concat([\n    reg_df_all_gem[reg_df_all_gem[\"\
+    dataset\"] == \"replogle_k562_essential_full\"],\n    reg_df_split_gem[reg_df_split_gem[\"dataset\"] != \"replogle_k562_essential_full\"\
+    ],\n])\nreg_df = reg_df[reg_df[\"model\"].isin(MODEL_DISPLAY_NAMES)]\n\nreg_agg = (\n    reg_df\n    .drop(columns=[\"\
+    pert\", \"split_gem\"])\n    .groupby([\"dataset\", \"model\", \"seed\"])\n    .mean()\n    .reset_index()\n\
+    )\nreg_agg[\"model_name\"] = reg_agg[\"model\"].map(MODEL_DISPLAY_NAMES)\n# reg_agg"
+  interpretation: Computes equal means over perturbation rows separately within each dataset, model, and split seed.
+- id: regression_baseline_normalization_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: analysis/notebooks/fig2_compare_metrics_hit_discovery.ipynb
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/notebooks/fig2_compare_metrics_hit_discovery.ipynb#L176-L189
+  excerpt: "# Normalize metrics within each dataset+seed by the train_mean value\nmerged_norm = merged.copy()\n\
+    for dataset in DATASETS:\n    for seed in merged_norm[\"seed\"].unique():\n        baseline = merged_norm[\n\
+    \            (merged_norm[\"dataset\"] == dataset) &\n            (merged_norm[\"seed\"] == seed) &\n      \
+    \      (merged_norm[\"model\"] == \"train_mean\")\n        ]\n        assert baseline.shape[0] == 1\n      \
+    \  for metric in METRICS_TO_NORMALIZE:\n            baseline_val = baseline[metric].values[0]\n            mask\
+    \ = (merged_norm[\"dataset\"] == dataset) & (merged_norm[\"seed\"] == seed)\n            merged_norm.loc[mask,\
+    \ metric] = merged_norm.loc[mask, metric] / baseline_val"
+  interpretation: Divides selected metrics by the training-perturbation-mean predictor separately within every dataset
+    and split seed, without clipping or a zero/sign guard.
+- id: regression_seed_aggregation_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: analysis/notebooks/fig2_compare_metrics_hit_discovery.ipynb
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/notebooks/fig2_compare_metrics_hit_discovery.ipynb#L304-L312
+  excerpt: merged_norm_dset = merged_norm.drop(columns=["seed"]).groupby(["dataset", "model", "model_name"]).mean().reset_index()
+  interpretation: Computes the reported dataset-level value as an equal mean across split seeds after any baseline
+    normalization.
+- id: normalization_statement
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.04.23.719015v1
+  document_sha256: 91f7e3e2dfd5777a8d31549f1553272292915770282ac2e5a97b436dc5b4521d
+  line_start: 127
+  line_end: 129
+  locator: Extended Data Figure 3
+  excerpt: MAE, MSE, and correlation scores are normalized within datasets by dividing by the performance of the
+    mean baseline (Systema correlation is already defined such that train mean is always zero).
+  interpretation: Establishes the six mean-baseline-normalized regression variants and deliberate exclusion of Systema
+    correlation from this normalization.
+- id: discovery_definition
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.04.23.719015v1
+  document_sha256: 91f7e3e2dfd5777a8d31549f1553272292915770282ac2e5a97b436dc5b4521d
+  line_start: 94
+  line_end: 107
+  locator: Methods, PerturbHD and PerturbHD experiments
+  excerpt: Experiment prioritization is evaluated based on recall at experiment budget ... Experiment simulation
+    is evaluated based on maximum recall at a target empirical false discovery rate ... 50 gene sets corresponding
+    to expert-curated biological processes.
+  interpretation: Defines the two downstream discovery protocols, their thresholds and tie semantics, and the 50
+    Hallmark AUCell phenotypes over which results are averaged.
+- id: hit_prioritization_metric_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: packages/perturb-hd/src/perturb_hd/hit_discovery.py
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/packages/perturb-hd/src/perturb_hd/hit_discovery.py#L8-L61
+  excerpt: "def evaluate_hit_prioritization(pred: pd.DataFrame, label: pd.DataFrame, experiment_budgets: Iterable[float]):\n\
+    \    \"\"\"Evaluate hit prioritization via recall at varying experiment budgets.\n\n    Args:\n        pred:\
+    \ DataFrame with 'pert', 'pheno', and 'hit_score' columns (higher score = more likely to be a hit).\n      \
+    \  label: DataFrame with 'pert', 'pheno', and 'hit' (binary) columns.\n        experiment_budgets: Fractions\
+    \ of perts tested, e.g. [0.05, 0.1, 0.2].\n\n    Returns:\n        DataFrame with one row per (pheno, budget)\
+    \ pair and columns: pheno, target_budget,\n        budget, recall, total_perts, total_hits. budget is the realized\
+    \ fraction tested\n        (may differ from target_budget due to ceiling rounding). recall is the fraction of\n\
+    \        hits recovered at that budget, averaged over tied scores.\n    \"\"\"\n    _validate_pred_label(pred,\
+    \ label)\n    budgets_arr = np.array(experiment_budgets)\n    if not np.all((budgets_arr >= 0) & (budgets_arr\
+    \ <= 1)):\n        raise ValueError(\"experiment_budgets values must be in [0, 1]\")\n\n    df = pd.merge(label,\
+    \ pred, on=[\"pert\", \"pheno\"])\n    if df.empty:\n        raise ValueError(\"pred and label share no (pert,\
+    \ pheno) pairs\")\n    df[\"pheno\"] = df[\"pheno\"].astype(\"category\")\n\n    results = defaultdict(list)\n\
+    \n    for pheno, curr in tqdm(df.groupby(\"pheno\", observed=True)):\n        curr = curr.sort_values(\"hit_score\"\
+    , ascending=False)\n        n = len(curr)\n        total_hits = curr[\"hit\"].to_numpy(dtype=float).sum()\n\
+    \        if total_hits == 0:\n            warnings.warn(f\"Phenotype {pheno!r} has no hits; recall is undefined.\"\
+    )\n\n        # Average over tie permutations: replace each tied item's hit value with\n        # the mean hit\
+    \ rate of its tie group, giving the expected cumulative sum.\n        hit_avg = curr.groupby(\"hit_score\")[\"\
+    hit\"].transform(\"mean\").to_numpy(dtype=float)\n        recall = np.cumsum(hit_avg) / total_hits\n\n     \
+    \   # k = number of perts tested; recall[k-1] = recall after testing k items.\n        # k=0 (budget=0) is handled\
+    \ separately to avoid numpy's negative index wrap-around.\n        # ceil -> want 1% budget of 50 to be testing\
+    \ 1 item instead of zero\n        k = np.minimum(np.ceil(budgets_arr * n).astype(int), n)\n        budget_indices\
+    \ = np.clip(k - 1, 0, n - 1)\n        recall_at_budget = np.where(k > 0, recall[budget_indices], 0.0)\n\n  \
+    \      results[\"pheno\"].extend([pheno] * len(budgets_arr))\n        results[\"target_budget\"].extend(budgets_arr.tolist())\n\
+    \        results[\"budget\"].extend((k / n).tolist())\n        results[\"recall\"].extend(recall_at_budget.tolist())\n\
+    \        results[\"total_perts\"].extend([n] * len(budgets_arr))\n        results[\"total_hits\"].extend([total_hits]\
+    \ * len(budgets_arr))\n\n    results = pd.DataFrame(results)\n    return results"
+  interpretation: Confirms ceiling-rounded experimental budgets and expected recall under tied prioritization scores.
+- id: hit_simulation_metric_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: packages/perturb-hd/src/perturb_hd/hit_discovery.py
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/packages/perturb-hd/src/perturb_hd/hit_discovery.py#L63-L164
+  excerpt: "def evaluate_hit_simulation(pred: pd.DataFrame, label: pd.DataFrame, target_fdrs: Iterable[float], tie_n_mc_samples:\
+    \ int = 100, seed: int = 0):\n    \"\"\"Evaluate hit simulation via recall at varying empirical FDRs, averaging\
+    \ over tie permutations. Assesses best-case performance\n    for the provided hit scores when FDR is below target_fdr\
+    \ for each trial.\n\n    Ties in hit_score are handled by averaging recall@FDR over Monte Carlo random\n   \
+    \ permutations of tied items, giving an unbiased estimate of expected performance.\n\n    Args:\n        pred:\
+    \ DataFrame with 'pert', 'pheno', and 'hit_score' columns (higher score = more likely to be a hit).\n      \
+    \  label: DataFrame with 'pert', 'pheno', and 'hit' (binary) columns.\n        target_fdrs: FDR operating points,\
+    \ e.g. [0.05, 0.1, 0.2].\n        tie_n_mc_samples: Number of random permutations of tied items to average over.\n\
+    \        seed: Random seed for reproducibility.\n\n    Returns:\n        DataFrame with one row per (pheno,\
+    \ target_fdr) pair and columns: pheno, target_fdr,\n        realized_fdr, recall, n_selected, total_perts, total_hits.\
+    \ realized_fdr is NaN\n        when no selection threshold satisfies the target FDR. Phenotypes with no hits\
+    \ are\n        skipped and absent from the result.\n    \"\"\"\n    _validate_pred_label(pred, label)\n    target_fdr_arr\
+    \ = np.array(target_fdrs)\n    if not np.all((target_fdr_arr >= 0) & (target_fdr_arr <= 1)):\n        raise\
+    \ ValueError(\"target_fdrs values must be in [0, 1]\")\n\n    if tie_n_mc_samples < 1:\n        raise ValueError(\"\
+    tie_n_mc_samples must be at least 1\")\n\n    df = pd.merge(label, pred, on=[\"pert\", \"pheno\"])\n    if df.empty:\n\
+    \        raise ValueError(\"pred and label share no (pert, pheno) pairs\")\n    df[\"pheno\"] = df[\"pheno\"\
+    ].astype(\"category\")\n\n    results = defaultdict(list)\n    rng = np.random.default_rng(seed)\n\n    for\
+    \ pheno, curr in tqdm(df.groupby(\"pheno\", observed=True)):\n        curr = curr.sort_values(\"hit_score\"\
+    , ascending=False)\n        n = len(curr)\n        hits = curr[\"hit\"].to_numpy(dtype=float)\n        total_hits\
+    \ = hits.sum()\n        if total_hits == 0:\n            warnings.warn(f\"Phenotype {pheno!r} has no hits; skipping.\"\
+    )\n            continue\n        positions = np.arange(n) + 1  # denominator for FDR, invariant across permutations\n\
+    \n        # Identify tie groups: positions sharing the same hit_score.\n        scores = curr[\"hit_score\"\
+    ].to_numpy()\n        _, inverse, counts = np.unique(scores, return_inverse=True, return_counts=True)\n    \
+    \    tie_groups = [np.where(inverse == i)[0] for i in range(len(counts)) if counts[i] > 1]\n\n        if len(tie_groups)\
+    \ == 0:\n            recall = np.cumsum(hits) / total_hits\n            # FDR = (# non-hits in top k) / k. Note\
+    \ FDR is non-monotone: a hit can\n            # cause it to drop, so we take the max recall over all positions\
+    \ satisfying\n            # the constraint rather than stopping at the first crossing.\n            fdr = np.cumsum(1\
+    \ - hits) / positions\n            fdr_mask = fdr[:, None] <= target_fdr_arr[None, :]\n            recall_values\
+    \ = np.where(fdr_mask, recall[:, None], 0).max(axis=0)\n            # Realized FDR: fdr at the best-k position\
+    \ (last valid position, since\n            # recall is non-decreasing). NaN when no position satisfies the constraint.\n\
+    \            any_valid = fdr_mask.any(axis=0)\n            last_valid_idx = n - 1 - np.argmax(fdr_mask[::-1,\
+    \ :], axis=0)\n            realized_fdr_values = np.where(any_valid, fdr[last_valid_idx], float(\"nan\"))\n\
+    \            n_selected_values = np.where(any_valid, last_valid_idx + 1, 0)\n        else:\n            recall_acc\
+    \ = np.zeros(len(target_fdr_arr))\n            realized_fdr_acc = np.zeros(len(target_fdr_arr))\n          \
+    \  n_selected_acc = np.zeros(len(target_fdr_arr))\n            valid_count = np.zeros(len(target_fdr_arr))\n\
+    \            for _ in range(tie_n_mc_samples):\n                perm_hits = hits.copy()\n                for\
+    \ idx in tie_groups:\n                    perm_hits[idx] = rng.permutation(hits[idx])\n\n                recall\
+    \ = np.cumsum(perm_hits) / total_hits\n                fdr = np.cumsum(1 - perm_hits) / positions\n\n      \
+    \          fdr_mask = fdr[:, None] <= target_fdr_arr[None, :]\n                recall_acc += np.where(fdr_mask,\
+    \ recall[:, None], 0).max(axis=0)\n\n                any_valid = fdr_mask.any(axis=0)\n                last_valid_idx\
+    \ = n - 1 - np.argmax(fdr_mask[::-1, :], axis=0)\n                realized_fdr_acc += np.where(any_valid, fdr[last_valid_idx],\
+    \ 0)\n                n_selected_acc += np.where(any_valid, last_valid_idx + 1, 0)\n                valid_count\
+    \ += any_valid.astype(float)\n\n            recall_values = recall_acc / tie_n_mc_samples\n            with\
+    \ np.errstate(invalid=\"ignore\", divide=\"ignore\"):\n                realized_fdr_values = np.where(valid_count\
+    \ > 0, realized_fdr_acc / valid_count, float(\"nan\"))\n                n_selected_values = np.where(valid_count\
+    \ > 0, n_selected_acc / valid_count, 0)\n\n        results[\"pheno\"].extend([pheno] * len(target_fdr_arr))\n\
+    \        results[\"target_fdr\"].extend(target_fdr_arr.tolist())\n        results[\"realized_fdr\"].extend(realized_fdr_values.tolist())\n\
+    \        results[\"recall\"].extend(recall_values.tolist())\n        results[\"n_selected\"].extend(n_selected_values.tolist())\n\
+    \        results[\"total_perts\"].extend([n] * len(target_fdr_arr))\n        results[\"total_hits\"].extend([total_hits]\
+    \ * len(target_fdr_arr))\n\n    results = pd.DataFrame(results)\n    return results"
+  interpretation: Takes maximum recall across empirical-FDR-valid cutoffs, averages over 100 random within-tie permutations
+    by default, skips no-hit phenotypes, and records missing realized FDR when no cutoff satisfies the constraint.
+- id: discovery_phenotype_aggregation_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: analysis/notebooks/fig1_hit_discovery.ipynb
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/notebooks/fig1_hit_discovery.ipynb#L87-L109
+  excerpt: "def get_prio_sumstats_at_budget(df, target_budget, dataset, split_gem, ascending):\n    curr = df\n\
+    \    curr = curr[curr[\"dataset\"] == dataset]\n    curr = curr[curr[\"split_gem\"] == split_gem]\n    curr\
+    \ = curr[curr[\"ascending\"] == ascending]\n    curr = curr[curr[\"target_budget\"] == target_budget]\n    curr\
+    \ = curr.groupby([\"model\", \"seed\"])[[\"budget\", \"recall\"]].mean()\n    curr = curr.reset_index()\n  \
+    \  curr[\"model_name\"] = curr[\"model\"].replace(MODEL_DISPLAY_NAMES)\n    curr[\"pipeline\"] = curr[\"model\"\
+    ].str.split(\"-\").str[1]\n    return curr\n\ndef get_sim_sumstats_at_fdr(df, target_fdr, dataset, split_gem,\
+    \ ascending):\n    curr = df\n    curr = curr[curr[\"dataset\"] == dataset]\n    curr = curr[curr[\"split_gem\"\
+    ] == split_gem]\n    curr = curr[curr[\"ascending\"] == ascending]\n    curr = curr[curr[\"target_fdr\"] ==\
+    \ target_fdr]\n    curr = curr.groupby([\"model\", \"seed\"])[[\"target_fdr\", \"recall\"]].mean()\n    curr\
+    \ = curr.reset_index()\n    curr[\"model_name\"] = curr[\"model\"].replace(MODEL_DISPLAY_NAMES)\n    curr[\"\
+    pipeline\"] = curr[\"model\"].str.split(\"-\").str[1]\n    return curr"
+  interpretation: Computes equal means across phenotype rows within each model and split seed after selecting a
+    dataset and target operating point.
+- id: discovery_seed_aggregation_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: analysis/notebooks/fig1_hit_discovery.ipynb
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/notebooks/fig1_hit_discovery.ipynb#L335-L346
+  excerpt: "def make_table(df, sumstat_fn, sumstat_kwargs):\n    rows = []\n    for dataset in DATASETS:\n     \
+    \   split_gem = dataset != \"replogle_k562_essential_full\"\n        curr = sumstat_fn(df, **sumstat_kwargs,\
+    \ dataset=dataset, split_gem=split_gem, ascending=False)\n        curr = curr[curr[\"model\"].isin(MODEL_DISPLAY_NAMES)]\n\
+    \        means = curr.groupby(\"model_name\")[\"recall\"].mean()"
+  interpretation: Computes an equal mean across split seeds for each model's dataset-level reported recall.
+- id: regression_input_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: analysis/scripts/04_evaluate/regression/01_regression_metrics.py
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/scripts/04_evaluate/regression/01_regression_metrics.py#L38-L65
+  excerpt: |
+    target = data["target"].copy().rename(columns={"mean_diff": "effect"})
+    target = target[target["split"] == "test"]
+
+    ref = data["train_mean"][["pheno", "mean_diff"]].drop_duplicates("pheno")
+    ref = ref.rename(columns={"mean_diff": "effect"})
+
+    results = []
+    for model in data:
+        pred = data[model].rename(columns={"mean_diff": "effect"})
+        pred = pred[pred["split"] == "test"]
+
+        result = evaluate_regression(pred, target, pred_unit=pred_unit, topk=[-1, 100], reference_effect=ref)
+  interpretation: Passes precomputed condition-level observed and predicted mean-difference effects to the evaluator.
+- id: aucell_construction_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: analysis/scripts/01_preprocess_data/perturbseq/07_save_aucell.py
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/scripts/01_preprocess_data/perturbseq/07_save_aucell.py#L77-L115
+  excerpt: |
+    # cell level pathway activities estimated by AUCell
+    results = compute_aucell_scores(adata, gmt)
+    # compute average activity and average activity difference from controls
+    get_sumstat_df(results).to_parquet(outdir_sumstats / f"msigdb-{key}-sumstats.pq")
+
+    def compute_aucell_scores(adata, gmt):
+        exp = adata.to_df()
+        results = aucell(exp, sigs, seed=0)
+        results["pert"] = adata.obs["gene"]
+        results["gem_group"] = adata.obs["gem_group"].astype(int)
+        return results
+  interpretation: Computes AUCell per cell before perturbation averaging and control subtraction.
+- id: hit_prediction_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: analysis/scripts/04_evaluate/hit_discovery/01_generate_aucell_preds.py
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/scripts/04_evaluate/hit_discovery/01_generate_aucell_preds.py#L109-L140
+  excerpt: |
+    pca = PCA(n_components=min(100, x_df_tr.shape[0], x_df_tr.shape[1]))
+    X_tr = pca.fit_transform(x_df_tr.to_numpy())
+    Y_tr = y_df_tr.to_numpy()
+    X_test = pca.transform(x_df_test.to_numpy())
+
+    import tabpfn
+    model = tabpfn.TabPFNRegressor()
+    pred_list = []
+    for i in tqdm(range(Y_tr.shape[1]), desc="TabPFN tasks"):
+        model.fit(X_tr, Y_tr[:, i])
+        pred_list.append(model.predict(X_test).squeeze())
+  interpretation: Fits up to 100 PCs on training prediction effects and one TabPFN regressor per phenotype.
+- id: hit_truth_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: packages/perturb-hd/src/perturb_hd/hit_discovery.py
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/packages/perturb-hd/src/perturb_hd/hit_discovery.py#L226-L250
+  excerpt: |
+    def is_hit(group):
+        n_hits = max(1, int(np.floor(top_frac * len(group))))
+        if ascending:
+            threshold = group.nsmallest(n_hits).max()
+            return group <= threshold
+        else:
+            threshold = group.nlargest(n_hits).min()
+            return group >= threshold
+
+    df["hit"] = df.groupby("pheno", observed=True)["effect"].transform(is_hit)
+  interpretation: Uses max(1, floor(2% of rows)) and includes every tie at the cutoff.
+protocols:
+- id: mae_all
+  contexts:
+  - four_crispri_screens_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id001
+      - dataset_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: non-targeting controls
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence: *id001
+    details: library-size-10000 + log1p + 5000 HVGs
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - regression_input_code
+    - regression_metric_code
+    details: Model-provided perturbation-level mean_diff on the control-referenced log-expression-effect scale.
+  comparison_features:
+    feature_set: HVG
+    k: 5000
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: MAE
+  metric_canonical: mae
+  ranking_equivalence_family: absolute-error
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - regression_metric_code
+    - regression_perturbation_aggregation_code
+    - regression_seed_aggregation_code
+    - reported_metric_selection
+    - regression_input_code
+  evidence:
+  - regression_metrics
+  - regression_metric_code
+  - reported_metric_selection
+  - dataset_design
+  - regression_input_code
+  confidence: code_backed
+  reference_details: non-targeting controls
+- id: mse_all
+  contexts:
+  - four_crispri_screens_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: non-targeting controls
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence: *id001
+    details: library-size-10000 + log1p + 5000 HVGs
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - regression_input_code
+    - regression_metric_code
+    details: Model-provided perturbation-level mean_diff on the control-referenced log-expression-effect scale.
+  comparison_features:
+    feature_set: HVG
+    k: 5000
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: MSE
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - regression_metric_code
+    - regression_perturbation_aggregation_code
+    - regression_seed_aggregation_code
+    - reported_metric_selection
+    - regression_input_code
+  evidence:
+  - regression_metrics
+  - regression_metric_code
+  - reported_metric_selection
+  - dataset_design
+  - regression_input_code
+  confidence: code_backed
+  reference_details: non-targeting controls
+- id: pearson_all
+  contexts:
+  - four_crispri_screens_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: non-targeting controls
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence: *id001
+    details: library-size-10000 + log1p + 5000 HVGs
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - regression_input_code
+    - regression_metric_code
+    details: Model-provided perturbation-level mean_diff on the control-referenced log-expression-effect scale.
+  comparison_features:
+    feature_set: HVG
+    k: 5000
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Pearson correlation
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - regression_metric_code
+    - regression_perturbation_aggregation_code
+    - regression_seed_aggregation_code
+    - reported_metric_selection
+    - regression_input_code
+  evidence:
+  - regression_metrics
+  - regression_metric_code
+  - reported_metric_selection
+  - dataset_design
+  - regression_input_code
+  confidence: code_backed
+  reference_details: non-targeting controls
+- id: mae_top100
+  contexts:
+  - four_crispri_screens_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: non-targeting controls
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence: *id001
+    details: library-size-10000 + log1p + 5000 HVGs
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - regression_input_code
+    - regression_metric_code
+    details: Model-provided perturbation-level mean_diff on the control-referenced log-expression-effect scale.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: largest absolute observed control-centered effect
+    k: 100
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: effect
+      top_k: 100
+      top_k_rule: fixed
+      details: largest absolute observed control-centered effect
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: MAE (Top 100)
+  metric_canonical: mae
+  ranking_equivalence_family: absolute-error
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - regression_metric_code
+    - regression_perturbation_aggregation_code
+    - regression_seed_aggregation_code
+    - reported_metric_selection
+    - regression_input_code
+  evidence:
+  - regression_metrics
+  - regression_metric_code
+  - reported_metric_selection
+  - dataset_design
+  - regression_input_code
+  confidence: code_backed
+  reference_details: non-targeting controls
+- id: mse_top100
+  contexts:
+  - four_crispri_screens_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: non-targeting controls
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence: *id001
+    details: library-size-10000 + log1p + 5000 HVGs
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - regression_input_code
+    - regression_metric_code
+    details: Model-provided perturbation-level mean_diff on the control-referenced log-expression-effect scale.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: largest absolute observed control-centered effect
+    k: 100
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: effect
+      top_k: 100
+      top_k_rule: fixed
+      details: largest absolute observed control-centered effect
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: MSE (Top 100)
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - regression_metric_code
+    - regression_perturbation_aggregation_code
+    - regression_seed_aggregation_code
+    - reported_metric_selection
+    - regression_input_code
+  evidence:
+  - regression_metrics
+  - regression_metric_code
+  - reported_metric_selection
+  - dataset_design
+  - regression_input_code
+  confidence: code_backed
+  reference_details: non-targeting controls
+- id: pearson_top100
+  contexts:
+  - four_crispri_screens_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: non-targeting controls
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence: *id001
+    details: library-size-10000 + log1p + 5000 HVGs
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - regression_input_code
+    - regression_metric_code
+    details: Model-provided perturbation-level mean_diff on the control-referenced log-expression-effect scale.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: largest absolute observed control-centered effect
+    k: 100
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: effect
+      top_k: 100
+      top_k_rule: fixed
+      details: largest absolute observed control-centered effect
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Pearson correlation (Top 100)
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - regression_metric_code
+    - regression_perturbation_aggregation_code
+    - regression_seed_aggregation_code
+    - reported_metric_selection
+    - regression_input_code
+  evidence:
+  - regression_metrics
+  - regression_metric_code
+  - reported_metric_selection
+  - dataset_design
+  - regression_input_code
+  confidence: code_backed
+  reference_details: non-targeting controls
+- id: systema_pearson_all
+  contexts:
+  - four_crispri_screens_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_design
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - dataset_design
+    - operation: subtract_reference
+      reference_population: control
+      details: non-targeting-control mean
+      evidence:
+      - dataset_design
+      - regression_input_code
+    - operation: subtract_reference
+      reference_population: training_perturbations
+      details: equal-weight mean of observed training-perturbation effects
+      evidence:
+      - regression_metric_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - dataset_design
+    - regression_input_code
+    - regression_metric_code
+    details: Observed control-centered effects are additionally centered on the observed training-effect mean.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps:
+    - operation: subtract_reference
+      reference_population: training_perturbations
+      details: same equal-weight observed training-effect mean used for the observed profile
+      evidence:
+      - regression_metric_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - regression_input_code
+    - regression_metric_code
+    details: Model-provided mean_diff effect centered on the observed training-perturbation mean.
+  comparison_features:
+    feature_set: HVG
+    k: 5000
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Corr Systema
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: training_perturbations
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - regression_metric_code
+    - regression_perturbation_aggregation_code
+    - regression_seed_aggregation_code
+    - reported_metric_selection
+    - regression_input_code
+  evidence:
+  - regression_metrics
+  - regression_metric_code
+  - reported_metric_selection
+  - dataset_design
+  - regression_input_code
+  confidence: code_backed
+  reference_details: equal-weight mean of observed training-perturbation effects
+- id: systema_pearson_top100
+  contexts:
+  - four_crispri_screens_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_design
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - dataset_design
+    - operation: subtract_reference
+      reference_population: control
+      details: non-targeting-control mean
+      evidence:
+      - dataset_design
+      - regression_input_code
+    - operation: subtract_reference
+      reference_population: training_perturbations
+      details: equal-weight mean of observed training-perturbation effects
+      evidence:
+      - regression_metric_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - dataset_design
+    - regression_input_code
+    - regression_metric_code
+    details: Observed control-centered effects are additionally centered on the observed training-effect mean.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps:
+    - operation: subtract_reference
+      reference_population: training_perturbations
+      details: same equal-weight observed training-effect mean used for the observed profile
+      evidence:
+      - regression_metric_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - regression_input_code
+    - regression_metric_code
+    details: Model-provided mean_diff effect centered on the observed training-perturbation mean.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: largest absolute observed pert-centered effect
+    k: 100
+    de_definition:
+      method: unknown
+      reference_population: training_perturbations
+      multiple_testing: unknown
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: effect
+      top_k: 100
+      top_k_rule: fixed
+      details: largest absolute observed pert-centered effect
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Corr Systema (Top 100)
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: training_perturbations
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - regression_metric_code
+    - regression_perturbation_aggregation_code
+    - regression_seed_aggregation_code
+    - reported_metric_selection
+    - regression_input_code
+  evidence:
+  - regression_metrics
+  - regression_metric_code
+  - reported_metric_selection
+  - dataset_design
+  - regression_input_code
+  confidence: code_backed
+  reference_details: equal-weight mean of observed training-perturbation effects
+- id: hit_prioritization_recall_budget_5pct
+  contexts:
+  - four_crispri_screens_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_design
+    - operation: embed
+      target_space: BIO
+      method: MSigDB Hallmark AUCell per cell with seed 0
+      evidence:
+      - aucell_construction_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - aucell_construction_code
+    - operation: subtract_reference
+      reference_population: control
+      details: non-targeting-control mean AUCell activity
+      evidence:
+      - aucell_construction_code
+    output:
+      population: PBULK
+      space: BIO
+    pipeline_completeness: complete
+    evidence:
+    - dataset_design
+    - aucell_construction_code
+    details: Hallmark AUCell activity is computed per cell before condition averaging and control subtraction.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps:
+    - operation: embed
+      target_space: PCA
+      method: up to 100 principal components fit on training prediction effects
+      evidence:
+      - hit_prediction_code
+    - operation: embed
+      target_space: BIO
+      method: phenotype-specific TabPFN regressor fit on observed training AUCell effects
+      evidence:
+      - hit_prediction_code
+    output:
+      population: PBULK
+      space: BIO
+    pipeline_completeness: complete
+    evidence:
+    - regression_input_code
+    - hit_prediction_code
+    details: Condition-level gene effects are projected with training-fit PCA and mapped to phenotype effects by
+      TabPFN.
+  comparison_features:
+    feature_set: Curated
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Recall at experiment budget = 5%
+  metric_canonical: recall_at_budget
+  ranking_equivalence_family: recall-at-budget
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - discovery_phenotype_aggregation_code
+    - discovery_seed_aggregation_code
+    - hit_prioritization_metric_code
+    - aucell_construction_code
+    - hit_prediction_code
+    - hit_truth_code
+  evidence:
+  - discovery_definition
+  - hit_prioritization_metric_code
+  - discovery_phenotype_aggregation_code
+  - discovery_seed_aggregation_code
+  - aucell_construction_code
+  - hit_prediction_code
+  - hit_truth_code
+  confidence: code_backed
+  reference_details: non-targeting controls
+  cross_perturbation_group: hit_retrieval
+  cross_perturbation_method: perturbation_hit_retrieval
+  hit_target: gene_set_upregulation
+  hit_truth_source: observed_test_data
+  hit_truth_score_method: aucell
+  hit_truth_resource: MSigDB Hallmark gene sets
+  hit_truth_rule: top_fraction
+  hit_truth_threshold: 'per phenotype: all rows tied at rank max(1, floor(0.02 * n_test))'
+  hit_truth_multiple_testing: not_applicable
+  details: For each pathway, true hits are the top 2% positive observed activity effects. Test the ceiling-rounded
+    top 5% of perturbations ranked by predicted hit score; ties use expected recall. Truth uses max(1, floor(2%
+    of test perturbations)) and includes every tie at the phenotype-specific cutoff.
+- id: hit_simulation_recall_fdr_20pct
+  contexts:
+  - four_crispri_screens_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_design
+    - operation: embed
+      target_space: BIO
+      method: MSigDB Hallmark AUCell per cell with seed 0
+      evidence:
+      - aucell_construction_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - aucell_construction_code
+    - operation: subtract_reference
+      reference_population: control
+      details: non-targeting-control mean AUCell activity
+      evidence:
+      - aucell_construction_code
+    output:
+      population: PBULK
+      space: BIO
+    pipeline_completeness: complete
+    evidence:
+    - dataset_design
+    - aucell_construction_code
+    details: Hallmark AUCell activity is computed per cell before condition averaging and control subtraction.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps:
+    - operation: embed
+      target_space: PCA
+      method: up to 100 principal components fit on training prediction effects
+      evidence:
+      - hit_prediction_code
+    - operation: embed
+      target_space: BIO
+      method: phenotype-specific TabPFN regressor fit on observed training AUCell effects
+      evidence:
+      - hit_prediction_code
+    output:
+      population: PBULK
+      space: BIO
+    pipeline_completeness: complete
+    evidence:
+    - regression_input_code
+    - hit_prediction_code
+    details: Condition-level gene effects are projected with training-fit PCA and mapped to phenotype effects by
+      TabPFN.
+  comparison_features:
+    feature_set: Curated
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Maximum recall at empirical FDR = 20%
+  metric_canonical: max_recall_at_empirical_fdr
+  ranking_equivalence_family: recall-at-fdr
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - discovery_phenotype_aggregation_code
+    - discovery_seed_aggregation_code
+    - hit_simulation_metric_code
+    - aucell_construction_code
+    - hit_prediction_code
+    - hit_truth_code
+  evidence:
+  - discovery_definition
+  - hit_simulation_metric_code
+  - discovery_phenotype_aggregation_code
+  - discovery_seed_aggregation_code
+  - aucell_construction_code
+  - hit_prediction_code
+  - hit_truth_code
+  confidence: code_backed
+  reference_details: non-targeting controls
+  cross_perturbation_group: hit_retrieval
+  cross_perturbation_method: perturbation_hit_retrieval
+  hit_target: gene_set_upregulation
+  hit_truth_source: observed_test_data
+  hit_truth_score_method: aucell
+  hit_truth_resource: MSigDB Hallmark gene sets
+  hit_truth_rule: top_fraction
+  hit_truth_threshold: 'per phenotype: all rows tied at rank max(1, floor(0.02 * n_test))'
+  hit_truth_multiple_testing: not_applicable
+  details: For each pathway, report the largest recall among all ranked-list cutoffs with empirical FDR <=20%; average
+    over 100 random within-tie permutations before pathway and seed means. Truth uses max(1, floor(2% of test perturbations))
+    and includes every tie at the phenotype-specific cutoff.
+reporting_pipelines:
+- id: mae_all__reported
+  label: Reported MAE
+  inputs:
+  - mae_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - regression_perturbation_aggregation_code
+    confidence: code_backed
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_design
+    - regression_seed_aggregation_code
+    confidence: code_backed
+  evidence:
+  - regression_metric_code
+  - regression_metrics
+  - regression_perturbation_aggregation_code
+  - regression_seed_aggregation_code
+  - reported_metric_selection
+  - split_design
+  confidence: code_backed
+- id: mse_all__reported
+  label: Reported MSE
+  inputs:
+  - mse_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - regression_perturbation_aggregation_code
+    confidence: code_backed
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_design
+    - regression_seed_aggregation_code
+    confidence: code_backed
+  evidence:
+  - regression_metric_code
+  - regression_metrics
+  - regression_perturbation_aggregation_code
+  - regression_seed_aggregation_code
+  - reported_metric_selection
+  - split_design
+  confidence: code_backed
+- id: pearson_all__reported
+  label: Reported Pearson correlation
+  inputs:
+  - pearson_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - regression_perturbation_aggregation_code
+    confidence: code_backed
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_design
+    - regression_seed_aggregation_code
+    confidence: code_backed
+  evidence:
+  - regression_metric_code
+  - regression_metrics
+  - regression_perturbation_aggregation_code
+  - regression_seed_aggregation_code
+  - reported_metric_selection
+  - split_design
+  confidence: code_backed
+- id: mae_top100__reported
+  label: Reported MAE (Top 100)
+  inputs:
+  - mae_top100
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - regression_perturbation_aggregation_code
+    confidence: code_backed
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_design
+    - regression_seed_aggregation_code
+    confidence: code_backed
+  evidence:
+  - regression_metric_code
+  - regression_metrics
+  - regression_perturbation_aggregation_code
+  - regression_seed_aggregation_code
+  - reported_metric_selection
+  - split_design
+  confidence: code_backed
+- id: mse_top100__reported
+  label: Reported MSE (Top 100)
+  inputs:
+  - mse_top100
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - regression_perturbation_aggregation_code
+    confidence: code_backed
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_design
+    - regression_seed_aggregation_code
+    confidence: code_backed
+  evidence:
+  - regression_metric_code
+  - regression_metrics
+  - regression_perturbation_aggregation_code
+  - regression_seed_aggregation_code
+  - reported_metric_selection
+  - split_design
+  confidence: code_backed
+- id: pearson_top100__reported
+  label: Reported Pearson correlation (Top 100)
+  inputs:
+  - pearson_top100
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - regression_perturbation_aggregation_code
+    confidence: code_backed
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_design
+    - regression_seed_aggregation_code
+    confidence: code_backed
+  evidence:
+  - regression_metric_code
+  - regression_metrics
+  - regression_perturbation_aggregation_code
+  - regression_seed_aggregation_code
+  - reported_metric_selection
+  - split_design
+  confidence: code_backed
+- id: systema_pearson_all__reported
+  label: Reported Corr Systema
+  inputs:
+  - systema_pearson_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - regression_perturbation_aggregation_code
+    confidence: code_backed
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_design
+    - regression_seed_aggregation_code
+    confidence: code_backed
+  evidence:
+  - regression_metric_code
+  - regression_metrics
+  - regression_perturbation_aggregation_code
+  - regression_seed_aggregation_code
+  - reported_metric_selection
+  - split_design
+  confidence: code_backed
+- id: systema_pearson_top100__reported
+  label: Reported Corr Systema (Top 100)
+  inputs:
+  - systema_pearson_top100
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - regression_perturbation_aggregation_code
+    confidence: code_backed
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_design
+    - regression_seed_aggregation_code
+    confidence: code_backed
+  evidence:
+  - regression_metric_code
+  - regression_metrics
+  - regression_perturbation_aggregation_code
+  - regression_seed_aggregation_code
+  - reported_metric_selection
+  - split_design
+  confidence: code_backed
+- id: normalized_mae_all__reported
+  label: Reported mean-baseline-normalized MAE
+  inputs:
+  - mae_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - regression_perturbation_aggregation_code
+    confidence: code_backed
+  - operation: baseline_normalization
+    reference_scope:
+    - dataset
+    - other
+    negative_reference: training_perturbation_mean
+    formula: ratio_to_baseline
+    orientation: lower_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    evidence:
+    - normalization_statement
+    - regression_metric_selection_code
+    - regression_baseline_normalization_code
+    confidence: code_backed
+    details: Within each dataset and split seed, divide the model's perturbation-mean metric by the corresponding
+      training-perturbation-mean predictor score.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_design
+    - regression_seed_aggregation_code
+    confidence: code_backed
+  evidence:
+  - normalization_statement
+  - regression_baseline_normalization_code
+  - regression_metric_selection_code
+  - regression_metrics
+  - regression_perturbation_aggregation_code
+  - regression_seed_aggregation_code
+  - split_design
+  confidence: code_backed
+- id: normalized_mse_all__reported
+  label: Reported mean-baseline-normalized MSE
+  inputs:
+  - mse_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - regression_perturbation_aggregation_code
+    confidence: code_backed
+  - operation: baseline_normalization
+    reference_scope:
+    - dataset
+    - other
+    negative_reference: training_perturbation_mean
+    formula: ratio_to_baseline
+    orientation: lower_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    evidence:
+    - normalization_statement
+    - regression_metric_selection_code
+    - regression_baseline_normalization_code
+    confidence: code_backed
+    details: Within each dataset and split seed, divide the model's perturbation-mean metric by the corresponding
+      training-perturbation-mean predictor score.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_design
+    - regression_seed_aggregation_code
+    confidence: code_backed
+  evidence:
+  - normalization_statement
+  - regression_baseline_normalization_code
+  - regression_metric_selection_code
+  - regression_metrics
+  - regression_perturbation_aggregation_code
+  - regression_seed_aggregation_code
+  - split_design
+  confidence: code_backed
+- id: normalized_mae_top100__reported
+  label: Reported mean-baseline-normalized MAE (Top 100)
+  inputs:
+  - mae_top100
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - regression_perturbation_aggregation_code
+    confidence: code_backed
+  - operation: baseline_normalization
+    reference_scope:
+    - dataset
+    - other
+    negative_reference: training_perturbation_mean
+    formula: ratio_to_baseline
+    orientation: lower_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    evidence:
+    - normalization_statement
+    - regression_metric_selection_code
+    - regression_baseline_normalization_code
+    confidence: code_backed
+    details: Within each dataset and split seed, divide the model's perturbation-mean metric by the corresponding
+      training-perturbation-mean predictor score.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_design
+    - regression_seed_aggregation_code
+    confidence: code_backed
+  evidence:
+  - normalization_statement
+  - regression_baseline_normalization_code
+  - regression_metric_selection_code
+  - regression_metrics
+  - regression_perturbation_aggregation_code
+  - regression_seed_aggregation_code
+  - split_design
+  confidence: code_backed
+- id: normalized_mse_top100__reported
+  label: Reported mean-baseline-normalized MSE (Top 100)
+  inputs:
+  - mse_top100
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - regression_perturbation_aggregation_code
+    confidence: code_backed
+  - operation: baseline_normalization
+    reference_scope:
+    - dataset
+    - other
+    negative_reference: training_perturbation_mean
+    formula: ratio_to_baseline
+    orientation: lower_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    evidence:
+    - normalization_statement
+    - regression_metric_selection_code
+    - regression_baseline_normalization_code
+    confidence: code_backed
+    details: Within each dataset and split seed, divide the model's perturbation-mean metric by the corresponding
+      training-perturbation-mean predictor score.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_design
+    - regression_seed_aggregation_code
+    confidence: code_backed
+  evidence:
+  - normalization_statement
+  - regression_baseline_normalization_code
+  - regression_metric_selection_code
+  - regression_metrics
+  - regression_perturbation_aggregation_code
+  - regression_seed_aggregation_code
+  - split_design
+  confidence: code_backed
+- id: normalized_pearson_all__reported
+  label: Reported mean-baseline-normalized Pearson correlation
+  inputs:
+  - pearson_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - regression_perturbation_aggregation_code
+    confidence: code_backed
+  - operation: baseline_normalization
+    reference_scope:
+    - dataset
+    - other
+    negative_reference: training_perturbation_mean
+    formula: ratio_to_baseline
+    orientation: higher_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    evidence:
+    - normalization_statement
+    - regression_metric_selection_code
+    - regression_baseline_normalization_code
+    confidence: code_backed
+    details: Within each dataset and split seed, divide the model's perturbation-mean correlation by the corresponding
+      training-perturbation-mean predictor correlation; the released notebook applies no zero or sign guard to the
+      denominator.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_design
+    - regression_seed_aggregation_code
+    confidence: code_backed
+  evidence:
+  - normalization_statement
+  - regression_baseline_normalization_code
+  - regression_metric_selection_code
+  - regression_metrics
+  - regression_perturbation_aggregation_code
+  - regression_seed_aggregation_code
+  - split_design
+  confidence: code_backed
+- id: normalized_pearson_top100__reported
+  label: Reported mean-baseline-normalized Pearson correlation (Top 100)
+  inputs:
+  - pearson_top100
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - regression_perturbation_aggregation_code
+    confidence: code_backed
+  - operation: baseline_normalization
+    reference_scope:
+    - dataset
+    - other
+    negative_reference: training_perturbation_mean
+    formula: ratio_to_baseline
+    orientation: higher_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    evidence:
+    - normalization_statement
+    - regression_metric_selection_code
+    - regression_baseline_normalization_code
+    confidence: code_backed
+    details: Within each dataset and split seed, divide the model's perturbation-mean correlation by the corresponding
+      training-perturbation-mean predictor correlation; the released notebook applies no zero or sign guard to the
+      denominator.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_design
+    - regression_seed_aggregation_code
+    confidence: code_backed
+  evidence:
+  - normalization_statement
+  - regression_baseline_normalization_code
+  - regression_metric_selection_code
+  - regression_metrics
+  - regression_perturbation_aggregation_code
+  - regression_seed_aggregation_code
+  - split_design
+  confidence: code_backed
+- id: hit_prioritization_recall_budget_5pct__reported
+  label: Reported Recall at experiment budget = 5%
+  inputs:
+  - hit_prioritization_recall_budget_5pct
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - discovery_phenotype_aggregation_code
+    confidence: code_backed
+    details: Equal-weight mean across the 50 Hallmark pathway phenotypes within each split seed.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_design
+    - discovery_seed_aggregation_code
+    confidence: code_backed
+  evidence:
+  - discovery_definition
+  - discovery_phenotype_aggregation_code
+  - discovery_seed_aggregation_code
+  - hit_prioritization_metric_code
+  - split_design
+  confidence: code_backed
+- id: hit_simulation_recall_fdr_20pct__reported
+  label: Reported Maximum recall at empirical FDR = 20%
+  inputs:
+  - hit_simulation_recall_fdr_20pct
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - discovery_phenotype_aggregation_code
+    confidence: code_backed
+    details: Equal-weight mean across the 50 Hallmark pathway phenotypes within each split seed.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_design
+    - discovery_seed_aggregation_code
+    confidence: code_backed
+  evidence:
+  - discovery_definition
+  - discovery_phenotype_aggregation_code
+  - discovery_seed_aggregation_code
+  - hit_simulation_metric_code
+  - split_design
+  confidence: code_backed

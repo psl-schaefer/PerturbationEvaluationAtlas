@@ -11,36 +11,16 @@ export const ROLE_LABELS: Record<PublicationRole, string> = {
 export const ROLE_ORDER: PublicationRole[] = [
   'benchmark_paper', 'model_paper', 'competition',
 ]
-export const METRIC_GROUP_ORDER = [
-  'correlation', 'error', 'direction/classification', 'DE retrieval',
-  'distribution', 'identity retrieval', 'cross-perturbation', 'other',
+export const METRIC_FAMILY_ORDER = [
+  'Expression centroid', 'Marginal distribution', 'Joint distribution',
+  'Differential expression', 'Cell composition', 'Other',
 ]
-
-const ERROR_METRICS = new Set([
-  'MSE', 'MAE', 'R2', 'relative-mae', 'variance-relative-mae',
-  'skewness-relative-mae', 'excess-kurtosis-relative-mae',
-  'explained-variance', 'clipped-r2',
-])
-const CORRELATION_METRICS = new Set([
-  'pearson', 'pooled-pearson', 'spearman', 'cosine',
-  'concordance-correlation', 'correlation-unspecified',
-])
-const DIRECTION_METRICS = new Set([
-  'direction-agreement', 'opposite-direction-fraction', 'balanced-accuracy',
-  'class-f1', 'class-recall', 'class-precision', 'macro-f1', 'accuracy',
-])
-const DE_RETRIEVAL_METRICS = new Set([
-  'average-precision', 'pr-auc-trapezoidal', 'auprc', 'auroc', 'roc-auc',
-  'recall-at-k', 'topk-overlap', 'topk-precision', 'topk-recall',
-  'deg-identification-auprc', 'deg-identification-auroc',
-  'deg-set-intersection', 'deg-set-overlap', 'de-set-overlap-accuracy', 'jaccard',
-])
 
 export function splitIds(value: string): string[] {
   return value ? value.split(';').map((item) => item.trim()).filter(Boolean) : []
 }
 
-export function formatToken(value: string): string {
+export function formatToken(value = ''): string {
   return value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
@@ -66,59 +46,66 @@ export function tierMatches(value: string, tier: ReportingTier): boolean {
   return true
 }
 
-function visibleMetric(protocol: Protocol): string {
-  const value = protocol.matrix_column.split(' | ', 1)[0]
-  return value === 'r2' ? 'R2' : value
-}
-
 export function visibleIdentity(protocol: Protocol): string {
   return protocol.matrix_column
-    .replace(' | DEG-effect', ' | DEG')
-    .replace(' | DEG-significance', ' | DEG')
 }
 
 function visibleFeatureSet(value: string): string {
   return value === 'DEG-effect' || value === 'DEG-significance' ? 'DEG' : value
 }
 
-function referencePopulation(protocol: Protocol): string {
-  const value = (protocol.reference_basis || '').toLowerCase()
-  if (!value || value === 'none') return 'none'
-  if (value.includes('perturb') || value.includes('component')) return 'perturbations'
-  if (value.includes('control') || value.includes('untreated')) return 'controls'
-  return 'other'
+export function metricFamily(protocol: Protocol): string {
+  return ({
+    centroid: 'Expression centroid',
+    marginal_distribution: 'Marginal distribution',
+    joint_distribution: 'Joint distribution',
+    differential_expression: 'Differential expression',
+    composition: 'Cell composition',
+  } as Record<string, string>)[protocol.metric_family] ?? 'Other'
 }
 
-export function metricGroup(protocol: Protocol): string {
-  if (protocol.cross_perturbation_group) return 'cross-perturbation'
-  const metric = visibleMetric(protocol)
-  if (ERROR_METRICS.has(metric)) return 'error'
-  if (CORRELATION_METRICS.has(metric)) return 'correlation'
-  if (DIRECTION_METRICS.has(metric)) return 'direction/classification'
-  if (DE_RETRIEVAL_METRICS.has(metric)) return 'DE retrieval'
-  if (metric.includes('retrieval-rank')) return 'identity retrieval'
-  if (
-    protocol.metric_family === 'marginal_distribution' ||
-    protocol.metric_family === 'joint_distribution' ||
-    /(wasserstein|mmd|sinkhorn|energy|kl|nll)/i.test(metric)
-  ) return 'distribution'
-  return 'other'
+function deObject(protocol: Protocol): string {
+  if (!protocol.de_definition) return 'N/A'
+  try {
+    const value = JSON.parse(protocol.de_definition) as { evaluated_object?: string }
+    return ({
+      continuous_score: 'DE score', continuous_evidence: 'DE score', ranked_genes: 'DE ranking',
+      top_k_set: 'DEG set', binary_calls: 'DEG set', signed_classes: 'DEG direction',
+    } as Record<string, string>)[value.evaluated_object ?? ''] ?? 'Pending evidence review'
+  } catch {
+    return 'Pending evidence review'
+  }
 }
 
 export function wideProtocol(protocol: Protocol): WideProtocol {
   const featureSet = visibleFeatureSet(protocol.feature_set)
   return {
     id: visibleIdentity(protocol),
-    metricGroup: metricGroup(protocol),
-    metric: visibleMetric(protocol),
+    metricFamily: metricFamily(protocol),
+    metric: protocol.wide_display_family || protocol.metric_canonical,
     population: protocol.population,
-    referencePopulation: referencePopulation(protocol),
+    referencePopulation: formatToken(protocol.reference_population || 'none'),
     featureSet,
     size: featureSet === 'All' ? 'N/A' : (protocol.feature_k_bin || 'N/A'),
-    space: protocol.space,
+    space: protocol.space === 'FM' ? 'NLE' : protocol.space,
     weighting: protocol.weighting === 'uniform' ? 'uniform' : 'weighted',
+    deObject: deObject(protocol),
+    crossPerturbation: protocol.cross_perturbation_group
+      ? formatToken(protocol.cross_perturbation_group)
+      : 'Per condition',
     prevalence: 0,
   }
+}
+
+export function wideProtocolTitle(protocol: Protocol): string {
+  const wide = wideProtocol(protocol)
+  const feature = wide.size === 'N/A'
+    ? wide.featureSet
+    : `${wide.featureSet} (${wide.size})`
+  return [
+    formatToken(wide.metric), wide.population, formatToken(protocol.centering),
+    feature, wide.space,
+  ].filter(Boolean).join(' · ')
 }
 
 export function cellKey(paperId: string, wideProtocolId: string): string {
@@ -155,10 +142,18 @@ export function sortPapers(papers: Paper[]): Paper[] {
   })
 }
 
-export function sortWideProtocols(protocols: WideProtocol[]): WideProtocol[] {
-  const groupIndex = new Map(METRIC_GROUP_ORDER.map((group, index) => [group, index]))
+export function sortWideProtocols(
+  protocols: WideProtocol[], order: 'metric-first' | 'representation-first' = 'metric-first',
+): WideProtocol[] {
+  const groupIndex = new Map(METRIC_FAMILY_ORDER.map((group, index) => [group, index]))
   return [...protocols].sort((left, right) => {
-    const group = (groupIndex.get(left.metricGroup) ?? 99) - (groupIndex.get(right.metricGroup) ?? 99)
+    if (order === 'representation-first') {
+      for (const field of ['population', 'space', 'metricFamily', 'metric'] as const) {
+        const comparison = left[field].localeCompare(right[field])
+        if (comparison) return comparison
+      }
+    }
+    const group = (groupIndex.get(left.metricFamily) ?? 99) - (groupIndex.get(right.metricFamily) ?? 99)
     if (group) return group
     const metric = left.metric.localeCompare(right.metric)
     if (metric) return metric

@@ -16,22 +16,25 @@ const DEFAULT_DATASET = 'replogle_k562_essential'
 const DEFAULT_TASK = 'single_gene::unseen_perturbation'
 
 type ProtocolFilterKey =
-  | 'metricGroup' | 'metric' | 'population' | 'referencePopulation'
-  | 'featureSet' | 'size' | 'space' | 'weighting'
+  | 'metricFamily' | 'metric' | 'population' | 'referencePopulation'
+  | 'featureSet' | 'size' | 'space' | 'weighting' | 'deObject' | 'crossPerturbation'
 type ProtocolFilters = Record<ProtocolFilterKey, Set<string>>
+type EvaluationScope = 'all' | 'per-condition' | 'cross-perturbation'
+type ColumnOrder = 'metric-first' | 'representation-first'
 
 function emptyFilters(): ProtocolFilters {
   return {
-    metricGroup: new Set(), metric: new Set(), population: new Set(),
+    metricFamily: new Set(), metric: new Set(), population: new Set(),
     referencePopulation: new Set(), featureSet: new Set(), size: new Set(),
-    space: new Set(), weighting: new Set(),
+    space: new Set(), weighting: new Set(), deObject: new Set(), crossPerturbation: new Set(),
   }
 }
 
 const FILTER_LABELS: Record<ProtocolFilterKey, string> = {
-  metricGroup: 'Metric group', metric: 'Metric', population: 'Representation',
+  metricFamily: 'Evaluated object', metric: 'Metric', population: 'Representation',
   referencePopulation: 'Reference population', featureSet: 'Feature set',
   size: 'Size (K)', space: 'Space', weighting: 'Weighting',
+  deObject: 'DE object', crossPerturbation: 'Cross-perturbation',
 }
 
 function MultiFilter({
@@ -69,6 +72,8 @@ function App() {
   const [dataset, setDataset] = useState(DEFAULT_DATASET)
   const [task, setTask] = useState(DEFAULT_TASK)
   const [tier, setTier] = useState<ReportingTier>('main')
+  const [evaluationScope, setEvaluationScope] = useState<EvaluationScope>('all')
+  const [columnOrder, setColumnOrder] = useState<ColumnOrder>('metric-first')
   const [roles, setRoles] = useState<Set<PublicationRole>>(new Set(['benchmark_paper']))
   const [yearFrom, setYearFrom] = useState(2019)
   const [yearTo, setYearTo] = useState(2027)
@@ -121,10 +126,12 @@ function App() {
       const protocol = protocolsById.get(context.protocol_id)
       if (!protocol?.matrix_column) continue
       const wide = wideProtocol(protocol)
+      if (evaluationScope === 'per-condition' && wide.crossPerturbation !== 'Per condition') continue
+      if (evaluationScope === 'cross-perturbation' && wide.crossPerturbation === 'Per condition') continue
       values.set(wide.id, wide)
     }
     return [...values.values()]
-  }, [contextRows, protocolsById])
+  }, [contextRows, protocolsById, evaluationScope])
 
   const protocolFilterValues = useMemo(() => {
     const output = {} as Record<ProtocolFilterKey, string[]>
@@ -174,8 +181,8 @@ function App() {
     }
     return sortWideProtocols([...prevalence].map(([id, papers]) => ({
       ...metadata.get(id)!, prevalence: papers.size,
-    })))
-  }, [allContextProtocols, cells, filteredProtocolIds, visiblePaperIds])
+    })), columnOrder)
+  }, [allContextProtocols, cells, filteredProtocolIds, visiblePaperIds, columnOrder])
   const visibleCountByPaper = useMemo(() => {
     const counts = new Map<string, number>()
     for (const cell of cells.values()) {
@@ -236,6 +243,11 @@ function App() {
             <option value="main_and_supplementary">All reported (main + supplementary)</option>
             <option value="supplementary">Supplementary only</option>
           </select></label>
+          <label><span>Evaluation scope</span><select value={evaluationScope} onChange={(event) => setEvaluationScope(event.target.value as EvaluationScope)}>
+            <option value="all">All</option>
+            <option value="per-condition">Per-condition</option>
+            <option value="cross-perturbation">Cross-perturbation</option>
+          </select></label>
           <fieldset className="role-filter"><legend>Publication role</legend>
             {ROLE_ORDER.map((role) => <label key={role} className={roles.has(role) ? 'active' : ''}>
               <input type="checkbox" checked={roles.has(role)} onChange={() => toggleRole(role)} />{ROLE_LABELS[role]}
@@ -248,6 +260,10 @@ function App() {
           </div></div>
         </div>
         <div className="protocol-controls"><span className="protocol-filter-label">Protocol columns</span>
+          <label className="column-order"><span>Order</span><select value={columnOrder} onChange={(event) => setColumnOrder(event.target.value as ColumnOrder)}>
+            <option value="metric-first">Metric first</option>
+            <option value="representation-first">Representation first</option>
+          </select></label>
           {(Object.keys(FILTER_LABELS) as ProtocolFilterKey[]).map((key) => <MultiFilter
             key={key} filterKey={key} values={protocolFilterValues[key]}
             selected={protocolFilters[key]} onChange={toggleProtocolFilter}

@@ -1,5 +1,8 @@
 export const COLORS: Record<string, Record<string, string>> = {
   metricGroup: {
+    'Expression centroid': '#0072B2', 'Marginal distribution': '#CC79A7',
+    'Joint distribution': '#9C4F96', 'Differential expression': '#D55E00',
+    'Cell composition': '#009E73', Other: '#8C8C8C',
     correlation: '#0072B2', error: '#E69F00',
     'direction/classification': '#009E73', 'DE retrieval': '#D55E00',
     distribution: '#CC79A7', 'identity retrieval': '#56B4E9',
@@ -15,6 +18,16 @@ export const COLORS: Record<string, Record<string, string>> = {
   featureSet: {
     All: '#C2E699', DEG: '#E6550D', HVG: '#FDAE6B', HEG: '#FDD0A2',
     Curated: '#8C6D31', Other: '#BDBDBD',
+  },
+  deObject: {
+    'N/A': '#ECEFF1', 'DE score': '#FDD49E', 'DE ranking': '#FDBB84',
+    'DEG set': '#FC8D59', 'DEG direction': '#D7301F',
+    'Pending evidence review': '#BDBDBD',
+  },
+  crossPerturbation: {
+    'Per condition': '#D9F0D3', 'Identity Matching': '#7B3294',
+    'Relational Structure': '#C2A5CF', 'Effect Size Agreement': '#A6DBA0',
+    'Hit Retrieval': '#5AAE61', 'Pooled Response': '#1B7837',
   },
   size: {
     'N/A': '#ECEFF1', '1-50': '#D9D9D9', '51-250': '#BDBDBD',

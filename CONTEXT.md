@@ -1,40 +1,34 @@
-# Domain glossary
+# Perturbation Evaluation Atlas
 
-## MetricHub workbench
+The Atlas is the public, evidence-backed description of how the literature
+evaluates perturbation-response models.
 
-The private authoring environment in which evaluation-protocol evidence is
-curated, validated, and revised. Content in the workbench is not public by
-default.
+## Language
 
-## Public export
+**Atomic Protocol**:
+The most specific curated representation–metric construction reported by a source.
 
-A deliberately generated, validated, and sanitized snapshot of selected
-MetricHub records. A public export is the only path by which workbench content
-enters the atlas.
+**Evaluation Context**:
+One canonical dataset paired with one prediction task. Matrix incidence is always conditioned on exactly one context.
 
-## Evaluation context
+**Reporting Pipeline**:
+The ordered processing that turns one or more Atomic Protocol scores into a reported result, such as normalization and aggregation.
 
-One canonical dataset paired with one prediction task, represented by a
-perturbation modality and generalization target. Matrix incidence is always
-conditioned on exactly one evaluation context.
+**Evidence Record**:
+A public excerpt or immutable code reference supporting a specific curated entity, kept separate from the curator interpretation.
 
-## Wide protocol
+**Wide Display Family**:
+A reader-facing bin of scientifically similar Atomic Protocols used as one matrix column. It is not a claim of guaranteed ranking equivalence.
+_Avoid_: Equivalence class
 
-A reader-facing equivalence class of atomic evaluation protocols used as one
-matrix column. It preserves distinctions considered capable of changing model
-rankings while collapsing lower-level provenance displayed in the detail view.
+**Ranking-Equivalence Family**:
+A mathematical family whose members are expected to preserve model ordering under the stated construction. It is more exact than a Wide Display Family.
 
-## Atomic protocol
+**Publication Role**:
+The mutually exclusive public role `benchmark_paper`, `model_paper`, or `competition`.
 
-The most specific curated representation-metric construction reported by a
-source. Multiple atomic protocols may support one filled wide-protocol cell.
+**Private Source Library**:
+LiteratureDB papers, extracted Markdown, PDFs, and local artifact paths used during curation but never published by the Atlas.
 
-## Evidence record
-
-A public excerpt or pinned code reference supporting one or more curated
-protocol claims, kept separate from its curator interpretation.
-
-## Publication role
-
-The mutually exclusive role used for this atlas: `benchmark_paper`,
-`model_paper`, or `competition`.
+**Public Work Registry**:
+The sanitized bibliographic metadata and immutable document identities needed to validate public Evidence Records.

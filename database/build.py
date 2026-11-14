@@ -1,0 +1,2426 @@
+#!/usr/bin/env python3
+"""Validate the calibration pilot and generate linked public CSV tables."""
+
+from __future__ import annotations
+
+import csv
+import json
+import re
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote
+
+import yaml
+
+try:
+    from database.literature_registry import load_public_catalog
+except ModuleNotFoundError:  # Direct execution: python database/build.py
+    from literature_registry import load_public_catalog
+
+
+ROOT = Path(__file__).resolve().parent
+DATA_DIR = ROOT / "records"
+OUTPUT_DIR = ROOT.parent / "data"
+DATASET_DIR = ROOT / "datasets"
+REPORTING_TIERS_PATH = ROOT / "reporting_tiers.yaml"
+PROVISIONAL_DATASETS_PATH = ROOT / "provisional_datasets.yaml"
+WORK_REGISTRY_PATH = ROOT / "work_registry.json"
+
+POPULATIONS = {"SC", "PBULK", "VAR", "DE", "COMP"}
+METRIC_FAMILIES = {
+    "centroid",
+    "marginal_distribution",
+    "joint_distribution",
+    "differential_expression",
+    "composition",
+}
+CENTERING = {
+    "uncentered",
+    "control-centered",
+    "pert-centered",
+    "control-logfc",
+    "control-ratio",
+    "other",
+}
+REFERENCE_BASES = {
+    "none",
+    "control",
+    "training_perturbations",
+    "component_perturbations",
+    "other",
+}
+FEATURE_SETS = {
+    "All",
+    "HVG",
+    "HEG",
+    "DEG-significance",
+    "DEG-effect",
+    "Curated",
+    "Other",
+}
+FEATURE_K_BINS = {
+    "1-50",
+    "51-250",
+    "251-1000",
+    ">1000",
+    "variable",
+    "truth-set-sized",
+}
+REPORTING_TIERS = {"main", "supplementary"}
+SPACES = {"GEX", "PCA", "NLE", "FM", "BIO", "OTHER", "NR"}
+CONFIDENCE = {"explicit", "code_backed", "inferred", "uncertain"}
+EVIDENCE_SOURCE_TYPES = {"paper", "supplement", "code", "project_documentation"}
+RESPONSE_TRANSFORMS = {"none", "absolute"}
+EVALUATION_SAMPLING = {"all_pairs", "non_de_downsampled", "other"}
+FEATURE_WEIGHTINGS = {"uniform", "continuous_DE", "continuous_effect"}
+DE_OBJECTS = {"continuous", "rank", "set", "class"}
+DE_EVIDENCE = {"LFC", "statistic", "significance", "signed_score", "mixed"}
+DE_CALLING = {"none", "threshold", "top_k", "threshold_then_top_k"}
+POST_METRIC_OPERATIONS = {"baseline_normalization", "aggregation"}
+POST_METRIC_STATUSES = {
+    "encoded",
+    "not_applicable",
+    "unresolved",
+    "not_publicly_documented",
+}
+PERTURBATION_MODALITIES = {
+    "single_gene",
+    "gene_combination",
+    "single_compound",
+    "compound_combination",
+    "cytokine",
+    "other",
+    "mixed",
+}
+CROSS_PERTURBATION_GROUPS = {
+    "identity_matching",
+    "relational_structure",
+    "effect_size",
+    "hit_retrieval",
+    "pooled_response",
+}
+CROSS_PERTURBATION_METHODS = {
+    "observed_query_rank",
+    "predicted_query_rank",
+    "neighborhood_agreement",
+    "cluster_agreement",
+    "ranking_agreement",
+    "similarity_matrix_agreement",
+    "cross_perturbation_effect_size_agreement",
+    "hit_ranking",
+    "pooled_vector_agreement",
+}
+HIT_TARGETS = {
+    "gene_set_upregulation",
+    "gene_set_downregulation",
+    "other",
+}
+HIT_TRUTH_SOURCES = {
+    "observed_test_data",
+    "external_measurement",
+    "curated_labels",
+    "other",
+}
+HIT_TRUTH_SCORE_METHODS = {
+    "aucell",
+    "consensus",
+    "direct_measurement",
+    "gsea",
+    "gsva",
+    "mdt",
+    "mlm",
+    "ora",
+    "scanpy_score_genes",
+    "udt",
+    "ulm",
+    "viper",
+    "waggr",
+    "zscore",
+    "other",
+}
+HIT_TRUTH_RULES = {
+    "top_k",
+    "top_fraction",
+    "bottom_k",
+    "bottom_fraction",
+    "p_value",
+    "adjusted_p_value",
+    "effect_threshold",
+    "median_mad",
+    "combined",
+    "other",
+}
+HIT_TRUTH_MULTIPLE_TESTING = {
+    "not_applicable",
+    "none",
+    "benjamini_hochberg",
+    "bonferroni",
+    "other",
+    "unknown",
+}
+GENERALIZATION_TARGETS = {
+    "unseen_perturbation",
+    "unseen_combination",
+    "unseen_context",
+    "unseen_dose",
+    "unseen_time",
+    "mixed",
+}
+PLACEHOLDER_DATASETS = {
+    "perturbench_benchmark_suite",
+    "scperturbench_12_context_generalization_datasets",
+    "scperturbench_17_perturbation_generalization_datasets",
+}
+REFERENCE_SCOPES = {
+    "perturbation",
+    "dataset",
+    "metric",
+    "global",
+    "other",
+}
+NEGATIVE_REFERENCES = {
+    "no_change",
+    "training_perturbation_mean",
+    "random",
+    "other",
+}
+POSITIVE_REFERENCES = {
+    "theoretical_optimum",
+    "technical_duplicate",
+    "interpolated_technical_duplicate",
+    "bootstrap_replicate",
+    "other",
+}
+NORMALIZATION_FORMULAS = {
+    "difference_from_baseline",
+    "ratio_to_baseline",
+    "fraction_of_reference_gap",
+    "z_score",
+    "other",
+}
+SCORE_ORIENTATIONS = {"higher_is_better", "lower_is_better"}
+CLIPPING_RULES = {"none", "lower", "upper", "both", "other"}
+INVALID_CASE_HANDLING = {
+    "not_applicable",
+    "exclude",
+    "set_missing",
+    "fallback_to_raw",
+    "other",
+}
+AGGREGATION_UNITS = {
+    "gene",
+    "perturbation",
+    "context",
+    "dataset",
+    "metric",
+    "fold",
+    "seed",
+    "resample",
+    "replicate",
+    "other",
+}
+AGGREGATION_FUNCTIONS = {
+    "mean",
+    "median",
+    "weighted_mean",
+    "sum",
+    "mean_rank",
+    "median_rank",
+    "composite",
+    "other",
+}
+AGGREGATION_WEIGHT_SOURCES = {
+    "uniform",
+    "cell_count",
+    "observed_perturbation_strength",
+    "reliability",
+    "prespecified",
+    "other",
+    "unknown",
+}
+
+PROTOCOL_FIELDS = [
+    "protocol_id",
+    "work_id",
+    "paper",
+    "role",
+    "coverage",
+    "reporting_tiers",
+    "contexts",
+    "datasets",
+    "datasets_reported",
+    "dataset_identity_relations",
+    "perturbation_modality",
+    "generalization_target",
+    "context_details",
+    "evaluation_sampling",
+    "normalization",
+    "population",
+    "metric_family",
+    "centering",
+    "response_transform",
+    "reference_basis",
+    "reference_details",
+    "feature_set",
+    "feature_ranking",
+    "feature_k",
+    "feature_k_bin",
+    "space",
+    "space_method",
+    "weighting",
+    "weight_source",
+    "weight_reference",
+    "weight_data",
+    "weight_transform",
+    "metric_reported",
+    "metric_canonical",
+    "ranking_equivalence_family",
+    "cross_perturbation_group",
+    "cross_perturbation_method",
+    "hit_target",
+    "hit_truth_source",
+    "hit_truth_score_method",
+    "hit_truth_resource",
+    "hit_truth_rule",
+    "hit_truth_threshold",
+    "hit_truth_multiple_testing",
+    "de_object",
+    "de_evidence",
+    "de_calling",
+    "post_metric_steps",
+    "post_metric_status",
+    "post_metric_summary",
+    "matrix_column",
+    "confidence",
+    "evidence_ids",
+    "details",
+]
+
+SUMMARY_FIELDS = [
+    "summary_id",
+    "work_id",
+    "paper",
+    "role",
+    "label",
+    "input_protocol_ids",
+    "post_metric_steps",
+    "post_metric_summary",
+    "confidence",
+    "evidence_ids",
+    "details",
+]
+
+EVIDENCE_FIELDS = [
+    "evidence_id",
+    "work_id",
+    "source_work_id",
+    "paper",
+    "source_type",
+    "source_url",
+    "external_only_reason",
+    "document_sha256",
+    "line_start",
+    "line_end",
+    "locator",
+    "excerpt",
+    "interpretation",
+    "repo_url",
+    "commit",
+    "file_path",
+    "permalink",
+    "protocol_ids",
+    "context_ids",
+    "summary_ids",
+]
+
+PROTOCOL_CONTEXT_FIELDS = [
+    "protocol_context_id",
+    "protocol_id",
+    "work_id",
+    "paper",
+    "role",
+    "context_id",
+    "dataset",
+    "dataset_reported",
+    "dataset_identity_relation",
+    "dataset_identity_details",
+    "perturbation_modality",
+    "generalization_target",
+    "evaluation_sampling",
+    "reporting_tier",
+    "reporting_tier_evidence_ids",
+    "reporting_tier_details",
+    "evidence_ids",
+    "details",
+]
+
+
+def fail(message: str) -> None:
+    raise ValueError(message)
+
+
+def joined(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, list):
+        return ";".join(str(item) for item in value)
+    return str(value)
+
+
+def validate_evidence(item: dict[str, Any], *, path: Path) -> None:
+    """Require enough provenance for a public evidence record to be auditable."""
+    required = {"id", "source_type", "excerpt", "interpretation"}
+    missing = sorted(key for key in required if not item.get(key))
+    if missing:
+        fail(f"{path}: evidence {item.get('id', '<missing>')} missing {missing}")
+
+    evidence_id = item["id"]
+    source_type = item["source_type"]
+    if source_type not in EVIDENCE_SOURCE_TYPES:
+        fail(f"{path}: evidence {evidence_id} invalid source_type {source_type!r}")
+
+    if source_type == "code":
+        code_fields = ("repo_url", "commit", "file_path", "permalink")
+        missing_code = [key for key in code_fields if not item.get(key)]
+        if missing_code:
+            fail(f"{path}: code evidence {evidence_id} missing {missing_code}")
+        commit = str(item["commit"])
+        if not re.fullmatch(r"[0-9a-f]{40}", commit):
+            fail(f"{path}: code evidence {evidence_id} requires a full commit SHA")
+        if commit not in str(item["permalink"]):
+            fail(
+                f"{path}: code evidence {evidence_id} permalink is not pinned "
+                "to its declared commit"
+            )
+        return
+
+    if not item.get("source_url"):
+        fail(f"{path}: evidence {evidence_id} requires source_url")
+    if not item.get("locator"):
+        fail(f"{path}: evidence {evidence_id} requires locator")
+
+    if source_type == "project_documentation":
+        return
+
+    anchored = all(
+        item.get(key) not in {None, ""}
+        for key in ("document_sha256", "line_start", "line_end")
+    )
+    external_only = bool(item.get("external_only_reason"))
+    if not anchored and not external_only:
+        fail(
+            f"{path}: evidence {evidence_id} requires a canonical document hash "
+            "and line range, or an explicit external_only_reason"
+        )
+    if anchored:
+        if not re.fullmatch(r"[0-9a-f]{64}", str(item["document_sha256"])):
+            fail(f"{path}: evidence {evidence_id} has invalid document_sha256")
+        if not isinstance(item["line_start"], int) or not isinstance(
+            item["line_end"], int
+        ):
+            fail(f"{path}: evidence {evidence_id} line anchors must be integers")
+        if item["line_start"] < 1 or item["line_end"] < item["line_start"]:
+            fail(f"{path}: evidence {evidence_id} has invalid line range")
+
+
+def _publication_identifiers(value: str | None) -> set[str]:
+    """Extract stable DOI/arXiv identities from a publication URL or DOI."""
+    normalized = unquote(value or "").casefold()
+    identifiers: set[str] = set()
+    for match in re.findall(r"10\.\d{4,9}/[^\s?#<>\"']+", normalized):
+        doi = match.rstrip("/.,);]")
+        for suffix in (".full.pdf", ".pdf"):
+            if doi.endswith(suffix):
+                doi = doi[: -len(suffix)]
+        if doi.startswith(("10.1101/", "10.64898/")):
+            doi = re.sub(r"v\d+$", "", doi)
+        if doi.startswith("10.48550/arxiv."):
+            arxiv_id = re.sub(r"v\d+$", "", doi.split("arxiv.", 1)[1])
+            identifiers.add(f"arxiv:{arxiv_id}")
+        else:
+            identifiers.add(f"doi:{doi}")
+    for arxiv_id in re.findall(
+        r"arxiv(?:\.org/(?:abs|pdf)/|:|\.)(\d{4}\.\d{4,5})(?:v\d+)?",
+        normalized,
+    ):
+        identifiers.add(f"arxiv:{arxiv_id}")
+    return identifiers
+
+
+def validate_evidence_source_identity(
+    item: dict[str, Any],
+    *,
+    paper_work_id: str,
+    literature: Any,
+    path: Path,
+) -> None:
+    """Ensure an anchored evidence URL identifies its immutable document's work."""
+    document_sha256 = item.get("document_sha256")
+    if not document_sha256:
+        return
+    evidence_id = item.get("id", "<missing>")
+    source_work_id = item.get("source_work_id", paper_work_id)
+    try:
+        work = literature.work(source_work_id)
+    except Exception as error:
+        fail(
+            f"{path}: evidence {evidence_id} has unknown source_work_id "
+            f"{source_work_id!r}: {error}"
+        )
+    document = next(
+        (
+            candidate
+            for candidate in work.documents
+            if candidate.get("sha256") == document_sha256
+        ),
+        None,
+    )
+    if document is None:
+        fail(
+            f"{path}: evidence {evidence_id} document {document_sha256} does not "
+            f"belong to source_work_id {source_work_id}"
+        )
+
+    evidence_identifiers = _publication_identifiers(item.get("source_url"))
+    canonical_identifiers: set[str] = set()
+    for value in (work.doi, work.url, document.get("source_url")):
+        canonical_identifiers.update(_publication_identifiers(value))
+    if (
+        evidence_identifiers
+        and canonical_identifiers
+        and evidence_identifiers.isdisjoint(canonical_identifiers)
+    ):
+        fail(
+            f"{path}: evidence {evidence_id} source_url identifies "
+            f"{sorted(evidence_identifiers)}, but source_work_id {source_work_id} "
+            f"and document {document_sha256} identify "
+            f"{sorted(canonical_identifiers)}"
+        )
+
+
+def metric_family(protocol: dict[str, Any]) -> str:
+    """Resolve the manuscript-level object compared by an atomic protocol."""
+    explicit = protocol.get("metric_family")
+    if explicit:
+        return explicit
+    return {
+        "PBULK": "centroid",
+        "VAR": "marginal_distribution",
+        "DE": "differential_expression",
+        "COMP": "composition",
+    }[protocol["population"]]
+
+
+def reference_basis(protocol: dict[str, Any]) -> str:
+    """Resolve the controlled reference category while preserving exact details."""
+    explicit = protocol.get("reference_basis")
+    if explicit:
+        return explicit
+    if protocol["centering"] in {
+        "control-centered",
+        "control-logfc",
+        "control-ratio",
+    }:
+        return "control"
+    if protocol["centering"] == "pert-centered":
+        return "training_perturbations"
+    if protocol.get("reference_details"):
+        return "control"
+    return "none"
+
+
+def load_dataset_identifier_map() -> dict[str, dict[str, str]]:
+    """Load canonical dataset identities and source-reported identifier relations."""
+    result: dict[str, dict[str, str]] = {}
+    for path in sorted(DATASET_DIR.glob("*.yaml")):
+        record = yaml.safe_load(path.read_text())
+        canonical = record["slug"]
+        result[canonical] = {
+            "canonical": canonical,
+            "relation": "canonical",
+            "details": f"Canonical Atlas dataset identifier ({record['name']}).",
+        }
+        for identifier in record.get("identifiers", []):
+            reported = identifier["identifier"]
+            if reported in result:
+                fail(
+                    f"{path}: dataset identifier {reported!r} is already registered "
+                    f"to {result[reported]['canonical']!r}"
+                )
+            result[reported] = {
+                "canonical": canonical,
+                "relation": identifier["relation"],
+                "details": identifier["details"],
+            }
+    return result
+
+
+def load_provisional_dataset_ids() -> set[str]:
+    """Load the reviewed categorical identifiers awaiting catalog reconciliation."""
+    document = yaml.safe_load(PROVISIONAL_DATASETS_PATH.read_text())
+    identifiers = document.get("identifiers", [])
+    if not isinstance(identifiers, list) or not all(
+        isinstance(item, str) and item for item in identifiers
+    ):
+        fail(f"{PROVISIONAL_DATASETS_PATH}: identifiers must be non-empty strings")
+    if len(identifiers) != len(set(identifiers)):
+        fail(f"{PROVISIONAL_DATASETS_PATH}: duplicate identifiers")
+    return set(identifiers)
+
+
+def resolve_dataset_identifier(
+    reported: str,
+    identifier_map: dict[str, dict[str, str]],
+) -> dict[str, str]:
+    return identifier_map.get(
+        reported,
+        {
+            "canonical": reported,
+            "relation": "unregistered",
+            "details": "Identifier is not yet registered in the Atlas dataset registry.",
+        },
+    )
+
+
+def feature_k_bin(protocol: dict[str, Any]) -> str | None:
+    """Derive the readable top-K range from the exact long-table value."""
+    feature = protocol.get("comparison_features", protocol)
+    if feature.get("feature_set") == "All":
+        return None
+    value = feature.get("k", feature.get("feature_k"))
+    if value in {None, ""}:
+        return None
+    text = str(value).strip().lower()
+    if "observed significant" in text or "truth set" in text:
+        return "truth-set-sized"
+    values = [int(item) for item in re.findall(r"\d+", text)]
+    if not values:
+        return "variable"
+
+    def bin_one(item: int) -> str:
+        if item <= 50:
+            return "1-50"
+        if item <= 250:
+            return "51-250"
+        if item <= 1000:
+            return "251-1000"
+        return ">1000"
+
+    bins = {bin_one(item) for item in values}
+    return bins.pop() if len(bins) == 1 else "variable"
+
+
+def load_reporting_tier_rules() -> dict[tuple[str, str, str], dict[str, Any]]:
+    """Load the scoped, evidence-backed main/supplementary adjudications."""
+    document = yaml.safe_load(REPORTING_TIERS_PATH.read_text())
+    rules: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for rule in document["rules"]:
+        key = (rule["paper"], rule["context"], rule["dataset"])
+        if key in rules:
+            fail(f"{REPORTING_TIERS_PATH}: duplicate reporting-tier rule {key}")
+        if rule["default"] not in REPORTING_TIERS:
+            fail(f"{REPORTING_TIERS_PATH}: invalid reporting tier in {key}")
+        for protocol_id, tier in rule.get("overrides", {}).items():
+            if tier not in REPORTING_TIERS:
+                fail(
+                    f"{REPORTING_TIERS_PATH}: invalid override {protocol_id} "
+                    f"in {key}"
+                )
+        rules[key] = rule
+    return rules
+
+
+def matrix_column(protocol: dict[str, Any]) -> str:
+    feature = protocol["feature_set"]
+    visible_k_bin = feature_k_bin(protocol)
+    if visible_k_bin:
+        feature += f"-K{visible_k_bin}"
+
+    centering = protocol["centering"]
+    if centering in {"control-logfc", "control-ratio"}:
+        centering = "control-centered"
+
+    visible_metric_family = {
+        "absolute-error": "MAE",
+        "l2-distance": "MSE",
+        "mean-per-perturbation-rmse": "MSE",
+        "pooled-squared-error": "MSE",
+        "squared-error": "MSE",
+    }.get(
+        protocol["ranking_equivalence_family"],
+        protocol["ranking_equivalence_family"],
+    )
+
+    parts = [
+        visible_metric_family,
+        protocol["population"],
+        centering,
+        feature,
+        protocol["space"],
+    ]
+    basis = reference_basis(protocol)
+    implied_basis = {
+        "uncentered": "none",
+        "control-centered": "control",
+        "control-logfc": "control",
+        "control-ratio": "control",
+        "pert-centered": "training_perturbations",
+        "other": "other",
+    }[protocol["centering"]]
+    if basis != implied_basis:
+        parts.append(f"reference:{basis}")
+    evaluation_sampling = protocol.get("evaluation_sampling")
+    if evaluation_sampling and evaluation_sampling != "all_pairs":
+        parts.append(f"sampling:{evaluation_sampling}")
+    if protocol.get("response_transform", "none") != "none":
+        parts.append(f"transform:{protocol['response_transform']}")
+    if protocol.get("weighting", "uniform") != "uniform":
+        weight_label = protocol.get("weight_source", protocol["weighting"])
+        weight_qualifiers = [
+            protocol.get("weight_reference"),
+            protocol.get("weight_data"),
+        ]
+        weight_qualifiers = [item for item in weight_qualifiers if item]
+        if weight_qualifiers:
+            weight_label += f"({','.join(weight_qualifiers)})"
+        parts.append(f"weight:{weight_label}")
+    if protocol.get("cross_perturbation_group"):
+        parts.append(
+            "cross:"
+            f"{protocol['cross_perturbation_group']}:"
+            f"{protocol['cross_perturbation_method']}"
+        )
+    if protocol.get("hit_target"):
+        parts.append(f"target:{protocol['hit_target']}")
+    if protocol["population"] == "DE":
+        for key in ("de_object", "de_evidence", "de_calling"):
+            if protocol.get(key):
+                parts.append(f"{key.removeprefix('de_')}:{protocol[key]}")
+    return " | ".join(parts)
+
+
+def post_metric_summary(steps: list[dict[str, Any]]) -> str:
+    """Return a readable execution-order post-metric path."""
+    labels = []
+    for step in steps:
+        if step["operation"] == "aggregation":
+            label = f"aggregate:{step['unit']}:{step['function']}"
+            if step.get("weight_source"):
+                label += f"[{step['weight_source']}]"
+        else:
+            reference_scope = "+".join(step["reference_scope"])
+            label = f"normalize:{reference_scope}:{step['formula']}"
+        labels.append(label)
+    return " > ".join(labels)
+
+
+def validate_post_metric_steps(
+    steps: Any,
+    *,
+    path: Path,
+    protocol_id: str,
+    evidence_ids: set[str],
+    allow_metric_aggregation: bool = True,
+) -> None:
+    if steps is None:
+        return
+    if not isinstance(steps, list) or not steps:
+        fail(f"{path}: protocol {protocol_id} post_metric_steps must be a non-empty list")
+
+    common_fields = {"operation", "evidence", "confidence", "details"}
+    normalization_fields = {
+        "reference_scope",
+        "negative_reference",
+        "positive_reference",
+        "formula",
+        "orientation",
+        "clipping",
+        "clip_lower",
+        "clip_upper",
+        "invalid_case_handling",
+    }
+    aggregation_fields = {"unit", "function", "weight_source"}
+
+    for index, step in enumerate(steps, start=1):
+        prefix = f"{path}: protocol {protocol_id} post-metric step {index}"
+        if not isinstance(step, dict):
+            fail(f"{prefix} must be a mapping")
+        operation = step.get("operation")
+        if operation not in POST_METRIC_OPERATIONS:
+            fail(f"{prefix} invalid operation {operation!r}")
+
+        allowed_fields = common_fields | (
+            normalization_fields if operation == "baseline_normalization" else aggregation_fields
+        )
+        unknown_fields = set(step) - allowed_fields
+        if unknown_fields:
+            fail(f"{prefix} has unknown fields {sorted(unknown_fields)}")
+
+        missing_common = {"operation", "evidence", "confidence"} - set(step)
+        if missing_common:
+            fail(f"{prefix} missing {sorted(missing_common)}")
+        if not isinstance(step["evidence"], list) or not step["evidence"]:
+            fail(f"{prefix} evidence must be a non-empty list")
+        unknown_evidence = set(step["evidence"]) - evidence_ids
+        if unknown_evidence:
+            fail(f"{prefix} has unknown evidence {sorted(unknown_evidence)}")
+        if step["confidence"] not in CONFIDENCE:
+            fail(f"{prefix} invalid confidence {step['confidence']!r}")
+
+        if operation == "baseline_normalization":
+            required = {
+                "reference_scope",
+                "negative_reference",
+                "formula",
+                "orientation",
+                "clipping",
+                "invalid_case_handling",
+            }
+            missing = required - set(step)
+            if missing:
+                fail(f"{prefix} missing {sorted(missing)}")
+            if not isinstance(step["reference_scope"], list) or not step["reference_scope"]:
+                fail(f"{prefix} reference_scope must be a non-empty list")
+            if len(step["reference_scope"]) != len(set(step["reference_scope"])):
+                fail(f"{prefix} reference_scope contains duplicates")
+            invalid_scopes = set(step["reference_scope"]) - REFERENCE_SCOPES
+            if invalid_scopes:
+                fail(f"{prefix} invalid reference_scope {sorted(invalid_scopes)}")
+            if step["negative_reference"] not in NEGATIVE_REFERENCES:
+                fail(f"{prefix} invalid negative_reference")
+            if step.get("positive_reference") not in POSITIVE_REFERENCES | {None}:
+                fail(f"{prefix} invalid positive_reference")
+            if step["formula"] not in NORMALIZATION_FORMULAS:
+                fail(f"{prefix} invalid formula")
+            if step["orientation"] not in SCORE_ORIENTATIONS:
+                fail(f"{prefix} invalid orientation")
+            if step["clipping"] not in CLIPPING_RULES:
+                fail(f"{prefix} invalid clipping")
+            if step["invalid_case_handling"] not in INVALID_CASE_HANDLING:
+                fail(f"{prefix} invalid invalid_case_handling")
+            if (
+                step["formula"] == "fraction_of_reference_gap"
+                and not step.get("positive_reference")
+            ):
+                fail(f"{prefix} fraction_of_reference_gap requires positive_reference")
+            if (
+                step["formula"] == "fraction_of_reference_gap"
+                and step["orientation"] != "higher_is_better"
+            ):
+                fail(f"{prefix} fraction_of_reference_gap must be higher_is_better")
+            if step["clipping"] in {"lower", "both"} and "clip_lower" not in step:
+                fail(f"{prefix} lower clipping requires clip_lower")
+            if step["clipping"] in {"upper", "both"} and "clip_upper" not in step:
+                fail(f"{prefix} upper clipping requires clip_upper")
+            if step["clipping"] == "none" and {"clip_lower", "clip_upper"} & set(step):
+                fail(f"{prefix} clipping 'none' cannot set clip bounds")
+            for bound in ("clip_lower", "clip_upper"):
+                if bound in step and not isinstance(step[bound], (int, float)):
+                    fail(f"{prefix} {bound} must be numeric")
+            if (
+                "clip_lower" in step
+                and "clip_upper" in step
+                and step["clip_lower"] > step["clip_upper"]
+            ):
+                fail(f"{prefix} clip_lower cannot exceed clip_upper")
+            other_values = {
+                step["negative_reference"],
+                step.get("positive_reference"),
+                step["formula"],
+                step["clipping"],
+                step["invalid_case_handling"],
+            }
+            if (
+                "other" in other_values or "other" in step["reference_scope"]
+            ) and not step.get("details"):
+                fail(f"{prefix} controlled value 'other' requires details")
+            continue
+
+        missing = {"unit", "function"} - set(step)
+        if missing:
+            fail(f"{prefix} missing {sorted(missing)}")
+        if step["unit"] not in AGGREGATION_UNITS:
+            fail(f"{prefix} invalid unit {step['unit']!r}")
+        if step["unit"] == "metric" and not allow_metric_aggregation:
+            fail(f"{prefix} metric aggregation belongs in a summary record")
+        if step["function"] not in AGGREGATION_FUNCTIONS:
+            fail(f"{prefix} invalid function {step['function']!r}")
+
+        weight_source = step.get("weight_source")
+        if weight_source not in AGGREGATION_WEIGHT_SOURCES | {None}:
+            fail(f"{prefix} invalid weight_source {weight_source!r}")
+        if step["function"] == "mean" and weight_source != "uniform":
+            fail(f"{prefix} mean requires weight_source 'uniform'")
+        if step["function"] == "weighted_mean" and weight_source in {None, "uniform"}:
+            fail(f"{prefix} weighted_mean requires a non-uniform weight_source")
+        if (
+            weight_source == "other" or step["function"] in {"composite", "other"}
+        ) and not step.get("details"):
+            fail(f"{prefix} weight_source 'other' requires details")
+
+
+def post_metric_status(protocol: dict[str, Any], *, path: Path) -> str:
+    """Resolve and validate whether a protocol's post-metric pipeline is complete."""
+    steps = protocol.get("post_metric_steps")
+    status = protocol.get("post_metric_status")
+    protocol_id = protocol.get("id", "<missing>")
+
+    if status not in POST_METRIC_STATUSES | {None}:
+        fail(f"{path}: protocol {protocol_id} has invalid post_metric_status {status!r}")
+
+    if steps:
+        if status not in {None, "encoded"}:
+            fail(
+                f"{path}: protocol {protocol_id} has post_metric_steps but status "
+                f"{status!r}"
+            )
+        return "encoded"
+
+    if status not in {
+        "not_applicable",
+        "unresolved",
+        "not_publicly_documented",
+    }:
+        fail(
+            f"{path}: protocol {protocol_id} without post_metric_steps requires "
+            "post_metric_status 'not_applicable', 'unresolved', or "
+            "'not_publicly_documented'"
+        )
+    return status
+
+
+def public_post_metric_steps(
+    steps: list[dict[str, Any]],
+    *,
+    citekey: str,
+) -> list[dict[str, Any]]:
+    """Return steps with globally unique evidence identifiers."""
+    public_steps = []
+    for step in steps:
+        public_step = dict(step)
+        public_step["evidence"] = [f"{citekey}__{item}" for item in step["evidence"]]
+        public_steps.append(public_step)
+    return public_steps
+
+
+def validate_protocol(
+    protocol: dict[str, Any],
+    *,
+    path: Path,
+    context_ids: set[str],
+    evidence_ids: set[str],
+) -> None:
+    required = {
+        "id",
+        "contexts",
+        "population",
+        "centering",
+        "feature_set",
+        "space",
+        "metric_reported",
+        "metric_canonical",
+        "ranking_equivalence_family",
+        "evidence",
+        "confidence",
+    }
+    missing = sorted(required - protocol.keys())
+    if missing:
+        fail(f"{path}: protocol {protocol.get('id', '<missing>')} missing {missing}")
+    unknown_contexts = set(protocol["contexts"]) - context_ids
+    if unknown_contexts:
+        fail(f"{path}: protocol {protocol['id']} has unknown contexts {unknown_contexts}")
+    if len(protocol["contexts"]) != len(set(protocol["contexts"])):
+        fail(f"{path}: protocol {protocol['id']} has duplicate contexts")
+    unknown_evidence = set(protocol["evidence"]) - evidence_ids
+    if unknown_evidence:
+        fail(f"{path}: protocol {protocol['id']} has unknown evidence {unknown_evidence}")
+    if protocol["population"] not in POPULATIONS:
+        fail(f"{path}: protocol {protocol['id']} invalid population")
+    family = protocol.get("metric_family")
+    if family not in METRIC_FAMILIES | {None}:
+        fail(f"{path}: protocol {protocol['id']} invalid metric_family")
+    if protocol["population"] == "SC" and family is None:
+        fail(
+            f"{path}: single-cell protocol {protocol['id']} requires metric_family "
+            "to distinguish marginal from joint distribution evaluation"
+        )
+    expected_family = {
+        "PBULK": "centroid",
+        "VAR": "marginal_distribution",
+        "DE": "differential_expression",
+        "COMP": "composition",
+    }.get(protocol["population"])
+    if family is not None and expected_family is not None and family != expected_family:
+        fail(
+            f"{path}: protocol {protocol['id']} metric_family {family!r} conflicts "
+            f"with population {protocol['population']!r}"
+        )
+    if protocol["centering"] not in CENTERING:
+        fail(f"{path}: protocol {protocol['id']} invalid centering")
+    basis = reference_basis(protocol)
+    if basis not in REFERENCE_BASES:
+        fail(f"{path}: protocol {protocol['id']} invalid reference_basis")
+    if basis == "none" and protocol.get("reference_details"):
+        fail(
+            f"{path}: protocol {protocol['id']} reference_basis 'none' cannot "
+            "have reference_details"
+        )
+    if basis != "none" and not protocol.get("reference_details"):
+        fail(
+            f"{path}: protocol {protocol['id']} reference_basis {basis!r} "
+            "requires reference_details"
+        )
+    if basis == "other" and "reference_basis" not in protocol:
+        fail(
+            f"{path}: protocol {protocol['id']} reference_basis 'other' must be "
+            "set explicitly"
+        )
+    if protocol.get("response_transform", "none") not in RESPONSE_TRANSFORMS:
+        fail(f"{path}: protocol {protocol['id']} invalid response_transform")
+    if protocol["feature_set"] not in FEATURE_SETS:
+        fail(f"{path}: protocol {protocol['id']} invalid feature_set")
+    if feature_k_bin(protocol) not in FEATURE_K_BINS | {None}:
+        fail(f"{path}: protocol {protocol['id']} invalid derived feature_k_bin")
+    if protocol["space"] not in SPACES:
+        fail(f"{path}: protocol {protocol['id']} invalid space")
+    weighting = protocol.get("weighting", "uniform")
+    if weighting not in FEATURE_WEIGHTINGS:
+        fail(f"{path}: protocol {protocol['id']} invalid feature weighting")
+    weight_fields = {
+        "weight_source",
+        "weight_reference",
+        "weight_data",
+        "weight_transform",
+    }
+    populated_weight_fields = {
+        key for key in weight_fields if protocol.get(key) not in {None, ""}
+    }
+    if weighting == "uniform" and populated_weight_fields:
+        fail(
+            f"{path}: uniformly weighted protocol {protocol['id']} cannot set "
+            f"{sorted(populated_weight_fields)}"
+        )
+    if weighting != "uniform":
+        missing_weight_fields = sorted(weight_fields - populated_weight_fields)
+        if missing_weight_fields:
+            fail(
+                f"{path}: weighted protocol {protocol['id']} missing "
+                f"{missing_weight_fields}"
+            )
+    if protocol["confidence"] not in CONFIDENCE:
+        fail(f"{path}: protocol {protocol['id']} invalid confidence")
+    cross_group = protocol.get("cross_perturbation_group")
+    cross_method = protocol.get("cross_perturbation_method")
+    hit_target = protocol.get("hit_target")
+    hit_truth_fields = {
+        "hit_truth_source": protocol.get("hit_truth_source"),
+        "hit_truth_score_method": protocol.get("hit_truth_score_method"),
+        "hit_truth_resource": protocol.get("hit_truth_resource"),
+        "hit_truth_rule": protocol.get("hit_truth_rule"),
+        "hit_truth_threshold": protocol.get("hit_truth_threshold"),
+        "hit_truth_multiple_testing": protocol.get("hit_truth_multiple_testing"),
+    }
+    if (cross_group is None) != (cross_method is None):
+        fail(
+            f"{path}: protocol {protocol['id']} must set both "
+            "cross_perturbation_group and cross_perturbation_method"
+        )
+    if cross_group not in CROSS_PERTURBATION_GROUPS | {None}:
+        fail(f"{path}: protocol {protocol['id']} invalid cross_perturbation_group")
+    if cross_method not in CROSS_PERTURBATION_METHODS | {None}:
+        fail(f"{path}: protocol {protocol['id']} invalid cross_perturbation_method")
+    if cross_group == "hit_retrieval":
+        if hit_target not in HIT_TARGETS:
+            fail(
+                f"{path}: hit-retrieval protocol {protocol['id']} requires "
+                "a controlled hit_target"
+            )
+        missing_hit_truth = [
+            key for key, value in hit_truth_fields.items() if value in {None, ""}
+        ]
+        if missing_hit_truth:
+            fail(
+                f"{path}: hit-retrieval protocol {protocol['id']} missing "
+                f"ground-truth fields {missing_hit_truth}"
+            )
+        if protocol["hit_truth_source"] not in HIT_TRUTH_SOURCES:
+            fail(f"{path}: protocol {protocol['id']} invalid hit_truth_source")
+        if protocol["hit_truth_score_method"] not in HIT_TRUTH_SCORE_METHODS:
+            fail(f"{path}: protocol {protocol['id']} invalid hit_truth_score_method")
+        if protocol["hit_truth_rule"] not in HIT_TRUTH_RULES:
+            fail(f"{path}: protocol {protocol['id']} invalid hit_truth_rule")
+        if (
+            protocol["hit_truth_multiple_testing"]
+            not in HIT_TRUTH_MULTIPLE_TESTING
+        ):
+            fail(
+                f"{path}: protocol {protocol['id']} invalid "
+                "hit_truth_multiple_testing"
+            )
+    elif hit_target is not None:
+        fail(
+            f"{path}: non-hit-retrieval protocol {protocol['id']} cannot set "
+            "hit_target"
+        )
+    elif any(value is not None for value in hit_truth_fields.values()):
+        fail(
+            f"{path}: non-hit-retrieval protocol {protocol['id']} cannot set "
+            "hit-truth fields"
+        )
+    validate_post_metric_steps(
+        protocol.get("post_metric_steps"),
+        path=path,
+        protocol_id=protocol["id"],
+        evidence_ids=evidence_ids,
+        allow_metric_aggregation=False,
+    )
+    post_metric_status(protocol, path=path)
+    if protocol["population"] == "DE":
+        if protocol.get("de_object") not in DE_OBJECTS:
+            fail(f"{path}: DE protocol {protocol['id']} requires de_object")
+        if protocol.get("de_evidence") not in DE_EVIDENCE:
+            fail(f"{path}: DE protocol {protocol['id']} requires de_evidence")
+        if protocol.get("de_calling") not in DE_CALLING:
+            fail(f"{path}: DE protocol {protocol['id']} requires de_calling")
+
+
+def validate_context(
+    context: dict[str, Any],
+    *,
+    path: Path,
+    dataset_ids: set[str] | None = None,
+) -> None:
+    required = {
+        "id",
+        "datasets",
+        "perturbation_modality",
+        "generalization_target",
+        "evidence",
+    }
+    missing = sorted(required - context.keys())
+    if missing:
+        fail(f"{path}: context {context.get('id', '<missing>')} missing {missing}")
+    if not isinstance(context["datasets"], list) or not context["datasets"]:
+        fail(f"{path}: context {context['id']} requires at least one dataset")
+    if len(context["datasets"]) != len(set(context["datasets"])):
+        fail(f"{path}: context {context['id']} contains duplicate datasets")
+    if dataset_ids is not None:
+        unknown_datasets = set(context["datasets"]) - dataset_ids
+        if unknown_datasets:
+            fail(
+                f"{path}: context {context['id']} contains dataset identifiers "
+                f"outside the controlled vocabulary {sorted(unknown_datasets)}"
+            )
+    placeholders = set(context["datasets"]) & PLACEHOLDER_DATASETS
+    if placeholders:
+        fail(
+            f"{path}: context {context['id']} contains grouped dataset placeholders "
+            f"{sorted(placeholders)}"
+        )
+    if context["perturbation_modality"] not in PERTURBATION_MODALITIES:
+        fail(f"{path}: context {context['id']} invalid perturbation_modality")
+    if context["generalization_target"] not in GENERALIZATION_TARGETS:
+        fail(f"{path}: context {context['id']} invalid generalization_target")
+    evaluation_sampling = context.get("evaluation_sampling")
+    if evaluation_sampling not in EVALUATION_SAMPLING | {None}:
+        fail(f"{path}: context {context['id']} invalid evaluation_sampling")
+    if evaluation_sampling == "other" and not context.get("details"):
+        fail(
+            f"{path}: context {context['id']} evaluation_sampling 'other' "
+            "requires details"
+        )
+
+
+def validate_summary(
+    summary: dict[str, Any],
+    *,
+    path: Path,
+    protocol_ids: set[str],
+    evidence_ids: set[str],
+) -> None:
+    required = {
+        "id",
+        "label",
+        "inputs",
+        "post_metric_steps",
+        "evidence",
+        "confidence",
+    }
+    missing = sorted(required - summary.keys())
+    if missing:
+        fail(f"{path}: summary {summary.get('id', '<missing>')} missing {missing}")
+    if not isinstance(summary["inputs"], list) or len(summary["inputs"]) < 2:
+        fail(f"{path}: summary {summary['id']} requires at least two inputs")
+    if len(summary["inputs"]) != len(set(summary["inputs"])):
+        fail(f"{path}: summary {summary['id']} has duplicate inputs")
+    unknown_inputs = set(summary["inputs"]) - protocol_ids
+    if unknown_inputs:
+        fail(f"{path}: summary {summary['id']} has unknown inputs {sorted(unknown_inputs)}")
+    if not isinstance(summary["evidence"], list) or not summary["evidence"]:
+        fail(f"{path}: summary {summary['id']} evidence must be a non-empty list")
+    unknown_evidence = set(summary["evidence"]) - evidence_ids
+    if unknown_evidence:
+        fail(f"{path}: summary {summary['id']} has unknown evidence {sorted(unknown_evidence)}")
+    if summary["confidence"] not in CONFIDENCE:
+        fail(f"{path}: summary {summary['id']} invalid confidence")
+    validate_post_metric_steps(
+        summary["post_metric_steps"],
+        path=path,
+        protocol_id=f"summary {summary['id']}",
+        evidence_ids=evidence_ids,
+    )
+    if not any(
+        step["operation"] == "aggregation" and step["unit"] == "metric"
+        for step in summary["post_metric_steps"]
+    ):
+        fail(f"{path}: summary {summary['id']} requires a metric aggregation step")
+
+
+def legacy_main() -> None:
+    protocol_rows: list[dict[str, str]] = []
+    protocol_context_rows: list[dict[str, str]] = []
+    summary_rows: list[dict[str, str]] = []
+    evidence_rows: list[dict[str, str]] = []
+    seen_protocol_ids: set[str] = set()
+    seen_summary_ids: set[str] = set()
+    seen_evidence_ids: set[str] = set()
+    paper_columns: dict[str, set[str]] = defaultdict(set)
+    evidence_to_protocols: dict[str, list[str]] = defaultdict(list)
+    evidence_to_contexts: dict[str, list[str]] = defaultdict(list)
+    evidence_to_summaries: dict[str, list[str]] = defaultdict(list)
+    pending_evidence: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    dataset_identifier_map = load_dataset_identifier_map()
+    provisional_dataset_ids = load_provisional_dataset_ids()
+    overlapping_dataset_ids = provisional_dataset_ids & set(dataset_identifier_map)
+    if overlapping_dataset_ids:
+        fail(
+            f"{PROVISIONAL_DATASETS_PATH}: registered identifiers must be removed "
+            f"from the provisional vocabulary {sorted(overlapping_dataset_ids)}"
+        )
+    controlled_dataset_ids = set(dataset_identifier_map) | provisional_dataset_ids
+    reporting_tier_rules = load_reporting_tier_rules()
+    used_reporting_rules: set[tuple[str, str, str]] = set()
+    used_reporting_overrides: set[tuple[str, str, str, str]] = set()
+
+    for path in sorted(DATA_DIR.glob("*.yaml")):
+        data = yaml.safe_load(path.read_text())
+        paper = data["paper"]
+        citekey = paper["citekey"]
+        work_id = paper["work_id"]
+        contexts = {context["id"]: context for context in data["contexts"]}
+        if len(contexts) != len(data["contexts"]):
+            fail(f"{path}: duplicate context id")
+        for context in contexts.values():
+            validate_context(
+                context,
+                path=path,
+                dataset_ids=controlled_dataset_ids,
+            )
+        evidence = {item["id"]: item for item in data["evidence"]}
+        if len(evidence) != len(data["evidence"]):
+            fail(f"{path}: duplicate local evidence id")
+        for item in evidence.values():
+            validate_evidence(item, path=path)
+        for context in contexts.values():
+            context_evidence = context.get("evidence", [])
+            if not isinstance(context_evidence, list) or not context_evidence:
+                fail(
+                    f"{path}: context {context['id']} evidence must be a non-empty list"
+                )
+            unknown_context_evidence = set(context_evidence) - set(evidence)
+            if unknown_context_evidence:
+                fail(
+                    f"{path}: context {context['id']} has unknown evidence "
+                    f"{sorted(unknown_context_evidence)}"
+                )
+            for evidence_id in context_evidence:
+                evidence_to_contexts[f"{citekey}__{evidence_id}"].append(
+                    f"{citekey}__{context['id']}"
+                )
+        local_protocol_ids = {protocol["id"] for protocol in data["protocols"]}
+        normalization_evidence = data.get("normalization_evidence", [])
+        unknown_normalization_evidence = set(normalization_evidence) - set(evidence)
+        if unknown_normalization_evidence:
+            fail(
+                f"{path}: normalization_evidence has unknown identifiers "
+                f"{sorted(unknown_normalization_evidence)}"
+            )
+
+        for local_id in evidence:
+            global_id = f"{citekey}__{local_id}"
+            if global_id in seen_evidence_ids:
+                fail(f"{path}: duplicate evidence id {global_id}")
+            seen_evidence_ids.add(global_id)
+
+        for protocol in data["protocols"]:
+            validate_protocol(
+                protocol,
+                path=path,
+                context_ids=set(contexts),
+                evidence_ids=set(evidence),
+            )
+            protocol_id = f"{citekey}__{protocol['id']}"
+            if protocol_id in seen_protocol_ids:
+                fail(f"{path}: duplicate protocol id {protocol_id}")
+            seen_protocol_ids.add(protocol_id)
+
+            protocol_contexts = [contexts[item] for item in protocol["contexts"]]
+            evaluation_sampling_values = {
+                context["evaluation_sampling"]
+                for context in protocol_contexts
+                if context.get("evaluation_sampling")
+            }
+            if len(evaluation_sampling_values) > 1:
+                fail(
+                    f"{path}: protocol {protocol['id']} spans multiple evaluation "
+                    "sampling schemes; split it into atomic protocol rows"
+                )
+            evaluation_sampling = (
+                next(iter(evaluation_sampling_values))
+                if evaluation_sampling_values
+                else ""
+            )
+            reported_datasets = sorted(
+                {dataset for context in protocol_contexts for dataset in context["datasets"]}
+            )
+            resolved_datasets = [
+                resolve_dataset_identifier(dataset, dataset_identifier_map)
+                for dataset in reported_datasets
+            ]
+            protocol_reporting_tiers: set[str] = set()
+            for context in protocol_contexts:
+                for reported_dataset in context["datasets"]:
+                    canonical = resolve_dataset_identifier(
+                        reported_dataset, dataset_identifier_map
+                    )["canonical"]
+                    rule_key = (citekey, context["id"], canonical)
+                    if rule := reporting_tier_rules.get(rule_key):
+                        protocol_reporting_tiers.add(
+                            rule.get("overrides", {}).get(
+                                protocol["id"], rule["default"]
+                            )
+                        )
+            matrix_protocol = dict(protocol)
+            matrix_protocol["evaluation_sampling"] = evaluation_sampling
+            column = matrix_column(matrix_protocol)
+            paper_columns[citekey].add(column)
+            local_evidence_ids = list(normalization_evidence)
+            for evidence_id in protocol["evidence"]:
+                if evidence_id not in local_evidence_ids:
+                    local_evidence_ids.append(evidence_id)
+            for step in protocol.get("post_metric_steps", []):
+                for evidence_id in step["evidence"]:
+                    if evidence_id not in local_evidence_ids:
+                        local_evidence_ids.append(evidence_id)
+            global_evidence_ids = [f"{citekey}__{item}" for item in local_evidence_ids]
+            for evidence_id in global_evidence_ids:
+                evidence_to_protocols[evidence_id].append(protocol_id)
+
+            row = {
+                "protocol_id": protocol_id,
+                "work_id": work_id,
+                "paper": citekey,
+                "role": paper["role"],
+                "coverage": data["coverage"],
+                "reporting_tiers": joined(sorted(protocol_reporting_tiers)),
+                "contexts": joined(protocol["contexts"]),
+                "datasets": joined(
+                    sorted({item["canonical"] for item in resolved_datasets})
+                ),
+                "datasets_reported": joined(reported_datasets),
+                "dataset_identity_relations": joined(
+                    sorted(
+                        {
+                            f"{reported}:{resolved['relation']}"
+                            for reported, resolved in zip(
+                                reported_datasets, resolved_datasets, strict=True
+                            )
+                        }
+                    )
+                ),
+                "perturbation_modality": joined(
+                    sorted({context["perturbation_modality"] for context in protocol_contexts})
+                ),
+                "generalization_target": joined(
+                    sorted({context["generalization_target"] for context in protocol_contexts})
+                ),
+                "context_details": joined(
+                    sorted({context["details"] for context in protocol_contexts if context.get("details")})
+                ),
+                "evaluation_sampling": evaluation_sampling,
+                "normalization": joined(data.get("normalization")),
+                "population": protocol["population"],
+                "metric_family": metric_family(protocol),
+                "centering": protocol["centering"],
+                "response_transform": protocol.get("response_transform", "none"),
+                "reference_basis": reference_basis(protocol),
+                "reference_details": joined(protocol.get("reference_details")),
+                "feature_set": protocol["feature_set"],
+                "feature_ranking": joined(protocol.get("feature_ranking")),
+                "feature_k": joined(protocol.get("feature_k")),
+                "feature_k_bin": joined(feature_k_bin(protocol)),
+                "space": protocol["space"],
+                "space_method": joined(protocol.get("space_method")),
+                "weighting": protocol.get("weighting", "uniform"),
+                "weight_source": joined(protocol.get("weight_source")),
+                "weight_reference": joined(protocol.get("weight_reference")),
+                "weight_data": joined(protocol.get("weight_data")),
+                "weight_transform": joined(protocol.get("weight_transform")),
+                "metric_reported": protocol["metric_reported"],
+                "metric_canonical": protocol["metric_canonical"],
+                "ranking_equivalence_family": protocol["ranking_equivalence_family"],
+                "cross_perturbation_group": joined(
+                    protocol.get("cross_perturbation_group")
+                ),
+                "cross_perturbation_method": joined(
+                    protocol.get("cross_perturbation_method")
+                ),
+                "hit_target": joined(protocol.get("hit_target")),
+                "hit_truth_source": joined(protocol.get("hit_truth_source")),
+                "hit_truth_score_method": joined(
+                    protocol.get("hit_truth_score_method")
+                ),
+                "hit_truth_resource": joined(protocol.get("hit_truth_resource")),
+                "hit_truth_rule": joined(protocol.get("hit_truth_rule")),
+                "hit_truth_threshold": joined(
+                    protocol.get("hit_truth_threshold")
+                ),
+                "hit_truth_multiple_testing": joined(
+                    protocol.get("hit_truth_multiple_testing")
+                ),
+                "de_object": joined(protocol.get("de_object")),
+                "de_evidence": joined(protocol.get("de_evidence")),
+                "de_calling": joined(protocol.get("de_calling")),
+                "post_metric_steps": json.dumps(
+                    public_post_metric_steps(
+                        protocol.get("post_metric_steps", []),
+                        citekey=citekey,
+                    ),
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                ),
+                "post_metric_status": post_metric_status(protocol, path=path),
+                "post_metric_summary": post_metric_summary(
+                    protocol.get("post_metric_steps", [])
+                ),
+                "matrix_column": column,
+                "confidence": protocol["confidence"],
+                "evidence_ids": joined(global_evidence_ids),
+                "details": joined(protocol.get("details")),
+            }
+            protocol_rows.append(row)
+
+            for context in protocol_contexts:
+                grouped_datasets: dict[str, list[tuple[str, dict[str, str]]]] = defaultdict(list)
+                for reported_dataset in context["datasets"]:
+                    resolved = resolve_dataset_identifier(
+                        reported_dataset, dataset_identifier_map
+                    )
+                    grouped_datasets[resolved["canonical"]].append(
+                        (reported_dataset, resolved)
+                    )
+                for dataset, identities in sorted(grouped_datasets.items()):
+                    rule_key = (citekey, context["id"], dataset)
+                    reporting_rule = reporting_tier_rules.get(rule_key)
+                    reporting_tier = ""
+                    reporting_tier_evidence_ids: list[str] = []
+                    reporting_tier_details = ""
+                    if reporting_rule:
+                        used_reporting_rules.add(rule_key)
+                        overrides = reporting_rule.get("overrides", {})
+                        reporting_tier = overrides.get(
+                            protocol["id"], reporting_rule["default"]
+                        )
+                        if protocol["id"] in overrides:
+                            used_reporting_overrides.add((*rule_key, protocol["id"]))
+                        unknown_tier_evidence = set(
+                            reporting_rule.get("evidence", [])
+                        ) - set(evidence)
+                        if unknown_tier_evidence:
+                            fail(
+                                f"{REPORTING_TIERS_PATH}: {rule_key} has unknown "
+                                f"evidence {sorted(unknown_tier_evidence)}"
+                            )
+                        reporting_tier_evidence_ids = [
+                            f"{citekey}__{item}"
+                            for item in reporting_rule.get("evidence", [])
+                        ]
+                        for evidence_id in reporting_tier_evidence_ids:
+                            if protocol_id not in evidence_to_protocols[evidence_id]:
+                                evidence_to_protocols[evidence_id].append(protocol_id)
+                            context_id = f"{citekey}__{context['id']}"
+                            if context_id not in evidence_to_contexts[evidence_id]:
+                                evidence_to_contexts[evidence_id].append(context_id)
+                        reporting_tier_details = reporting_rule.get("details", "")
+                    protocol_context_rows.append(
+                        {
+                            "protocol_context_id": (
+                                f"{protocol_id}__{context['id']}__{dataset}"
+                            ),
+                            "protocol_id": protocol_id,
+                            "work_id": work_id,
+                            "paper": citekey,
+                            "role": paper["role"],
+                            "context_id": f"{citekey}__{context['id']}",
+                            "dataset": dataset,
+                            "dataset_reported": joined(
+                                sorted(item[0] for item in identities)
+                            ),
+                            "dataset_identity_relation": joined(
+                                sorted({item[1]["relation"] for item in identities})
+                            ),
+                            "dataset_identity_details": joined(
+                                sorted({item[1]["details"] for item in identities})
+                            ),
+                            "perturbation_modality": context["perturbation_modality"],
+                            "generalization_target": context["generalization_target"],
+                            "evaluation_sampling": joined(
+                                context.get("evaluation_sampling")
+                            ),
+                            "reporting_tier": reporting_tier,
+                            "reporting_tier_evidence_ids": joined(
+                                reporting_tier_evidence_ids
+                            ),
+                            "reporting_tier_details": reporting_tier_details,
+                            "evidence_ids": joined(
+                                [
+                                    f"{citekey}__{evidence_id}"
+                                    for evidence_id in context.get("evidence", [])
+                                ]
+                            ),
+                            "details": joined(context.get("details")),
+                        }
+                    )
+
+        for summary in data.get("summaries", []):
+            validate_summary(
+                summary,
+                path=path,
+                protocol_ids=local_protocol_ids,
+                evidence_ids=set(evidence),
+            )
+            summary_id = f"{citekey}__{summary['id']}"
+            if summary_id in seen_summary_ids:
+                fail(f"{path}: duplicate summary id {summary_id}")
+            seen_summary_ids.add(summary_id)
+
+            local_evidence_ids = list(summary["evidence"])
+            for step in summary["post_metric_steps"]:
+                for evidence_id in step["evidence"]:
+                    if evidence_id not in local_evidence_ids:
+                        local_evidence_ids.append(evidence_id)
+            global_evidence_ids = [f"{citekey}__{item}" for item in local_evidence_ids]
+            for evidence_id in global_evidence_ids:
+                evidence_to_summaries[evidence_id].append(summary_id)
+
+            summary_rows.append(
+                {
+                    "summary_id": summary_id,
+                    "work_id": work_id,
+                    "paper": citekey,
+                    "role": paper["role"],
+                    "label": summary["label"],
+                    "input_protocol_ids": joined(
+                        [f"{citekey}__{item}" for item in summary["inputs"]]
+                    ),
+                    "post_metric_steps": json.dumps(
+                        public_post_metric_steps(
+                            summary["post_metric_steps"],
+                            citekey=citekey,
+                        ),
+                        ensure_ascii=False,
+                        separators=(",", ":"),
+                    ),
+                    "post_metric_summary": post_metric_summary(
+                        summary["post_metric_steps"]
+                    ),
+                    "confidence": summary["confidence"],
+                    "evidence_ids": joined(global_evidence_ids),
+                    "details": joined(summary.get("details")),
+                }
+            )
+
+        pending_evidence.extend((paper, item) for item in evidence.values())
+
+    unused_reporting_rules = set(reporting_tier_rules) - used_reporting_rules
+    if unused_reporting_rules:
+        fail(
+            f"{REPORTING_TIERS_PATH}: unused reporting-tier rules "
+            f"{sorted(unused_reporting_rules)}"
+        )
+    expected_reporting_overrides = {
+        (*key, protocol_id)
+        for key, rule in reporting_tier_rules.items()
+        for protocol_id in rule.get("overrides", {})
+    }
+    unused_reporting_overrides = (
+        expected_reporting_overrides - used_reporting_overrides
+    )
+    if unused_reporting_overrides:
+        fail(
+            f"{REPORTING_TIERS_PATH}: unused reporting-tier overrides "
+            f"{sorted(unused_reporting_overrides)}"
+        )
+
+    orphan_evidence = sorted(
+        evidence_id
+        for evidence_id in seen_evidence_ids
+        if not evidence_to_protocols[evidence_id]
+        and not evidence_to_contexts[evidence_id]
+        and not evidence_to_summaries[evidence_id]
+    )
+    if orphan_evidence:
+        fail(
+            "Evidence records must substantiate a protocol, context, summary, "
+            f"normalization, or post-metric operation; orphan records: {orphan_evidence}"
+        )
+
+    for paper, item in pending_evidence:
+        citekey = paper["citekey"]
+        evidence_id = f"{citekey}__{item['id']}"
+        evidence_rows.append(
+            {
+                "evidence_id": evidence_id,
+                "work_id": paper["work_id"],
+                "source_work_id": item.get("source_work_id", paper["work_id"]),
+                "paper": citekey,
+                "source_type": item["source_type"],
+                "source_url": joined(item.get("source_url")),
+                "external_only_reason": joined(item.get("external_only_reason")),
+                "document_sha256": joined(item.get("document_sha256")),
+                "line_start": joined(item.get("line_start")),
+                "line_end": joined(item.get("line_end")),
+                "locator": joined(item.get("locator")),
+                "excerpt": item["excerpt"],
+                "interpretation": item["interpretation"],
+                "repo_url": joined(item.get("repo_url")),
+                "commit": joined(item.get("commit")),
+                "file_path": joined(item.get("file_path")),
+                "permalink": joined(item.get("permalink")),
+                "protocol_ids": joined(sorted(evidence_to_protocols[evidence_id])),
+                "context_ids": joined(sorted(evidence_to_contexts[evidence_id])),
+                "summary_ids": joined(sorted(evidence_to_summaries[evidence_id])),
+            }
+        )
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    with (OUTPUT_DIR / "protocols.csv").open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=PROTOCOL_FIELDS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(sorted(protocol_rows, key=lambda row: row["protocol_id"]))
+
+    with (OUTPUT_DIR / "protocol_contexts.csv").open("w", newline="") as handle:
+        writer = csv.DictWriter(
+            handle, fieldnames=PROTOCOL_CONTEXT_FIELDS, lineterminator="\n"
+        )
+        writer.writeheader()
+        writer.writerows(
+            sorted(
+                protocol_context_rows,
+                key=lambda row: row["protocol_context_id"],
+            )
+        )
+
+    with (OUTPUT_DIR / "summaries.csv").open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=SUMMARY_FIELDS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(sorted(summary_rows, key=lambda row: row["summary_id"]))
+
+    with (OUTPUT_DIR / "evidence.csv").open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=EVIDENCE_FIELDS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(sorted(evidence_rows, key=lambda row: row["evidence_id"]))
+
+    columns = sorted({column for values in paper_columns.values() for column in values})
+    with (OUTPUT_DIR / "paper_protocol_matrix.csv").open("w", newline="") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(["paper", *columns])
+        for paper in sorted(paper_columns):
+            writer.writerow([paper, *[int(column in paper_columns[paper]) for column in columns]])
+
+    print(
+        f"Wrote {len(protocol_rows)} protocols, {len(summary_rows)} summaries, "
+        f"{len(evidence_rows)} evidence records, "
+        f"{len(protocol_context_rows)} protocol-context records, "
+        f"and a {len(paper_columns)} x {len(columns)} diagnostic matrix."
+    )
+
+
+V3_RECORD_TYPES = {"paper", "challenge"}
+V3_ROLES = {"model_paper", "independent_benchmark"}
+V3_EXPRESSION_SCALES = {
+    "counts", "linear_normalized_expression", "log_expression",
+    "standardized_expression", "other", "unknown",
+}
+V3_PIPELINE_COMPLETENESS = {"complete", "partial", "unknown"}
+V3_REPRESENTATION_OPERATIONS = {
+    "sum_counts_across_cells", "mean_expression_across_cells", "normalize_counts",
+    "log_transform", "z_score_features", "subtract_reference", "embed",
+    "compute_differential_expression", "compute_gene_variance",
+    "compute_cell_state_composition", "other",
+}
+V3_FEATURE_SETS = {"All", "HVG", "HEG", "DEG", "Curated", "Other"}
+V3_FEATURE_RANKING_BASES = {"significance", "effect", "expression", "other"}
+V3_FEATURE_UNIVERSE_RANKINGS = {
+    "control_variance", "expression_variance", "other", "unknown",
+}
+V3_DE_RANKING_BASES = {
+    "significance", "test_statistic", "p_value", "adjusted_p_value",
+    "signed_score", "effect", "effect_size", "other", "unknown",
+}
+V3_FEATURE_DE_RANKING_COMPATIBILITY = {
+    "significance": {
+        "significance", "test_statistic", "p_value", "adjusted_p_value",
+        "signed_score",
+    },
+    "effect": {"effect", "effect_size"},
+    "other": {"other", "unknown"},
+}
+V3_WEIGHTINGS = {"uniform", "continuous"}
+V3_WEIGHT_SOURCES = {"DE_statistic", "effect_magnitude", "variance_ratio", "other"}
+V3_CODE_REVIEW_OUTCOMES = {"code_evidence_linked", "no_verifiable_code"}
+V3_CROSS_METHODS = {
+    "observed_query_rank", "predicted_query_rank", "neighborhood_agreement",
+    "reference_cluster_assignment_agreement", "independent_partition_agreement",
+    "similarity_matrix_agreement", "cross_perturbation_effect_size_agreement",
+    "perturbation_hit_retrieval",
+}
+V3_REPORTING_STATUSES = {"encoded", "unresolved", "not_publicly_documented"}
+V3_DE_METHODS = {
+    "wilcoxon_rank_sum", "mann_whitney_u", "t_test", "deseq2", "edger",
+    "limma", "unknown", "other",
+}
+V3_DE_MULTIPLE_TESTING = {
+    "none", "benjamini_hochberg", "bonferroni", "unknown", "other",
+}
+V3_DE_EVIDENCE_BASES = {
+    "effect_size", "test_statistic", "p_value", "adjusted_p_value",
+    "signed_score", "class_label", "mixed", "unknown", "other",
+}
+V3_DE_OBJECTS = {
+    "continuous_evidence", "ranked_genes", "binary_calls", "signed_classes",
+    "top_k_set",
+}
+V3_PROTOCOL_FIELDS = [
+    "protocol_id", "work_id", "paper", "record_type", "role", "coverage",
+    "reporting_tiers", "contexts", "datasets", "datasets_reported",
+    "dataset_identity_relations", "perturbation_modality", "generalization_target",
+    "context_details", "evaluation_sampling", "observed_representation",
+    "predicted_representation", "population", "space", "centering",
+    "reference_population", "reference_details", "feature_set",
+    "feature_ranking_basis", "feature_details", "feature_k", "feature_k_bin",
+    "feature_universe_set", "feature_universe_k", "feature_universe_ranking",
+    "feature_de_definition",
+    "weighting", "weight_source", "weight_reference", "weight_data",
+    "weight_transform", "metric_family", "metric_reported", "metric_canonical",
+    "ranking_equivalence_family", "wide_display_family",
+    "cross_perturbation_group", "cross_perturbation_method", "hit_target",
+    "hit_truth_source", "hit_truth_score_method", "hit_truth_resource",
+    "hit_truth_rule", "hit_truth_threshold", "hit_truth_multiple_testing",
+    "de_definition", "code_review_outcome", "code_review_evidence_ids",
+    "code_review_details", "matrix_column", "confidence", "evidence_ids", "details",
+]
+V3_PIPELINE_FIELDS = [
+    "reporting_pipeline_id", "work_id", "paper", "record_type", "role", "label",
+    "input_protocol_ids", "status", "steps", "step_summary", "confidence",
+    "evidence_ids", "details",
+]
+V3_EVIDENCE_FIELDS = [
+    "evidence_id", "work_id", "source_work_id", "paper", "source_type",
+    "source_url", "external_only_reason", "document_sha256", "line_start",
+    "line_end", "locator", "excerpt", "interpretation", "repo_url", "commit",
+    "file_path", "permalink", "protocol_ids", "context_ids",
+    "reporting_pipeline_ids",
+]
+V3_PROTOCOL_CONTEXT_FIELDS = [
+    "protocol_context_id", "protocol_id", "work_id", "paper", "record_type",
+    "role", "context_id", "dataset", "dataset_reported",
+    "dataset_identity_relation", "dataset_identity_details",
+    "perturbation_modality", "generalization_target", "evaluation_sampling",
+    "reporting_tier", "reporting_tier_evidence_ids", "reporting_tier_details",
+    "evidence_ids", "details",
+]
+
+
+def v3_load_registries() -> tuple[dict[str, dict[str, Any]], set[str]]:
+    metric_path = ROOT / "metric_registry.yaml"
+    equivalence_path = ROOT / "ranking_equivalence_registry.yaml"
+    metric_doc = yaml.safe_load(metric_path.read_text())
+    equivalence_doc = yaml.safe_load(equivalence_path.read_text())
+    if metric_doc.get("version") != "3.0" or equivalence_doc.get("version") != "3.0":
+        fail("v3 metric registries must declare version 3.0")
+    metrics = {item["id"]: item for item in metric_doc["metrics"]}
+    equivalences = {
+        item["id"] for item in equivalence_doc["ranking_equivalence_families"]
+    }
+    if len(metrics) != len(metric_doc["metrics"]):
+        fail(f"{metric_path}: duplicate metric id")
+    for metric_id, item in metrics.items():
+        allowed = item.get("allowed_ranking_equivalence_families")
+        wide = item.get("wide_display_families")
+        if not isinstance(allowed, list) or not allowed or set(allowed) - equivalences:
+            fail(f"{metric_path}: metric {metric_id} has invalid equivalence families")
+        if not isinstance(wide, list) or len(wide) not in {1, len(allowed)}:
+            fail(
+                f"{metric_path}: metric {metric_id} must provide either one shared "
+                "wide family or one per allowed equivalence"
+            )
+    return metrics, equivalences
+
+
+def v3_validate_evidence_links(
+    values: Any, *, evidence_ids: set[str], path: Path, owner: str,
+    required: bool = True,
+) -> None:
+    if not isinstance(values, list) or (required and not values):
+        fail(f"{path}: {owner} evidence must be {'a non-empty ' if required else 'a '}list")
+    unknown = set(values) - evidence_ids
+    if unknown:
+        fail(f"{path}: {owner} has unknown evidence {sorted(unknown)}")
+
+
+def v3_validate_representation(
+    block: dict[str, Any], *, path: Path, owner: str, evidence_ids: set[str]
+) -> None:
+    if not isinstance(block, dict):
+        fail(f"{path}: {owner} must be a mapping")
+    input_state = block.get("input_state", {})
+    output = block.get("output", {})
+    if input_state.get("population") not in POPULATIONS or output.get("population") not in POPULATIONS:
+        fail(f"{path}: {owner} has invalid population")
+    if input_state.get("space") not in SPACES or output.get("space") not in SPACES:
+        fail(f"{path}: {owner} has invalid space")
+    if input_state.get("expression_scale") not in V3_EXPRESSION_SCALES:
+        fail(f"{path}: {owner} has invalid expression_scale")
+    if block.get("pipeline_completeness") not in V3_PIPELINE_COMPLETENESS:
+        fail(f"{path}: {owner} has invalid pipeline_completeness")
+    v3_validate_evidence_links(
+        block.get("evidence", []), evidence_ids=evidence_ids, path=path,
+        owner=owner, required=False,
+    )
+    if not isinstance(block.get("steps"), list):
+        fail(f"{path}: {owner}.steps must be a list")
+    for index, step in enumerate(block["steps"]):
+        operation = step.get("operation")
+        if operation not in V3_REPRESENTATION_OPERATIONS:
+            fail(f"{path}: {owner} step {index} invalid operation {operation!r}")
+        if step.get("evidence") is not None:
+            v3_validate_evidence_links(
+                step["evidence"], evidence_ids=evidence_ids, path=path,
+                owner=f"{owner} step {index}",
+            )
+        if operation == "normalize_counts":
+            if step.get("method") not in {
+                "total_count", "transcripts_per_million",
+                "deseq2_median_of_ratios", "other",
+            }:
+                fail(f"{path}: {owner} step {index} invalid normalization method")
+            target = step.get("target", {})
+            if target.get("strategy") not in {
+                "fixed", "median_input_total", "not_applicable", "other",
+            }:
+                fail(f"{path}: {owner} step {index} invalid normalization target")
+            if target.get("strategy") == "fixed" and not isinstance(
+                target.get("value"), (int, float)
+            ):
+                fail(f"{path}: {owner} step {index} fixed target needs numeric value")
+        if operation == "log_transform":
+            if step.get("base") not in {"e", 2, 10, "other"} or not isinstance(
+                step.get("pseudocount"), (int, float)
+            ):
+                fail(f"{path}: {owner} step {index} invalid log transform")
+
+
+def v3_validate_de(definition: dict[str, Any], *, path: Path, owner: str) -> None:
+    checks = (
+        ("method", V3_DE_METHODS),
+        ("reference_population", REFERENCE_BASES),
+        ("multiple_testing", V3_DE_MULTIPLE_TESTING),
+        ("evidence_basis", V3_DE_EVIDENCE_BASES),
+        ("evaluated_object", V3_DE_OBJECTS),
+        ("applies_to", {"observed", "predicted", "both"}),
+    )
+    for field, vocabulary in checks:
+        if definition.get(field) not in vocabulary:
+            fail(f"{path}: {owner} invalid {field}")
+    if not isinstance(definition.get("thresholds"), list):
+        fail(f"{path}: {owner} thresholds must be a list")
+    ranking_basis = definition.get("ranking_basis")
+    if ranking_basis is not None and ranking_basis not in V3_DE_RANKING_BASES:
+        fail(f"{path}: {owner} invalid ranking_basis")
+
+
+def v3_validate_feature_de_ranking_consistency(
+    features: dict[str, Any], *, path: Path, owner: str
+) -> None:
+    """Reject contradictory coarse and detailed DE ranking annotations."""
+    definition = features.get("de_definition")
+    if not isinstance(definition, dict):
+        return
+    feature_basis = features.get("feature_ranking_basis")
+    de_basis = definition.get("ranking_basis")
+    if feature_basis is None or de_basis is None:
+        return
+    compatible = V3_FEATURE_DE_RANKING_COMPATIBILITY.get(feature_basis)
+    if compatible is not None and de_basis not in compatible:
+        fail(
+            f"{path}: {owner} conflicting duplicated ranking bases: "
+            f"feature_ranking_basis={feature_basis!r}, "
+            f"de_definition.ranking_basis={de_basis!r}"
+        )
+
+
+def v3_validate_feature_universe(
+    features: dict[str, Any], *, path: Path, owner: str
+) -> None:
+    """Validate an outer feature universe that precedes inner selection."""
+    fields = {
+        "feature_universe_set",
+        "feature_universe_k",
+        "feature_universe_ranking",
+    }
+    present = fields & features.keys()
+    if not present:
+        return
+    if present != fields:
+        fail(
+            f"{path}: {owner} feature universe requires "
+            f"{sorted(fields)} together"
+        )
+    if features["feature_universe_set"] not in V3_FEATURE_SETS:
+        fail(f"{path}: {owner} invalid feature_universe_set")
+    universe_k = features["feature_universe_k"]
+    if not isinstance(universe_k, int) or isinstance(universe_k, bool) or universe_k <= 0:
+        fail(f"{path}: {owner} feature_universe_k must be a positive integer")
+    if features["feature_universe_ranking"] not in V3_FEATURE_UNIVERSE_RANKINGS:
+        fail(f"{path}: {owner} invalid feature_universe_ranking")
+    inner_k = features.get("k")
+    if isinstance(inner_k, int) and inner_k > universe_k:
+        fail(f"{path}: {owner} inner feature k exceeds feature_universe_k")
+
+
+def v3_validate_protocol(
+    protocol: dict[str, Any], *, path: Path, context_ids: set[str],
+    evidence_ids: set[str], metrics: dict[str, dict[str, Any]],
+    equivalences: set[str],
+) -> None:
+    required = {
+        "id", "contexts", "observed_representation", "predicted_representation",
+        "comparison_features", "feature_weighting", "metric_family",
+        "metric_reported", "metric_canonical", "ranking_equivalence_family",
+        "reference_population", "code_review", "evidence", "confidence",
+    }
+    missing = required - protocol.keys()
+    if missing:
+        fail(f"{path}: protocol {protocol.get('id')} missing {sorted(missing)}")
+    if not protocol["contexts"] or set(protocol["contexts"]) - context_ids:
+        fail(f"{path}: protocol {protocol['id']} has invalid contexts")
+    v3_validate_representation(
+        protocol["observed_representation"], path=path,
+        owner=f"protocol {protocol['id']} observed", evidence_ids=evidence_ids,
+    )
+    v3_validate_representation(
+        protocol["predicted_representation"], path=path,
+        owner=f"protocol {protocol['id']} predicted", evidence_ids=evidence_ids,
+    )
+    if protocol["metric_family"] not in METRIC_FAMILIES:
+        fail(f"{path}: protocol {protocol['id']} invalid metric_family")
+    features = protocol["comparison_features"]
+    if features.get("feature_set") not in V3_FEATURE_SETS:
+        fail(f"{path}: protocol {protocol['id']} invalid feature_set")
+    if features.get("feature_ranking_basis") not in V3_FEATURE_RANKING_BASES | {None}:
+        fail(f"{path}: protocol {protocol['id']} invalid feature_ranking_basis")
+    v3_validate_feature_universe(
+        features, path=path, owner=f"protocol {protocol['id']}"
+    )
+    if features.get("feature_set") == "DEG" and not features.get("de_definition"):
+        fail(f"{path}: protocol {protocol['id']} DEG features require de_definition")
+    if features.get("de_definition"):
+        v3_validate_de(
+            features["de_definition"], path=path,
+            owner=f"protocol {protocol['id']} feature DE definition",
+        )
+        v3_validate_feature_de_ranking_consistency(
+            features, path=path, owner=f"protocol {protocol['id']}"
+        )
+    weighting = protocol["feature_weighting"]
+    if weighting.get("weighting") not in V3_WEIGHTINGS:
+        fail(f"{path}: protocol {protocol['id']} invalid weighting")
+    if weighting["weighting"] == "continuous" and weighting.get("weight_source") not in V3_WEIGHT_SOURCES:
+        fail(f"{path}: protocol {protocol['id']} continuous weighting needs source")
+    metric_id = protocol["metric_canonical"]
+    equivalence = protocol["ranking_equivalence_family"]
+    if metric_id not in metrics or equivalence not in equivalences:
+        fail(f"{path}: protocol {protocol['id']} uses unregistered metric")
+    if equivalence not in metrics[metric_id]["allowed_ranking_equivalence_families"]:
+        fail(f"{path}: protocol {protocol['id']} metric/equivalence mismatch")
+    if protocol["reference_population"] not in REFERENCE_BASES:
+        fail(f"{path}: protocol {protocol['id']} invalid reference_population")
+    review = protocol["code_review"]
+    if review.get("outcome") not in V3_CODE_REVIEW_OUTCOMES:
+        fail(f"{path}: protocol {protocol['id']} invalid code_review outcome")
+    if review["outcome"] == "code_evidence_linked":
+        v3_validate_evidence_links(
+            review.get("evidence"), evidence_ids=evidence_ids, path=path,
+            owner=f"protocol {protocol['id']} code review",
+        )
+    elif not str(review.get("details", "")).strip():
+        fail(f"{path}: protocol {protocol['id']} no_verifiable_code needs details")
+    if protocol.get("de_definition"):
+        v3_validate_de(
+            protocol["de_definition"], path=path,
+            owner=f"protocol {protocol['id']} DE definition",
+        )
+    group = protocol.get("cross_perturbation_group")
+    method = protocol.get("cross_perturbation_method")
+    if group not in CROSS_PERTURBATION_GROUPS | {None}:
+        fail(f"{path}: protocol {protocol['id']} invalid cross group")
+    if method not in V3_CROSS_METHODS | {None}:
+        fail(f"{path}: protocol {protocol['id']} invalid cross method")
+    if method and not group:
+        fail(f"{path}: protocol {protocol['id']} cross method requires group")
+    if group == "pooled_response" and method:
+        fail(f"{path}: protocol {protocol['id']} pooled_response cannot use a singleton method")
+    if protocol["confidence"] not in CONFIDENCE:
+        fail(f"{path}: protocol {protocol['id']} invalid confidence")
+    v3_validate_evidence_links(
+        protocol["evidence"], evidence_ids=evidence_ids, path=path,
+        owner=f"protocol {protocol['id']}",
+    )
+
+
+def v3_validate_reporting_pipeline(
+    pipeline: dict[str, Any], *, path: Path, protocol_ids: set[str],
+    evidence_ids: set[str],
+) -> None:
+    required = {"id", "label", "inputs", "status", "evidence", "confidence"}
+    missing = required - pipeline.keys()
+    if missing:
+        fail(f"{path}: reporting pipeline missing {sorted(missing)}")
+    if not pipeline["inputs"] or set(pipeline["inputs"]) - protocol_ids:
+        fail(f"{path}: reporting pipeline {pipeline['id']} has invalid inputs")
+    if pipeline["status"] not in V3_REPORTING_STATUSES:
+        fail(f"{path}: reporting pipeline {pipeline['id']} invalid status")
+    if pipeline["confidence"] not in CONFIDENCE:
+        fail(f"{path}: reporting pipeline {pipeline['id']} invalid confidence")
+    v3_validate_evidence_links(
+        pipeline["evidence"], evidence_ids=evidence_ids, path=path,
+        owner=f"reporting pipeline {pipeline['id']}",
+    )
+    steps = pipeline.get("steps", [])
+    if pipeline["status"] == "encoded":
+        validate_post_metric_steps(
+            steps, path=path, protocol_id=f"reporting pipeline {pipeline['id']}",
+            evidence_ids=evidence_ids, allow_metric_aggregation=True,
+        )
+    elif steps:
+        fail(f"{path}: unresolved reporting pipeline {pipeline['id']} cannot have steps")
+    elif not str(pipeline.get("details", "")).strip():
+        fail(f"{path}: unresolved reporting pipeline {pipeline['id']} needs details")
+
+
+def v3_centering(protocol: dict[str, Any]) -> str:
+    references = [
+        step.get("reference_population")
+        for step in protocol["observed_representation"]["steps"]
+        if step.get("operation") == "subtract_reference"
+    ]
+    if not references:
+        return "uncentered"
+    if set(references) == {"control"}:
+        return "control-centered"
+    if set(references) == {"training_perturbations"}:
+        return "pert-centered"
+    return "other"
+
+
+def v3_matrix_column(
+    protocol: dict[str, Any], metric: dict[str, Any], evaluation_sampling: str = ""
+) -> str:
+    output = protocol["observed_representation"]["output"]
+    features = protocol["comparison_features"]
+    feature = features["feature_set"]
+    if features.get("feature_ranking_basis"):
+        feature += f"-{features['feature_ranking_basis']}"
+    if feature_k_bin(protocol):
+        feature += f"-{feature_k_bin(protocol)}"
+    weighting = protocol["feature_weighting"]
+    weight = weighting["weighting"]
+    if weighting.get("weight_source"):
+        weight += f"-{weighting['weight_source']}"
+    index = metric["allowed_ranking_equivalence_families"].index(
+        protocol["ranking_equivalence_family"]
+    )
+    wide_families = metric["wide_display_families"]
+    wide_family = wide_families[0] if len(wide_families) == 1 else wide_families[index]
+    parts = [
+        output["population"], output["space"], v3_centering(protocol), feature,
+        weight, wide_family,
+    ]
+    if protocol.get("cross_perturbation_group"):
+        parts.append(protocol["cross_perturbation_group"])
+    if evaluation_sampling:
+        parts.append(evaluation_sampling)
+    return "__".join(parts)
+
+
+def main() -> None:
+    metrics, equivalences = v3_load_registries()
+    literature = load_public_catalog(WORK_REGISTRY_PATH)
+    dataset_map = load_dataset_identifier_map()
+    provisional = load_provisional_dataset_ids()
+    if provisional & set(dataset_map):
+        fail(f"{PROVISIONAL_DATASETS_PATH}: registered datasets remain provisional")
+    dataset_ids = set(dataset_map) | provisional
+    reporting_rules = load_reporting_tier_rules()
+    used_rules: set[tuple[str, str, str]] = set()
+    used_overrides: set[tuple[str, str, str, str]] = set()
+    protocol_rows: list[dict[str, str]] = []
+    context_rows: list[dict[str, str]] = []
+    pipeline_rows: list[dict[str, str]] = []
+    pending_evidence: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    evidence_to_protocols: dict[str, list[str]] = defaultdict(list)
+    evidence_to_contexts: dict[str, list[str]] = defaultdict(list)
+    evidence_to_pipelines: dict[str, list[str]] = defaultdict(list)
+    seen_evidence: set[str] = set()
+    seen_protocols: set[str] = set()
+    seen_pipelines: set[str] = set()
+    paper_columns: dict[str, set[str]] = defaultdict(set)
+
+    for path in sorted(DATA_DIR.glob("*.yaml")):
+        data = yaml.safe_load(path.read_text())
+        paper = data["paper"]
+        citekey = paper["citekey"]
+        if paper.get("record_type") not in V3_RECORD_TYPES or paper.get("role") not in V3_ROLES:
+            fail(f"{path}: invalid record_type or role")
+        contexts = {item["id"]: item for item in data["contexts"]}
+        if len(contexts) != len(data["contexts"]):
+            fail(f"{path}: duplicate context id")
+        evidence = {item["id"]: item for item in data["evidence"]}
+        if len(evidence) != len(data["evidence"]):
+            fail(f"{path}: duplicate evidence id")
+        for item in evidence.values():
+            validate_evidence(item, path=path)
+            validate_evidence_source_identity(
+                item,
+                paper_work_id=paper["work_id"],
+                literature=literature,
+                path=path,
+            )
+            global_id = f"{citekey}__{item['id']}"
+            if global_id in seen_evidence:
+                fail(f"{path}: duplicate global evidence id {global_id}")
+            seen_evidence.add(global_id)
+        for context in contexts.values():
+            validate_context(context, path=path, dataset_ids=dataset_ids)
+            v3_validate_evidence_links(
+                context["evidence"], evidence_ids=set(evidence), path=path,
+                owner=f"context {context['id']}",
+            )
+            for evidence_id in context["evidence"]:
+                evidence_to_contexts[f"{citekey}__{evidence_id}"].append(
+                    f"{citekey}__{context['id']}"
+                )
+        local_protocol_ids = {item["id"] for item in data["protocols"]}
+        for protocol in data["protocols"]:
+            v3_validate_protocol(
+                protocol, path=path, context_ids=set(contexts),
+                evidence_ids=set(evidence), metrics=metrics,
+                equivalences=equivalences,
+            )
+            protocol_id = f"{citekey}__{protocol['id']}"
+            if protocol_id in seen_protocols:
+                fail(f"{path}: duplicate protocol {protocol_id}")
+            seen_protocols.add(protocol_id)
+            protocol_contexts = [contexts[item] for item in protocol["contexts"]]
+            sampling = {
+                item["evaluation_sampling"] for item in protocol_contexts
+                if item.get("evaluation_sampling")
+            }
+            if len(sampling) > 1:
+                fail(f"{path}: protocol {protocol['id']} spans sampling schemes")
+            evaluation_sampling = next(iter(sampling), "")
+            reported_datasets = sorted({
+                dataset for item in protocol_contexts for dataset in item["datasets"]
+            })
+            resolved = [resolve_dataset_identifier(item, dataset_map) for item in reported_datasets]
+            tiers: set[str] = set()
+            for context in protocol_contexts:
+                for reported in context["datasets"]:
+                    canonical = resolve_dataset_identifier(reported, dataset_map)["canonical"]
+                    if rule := reporting_rules.get((citekey, context["id"], canonical)):
+                        tiers.add(rule.get("overrides", {}).get(protocol["id"], rule["default"]))
+            metric = metrics[protocol["metric_canonical"]]
+            column = v3_matrix_column(protocol, metric, evaluation_sampling)
+            paper_columns[citekey].add(column)
+
+            local_evidence = list(protocol["evidence"])
+            for block_name in ("observed_representation", "predicted_representation"):
+                block = protocol[block_name]
+                for evidence_id in block.get("evidence", []):
+                    if evidence_id not in local_evidence:
+                        local_evidence.append(evidence_id)
+                for step in block["steps"]:
+                    for evidence_id in step.get("evidence", []):
+                        if evidence_id not in local_evidence:
+                            local_evidence.append(evidence_id)
+            for evidence_id in protocol["code_review"].get("evidence", []):
+                if evidence_id not in local_evidence:
+                    local_evidence.append(evidence_id)
+            global_evidence = [f"{citekey}__{item}" for item in local_evidence]
+            for evidence_id in global_evidence:
+                evidence_to_protocols[evidence_id].append(protocol_id)
+            observed = protocol["observed_representation"]
+            features = protocol["comparison_features"]
+            weighting = protocol["feature_weighting"]
+            review = protocol["code_review"]
+            wide_index = metric["allowed_ranking_equivalence_families"].index(
+                protocol["ranking_equivalence_family"]
+            )
+            wide_families = metric["wide_display_families"]
+            wide = wide_families[0] if len(wide_families) == 1 else wide_families[wide_index]
+            protocol_rows.append({
+                "protocol_id": protocol_id,
+                "work_id": paper["work_id"],
+                "paper": citekey,
+                "record_type": paper["record_type"],
+                "role": paper["role"],
+                "coverage": data["coverage"],
+                "reporting_tiers": joined(sorted(tiers)),
+                "contexts": joined(protocol["contexts"]),
+                "datasets": joined(sorted({item["canonical"] for item in resolved})),
+                "datasets_reported": joined(reported_datasets),
+                "dataset_identity_relations": joined(sorted({
+                    f"{reported}:{item['relation']}"
+                    for reported, item in zip(reported_datasets, resolved, strict=True)
+                })),
+                "perturbation_modality": joined(sorted({
+                    item["perturbation_modality"] for item in protocol_contexts
+                })),
+                "generalization_target": joined(sorted({
+                    item["generalization_target"] for item in protocol_contexts
+                })),
+                "context_details": joined(sorted({
+                    item["details"] for item in protocol_contexts if item.get("details")
+                })),
+                "evaluation_sampling": evaluation_sampling,
+                "observed_representation": json.dumps(observed, ensure_ascii=False, separators=(",", ":")),
+                "predicted_representation": json.dumps(protocol["predicted_representation"], ensure_ascii=False, separators=(",", ":")),
+                "population": observed["output"]["population"],
+                "space": observed["output"]["space"],
+                "centering": v3_centering(protocol),
+                "reference_population": protocol["reference_population"],
+                "reference_details": joined(protocol.get("reference_details")),
+                "feature_set": features["feature_set"],
+                "feature_ranking_basis": joined(features.get("feature_ranking_basis")),
+                "feature_details": joined(features.get("details")),
+                "feature_k": joined(features.get("k")),
+                "feature_k_bin": joined(feature_k_bin(protocol)),
+                "feature_universe_set": joined(features.get("feature_universe_set")),
+                "feature_universe_k": joined(features.get("feature_universe_k")),
+                "feature_universe_ranking": joined(features.get("feature_universe_ranking")),
+                "feature_de_definition": json.dumps(
+                    features.get("de_definition"), ensure_ascii=False,
+                    separators=(",", ":")
+                ) if features.get("de_definition") else "",
+                "weighting": weighting["weighting"],
+                "weight_source": joined(weighting.get("weight_source")),
+                "weight_reference": joined(weighting.get("reference_population")),
+                "weight_data": joined(weighting.get("data")),
+                "weight_transform": joined(weighting.get("transform")),
+                "metric_family": protocol["metric_family"],
+                "metric_reported": protocol["metric_reported"],
+                "metric_canonical": protocol["metric_canonical"],
+                "ranking_equivalence_family": protocol["ranking_equivalence_family"],
+                "wide_display_family": wide,
+                "cross_perturbation_group": joined(protocol.get("cross_perturbation_group")),
+                "cross_perturbation_method": joined(protocol.get("cross_perturbation_method")),
+                "hit_target": joined(protocol.get("hit_target")),
+                "hit_truth_source": joined(protocol.get("hit_truth_source")),
+                "hit_truth_score_method": joined(protocol.get("hit_truth_score_method")),
+                "hit_truth_resource": joined(protocol.get("hit_truth_resource")),
+                "hit_truth_rule": joined(protocol.get("hit_truth_rule")),
+                "hit_truth_threshold": joined(protocol.get("hit_truth_threshold")),
+                "hit_truth_multiple_testing": joined(protocol.get("hit_truth_multiple_testing")),
+                "de_definition": json.dumps(protocol.get("de_definition"), ensure_ascii=False, separators=(",", ":")) if protocol.get("de_definition") else "",
+                "code_review_outcome": review["outcome"],
+                "code_review_evidence_ids": joined([
+                    f"{citekey}__{item}" for item in review.get("evidence", [])
+                ]),
+                "code_review_details": joined(review.get("details")),
+                "matrix_column": column,
+                "confidence": protocol["confidence"],
+                "evidence_ids": joined(global_evidence),
+                "details": joined(protocol.get("details")),
+            })
+            for context in protocol_contexts:
+                grouped: dict[str, list[tuple[str, dict[str, str]]]] = defaultdict(list)
+                for reported in context["datasets"]:
+                    item = resolve_dataset_identifier(reported, dataset_map)
+                    grouped[item["canonical"]].append((reported, item))
+                for dataset, identities in sorted(grouped.items()):
+                    rule_key = (citekey, context["id"], dataset)
+                    rule = reporting_rules.get(rule_key)
+                    tier = ""
+                    tier_evidence: list[str] = []
+                    tier_details = ""
+                    if rule:
+                        used_rules.add(rule_key)
+                        tier = rule.get("overrides", {}).get(protocol["id"], rule["default"])
+                        if protocol["id"] in rule.get("overrides", {}):
+                            used_overrides.add((*rule_key, protocol["id"]))
+                        unknown = set(rule.get("evidence", [])) - set(evidence)
+                        if unknown:
+                            fail(f"{REPORTING_TIERS_PATH}: {rule_key} unknown evidence")
+                        tier_evidence = [f"{citekey}__{item}" for item in rule.get("evidence", [])]
+                        tier_details = rule.get("details", "")
+                        for evidence_id in tier_evidence:
+                            evidence_to_protocols[evidence_id].append(protocol_id)
+                            evidence_to_contexts[evidence_id].append(
+                                f"{citekey}__{context['id']}"
+                            )
+                    context_rows.append({
+                        "protocol_context_id": f"{protocol_id}__{context['id']}__{dataset}",
+                        "protocol_id": protocol_id,
+                        "work_id": paper["work_id"],
+                        "paper": citekey,
+                        "record_type": paper["record_type"],
+                        "role": paper["role"],
+                        "context_id": f"{citekey}__{context['id']}",
+                        "dataset": dataset,
+                        "dataset_reported": joined(sorted(item[0] for item in identities)),
+                        "dataset_identity_relation": joined(sorted({
+                            item[1]["relation"] for item in identities
+                        })),
+                        "dataset_identity_details": joined(sorted({
+                            item[1]["details"] for item in identities if item[1]["details"]
+                        })),
+                        "perturbation_modality": context["perturbation_modality"],
+                        "generalization_target": context["generalization_target"],
+                        "evaluation_sampling": joined(context.get("evaluation_sampling")),
+                        "reporting_tier": tier,
+                        "reporting_tier_evidence_ids": joined(tier_evidence),
+                        "reporting_tier_details": tier_details,
+                        "evidence_ids": joined([
+                            f"{citekey}__{item}" for item in context["evidence"]
+                        ]),
+                        "details": joined(context.get("details")),
+                    })
+        for pipeline in data.get("reporting_pipelines", []):
+            v3_validate_reporting_pipeline(
+                pipeline, path=path, protocol_ids=local_protocol_ids,
+                evidence_ids=set(evidence),
+            )
+            pipeline_id = f"{citekey}__{pipeline['id']}"
+            if pipeline_id in seen_pipelines:
+                fail(f"{path}: duplicate reporting pipeline {pipeline_id}")
+            seen_pipelines.add(pipeline_id)
+            local_evidence = list(pipeline["evidence"])
+            for step in pipeline.get("steps", []):
+                for evidence_id in step.get("evidence", []):
+                    if evidence_id not in local_evidence:
+                        local_evidence.append(evidence_id)
+            global_evidence = [f"{citekey}__{item}" for item in local_evidence]
+            for evidence_id in global_evidence:
+                evidence_to_pipelines[evidence_id].append(pipeline_id)
+            public_steps = public_post_metric_steps(
+                pipeline.get("steps", []), citekey=citekey
+            )
+            pipeline_rows.append({
+                "reporting_pipeline_id": pipeline_id,
+                "work_id": paper["work_id"],
+                "paper": citekey,
+                "record_type": paper["record_type"],
+                "role": paper["role"],
+                "label": pipeline["label"],
+                "input_protocol_ids": joined([
+                    f"{citekey}__{item}" for item in pipeline["inputs"]
+                ]),
+                "status": pipeline["status"],
+                "steps": json.dumps(public_steps, ensure_ascii=False, separators=(",", ":")),
+                "step_summary": post_metric_summary(pipeline.get("steps", [])),
+                "confidence": pipeline["confidence"],
+                "evidence_ids": joined(global_evidence),
+                "details": joined(pipeline.get("details")),
+            })
+        pending_evidence.extend((paper, item) for item in evidence.values())
+
+    unused_rules = set(reporting_rules) - used_rules
+    if unused_rules:
+        fail(f"{REPORTING_TIERS_PATH}: unused rules {sorted(unused_rules)}")
+    expected_overrides = {
+        (*key, protocol_id)
+        for key, rule in reporting_rules.items()
+        for protocol_id in rule.get("overrides", {})
+    }
+    if expected_overrides - used_overrides:
+        fail(f"{REPORTING_TIERS_PATH}: unused overrides {sorted(expected_overrides - used_overrides)}")
+    orphan = sorted(
+        evidence_id for evidence_id in seen_evidence
+        if not evidence_to_protocols[evidence_id]
+        and not evidence_to_contexts[evidence_id]
+        and not evidence_to_pipelines[evidence_id]
+    )
+    if orphan:
+        fail(f"Evidence records must support a protocol, context, or reporting pipeline; orphans: {orphan}")
+
+    evidence_rows: list[dict[str, str]] = []
+    for paper, item in pending_evidence:
+        citekey = paper["citekey"]
+        evidence_id = f"{citekey}__{item['id']}"
+        evidence_rows.append({
+            "evidence_id": evidence_id,
+            "work_id": paper["work_id"],
+            "source_work_id": item.get("source_work_id", paper["work_id"]),
+            "paper": citekey,
+            "source_type": item["source_type"],
+            "source_url": joined(item.get("source_url")),
+            "external_only_reason": joined(item.get("external_only_reason")),
+            "document_sha256": joined(item.get("document_sha256")),
+            "line_start": joined(item.get("line_start")),
+            "line_end": joined(item.get("line_end")),
+            "locator": joined(item.get("locator")),
+            "excerpt": item["excerpt"],
+            "interpretation": item["interpretation"],
+            "repo_url": joined(item.get("repo_url")),
+            "commit": joined(item.get("commit")),
+            "file_path": joined(item.get("file_path")),
+            "permalink": joined(item.get("permalink")),
+            "protocol_ids": joined(sorted(set(evidence_to_protocols[evidence_id]))),
+            "context_ids": joined(sorted(set(evidence_to_contexts[evidence_id]))),
+            "reporting_pipeline_ids": joined(sorted(set(evidence_to_pipelines[evidence_id]))),
+        })
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    for name, fields, rows, key in (
+        ("protocols.csv", V3_PROTOCOL_FIELDS, protocol_rows, "protocol_id"),
+        ("protocol_contexts.csv", V3_PROTOCOL_CONTEXT_FIELDS, context_rows, "protocol_context_id"),
+        ("reporting_pipelines.csv", V3_PIPELINE_FIELDS, pipeline_rows, "reporting_pipeline_id"),
+        ("evidence.csv", V3_EVIDENCE_FIELDS, evidence_rows, "evidence_id"),
+    ):
+        with (OUTPUT_DIR / name).open("w", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fields, lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(sorted(rows, key=lambda row: row[key]))
+    legacy_summary = OUTPUT_DIR / "summaries.csv"
+    if legacy_summary.exists():
+        legacy_summary.unlink()
+    columns = sorted({column for values in paper_columns.values() for column in values})
+    with (OUTPUT_DIR / "paper_protocol_matrix.csv").open("w", newline="") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow(["paper", *columns])
+        for paper in sorted(paper_columns):
+            writer.writerow([
+                paper, *[int(column in paper_columns[paper]) for column in columns]
+            ])
+    print(
+        f"Wrote {len(protocol_rows)} protocols, {len(pipeline_rows)} reporting "
+        f"pipelines, {len(evidence_rows)} evidence records, {len(context_rows)} "
+        f"protocol-context records, and a {len(paper_columns)} x {len(columns)} "
+        "diagnostic matrix."
+    )
+
+
+if __name__ == "__main__":
+    main()

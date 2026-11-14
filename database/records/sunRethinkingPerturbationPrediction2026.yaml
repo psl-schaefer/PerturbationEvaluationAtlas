@@ -1,0 +1,531 @@
+paper:
+  work_id: lit_01M5Y5BQYZHEXJJA6Y6CV1CB0R
+  citekey: sunRethinkingPerturbationPrediction2026
+  role: model_paper
+  record_type: paper
+coverage: complete_reported_within_k562_classification_metric_panel
+contexts:
+- id: k562_unseen_gene_full
+  datasets:
+  - replogle_k562_essential
+  perturbation_modality: single_gene
+  generalization_target: unseen_perturbation
+  evaluation_sampling: all_pairs
+  evidence:
+  - task_design
+  - dataset_statistics
+  details: Full-data evaluation over all retained perturbation-gene pairs; a 75/25 split holds out complete perturbation
+    identities.
+- id: k562_unseen_gene_perturbqa
+  datasets:
+  - replogle_k562_essential
+  perturbation_modality: single_gene
+  generalization_target: unseen_perturbation
+  evaluation_sampling: non_de_downsampled
+  evidence:
+  - task_design
+  details: PerturbQA evaluation down-samples Non-DE perturbation-gene pairs; it is retained as a distinct representation
+    of the same held-out perturbation task because the evaluated pair population changes materially.
+evidence:
+- id: task_design
+  source_type: paper
+  source_url: https://openreview.net/forum?id=EZ2KZwM1mR
+  document_sha256: 16159445e54e68e8fdf749e51822d83aebefa78eeb8c1aafed1f1d3c6367ef96
+  line_start: 25
+  line_end: 33
+  locator: Methods, Dataset Processing and Sampling
+  excerpt: three-class classification ... Non-DE ... Up ... Down ... normalized ... scaling to 10,000 ... log(1+x)
+    ... Wilcoxon rank-sum ... Benjamini-Hochberg ... p<0.01 ... sign of the log-fold change ... 75/25 train/test
+    split such that all test perturbations are unseen
+  interpretation: Establishes the derived-response task, preprocessing, label construction, two pair-sampling settings,
+    and perturbation-disjoint split.
+- id: dataset_statistics
+  source_type: paper
+  source_url: https://openreview.net/forum?id=EZ2KZwM1mR
+  document_sha256: 16159445e54e68e8fdf749e51822d83aebefa78eeb8c1aafed1f1d3c6367ef96
+  line_start: 47
+  line_end: 56
+  locator: Table 1
+  excerpt: K562 ... Total pairs 17.6M ... Non-DE 96.6% ... Genes 8,561
+  interpretation: Establishes the K562 full-data feature/pair population and severe class imbalance.
+- id: reported_metrics
+  source_type: paper
+  source_url: https://openreview.net/forum?id=EZ2KZwM1mR
+  document_sha256: 16159445e54e68e8fdf749e51822d83aebefa78eeb8c1aafed1f1d3c6367ef96
+  line_start: 65
+  line_end: 76
+  locator: Results and Figure 1
+  excerpt: Per-class accuracy ... PerturbQA-downsampled and full datasets ... balanced accuracy ... up-regulated
+    F1 ... down-regulated F1
+  interpretation: Establishes per-class recall in both settings, balanced accuracy, and full-data F1 reporting.
+- id: full_metric_table
+  source_type: paper
+  source_url: https://openreview.net/forum?id=EZ2KZwM1mR
+  document_sha256: 16159445e54e68e8fdf749e51822d83aebefa78eeb8c1aafed1f1d3c6367ef96
+  line_start: 127
+  line_end: 145
+  locator: Appendix Table 2
+  excerpt: Per-class performance metrics ... Prec. Recall F1 ... K562 ... 10-NN ... 0.985 ... 0.086 ... 0.098
+  interpretation: Confirms separate per-class precision, recall, and F1 on full data; the recall values equal Figure
+    1's bars labeled per-class accuracy.
+protocols:
+- id: per_class_recall_perturbqa
+  contexts:
+  - k562_unseen_gene_perturbqa
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id001
+      - task_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-10000 + log1p
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id002
+      - task_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id002
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id002
+    details: library-size-10000 + log1p
+  comparison_features:
+    feature_set: All
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: per-class accuracy (PerturbQA-downsampled)
+  metric_canonical: per_class_recall
+  ranking_equivalence_family: class-recall
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - task_design
+  - reported_metrics
+  confidence: explicit
+  reference_details: control cells used for DE testing
+  details: The three displayed class-specific values are recalls TP_c/(TP_c+FN_c), despite being labeled accuracy.
+    Non-DE pairs are down-sampled before evaluation.
+  de_definition:
+    method: wilcoxon_rank_sum
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: mixed
+    evaluated_object: signed_classes
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.01
+    threshold_combination: all
+    applies_to: both
+    details: The three displayed class-specific values are recalls TP_c/(TP_c+FN_c), despite being labeled accuracy.
+      Non-DE pairs are down-sampled before evaluation.
+- id: per_class_recall_full
+  contexts:
+  - k562_unseen_gene_full
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-10000 + log1p
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id003
+      - task_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id003
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id003
+    details: library-size-10000 + log1p
+  comparison_features:
+    feature_set: All
+    k: 8561
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: per-class accuracy (full data)
+  metric_canonical: per_class_recall
+  ranking_equivalence_family: class-recall
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - task_design
+  - dataset_statistics
+  - reported_metrics
+  - full_metric_table
+  confidence: explicit
+  reference_details: control cells used for DE testing
+  details: The Figure 1 values are numerically identical to the per-class recalls in Appendix Table 2; this is not
+    overall accuracy.
+  de_definition:
+    method: wilcoxon_rank_sum
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: mixed
+    evaluated_object: signed_classes
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.01
+    threshold_combination: all
+    applies_to: both
+    top_k: 8561
+    top_k_rule: fixed
+    details: The Figure 1 values are numerically identical to the per-class recalls in Appendix Table 2; this is
+      not overall accuracy.
+- id: balanced_accuracy_full
+  contexts:
+  - k562_unseen_gene_full
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-10000 + log1p
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id004
+      - task_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id004
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id004
+    details: library-size-10000 + log1p
+  comparison_features:
+    feature_set: All
+    k: 8561
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: balanced accuracy
+  metric_canonical: balanced_accuracy
+  ranking_equivalence_family: balanced-accuracy
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - task_design
+  - dataset_statistics
+  - reported_metrics
+  - full_metric_table
+  confidence: explicit
+  reference_details: control cells used for DE testing
+  de_definition:
+    method: wilcoxon_rank_sum
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: mixed
+    evaluated_object: signed_classes
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.01
+    threshold_combination: all
+    applies_to: both
+    top_k: 8561
+    top_k_rule: fixed
+- id: per_class_precision_full
+  contexts:
+  - k562_unseen_gene_full
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-10000 + log1p
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id005
+      - task_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id005
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id005
+    details: library-size-10000 + log1p
+  comparison_features:
+    feature_set: All
+    k: 8561
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: per-class precision
+  metric_canonical: per_class_precision
+  ranking_equivalence_family: class-precision
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - task_design
+  - dataset_statistics
+  - full_metric_table
+  confidence: explicit
+  reference_details: control cells used for DE testing
+  de_definition:
+    method: wilcoxon_rank_sum
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: mixed
+    evaluated_object: signed_classes
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.01
+    threshold_combination: all
+    applies_to: both
+    top_k: 8561
+    top_k_rule: fixed
+- id: per_class_f1_full
+  contexts:
+  - k562_unseen_gene_full
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-10000 + log1p
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id006
+      - task_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id006
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id006
+    details: library-size-10000 + log1p
+  comparison_features:
+    feature_set: All
+    k: 8561
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: per-class F1
+  metric_canonical: per_class_f1
+  ranking_equivalence_family: class-f1
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - task_design
+  - dataset_statistics
+  - reported_metrics
+  - full_metric_table
+  confidence: explicit
+  reference_details: control cells used for DE testing
+  de_definition:
+    method: wilcoxon_rank_sum
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: mixed
+    evaluated_object: signed_classes
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.01
+    threshold_combination: all
+    applies_to: both
+    top_k: 8561
+    top_k_rule: fixed
+reporting_pipelines:
+- id: balanced_accuracy_full__reported
+  label: Reported balanced accuracy
+  inputs:
+  - balanced_accuracy_full
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - reported_metrics
+    - full_metric_table
+    confidence: explicit
+    details: Unweighted arithmetic mean of the Non-DE, Up, and Down class recalls.
+  evidence:
+  - dataset_statistics
+  - full_metric_table
+  - reported_metrics
+  - task_design
+  confidence: explicit

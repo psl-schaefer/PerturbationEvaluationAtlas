@@ -1,0 +1,1061 @@
+paper:
+  work_id: lit_01M5Y5BQYZW5GM2XCWFSJKAW6H
+  citekey: scBIG
+  role: model_paper
+  record_type: paper
+coverage: complete_reported_nine_metric_benchmark_panel
+contexts:
+- id: norman_additive_unseen_doubles
+  datasets:
+  - norman2019
+  perturbation_modality: gene_combination
+  generalization_target: unseen_combination
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  details: Models train on observed single-gene perturbations and predict unseen dual-gene combinations.
+- id: norman_holdout_unseen_genes
+  datasets:
+  - norman2019
+  perturbation_modality: mixed
+  generalization_target: mixed
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  details: A subset of genes is absent from training; test conditions include unseen single-gene perturbations and
+    doubles composed of two unseen genes.
+- id: replogle_rpe1_unseen_genes
+  datasets:
+  - replogle_rpe1_essential
+  perturbation_modality: single_gene
+  generalization_target: unseen_perturbation
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  details: GEARS-style perturbation splits hold out complete RPE1 essential-gene perturbation conditions.
+evidence:
+- id: benchmark_panel
+  source_type: paper
+  source_url: https://arxiv.org/abs/2602.04901
+  document_sha256: 8bf87d89f0fea33fbdb58ee6a8c3f878beb91babf5619f36d389f66de637e027
+  line_start: 138
+  line_end: 190
+  locator: Experiments 3.1-3.3 and Tables 1-3
+  excerpt: two settings ... Additive ... unseen dual-gene perturbations ... Holdout ... subset of genes entirely
+    from training ... metrics ... rho Delta, rho Delta-D, ACC Delta, ACC Delta-D, DES, PDS, L2, MSE, MAE ... Norman
+    ... Replogle2022_rpe1.
+  interpretation: Establishes the three dataset-task strata and the shared nine-metric panel.
+- id: dataset_and_splits
+  source_type: paper
+  source_url: https://arxiv.org/abs/2602.04901
+  document_sha256: 8bf87d89f0fea33fbdb58ee6a8c3f878beb91babf5619f36d389f66de637e027
+  line_start: 530
+  line_end: 564
+  locator: Appendix A.3.2, datasets and partitioning
+  excerpt: top 2,000 highly variable genes ... perturbed genes ... library-size normalization and log-transformation
+    ... Wilcoxon rank-sum ... adjusted p-values below 0.05 ... Norman additive ... only double ... Norman holdout
+    ... single & double ... Replogle2022_rpe1 ... only single.
+  interpretation: Defines preprocessing, DE ground truth, and the distinct split compositions.
+- id: metric_definitions
+  source_type: paper
+  source_url: https://arxiv.org/abs/2602.04901
+  document_sha256: 8bf87d89f0fea33fbdb58ee6a8c3f878beb91babf5619f36d389f66de637e027
+  line_start: 565
+  line_end: 616
+  locator: Appendix A.3.4, metric definitions
+  excerpt: MSE & MAE ... L2 Distance ... predicted and observed mean expression vectors ... Pearson Delta ... control
+    state ... top 20 highly-responsive genes ranked by their absolute mean difference ... Directional Accuracy ...
+    DE Spearman Significance ... statistically significant ... PDS ... rank ... based on L1 distance.
+  interpretation: Defines the representation, feature restrictions, formulas, and equal perturbation averaging for
+    all nine metrics.
+- id: mse_mae_implementation_code
+  source_type: code
+  repo_url: https://github.com/ttruan2426-dot/scBIG
+  commit: 5659ce995f0f1299155ae073540b78bb3e3f3524
+  file_path: scbig/experiments/train_norman_additive.py
+  permalink: https://github.com/ttruan2426-dot/scBIG/blob/5659ce995f0f1299155ae073540b78bb3e3f3524/scbig/experiments/train_norman_additive.py#L544-L568
+  excerpt: "def compute_mse_mae_inline(predictions, adata_test):\n    \"\"\"Compute MSE and MAE at pseudobulk level.\"\
+    \"\"\n    mse_list, mae_list = [], []\n    conditions = adata_test.obs['condition'].unique()\n    conditions\
+    \ = [c for c in conditions if c != 'control']\n\n    for condition in conditions:\n        cond_mask = (adata_test.obs['condition']\
+    \ == condition).values\n        if cond_mask.sum() == 0:\n            continue\n        true_mean = adata_test.X[cond_mask].mean(axis=0)\n\
+    \        if sparse.issparse(true_mean):\n            true_mean = np.asarray(true_mean).flatten()\n        if\
+    \ condition not in predictions:\n            continue\n        pred_mean = predictions[condition]\n        diff\
+    \ = true_mean - pred_mean\n        mse = np.mean(diff ** 2)\n        mae = np.mean(np.abs(diff))\n        mse_list.append(mse)\n\
+    \        mae_list.append(mae)\n\n    return {\n        'MSE': np.mean(mse_list) if mse_list else 0.0,\n    \
+    \    'MAE': np.mean(mae_list) if mae_list else 0.0,\n    }"
+  interpretation: Confirms that both error metrics compare predicted and observed condition pseudobulks, then average
+    every perturbation condition equally.
+protocols:
+- id: pearson_delta_all
+  contexts:
+  - norman_additive_unseen_doubles
+  - norman_holdout_unseen_genes
+  - replogle_rpe1_unseen_genes
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: &id001
+      - dataset_and_splits
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: mean control expression profile
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: &id002
+      - dataset_and_splits
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id002
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: mean control expression profile
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id002
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  comparison_features:
+    feature_set: HVG
+    details: top 2,000 HVGs plus perturbation targets in the modeled feature universe
+    k: 2000
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: rho Delta
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
+      not establish this exact atomic protocol.
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  confidence: explicit
+  reference_details: mean control expression profile
+  details: Per-perturbation Pearson correlation across genes between predicted and observed control-delta mean profiles,
+    averaged equally over perturbations.
+- id: pearson_delta_top20
+  contexts:
+  - norman_additive_unseen_doubles
+  - norman_holdout_unseen_genes
+  - replogle_rpe1_unseen_genes
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: mean control expression profile
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: &id003
+      - dataset_and_splits
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id003
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: mean control expression profile
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id003
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: top 20 observed genes ranked by absolute mean control-delta effect
+    k: 20
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: effect
+      top_k: 20
+      top_k_rule: fixed
+      details: top 20 observed genes ranked by absolute mean control-delta effect
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: rho Delta-D
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
+      not establish this exact atomic protocol.
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  confidence: explicit
+  reference_details: mean control expression profile
+  details: Pearson Delta restricted to the 20 strongest observed response genes for each perturbation.
+- id: direction_accuracy_all
+  contexts:
+  - norman_additive_unseen_doubles
+  - norman_holdout_unseen_genes
+  - replogle_rpe1_unseen_genes
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: mean control expression profile
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: &id004
+      - dataset_and_splits
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id004
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: mean control expression profile
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id004
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  comparison_features:
+    feature_set: HVG
+    details: top 2,000 HVGs plus perturbation targets in the modeled feature universe
+    k: 2000
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: ACC Delta
+  metric_canonical: direction_accuracy
+  ranking_equivalence_family: direction-agreement
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
+      not establish this exact atomic protocol.
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  confidence: explicit
+  reference_details: mean control expression profile
+  details: Fraction of genes whose predicted and observed control-delta signs agree, averaged over perturbations.
+- id: direction_accuracy_top20
+  contexts:
+  - norman_additive_unseen_doubles
+  - norman_holdout_unseen_genes
+  - replogle_rpe1_unseen_genes
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: mean control expression profile
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: &id005
+      - dataset_and_splits
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id005
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: mean control expression profile
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id005
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: top 20 observed genes ranked by absolute mean control-delta effect
+    k: 20
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: effect
+      top_k: 20
+      top_k_rule: fixed
+      details: top 20 observed genes ranked by absolute mean control-delta effect
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: ACC Delta-D
+  metric_canonical: direction_accuracy
+  ranking_equivalence_family: direction-agreement
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
+      not establish this exact atomic protocol.
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  confidence: explicit
+  reference_details: mean control expression profile
+  details: Direction agreement restricted to the 20 strongest observed response genes for each perturbation.
+- id: de_lfc_spearman
+  contexts:
+  - norman_additive_unseen_doubles
+  - norman_holdout_unseen_genes
+  - replogle_rpe1_unseen_genes
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: &id006
+      - dataset_and_splits
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id006
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id006
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: observed Wilcoxon BH-adjusted p<0.05 genes
+    de_definition:
+      method: wilcoxon_rank_sum
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: adjusted_p_value
+      evaluated_object: binary_calls
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      threshold_combination: all
+      applies_to: observed
+      ranking_basis: significance
+      details: observed Wilcoxon BH-adjusted p<0.05 genes
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: DES
+  metric_canonical: spearman
+  ranking_equivalence_family: spearman
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
+      not establish this exact atomic protocol.
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  confidence: explicit
+  reference_details: mean control expression profile
+  details: Despite the reported DES name, the formula is a per-perturbation Spearman correlation of predicted and
+    observed log-fold changes over observed significant genes.
+  de_definition:
+    method: wilcoxon_rank_sum
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: effect_size
+    evaluated_object: continuous_evidence
+    thresholds: []
+    applies_to: both
+    ranking_details: observed Wilcoxon BH-adjusted p<0.05 genes
+    details: observed Wilcoxon BH-adjusted p<0.05 genes Despite the reported DES name, the formula is a per-perturbation
+      Spearman correlation of predicted and observed log-fold changes over observed significant genes.
+- id: pds_l1
+  contexts:
+  - norman_additive_unseen_doubles
+  - norman_holdout_unseen_genes
+  - replogle_rpe1_unseen_genes
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: &id007
+      - dataset_and_splits
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id007
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id007
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  comparison_features:
+    feature_set: HVG
+    details: top 2,000 HVGs plus perturbation targets in the modeled feature universe
+    k: 2000
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: PDS
+  metric_canonical: transposed_retrieval_rank_manhattan
+  ranking_equivalence_family: transposed-retrieval-rank-MAE
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
+      not establish this exact atomic protocol.
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  confidence: explicit
+  cross_perturbation_group: identity_matching
+  cross_perturbation_method: predicted_query_rank
+  details: Predicted-query rank of the matching observed perturbation among all observed states using L1 distance,
+    normalized and averaged over perturbations.
+- id: l2
+  contexts:
+  - norman_additive_unseen_doubles
+  - norman_holdout_unseen_genes
+  - replogle_rpe1_unseen_genes
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: &id008
+      - dataset_and_splits
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id008
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id008
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  comparison_features:
+    feature_set: HVG
+    details: top 2,000 HVGs plus perturbation targets in the modeled feature universe
+    k: 2000
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: L2
+  metric_canonical: l2
+  ranking_equivalence_family: squared-error
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
+      not establish this exact atomic protocol.
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  confidence: explicit
+  details: Euclidean distance between predicted and observed mean-expression vectors, averaged equally over perturbations;
+    fixed-dimensional L2, MSE, and RMSE induce the same per-condition ordering but can differ after averaging.
+- id: mse
+  contexts:
+  - norman_additive_unseen_doubles
+  - norman_holdout_unseen_genes
+  - replogle_rpe1_unseen_genes
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: &id009
+      - dataset_and_splits
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id009
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id009
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  comparison_features:
+    feature_set: HVG
+    details: top 2,000 HVGs plus perturbation targets in the modeled feature universe
+    k: 2000
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: MSE
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - mse_mae_implementation_code
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  - mse_mae_implementation_code
+  confidence: code_backed
+  details: Mean squared error across genes between predicted and observed condition pseudobulks, followed by an
+    equal-weight mean over perturbations.
+- id: mae
+  contexts:
+  - norman_additive_unseen_doubles
+  - norman_holdout_unseen_genes
+  - replogle_rpe1_unseen_genes
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 1000000
+      evidence: &id010
+      - dataset_and_splits
+      - metric_definitions
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id010
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id010
+    details: library-size CPM normalization and log1p transformation; top 2,000 HVGs plus perturbation targets;
+      observed DEGs use Wilcoxon tests with BH-adjusted p<0.05
+  comparison_features:
+    feature_set: HVG
+    details: top 2,000 HVGs plus perturbation targets in the modeled feature universe
+    k: 2000
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: MAE
+  metric_canonical: mae
+  ranking_equivalence_family: absolute-error
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - mse_mae_implementation_code
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  - mse_mae_implementation_code
+  confidence: code_backed
+  details: Mean absolute error across genes between predicted and observed condition pseudobulks, followed by an
+    equal-weight mean over perturbations.
+reporting_pipelines:
+- id: pearson_delta_all__reported
+  label: Reported rho Delta
+  inputs:
+  - pearson_delta_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    confidence: explicit
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  confidence: explicit
+- id: pearson_delta_top20__reported
+  label: Reported rho Delta-D
+  inputs:
+  - pearson_delta_top20
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    confidence: explicit
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  confidence: explicit
+- id: direction_accuracy_all__reported
+  label: Reported ACC Delta
+  inputs:
+  - direction_accuracy_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    confidence: explicit
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  confidence: explicit
+- id: direction_accuracy_top20__reported
+  label: Reported ACC Delta-D
+  inputs:
+  - direction_accuracy_top20
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    confidence: explicit
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  confidence: explicit
+- id: de_lfc_spearman__reported
+  label: Reported DES
+  inputs:
+  - de_lfc_spearman
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    confidence: explicit
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  confidence: explicit
+- id: l2__reported
+  label: Reported L2
+  inputs:
+  - l2
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    confidence: explicit
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  confidence: explicit
+- id: mse__reported
+  label: Reported MSE
+  inputs:
+  - mse
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    confidence: explicit
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  - mse_mae_implementation_code
+  confidence: code_backed
+- id: mae__reported
+  label: Reported MAE
+  inputs:
+  - mae
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    confidence: explicit
+  evidence:
+  - benchmark_panel
+  - dataset_and_splits
+  - metric_definitions
+  - mse_mae_implementation_code
+  confidence: code_backed

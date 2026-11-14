@@ -1,0 +1,194 @@
+paper:
+  work_id: lit_01M5Y5BQYY7T3NT6ENN13X8VWK
+  citekey: flecs
+  role: model_paper
+  record_type: paper
+coverage: complete_transcriptomic_small_molecule_response_metric_panel
+contexts:
+- id: sciplex_a549_seen_drug_cell_holdout
+  datasets:
+  - sciplex_a549
+  perturbation_modality: single_compound
+  generalization_target: mixed
+  evidence:
+  - drug_evaluation
+  details: Drugs are represented during training, while EMD compares generated trajectories with held-out cells
+    from the same target drug population; this is not an unseen-perturbation task.
+- id: sciplex_a549_unseen_drug
+  datasets:
+  - sciplex_a549
+  perturbation_modality: single_compound
+  generalization_target: unseen_perturbation
+  evidence:
+  - drug_evaluation
+  details: Extended Data Figure 5f evaluates drugs that were not represented during interventional-model training.
+evidence:
+- id: drug_evaluation
+  source_type: paper
+  source_url: http://arxiv.org/abs/2503.20027
+  document_sha256: 86b577f2ffe1d26c661406c53f842bdb426847eacdb99365610035ffa93febff
+  line_start: 102
+  line_end: 113
+  locator: Results, FLeCS simulates trajectories under small-molecule perturbations
+  excerpt: for each drug that passed filtering ... we computed the Earth Mover's distance (EMD) to held-out test
+    cells from the target population ... we also report performance on held-out test drugs that were not seen during
+    training ... [Figure 5h reports] Earth Mover distance between generated cells and held out test cells ... as
+    a function of time along generated trajectories.
+  interpretation: Establishes both the held-out-cell evaluation for represented drugs and the genuinely unseen-drug
+    evaluation, as well as EMD as the sole reported response metric.
+- id: emd_definition
+  source_type: paper
+  source_url: http://arxiv.org/abs/2503.20027
+  document_sha256: 86b577f2ffe1d26c661406c53f842bdb426847eacdb99365610035ffa93febff
+  line_start: 316
+  line_end: 316
+  locator: Methods, lower bound on achievable Earth Mover distance
+  excerpt: Earth Mover's distance (EMD) between two populations of cells is computed based on the Euclidean distance
+    in PCA space ... we split the target population into two random halves, and compute the EMD between these two
+    halves.
+  interpretation: Defines a multivariate empirical transport distance in PCA space and the technical lower-bound
+    comparator; the paper does not report the PCA dimension, which is resolved by the publication-era evaluator.
+- id: hvg_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/Bertinus/FLeCS
+  commit: ffa766b784e4d58c53055993cb12ee82561998c0
+  file_path: figure5/SciplexDPTCellPathsWithKO.ipynb
+  permalink: https://github.com/Bertinus/FLeCS/blob/ffa766b784e4d58c53055993cb12ee82561998c0/figure5/SciplexDPTCellPathsWithKO.ipynb#L287-L311
+  excerpt: sc.pp.normalize_per_cell(adata, key_n_counts='ncounts') ... sc.pp.log1p(adata) ...
+    sc.pp.highly_variable_genes(adata, n_top_genes=4000, flavor='cell_ranger') ... adata = adata[:,
+    adata.var['highly_variable']].copy()
+  interpretation: Confirms that the metric input is restricted to 4,000 Cell Ranger highly variable genes selected
+    after per-cell normalization and log1p transformation.
+- id: metric_input_code
+  source_type: code
+  repo_url: https://github.com/Bertinus/FLeCS
+  commit: ffa766b784e4d58c53055993cb12ee82561998c0
+  file_path: figure5/SciplexDPTCellPathsWithKO.ipynb
+  permalink: https://github.com/Bertinus/FLeCS/blob/ffa766b784e4d58c53055993cb12ee82561998c0/figure5/SciplexDPTCellPathsWithKO.ipynb#L636-L668
+  excerpt: adata.X = adata.layers["counts"].copy() ... sc.pp.normalize_per_cell(adata) ... sce.pp.magic(adata,
+    t=3, n_pca=300, verbose=True)
+  interpretation: Confirms that, after feature selection, raw counts are restored, normalized to the default
+    per-cell target, and MAGIC-imputed before model fitting and evaluation.
+- id: emd_code
+  source_type: code
+  repo_url: https://github.com/Bertinus/FLeCS
+  commit: ffa766b784e4d58c53055993cb12ee82561998c0
+  file_path: figure5/EvaluationInterventionalSciplex3.ipynb
+  permalink: https://github.com/Bertinus/FLeCS/blob/ffa766b784e4d58c53055993cb12ee82561998c0/figure5/EvaluationInterventionalSciplex3.ipynb#L323-L327
+  excerpt: dist_mat = distance_matrix(X_1, X_2) ... samp_weight_1 = np.ones(dist_mat.shape[0]) /
+    dist_mat.shape[0] ... samp_weight_2 = np.ones(dist_mat.shape[1]) / dist_mat.shape[1] ... return
+    ot.emd2(samp_weight_1, samp_weight_2, dist_mat)
+  interpretation: Implements exact balanced empirical optimal transport with uniform population weights and
+    Euclidean PCA-space ground cost; POT `emd2` returns the minimum total transport cost.
+- id: drug_evaluation_code
+  source_type: code
+  repo_url: https://github.com/Bertinus/FLeCS
+  commit: ffa766b784e4d58c53055993cb12ee82561998c0
+  file_path: figure5/EvaluationInterventionalSciplex3.ipynb
+  permalink: https://github.com/Bertinus/FLeCS/blob/ffa766b784e4d58c53055993cb12ee82561998c0/figure5/EvaluationInterventionalSciplex3.ipynb#L3828-L3912
+  excerpt: path_length = 10 ... sc.tl.pca(combined_adata, svd_solver="arpack", n_comps=50) ... for seed in
+    range(10) ... X_targ = ...["perturbed"].obsm["X_pca"] ... emd = compute_emd(X_targ, X_j) ...
+    sns.lineplot(all_res_df, x="time", y="emd", hue="mode")
+  interpretation: Fits a 50-component PCA jointly within each drug evaluation, computes EMD at each of ten trajectory
+    times for ten resampled generated populations, and reports per-drug intervened and observational curves. The
+    represented- and held-out-drug contexts are established by the paper evidence rather than this code range.
+protocols:
+- id: emd_pca
+  contexts:
+  - sciplex_a549_seen_drug_cell_holdout
+  - sciplex_a549_unseen_drug
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - metric_input_code
+    - operation: other
+      details: MAGIC imputation with diffusion time 3 and an internal 300-component PCA
+      evidence:
+      - metric_input_code
+    - operation: embed
+      target_space: PCA
+      method: 50-component PCA fitted jointly within each drug evaluation
+      evidence:
+      - drug_evaluation_code
+    output:
+      population: SC
+      space: PCA
+    pipeline_completeness: complete
+    evidence:
+    - emd_definition
+    - metric_input_code
+    - drug_evaluation_code
+    details: Raw counts on the selected 4,000-gene panel are per-cell normalized, MAGIC-imputed, and projected into
+      the joint 50-component PCA used for each drug's target and generated populations.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: linear_normalized_expression
+    steps:
+    - operation: embed
+      target_space: PCA
+      method: 50-component PCA fitted jointly within each drug evaluation
+      evidence:
+      - drug_evaluation_code
+    output:
+      population: SC
+      space: PCA
+    pipeline_completeness: complete
+    evidence:
+    - emd_definition
+    - metric_input_code
+    - drug_evaluation_code
+    details: FLeCS generates cells in the MAGIC-imputed, per-cell-normalized 4,000-gene space used for training; the
+      generated and target cells are then projected through the same joint 50-component PCA.
+  comparison_features:
+    feature_set: HVG
+    details: Cell Ranger highly variable genes selected after per-cell normalization and log1p
+    k: 4000
+  feature_weighting:
+    weighting: uniform
+  metric_family: joint_distribution
+  metric_reported: Earth Mover's distance
+  metric_canonical: earth_movers_distance
+  ranking_equivalence_family: earth-movers-distance
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - hvg_preprocessing_code
+    - metric_input_code
+    - emd_code
+    - drug_evaluation_code
+    details: The official repository has no release tag. Commit ffa766b784e4d58c53055993cb12ee82561998c0 is the
+      final revision before the arXiv submission and contains the exact Figure 5 preprocessing and EMD evaluator.
+  evidence: &id001
+  - drug_evaluation
+  - emd_definition
+  - hvg_preprocessing_code
+  - metric_input_code
+  - emd_code
+  - drug_evaluation_code
+  confidence: code_backed
+  details: Exact balanced empirical EMD with uniform weights and Euclidean distance in a joint 50-component PCA.
+    The evaluator resamples ten generated populations at each of ten trajectory times per drug, but neither the paper
+    nor code defines a single reduction across trajectory times or drugs.
+reporting_pipelines:
+- id: emd_pca__reported
+  label: Reported Earth Mover's distance
+  inputs:
+  - emd_pca
+  status: unresolved
+  evidence: *id001
+  confidence: explicit
+  details: The evaluator uses a Seaborn line plot over ten resampled EMD values for each drug, mode, and trajectory
+    time, and separately computes five random-half lower-bound values. It does not define a scalar reduction across
+    trajectory times or drugs, so the paper-level reporting construction remains source-underdetermined.
+  steps: []

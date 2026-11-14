@@ -1,0 +1,252 @@
+paper:
+  work_id: lit_01M5Y5BQYZ6XMW4J6VCPMDQ6ZA
+  citekey: mylliaEchoesSilencedGenes2026
+  role: independent_benchmark
+  record_type: challenge
+coverage: complete_official_two_component_score_and_composite
+contexts:
+- id: myllia_target_context_gene_transfer
+  datasets:
+  - myllia_target_cell_crispri_2026
+  perturbation_modality: single_gene
+  generalization_target: unseen_context
+  evidence:
+  - task_and_representation
+  details: Models combine public perturbation resources with 80 training perturbations in the target context to
+    predict 60 public- and 60 private-leaderboard perturbations in that context.
+evidence:
+- id: task_and_representation
+  source_type: project_documentation
+  source_url: https://www.kaggle.com/competitions/echoes-of-silenced-genes
+  locator: Competition data description and practical details
+  excerpt: The challenge predicts 5,127 log2 delta-expression values per perturbation. It uses 80 training perturbations,
+    60 public-leaderboard perturbations, and 60 private-leaderboard perturbations; training and truth are log1p
+    normalized and then averaged per perturbation.
+  interpretation: Defines the target-context transfer task, response representation, feature count, and train/public/private
+    split.
+- id: wmae_definition
+  source_type: project_documentation
+  source_url: https://www.kaggle.com/competitions/echoes-of-silenced-genes/overview/evaluation
+  locator: Evaluation, Weighted Mean Absolute Error
+  excerpt: 'For each perturbation, WMAE is n^-1 sum_i w_i |true_i-pred_i|. Weights come from absolute limma moderated
+    t-statistics: c_i=min(|t_i|+0.1,10), the target gene receives zero, and squared normalized c_i values sum to
+    n. The perturbation score is min(5, log2(WMAE_base/WMAE_pred)); these values are summed, with the baseline equal
+    to the mean of 80 training perturbation LFC vectors.'
+  interpretation: Defines the DE-statistic feature weights, per-perturbation WMAE, baseline-relative log ratio,
+    upper cap, and sum over perturbations.
+- id: wcos_definition
+  source_type: project_documentation
+  source_url: https://www.kaggle.com/competitions/echoes-of-silenced-genes/overview/evaluation
+  locator: Evaluation, Weighted Cosine Similarity
+  excerpt: Truth and prediction are concatenated across all perturbations. Each coordinate is weighted by smoothstep(max(|truth|,|prediction|)/0.3),
+    clipped to [0,1], and Wcos uses squared weights in the cosine numerator and norms. A zero denominator returns
+    zero.
+  interpretation: Defines a single prediction-dependent weighted cosine over the pooled perturbation-by-gene response
+    vector.
+- id: composite_definition
+  source_type: project_documentation
+  source_url: https://www.kaggle.com/competitions/echoes-of-silenced-genes/overview/evaluation
+  locator: Evaluation, final score
+  excerpt: The final score is W times max(0,Wcos), where W is the sum of capped per-perturbation WMAE baseline-ratio
+    scores and Wcos is the global weighted cosine similarity.
+  interpretation: Defines the multiplicative composite and lower clipping of its cosine component.
+- id: official_metric_notebook
+  source_type: project_documentation
+  source_url: https://www.kaggle.com/code/mylliabiotechnology/relative-wmae-multiplied-by-wcosine?scriptVersionId=293155945
+  locator: Official organizer-owned Kaggle metric notebook, version 1, code cell 1
+  excerpt: "pred_wmae = np.mean(abs_err * w, axis=1); terms = np.log2(baseline / pred_wmae); terms = np.minimum(terms, max_log2); sum_wmae = float(np.sum(terms)); wcos = _weighted_cosine(y_pred.ravel(), y_true.ravel(), left=cos_left, right=cos_right, eps=eps); final_score = float(sum_wmae * max(0.0, wcos)); cos_left: float = 0.0, cos_right: float = 0.2"
+  interpretation: The official executed scorer implements both atomic metrics and the composite. Its weighted-cosine
+    gate ends at 0.2, conflicting with the competition overview's stated 0.3; the executable default governs the
+    canonical implementation while the discrepancy remains explicit.
+protocols:
+- id: weighted_mae_baseline_ratio
+  contexts:
+  - myllia_target_context_gene_transfer
+  observed_representation:
+    input_state:
+      population: DE
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: &id001
+    - task_and_representation
+    details: Log1p-normalized single-cell expression is arithmetically averaged per perturbation and submitted as
+      5,127-gene log2 delta-expression vectors
+  predicted_representation:
+    input_state:
+      population: DE
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Log1p-normalized single-cell expression is arithmetically averaged per perturbation and submitted as
+      5,127-gene log2 delta-expression vectors
+  comparison_features:
+    feature_set: All
+  feature_weighting:
+    weighting: continuous
+    weight_source: DE_statistic
+    reference_population: control
+    data: observed
+    transform: For each perturbation c=min(abs(limma moderated t)+0.1,10), target-gene c=0, divide by max(c), square,
+      and normalize weights to sum to 5,127.
+  metric_family: differential_expression
+  metric_reported: Weighted Mean Absolute Error (WMAE)
+  metric_canonical: weighted_mae
+  ranking_equivalence_family: absolute-error
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: The official organizer Kaggle scoring notebook version 293155945 was inspected and establishes the exact
+      implementation, but the pilot's immutable code verifier does not support Kaggle notebook revisions as code anchors.
+  evidence:
+  - task_and_representation
+  - wmae_definition
+  - official_metric_notebook
+  confidence: explicit
+  reference_details: non-targeting-control reference used to construct each submitted and observed log2 delta-expression
+    vector
+  details: The target gene has zero feature weight. Exact limma t-statistic weights are perturbation-specific and
+    observed-data-only.
+  de_definition:
+    method: limma
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: effect_size
+    evaluated_object: continuous_evidence
+    thresholds: []
+    applies_to: both
+    details: The target gene has zero feature weight. Exact limma t-statistic weights are perturbation-specific
+      and observed-data-only.
+- id: pooled_weighted_cosine
+  contexts:
+  - myllia_target_context_gene_transfer
+  observed_representation:
+    input_state:
+      population: DE
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Log1p-normalized single-cell expression is arithmetically averaged per perturbation and submitted as
+      5,127-gene log2 delta-expression vectors
+  predicted_representation:
+    input_state:
+      population: DE
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Log1p-normalized single-cell expression is arithmetically averaged per perturbation and submitted as
+      5,127-gene log2 delta-expression vectors
+  comparison_features:
+    feature_set: All
+  feature_weighting:
+    weighting: continuous
+    weight_source: other
+    reference_population: control
+    data: observed+predicted
+    transform: For every pooled perturbation-gene coordinate x=max(abs(observed LFC),abs(predicted LFC)); executed
+      code uses t=clip(x/0.2,0,1), then w=t^2(3-2t), and the cosine formula uses w^2. The competition overview says
+      0.3 instead; this source conflict is retained explicitly.
+  metric_family: differential_expression
+  metric_reported: Weighted Cosine Similarity (Wcos)
+  metric_canonical: pooled_weighted_cosine_similarity
+  ranking_equivalence_family: pooled-weighted-cosine
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: The official organizer Kaggle scoring notebook version 293155945 was inspected and establishes the exact
+      implementation, but the pilot's immutable code verifier does not support Kaggle notebook revisions as code anchors.
+  evidence:
+  - task_and_representation
+  - wcos_definition
+  - official_metric_notebook
+  confidence: explicit
+  reference_details: non-targeting-control reference used to construct each submitted and observed log2 delta-expression
+    vector
+  cross_perturbation_group: pooled_response
+  details: All perturbation-by-gene coordinates are concatenated before the metric is computed, so strong perturbations
+    and coordinates can contribute more than weak ones; the weighting itself also depends on the submitted prediction.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: effect_size
+    evaluated_object: continuous_evidence
+    thresholds: []
+    applies_to: both
+    details: All perturbation-by-gene coordinates are concatenated before the metric is computed, so strong perturbations
+      and coordinates can contribute more than weak ones; the weighting itself also depends on the submitted prediction.
+reporting_pipelines:
+- id: weighted_mae_baseline_ratio__reported
+  label: Reported Weighted Mean Absolute Error (WMAE)
+  inputs:
+  - weighted_mae_baseline_ratio
+  status: encoded
+  steps:
+  - operation: baseline_normalization
+    reference_scope:
+    - perturbation
+    negative_reference: training_perturbation_mean
+    formula: other
+    orientation: higher_is_better
+    clipping: upper
+    clip_upper: 5
+    invalid_case_handling: not_applicable
+    evidence:
+    - wmae_definition
+    confidence: explicit
+    details: For perturbation l compute min(5,log2(WMAE_base_l/WMAE_pred_l)); the baseline prediction is the arithmetic
+      mean of the 80 training perturbation LFC vectors.
+  - operation: aggregation
+    unit: perturbation
+    function: sum
+    weight_source: uniform
+    evidence:
+    - wmae_definition
+    confidence: explicit
+    details: Sum the capped baseline-relative values equally over all leaderboard perturbations.
+  evidence:
+  - task_and_representation
+  - wmae_definition
+  - official_metric_notebook
+  confidence: explicit
+- id: final_score
+  label: Echoes of Silenced Genes final score
+  inputs:
+  - weighted_mae_baseline_ratio
+  - pooled_weighted_cosine
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: metric
+    function: composite
+    weight_source: uniform
+    evidence:
+    - composite_definition
+    confidence: explicit
+    details: Multiply W by max(0,Wcos); this is not an arithmetic mean and both components must be favorable for
+      a positive score.
+  evidence:
+  - composite_definition
+  - official_metric_notebook
+  confidence: code_backed
+  details: The official scorer multiplies the summed baseline-relative WMAE terms by max(0,Wcos) and rounds the
+    result to five decimal places. Its cosine gate ends at 0.2, whereas the competition overview says 0.3.

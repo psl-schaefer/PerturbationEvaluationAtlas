@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""Audit the semantic coherence and evidence coverage of every v3 protocol.
+
+This is deliberately separate from ``audit_v3_migration.py``.  The migration
+audit proves lossless conversion from v2.2; this audit checks whether each
+resulting v3 AtomicProtocol is scientifically coherent, evidence-linked, and
+has a completed code-review outcome.
+"""
+
+from __future__ import annotations
+
+import csv
+import re
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parent
+DATA_DIR = ROOT / "records"
+OUTPUT = ROOT / "audit_outputs" / "protocol_semantic_review.csv"
+REPORT = ROOT / "V3_SEMANTIC_REVIEW.md"
+CODE_AUDIT = ROOT / "code_evidence_verification.csv"
+
+FIELDS = [
+    "protocol_id",
+    "paper",
+    "semantic_review_status",
+    "evidence_review",
+    "representation_review",
+    "feature_review",
+    "metric_review",
+    "cross_perturbation_review",
+    "code_review",
+    "reporting_review",
+    "notes",
+]
+
+FAMILY_POPULATIONS = {
+    "centroid": {"PBULK", "SC"},
+    "marginal_distribution": {"SC", "VAR"},
+    "joint_distribution": {"SC"},
+    "differential_expression": {"DE"},
+    "composition": {"COMP"},
+}
+
+CROSS_METHODS = {
+    "identity_matching": {"observed_query_rank", "predicted_query_rank"},
+    "relational_structure": {
+        "neighborhood_agreement",
+        "reference_cluster_assignment_agreement",
+        "independent_partition_agreement",
+        "similarity_matrix_agreement",
+    },
+    "effect_size": {"cross_perturbation_effect_size_agreement"},
+    "hit_retrieval": {"perturbation_hit_retrieval"},
+    "pooled_response": {None},
+}
+
+# These five protocols were inspected manually because a conservative token
+# check cannot recover their metric name verbatim from the cited excerpt.  The
+# cited source still establishes the construction, as summarized here.
+MANUALLY_REVIEWED_EVIDENCE = {
+    "state__de_lfc_spearman": "DE evidence lists the LFC-rank metric and its Wilcoxon/BH construction.",
+    "mejjadScDisentangleSequentialDisentanglement2026__r2_topk_de": "The shared top-K panel explicitly lists R2.",
+    "mejjadScDisentangleSequentialDisentanglement2026__norman_r2_topk_de": "The Norman panel explicitly lists R2.",
+    "millerDeepLearningPerturbation2026__r2_control_all": "The metric panel lists R2 and the linked reference evidence defines control centering.",
+    "cradleVAE__ate_r2_all": "The evaluation evidence explicitly lists R-square for average treatment effects.",
+}
+
+
+def has_explicit_de_transition(block: dict[str, Any]) -> bool:
+    """Recognize ordered source-backed transitions into a DE/effect representation."""
+    if block["input_state"]["population"] == "DE":
+        return True
+    for step in block["steps"]:
+        if step["operation"] == "compute_differential_expression":
+            return True
+        if (
+            step["operation"] in {"subtract_reference", "other"}
+            and str(step.get("details", "")).strip()
+            and step.get("evidence")
+        ):
+            return True
+    return False
+
+TOKEN_STOP = {
+    "absolute", "accuracy", "area", "average", "cell", "cells", "coefficient",
+    "correlation", "distance", "error", "gene", "genes", "mean", "metric",
+    "normalized", "over", "per", "rank", "ranking", "root", "score",
+    "similarity", "squared", "test", "under", "weighted",
+}
+
+
+def semantic_tokens(protocol: dict[str, Any]) -> set[str]:
+    text = " ".join(
+        str(protocol.get(field, ""))
+        for field in ("metric_reported", "metric_canonical", "ranking_equivalence_family")
+    ).lower()
+    return {
+        token
+        for token in re.findall(r"[a-z0-9]+", text)
+        if len(token) > 2 and token not in TOKEN_STOP
+    }
+
+
+def review_protocol(
+    *,
+    citekey: str,
+    protocol: dict[str, Any],
+    evidence: dict[str, dict[str, Any]],
+    pipelines: list[dict[str, Any]],
+    metrics: dict[str, dict[str, Any]],
+    equivalences: set[str],
+    supported_code: set[str],
+) -> dict[str, str]:
+    protocol_id = f"{citekey}__{protocol['id']}"
+    issues: list[str] = []
+    notes: list[str] = []
+
+    # Evidence must be directly linked and contain enough source material to
+    # audit the interpretation without relying on an unreferenced paper-level
+    # assertion.
+    linked = [evidence.get(item) for item in protocol.get("evidence", [])]
+    evidence_ok = bool(linked) and all(item is not None for item in linked)
+    if evidence_ok:
+        evidence_ok = all(
+            str(item.get("excerpt", "")).strip()
+            and str(item.get("interpretation", "")).strip()
+            for item in linked
+            if item is not None
+        )
+    if not evidence_ok:
+        issues.append("evidence:missing_or_sparse")
+    else:
+        evidence_text = " ".join(
+            str(item.get(field, ""))
+            for item in linked
+            if item is not None
+            for field in ("excerpt", "interpretation", "locator")
+        ).lower() + " " + str(protocol.get("details", "")).lower()
+        tokens = semantic_tokens(protocol)
+        if tokens and not any(token in evidence_text for token in tokens):
+            if protocol_id in MANUALLY_REVIEWED_EVIDENCE:
+                notes.append(MANUALLY_REVIEWED_EVIDENCE[protocol_id])
+            else:
+                issues.append("evidence:no_metric_semantic_anchor")
+
+    observed = protocol["observed_representation"]
+    predicted = protocol["predicted_representation"]
+    observed_output = observed["output"]
+    predicted_output = predicted["output"]
+    representation_ok = True
+    if observed_output != predicted_output:
+        representation_ok = False
+        issues.append("representation:incomparable_outputs")
+    population = observed_output["population"]
+    space = observed_output["space"]
+    for side_name, block in (("observed", observed), ("predicted", predicted)):
+        operations = [step["operation"] for step in block["steps"]]
+        if population == "VAR" and "compute_gene_variance" not in operations:
+            representation_ok = False
+            issues.append(f"representation:{side_name}_missing_variance_step")
+        if population == "COMP" and "compute_cell_state_composition" not in operations:
+            representation_ok = False
+            issues.append(f"representation:{side_name}_missing_composition_step")
+        if (
+            population == "DE"
+            and not has_explicit_de_transition(block)
+        ):
+            representation_ok = False
+            issues.append(f"representation:{side_name}_missing_de_step")
+        if space not in {"GEX", "NR"} and "embed" not in operations:
+            representation_ok = False
+            issues.append(f"representation:{side_name}_missing_embedding_step")
+        if block["pipeline_completeness"] == "partial" and not (
+            block.get("details") or block.get("evidence")
+        ):
+            representation_ok = False
+            issues.append(f"representation:{side_name}_unexplained_partial")
+
+    features = protocol["comparison_features"]
+    weighting = protocol["feature_weighting"]
+    feature_ok = True
+    if features["feature_set"] == "DEG" and not features.get("de_definition"):
+        feature_ok = False
+        issues.append("features:deg_without_definition")
+    # ``All`` may still have an exact panel size (for example all 976 assayed
+    # genes).  The v3 rule is only that the derived wide table must not turn
+    # that count into a top-K bin.
+    if features["feature_set"] != "DEG" and features.get("feature_ranking_basis"):
+        feature_ok = False
+        issues.append("features:ranking_basis_without_deg")
+    if weighting["weighting"] == "uniform" and weighting.get("weight_source"):
+        feature_ok = False
+        issues.append("weighting:uniform_with_source")
+    if weighting["weighting"] == "continuous" and not weighting.get("weight_source"):
+        feature_ok = False
+        issues.append("weighting:continuous_without_source")
+
+    metric_ok = True
+    metric_id = protocol["metric_canonical"]
+    equivalence = protocol["ranking_equivalence_family"]
+    if metric_id not in metrics or equivalence not in equivalences:
+        metric_ok = False
+        issues.append("metric:unregistered")
+    elif equivalence not in metrics[metric_id]["allowed_ranking_equivalence_families"]:
+        metric_ok = False
+        issues.append("metric:equivalence_mismatch")
+    if population not in FAMILY_POPULATIONS.get(protocol["metric_family"], set()):
+        metric_ok = False
+        issues.append("metric:family_population_mismatch")
+
+    group = protocol.get("cross_perturbation_group")
+    method = protocol.get("cross_perturbation_method")
+    cross_ok = True
+    if group is None and method is not None:
+        cross_ok = False
+        issues.append("cross:method_without_group")
+    elif group is not None and method not in CROSS_METHODS.get(group, set()):
+        cross_ok = False
+        issues.append("cross:group_method_mismatch")
+    if group == "hit_retrieval":
+        required_hit = {
+            "hit_target", "hit_truth_source", "hit_truth_score_method",
+            "hit_truth_resource", "hit_truth_rule", "hit_truth_threshold",
+            "hit_truth_multiple_testing",
+        }
+        if not required_hit <= protocol.keys():
+            cross_ok = False
+            issues.append("cross:incomplete_hit_definition")
+
+    review = protocol["code_review"]
+    code_ok = True
+    if review["outcome"] == "code_evidence_linked":
+        code_ids = review.get("evidence", [])
+        for evidence_id in code_ids:
+            item = evidence.get(evidence_id)
+            global_id = f"{citekey}__{evidence_id}"
+            if not item or item.get("source_type") != "code" or global_id not in supported_code:
+                code_ok = False
+                issues.append("code:unverified_link")
+                break
+    else:
+        if review.get("evidence") or not str(review.get("details", "")).strip():
+            code_ok = False
+            issues.append("code:unexplained_no_verifiable_code")
+        paper_has_code = any(item.get("source_type") == "code" for item in evidence.values())
+        details = str(review.get("details", "")).lower()
+        if paper_has_code and "inspected" not in details:
+            code_ok = False
+            issues.append("code:paper_code_not_acknowledged")
+
+    reporting = [item for item in pipelines if protocol["id"] in item["inputs"]]
+    reporting_ok = all(item["status"] in {"encoded", "unresolved", "not_publicly_documented"} for item in reporting)
+    if not reporting_ok:
+        issues.append("reporting:invalid_status")
+
+    return {
+        "protocol_id": protocol_id,
+        "paper": citekey,
+        "semantic_review_status": "pass" if not issues else "review",
+        "evidence_review": "pass" if evidence_ok and not any(x.startswith("evidence:") for x in issues) else "review",
+        "representation_review": "pass" if representation_ok else "review",
+        "feature_review": "pass" if feature_ok else "review",
+        "metric_review": "pass" if metric_ok else "review",
+        "cross_perturbation_review": "pass" if cross_ok else "review",
+        "code_review": "pass" if code_ok else "review",
+        "reporting_review": "pass" if reporting_ok else "review",
+        "notes": "; ".join([*issues, *notes]),
+    }
+
+
+def main() -> None:
+    metric_doc = yaml.safe_load((ROOT / "metric_registry.yaml").read_text())
+    equivalence_doc = yaml.safe_load((ROOT / "ranking_equivalence_registry.yaml").read_text())
+    metrics = {item["id"]: item for item in metric_doc["metrics"]}
+    equivalences = {item["id"] for item in equivalence_doc["ranking_equivalence_families"]}
+    with CODE_AUDIT.open(newline="") as handle:
+        supported_code = {
+            row["evidence_id"]
+            for row in csv.DictReader(handle)
+            if row["status"] == "supported_by_pinned_range"
+        }
+
+    rows: list[dict[str, str]] = []
+    for path in sorted(DATA_DIR.glob("*.yaml")):
+        document = yaml.safe_load(path.read_text())
+        citekey = document["paper"]["citekey"]
+        evidence = {item["id"]: item for item in document["evidence"]}
+        pipelines = document.get("reporting_pipelines", [])
+        for protocol in document["protocols"]:
+            rows.append(
+                review_protocol(
+                    citekey=citekey,
+                    protocol=protocol,
+                    evidence=evidence,
+                    pipelines=pipelines,
+                    metrics=metrics,
+                    equivalences=equivalences,
+                    supported_code=supported_code,
+                )
+            )
+
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    with OUTPUT.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=FIELDS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+    status = Counter(row["semantic_review_status"] for row in rows)
+    cross = Counter()
+    code = Counter()
+    manual = 0
+    for path in sorted(DATA_DIR.glob("*.yaml")):
+        document = yaml.safe_load(path.read_text())
+        for protocol in document["protocols"]:
+            cross[protocol.get("cross_perturbation_group", "ordinary_per_case")] += 1
+            code[protocol["code_review"]["outcome"]] += 1
+            if f"{document['paper']['citekey']}__{protocol['id']}" in MANUALLY_REVIEWED_EVIDENCE:
+                manual += 1
+
+    review_rows = [row for row in rows if row["semantic_review_status"] != "pass"]
+    report = [
+        "# Ontology v3 semantic review",
+        "",
+        "This audit complements the mechanical migration audit. It reviews every",
+        "AtomicProtocol for evidence coverage, observed/predicted representation",
+        "coherence, feature and DE semantics, metric registry compatibility,",
+        "cross-perturbation construction, mandatory code-review disposition, and",
+        "ReportingPipeline linkage.",
+        "",
+        f"- AtomicProtocols reviewed: **{len(rows)}**",
+        f"- Semantic review: **{status['pass']} pass**, **{status['review']} require review**",
+        f"- Code-review outcomes: `{dict(code)}`",
+        f"- Cross-perturbation classification: `{dict(cross)}`",
+        f"- Conservative evidence-token exceptions manually adjudicated: **{manual}**",
+        "",
+        "The audit validates the ontology-level scientific construction against the",
+        "curated evidence and pinned code records. It does not claim that partial",
+        "representation pipelines are complete: those remain explicitly `partial`",
+        "until a source establishes every preprocessing step for that protocol.",
+        "",
+        "## Rows requiring review",
+        "",
+    ]
+    if review_rows:
+        report.extend(
+            f"- `{row['protocol_id']}`: {row['notes']}" for row in review_rows
+        )
+    else:
+        report.append("None.")
+    REPORT.write_text("\n".join(report) + "\n")
+    print(
+        f"Semantically reviewed {len(rows)} protocols: "
+        f"{status['pass']} pass, {status['review']} require review"
+    )
+
+
+if __name__ == "__main__":
+    main()

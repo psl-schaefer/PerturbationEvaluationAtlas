@@ -1,0 +1,407 @@
+paper:
+  work_id: lit_01M5Y5BQYZFJ5GM9G7J05FDRHV
+  citekey: scCBGM
+  role: model_paper
+  record_type: paper
+coverage: complete_reported_real_data_distribution_metric_panel; excludes_synthetic_cell_paired_and_subtype_classifier_metrics
+contexts:
+- id: kang_heldout_stimulated_subtypes
+  datasets:
+  - kang2018_pbmc_ifnb
+  perturbation_modality: cytokine
+  generalization_target: unseen_context
+  evidence:
+  - task_design
+  - datasets_and_tasks
+  details: IFN-beta-stimulated granular PBMC subtypes are held out while broad cell type and stimulation concepts
+    remain represented separately in training.
+- id: immune_dictionary_unseen_celltype_cytokine_pairs
+  datasets:
+  - cui2024_immune_dictionary
+  perturbation_modality: cytokine
+  generalization_target: unseen_context
+  evidence:
+  - task_design
+  - datasets_and_tasks
+  details: Seven selected granular cell-type–cytokine combinations with significant responses are held out; their
+    broad cell types and cytokines remain observed separately.
+- id: nault_unseen_tcdd_doses
+  datasets:
+  - nault2022_mouse_liver_tcdd
+  perturbation_modality: single_compound
+  generalization_target: unseen_dose
+  evidence:
+  - task_design
+  - datasets_and_tasks
+  details: Three and 10 microgram/kg TCDD responses in granular liver cell types are withheld while lower and higher
+    dosage concepts remain observed.
+evidence:
+- id: task_design
+  source_type: paper
+  source_url: https://arxiv.org/abs/2606.07760
+  document_sha256: d428eaacc8debea4ab80ecea55bfe34d6a1a6bf2529cebe535378789a3dd5bcc
+  line_start: 179
+  line_end: 245
+  locator: Experiments 5.1-5.2
+  excerpt: three diverse real-world datasets (Kang ... Cui ... Nault) ... rMMD ... denominator minimizes MMD over
+    all observed concepts in the training data ... Analogously ... Frechet Inception Distance ratio and Sinkhorn
+    Divergence ratio ... held out stimulated Naive CD4 T cells ... predict ... unseen combinations ... intermediate
+    dosages.
+  interpretation: Establishes the three counterfactual response tasks and baseline-ratio normalization used for
+    the primary distribution metrics.
+- id: datasets_and_tasks
+  source_type: paper
+  source_url: https://arxiv.org/abs/2606.07760
+  document_sha256: d428eaacc8debea4ab80ecea55bfe34d6a1a6bf2529cebe535378789a3dd5bcc
+  line_start: 856
+  line_end: 934
+  locator: Appendix D.1, data processing
+  excerpt: median library size normalization, log-transformation ... top 3000 most highly expressed genes ... Kang
+    ... 14 subtypes ... Immune Dictionary ... 17 distinct immune cell types ... 86 ... cytokines ... seven cell-type-cytokine
+    pairs ... Nault ... holding out the 3 and 10 microgram/kg dosed test cell subtypes during training.
+  interpretation: Defines preprocessing and the exact held-out units for each dataset.
+- id: metric_definitions
+  source_type: paper
+  source_url: https://arxiv.org/abs/2606.07760
+  document_sha256: d428eaacc8debea4ab80ecea55bfe34d6a1a6bf2529cebe535378789a3dd5bcc
+  line_start: 935
+  line_end: 980
+  locator: Appendix D.2, evaluation metrics
+  excerpt: Maximum Mean Discrepancy ratio (rMMD), the Frechet Inception Distance ratio (rFID), and the Sinkhorn
+    Divergence ratio (rSD) ... normalizes ... against the best achievable (lowest) metric among all cell populations
+    ... RBF kernel ... multivariate Gaussian distributions ... entropically regularized optimal transport divergence.
+  interpretation: Defines the three joint-distribution distances and their common ratio-to-best-observed-population
+    baseline.
+- id: sinkhorn_code_snapshot
+  source_type: project_documentation
+  source_url: https://anonymous.4open.science/r/mlgenx-sccbgm/conceptlab/evaluation/metrics.py
+  locator: Anonymous first-party code snapshot, conceptlab/evaluation/metrics.py and scripts/benchmark_scdata.py
+  excerpt: "def sinkhorn_divergence(x, y, reg=0.1):\n    dist_mat = ot.dist(x, y, metric=\"sqeuclidean\")\n    ...\n\
+    \    sinkhorn_xy = ot.sinkhorn2([], [], dist_mat, reg)\n    ...\n    sinkhorn_div = (\n        dist_mat_max\
+    \ * sinkhorn_xy\n        - 0.5 * dist_mat_xx_max * sinkhorn_xx\n        - 0.5 * dist_mat_yy_max * sinkhorn_yy\n\
+    \    )\n\nprint(\"Computing Sinkhorn Divergence with epsilon = 0.1 ...\")\n...\nsinkhorn_reg=0.1,"
+  interpretation: The downloadable anonymous first-party snapshot fixes the regularization parameter at 0.1, uses
+    squared-Euclidean costs, and applies the debiased cross-minus-within Sinkhorn construction. The snapshot is
+    public but cannot be linked to an immutable Git commit because its upstream repository is anonymized.
+protocols:
+- id: relative_mmd
+  contexts:
+  - kang_heldout_stimulated_subtypes
+  - immune_dictionary_unseen_celltype_cytokine_pairs
+  - nault_unseen_tcdd_doses
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence: &id001
+      - datasets_and_tasks
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: median library-size normalization and log transformation; top 3,000 highly expressed genes
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence: &id002
+      - datasets_and_tasks
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id002
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id002
+    details: median library-size normalization and log transformation; top 3,000 highly expressed genes
+  comparison_features:
+    feature_set: HEG
+    details: top 3,000 most highly expressed genes after dataset-specific preprocessing
+    k: 3000
+  feature_weighting:
+    weighting: uniform
+  metric_family: joint_distribution
+  metric_reported: rMMD
+  metric_canonical: mmd
+  ranking_equivalence_family: mmd
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - task_design
+  - datasets_and_tasks
+  - metric_definitions
+  confidence: explicit
+  details: Squared RBF-kernel MMD between the predicted and observed counterfactual cell distributions before reference
+    normalization.
+- id: relative_frechet_distance
+  contexts:
+  - kang_heldout_stimulated_subtypes
+  - immune_dictionary_unseen_celltype_cytokine_pairs
+  - nault_unseen_tcdd_doses
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: median library-size normalization and log transformation; top 3,000 highly expressed genes
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence: &id003
+      - datasets_and_tasks
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id003
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id003
+    details: median library-size normalization and log transformation; top 3,000 highly expressed genes
+  comparison_features:
+    feature_set: HEG
+    details: top 3,000 most highly expressed genes after dataset-specific preprocessing
+    k: 3000
+  feature_weighting:
+    weighting: uniform
+  metric_family: joint_distribution
+  metric_reported: rFID
+  metric_canonical: frechet_distance
+  ranking_equivalence_family: frechet-distance
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - task_design
+  - datasets_and_tasks
+  - metric_definitions
+  confidence: explicit
+  details: Frechet distance between multivariate Gaussians fitted to predicted and observed counterfactual cell
+    distributions, divided by the best observed-concept reference distance.
+- id: relative_sinkhorn_divergence
+  contexts:
+  - kang_heldout_stimulated_subtypes
+  - immune_dictionary_unseen_celltype_cytokine_pairs
+  - nault_unseen_tcdd_doses
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: median library-size normalization and log transformation; top 3,000 highly expressed genes
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence: &id004
+      - datasets_and_tasks
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id004
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id004
+    details: median library-size normalization and log transformation; top 3,000 highly expressed genes
+  comparison_features:
+    feature_set: HEG
+    details: top 3,000 most highly expressed genes after dataset-specific preprocessing
+    k: 3000
+  feature_weighting:
+    weighting: uniform
+  metric_family: joint_distribution
+  metric_reported: rSD
+  metric_canonical: sinkhorn_divergence
+  ranking_equivalence_family: sinkhorn-divergence
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - task_design
+  - datasets_and_tasks
+  - metric_definitions
+  - sinkhorn_code_snapshot
+  confidence: code_backed
+  details: Debiased entropically regularized Wasserstein-2 divergence between predicted and observed counterfactual
+    cell distributions, divided by the best observed-concept reference distance. The released anonymous evaluator
+    fixes epsilon at 0.1 and normalizes each squared-Euclidean cost matrix by its maximum before restoring the corresponding
+    scale.
+reporting_pipelines:
+- id: relative_mmd__reported
+  label: Reported rMMD
+  inputs:
+  - relative_mmd
+  status: encoded
+  steps:
+  - operation: baseline_normalization
+    reference_scope:
+    - perturbation
+    - metric
+    negative_reference: other
+    formula: ratio_to_baseline
+    orientation: lower_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    evidence:
+    - task_design
+    - metric_definitions
+    confidence: explicit
+    details: Divide prediction-to-target distance by the smallest target distance attained by any observed training
+      concept population; values below one outperform that nearest-observed-population reference.
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - task_design
+    confidence: explicit
+    details: Average subtype-level ratios within each reported broad cell group; tables report means and SEM across
+      model runs.
+  evidence:
+  - datasets_and_tasks
+  - metric_definitions
+  - task_design
+  confidence: explicit
+- id: relative_frechet_distance__reported
+  label: Reported rFID
+  inputs:
+  - relative_frechet_distance
+  status: encoded
+  steps:
+  - operation: baseline_normalization
+    reference_scope:
+    - perturbation
+    - metric
+    negative_reference: other
+    formula: ratio_to_baseline
+    orientation: lower_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    evidence:
+    - task_design
+    - metric_definitions
+    confidence: explicit
+    details: Divide prediction-to-target distance by the smallest target distance attained by any observed training
+      concept population; values below one outperform that nearest-observed-population reference.
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - task_design
+    confidence: explicit
+    details: Average subtype-level ratios within each reported broad cell group; tables report means and SEM across
+      model runs.
+  evidence:
+  - datasets_and_tasks
+  - metric_definitions
+  - task_design
+  confidence: explicit
+- id: relative_sinkhorn_divergence__reported
+  label: Reported rSD
+  inputs:
+  - relative_sinkhorn_divergence
+  status: encoded
+  steps:
+  - operation: baseline_normalization
+    reference_scope:
+    - perturbation
+    - metric
+    negative_reference: other
+    formula: ratio_to_baseline
+    orientation: lower_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    evidence:
+    - task_design
+    - metric_definitions
+    confidence: explicit
+    details: Divide prediction-to-target distance by the smallest target distance attained by any observed training
+      concept population; values below one outperform that nearest-observed-population reference.
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - task_design
+    confidence: explicit
+    details: Average subtype-level ratios within each reported broad cell group; tables report means and SEM across
+      model runs.
+  evidence:
+  - datasets_and_tasks
+  - metric_definitions
+  - sinkhorn_code_snapshot
+  - task_design
+  confidence: code_backed

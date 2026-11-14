@@ -1,0 +1,1372 @@
+paper:
+  work_id: lit_01M5Y5BQYZM4M2C9NMV0DYP4WD
+  citekey: SynthPert
+  role: model_paper
+  record_type: paper
+coverage: complete_reported_perturbqa_binary_and_three_class_metric_panel; reasoning_trace_factuality_excluded
+contexts:
+- id: perturbqa_unseen_perturbations
+  datasets:
+  - replogle_k562_gwps
+  - replogle_rpe1_essential
+  - nadig2025_hepg2
+  - nadig2025_jurkat
+  perturbation_modality: single_gene
+  generalization_target: unseen_perturbation
+  evaluation_sampling: non_de_downsampled
+  evidence:
+  - benchmark_design
+  - perturbqa_label_construction
+  details: Original PerturbQA perturbation-disjoint 75/25 split over four cell lines; tuples are labeled up, down,
+    or not differentially expressed.
+- id: perturbqa_rpe1_unseen_context
+  datasets:
+  - replogle_rpe1_essential
+  perturbation_modality: single_gene
+  generalization_target: unseen_context
+  evaluation_sampling: non_de_downsampled
+  evidence:
+  - benchmark_design
+  - three_class_results
+  - perturbqa_label_construction
+  details: Models train on K562, HepG2 and Jurkat and are evaluated on the fully held-out RPE1 cellular context.
+evidence:
+- id: benchmark_design
+  source_type: paper
+  source_url: https://doi.org/10.48550/arXiv.2509.25346
+  document_sha256: bc4f8ebee616c891b8a75a90929938a3516014ac59c61f226ae1fb2da2fb4bb6
+  line_start: 94
+  line_end: 110
+  locator: Section 4.1, Experimental setup and evaluation protocol
+  excerpt: 'PerturbQA ... four cell lines: K562, RPE1, HepG2, and Jurkat ... tuples (perturbation, gene, outcome)
+    ... up, down, not differentially expressed ... 75% train and 25% test ... AUROC ... precision, recall, and F1
+    scores for each class, along with overall accuracy ... entire cell type (RPE1) held out.'
+  interpretation: Establishes the two generalization settings, three-class response object, and complete metric
+    inventory.
+- id: binary_results
+  source_type: paper
+  source_url: https://doi.org/10.48550/arXiv.2509.25346
+  document_sha256: bc4f8ebee616c891b8a75a90929938a3516014ac59c61f226ae1fb2da2fb4bb6
+  line_start: 116
+  line_end: 147
+  locator: Section 4.2 and Tables 1-2
+  excerpt: Differential Expression as binary prediction ... AUROC is computed over the predictions associated with
+    each gene, and averaged over perturbations ... Direction of Change as binary prediction ... AUROC ... each gene,
+    and averaged over perturbations.
+  interpretation: Confirms both original PerturbQA AUROC protocols and their cross-perturbation gene-wise construction.
+- id: three_class_results
+  source_type: paper
+  source_url: https://doi.org/10.48550/arXiv.2509.25346
+  document_sha256: bc4f8ebee616c891b8a75a90929938a3516014ac59c61f226ae1fb2da2fb4bb6
+  line_start: 152
+  line_end: 188
+  locator: Section 4.3 and Tables 3-4
+  excerpt: direct three-class perturbation effect prediction ... precision, recall, and F1 scores for each class
+    ... overall accuracy ... all perturbations evaluated are unseen during training ... RPE1 cell line held out
+    ... trained on HepG2, Jurkat, and K562.
+  interpretation: Confirms the ten three-class metrics and that they are reported for both perturbation-disjoint
+    and held-out-context evaluations.
+- id: perturbqa_label_construction
+  source_type: paper
+  source_work_id: lit_01M5Y5BQYZT4NQ4ABVWY0M6ES7
+  source_url: http://arxiv.org/abs/2502.21290
+  document_sha256: 24629e5e1480d03edd2948e72a536d0c97f6715d52c7c8ce74d2377bce6840b4
+  line_start: 369
+  line_end: 383
+  locator: PerturbQA Appendix A.2, data processing and label construction
+  excerpt: normalized ... log(TP10k+1) ... Wilcoxon signed-rank test ... Benjamini-Hochberg correction ... DE
+    ... p<0.01 ... top 20 DEGs per perturbation ranked by adjusted p-value as positives ... 100 non-DEGs per
+    perturbation as negatives ... split perturbations 75:25
+  interpretation: Directly supports the inherited PerturbQA normalization, control-based DE labels, top-20
+    adjusted-p-value ranking, sampled-negative construction, and perturbation-disjoint split used by SynthPert.
+protocols:
+- id: de_binary_macro_auroc
+  contexts:
+  - perturbqa_unseen_perturbations
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id001
+      - benchmark_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id002
+      - benchmark_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id002
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id002
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: inherited PerturbQA top-20 significant DE positives plus sampled non-DE negatives per perturbation
+    k: 120
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 120
+      top_k_rule: fixed
+      details: inherited PerturbQA top-20 significant DE positives plus sampled non-DE negatives per perturbation
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Differential expression AUROC
+  metric_canonical: macro_auroc
+  ranking_equivalence_family: macro-auroc
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - benchmark_design
+  - binary_results
+  - perturbqa_label_construction
+  confidence: explicit
+  reference_details: PerturbQA non-targeting controls used to construct observed labels
+  cross_perturbation_group: pooled_response
+  details: Predicts DE versus not-DE for perturbation-gene pairs; the cross-perturbation axis is preserved in the
+    long-table construction.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: adjusted_p_value
+    evaluated_object: signed_classes
+    thresholds: []
+    applies_to: both
+    top_k: 120
+    top_k_rule: fixed
+    ranking_details: inherited PerturbQA top-20 significant DE positives plus sampled non-DE negatives per perturbation
+    details: inherited PerturbQA top-20 significant DE positives plus sampled non-DE negatives per perturbation
+      Predicts DE versus not-DE for perturbation-gene pairs; the cross-perturbation axis is preserved in the long-table
+      construction.
+- id: direction_binary_macro_auroc
+  contexts:
+  - perturbqa_unseen_perturbations
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id003
+      - benchmark_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id003
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id003
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: inherited PerturbQA observed significant-DE perturbation-gene pairs only
+    k: 20
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 20
+      top_k_rule: fixed
+      details: inherited PerturbQA observed significant-DE perturbation-gene pairs only
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Direction of change AUROC
+  metric_canonical: macro_auroc
+  ranking_equivalence_family: macro-auroc
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - benchmark_design
+  - binary_results
+  - perturbqa_label_construction
+  confidence: explicit
+  reference_details: PerturbQA non-targeting controls used to construct observed labels
+  cross_perturbation_group: pooled_response
+  details: Predicts up- versus down-regulation only among observed significant-DE perturbation-gene pairs, with
+    per-gene AUROC across perturbations and a macro mean.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: effect_size
+    evaluated_object: signed_classes
+    thresholds: []
+    applies_to: both
+    top_k: 20
+    top_k_rule: fixed
+    ranking_details: inherited PerturbQA observed significant-DE perturbation-gene pairs only
+    details: inherited PerturbQA observed significant-DE perturbation-gene pairs only Predicts up- versus down-regulation
+      only among observed significant-DE perturbation-gene pairs, with per-gene AUROC across perturbations and a
+      macro mean.
+- id: three_class_accuracy
+  contexts:
+  - perturbqa_unseen_perturbations
+  - perturbqa_rpe1_unseen_context
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id004
+      - benchmark_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id004
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id004
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    k: 120
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 120
+      top_k_rule: fixed
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: overall three-class accuracy
+  metric_canonical: accuracy
+  ranking_equivalence_family: three-class-accuracy
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - benchmark_design
+  - three_class_results
+  - perturbqa_label_construction
+  confidence: explicit
+  reference_details: PerturbQA non-targeting controls used to construct observed labels
+  cross_perturbation_group: pooled_response
+  details: Accuracy over the pooled held-out perturbation-gene tuples for the labels not-DE, up-regulated, and down-regulated.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: mixed
+    evaluated_object: signed_classes
+    thresholds: []
+    applies_to: both
+    top_k: 120
+    top_k_rule: fixed
+    ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples Accuracy over the pooled
+      held-out perturbation-gene tuples for the labels not-DE, up-regulated, and down-regulated.
+- id: not_de_precision
+  contexts:
+  - perturbqa_unseen_perturbations
+  - perturbqa_rpe1_unseen_context
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id005
+      - benchmark_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id005
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id005
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    k: 120
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 120
+      top_k_rule: fixed
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: not differentially expressed precision
+  metric_canonical: precision
+  ranking_equivalence_family: three-class-not-de-precision
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - benchmark_design
+  - three_class_results
+  - perturbqa_label_construction
+  confidence: explicit
+  reference_details: PerturbQA non-targeting controls used to construct observed labels
+  cross_perturbation_group: pooled_response
+  details: One-versus-rest precision for the not-differentially-expressed class.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: mixed
+    evaluated_object: signed_classes
+    thresholds: []
+    applies_to: both
+    top_k: 120
+    top_k_rule: fixed
+    ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest precision
+      for the not-differentially-expressed class.
+- id: not_de_recall
+  contexts:
+  - perturbqa_unseen_perturbations
+  - perturbqa_rpe1_unseen_context
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id006
+      - benchmark_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id006
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id006
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    k: 120
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 120
+      top_k_rule: fixed
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: not differentially expressed recall
+  metric_canonical: recall
+  ranking_equivalence_family: three-class-not-de-recall
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - benchmark_design
+  - three_class_results
+  - perturbqa_label_construction
+  confidence: explicit
+  reference_details: PerturbQA non-targeting controls used to construct observed labels
+  cross_perturbation_group: pooled_response
+  details: One-versus-rest recall for the not-differentially-expressed class.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: mixed
+    evaluated_object: signed_classes
+    thresholds: []
+    applies_to: both
+    top_k: 120
+    top_k_rule: fixed
+    ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest recall for
+      the not-differentially-expressed class.
+- id: not_de_f1
+  contexts:
+  - perturbqa_unseen_perturbations
+  - perturbqa_rpe1_unseen_context
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id007
+      - benchmark_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id007
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id007
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    k: 120
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 120
+      top_k_rule: fixed
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: not differentially expressed F1
+  metric_canonical: f1
+  ranking_equivalence_family: three-class-not-de-f1
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - benchmark_design
+  - three_class_results
+  - perturbqa_label_construction
+  confidence: explicit
+  reference_details: PerturbQA non-targeting controls used to construct observed labels
+  cross_perturbation_group: pooled_response
+  details: One-versus-rest F1 for the not-differentially-expressed class.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: mixed
+    evaluated_object: signed_classes
+    thresholds: []
+    applies_to: both
+    top_k: 120
+    top_k_rule: fixed
+    ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest F1 for the
+      not-differentially-expressed class.
+- id: up_precision
+  contexts:
+  - perturbqa_unseen_perturbations
+  - perturbqa_rpe1_unseen_context
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id008
+      - benchmark_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id008
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id008
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    k: 120
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 120
+      top_k_rule: fixed
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: up-regulated precision
+  metric_canonical: precision
+  ranking_equivalence_family: three-class-up-precision
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - benchmark_design
+  - three_class_results
+  - perturbqa_label_construction
+  confidence: explicit
+  reference_details: PerturbQA non-targeting controls used to construct observed labels
+  cross_perturbation_group: pooled_response
+  details: One-versus-rest precision for the up-regulated class.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: mixed
+    evaluated_object: signed_classes
+    thresholds: []
+    applies_to: both
+    top_k: 120
+    top_k_rule: fixed
+    ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest precision
+      for the up-regulated class.
+- id: up_recall
+  contexts:
+  - perturbqa_unseen_perturbations
+  - perturbqa_rpe1_unseen_context
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id009
+      - benchmark_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id009
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id009
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    k: 120
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 120
+      top_k_rule: fixed
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: up-regulated recall
+  metric_canonical: recall
+  ranking_equivalence_family: three-class-up-recall
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - benchmark_design
+  - three_class_results
+  - perturbqa_label_construction
+  confidence: explicit
+  reference_details: PerturbQA non-targeting controls used to construct observed labels
+  cross_perturbation_group: pooled_response
+  details: One-versus-rest recall for the up-regulated class.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: mixed
+    evaluated_object: signed_classes
+    thresholds: []
+    applies_to: both
+    top_k: 120
+    top_k_rule: fixed
+    ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest recall for
+      the up-regulated class.
+- id: up_f1
+  contexts:
+  - perturbqa_unseen_perturbations
+  - perturbqa_rpe1_unseen_context
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id010
+      - benchmark_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id010
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id010
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    k: 120
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 120
+      top_k_rule: fixed
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: up-regulated F1
+  metric_canonical: f1
+  ranking_equivalence_family: three-class-up-f1
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - benchmark_design
+  - three_class_results
+  - perturbqa_label_construction
+  confidence: explicit
+  reference_details: PerturbQA non-targeting controls used to construct observed labels
+  cross_perturbation_group: pooled_response
+  details: One-versus-rest F1 for the up-regulated class.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: mixed
+    evaluated_object: signed_classes
+    thresholds: []
+    applies_to: both
+    top_k: 120
+    top_k_rule: fixed
+    ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest F1 for the
+      up-regulated class.
+- id: down_precision
+  contexts:
+  - perturbqa_unseen_perturbations
+  - perturbqa_rpe1_unseen_context
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id011
+      - benchmark_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id011
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id011
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    k: 120
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 120
+      top_k_rule: fixed
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: down-regulated precision
+  metric_canonical: precision
+  ranking_equivalence_family: three-class-down-precision
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - benchmark_design
+  - three_class_results
+  - perturbqa_label_construction
+  confidence: explicit
+  reference_details: PerturbQA non-targeting controls used to construct observed labels
+  cross_perturbation_group: pooled_response
+  details: One-versus-rest precision for the down-regulated class.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: mixed
+    evaluated_object: signed_classes
+    thresholds: []
+    applies_to: both
+    top_k: 120
+    top_k_rule: fixed
+    ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest precision
+      for the down-regulated class.
+- id: down_recall
+  contexts:
+  - perturbqa_unseen_perturbations
+  - perturbqa_rpe1_unseen_context
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id012
+      - benchmark_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id012
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id012
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    k: 120
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 120
+      top_k_rule: fixed
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: down-regulated recall
+  metric_canonical: recall
+  ranking_equivalence_family: three-class-down-recall
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - benchmark_design
+  - three_class_results
+  - perturbqa_label_construction
+  confidence: explicit
+  reference_details: PerturbQA non-targeting controls used to construct observed labels
+  cross_perturbation_group: pooled_response
+  details: One-versus-rest recall for the down-regulated class.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: mixed
+    evaluated_object: signed_classes
+    thresholds: []
+    applies_to: both
+    top_k: 120
+    top_k_rule: fixed
+    ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest recall for
+      the down-regulated class.
+- id: down_f1
+  contexts:
+  - perturbqa_unseen_perturbations
+  - perturbqa_rpe1_unseen_context
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id013
+      - benchmark_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id013
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id013
+    details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
+      the model predicts discrete DE/direction classes rather than expression magnitudes
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    k: 120
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 120
+      top_k_rule: fixed
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: down-regulated F1
+  metric_canonical: f1
+  ranking_equivalence_family: three-class-down-f1
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - benchmark_design
+  - three_class_results
+  - perturbqa_label_construction
+  confidence: explicit
+  reference_details: PerturbQA non-targeting controls used to construct observed labels
+  cross_perturbation_group: pooled_response
+  details: One-versus-rest F1 for the down-regulated class.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: mixed
+    evaluated_object: signed_classes
+    thresholds: []
+    applies_to: both
+    top_k: 120
+    top_k_rule: fixed
+    ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest F1 for the
+      down-regulated class.
+reporting_pipelines:
+- id: de_binary_macro_auroc__reported
+  label: Reported Differential expression AUROC
+  inputs:
+  - de_binary_macro_auroc
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - binary_results
+    confidence: explicit
+    details: Compute binary AUROC across held-out perturbations for each downstream gene and report the equal macro
+      mean over genes, following PerturbQA.
+  evidence:
+  - benchmark_design
+  - binary_results
+  confidence: explicit
+- id: direction_binary_macro_auroc__reported
+  label: Reported Direction of change AUROC
+  inputs:
+  - direction_binary_macro_auroc
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - binary_results
+    confidence: explicit
+    details: Compute binary AUROC across held-out perturbations for each downstream gene and report the equal macro
+      mean over genes, following PerturbQA.
+  evidence:
+  - benchmark_design
+  - binary_results
+  confidence: explicit

@@ -1,0 +1,413 @@
+paper:
+  work_id: lit_01M6NWCSBHGKDY2NB7QE8XY40T
+  citekey: miaoCytoWavePerturbationCentricPretraining2026
+  role: model_paper
+  record_type: paper
+coverage: complete_reported_gene_level_response_metric_panel; pathway_heatmap_is_interpretive_case_study
+contexts:
+- id: heldout_dataset_finetuning
+  datasets:
+  - datlinger2017_jurkat_crispr
+  - gasperini2019_k562_enhancer_crispri
+  - papalexi2021_thp1_eccite
+  - santinha2023_mouse_epithelial_crispr
+  perturbation_modality: single_gene
+  generalization_target: unseen_context
+  evidence:
+  - task_and_datasets
+  - evaluation_datasets
+  details: Each downstream dataset is absent from perturbation-centric pretraining, then receives dataset-specific
+    train/validation/test finetuning. Test cells are evaluated under the paper's cell-level protocol; this is transfer
+    to an unseen dataset/context, not a perturbation-disjoint zero-shot split.
+evidence:
+- id: task_and_datasets
+  source_type: paper
+  source_url: https://doi.org/10.48550/arXiv.2611.02311
+  document_sha256: 89827d17b53e70dec1d4d1dc64a51e5753698b511ae4b008f308825120a754b9
+  line_start: 192
+  line_end: 207
+  locator: Experiments, datasets and evaluation
+  excerpt: 'dataset-held-out protocol: five representative datasets are excluded from pretraining and used exclusively
+    for evaluation ... After pretraining, CytoWave is finetuned on the training split of each held-out downstream
+    dataset and evaluated on the corresponding test split ... Delta PCC ... Delta PCC20 ... MAE ... Results are
+    averaged over three random seeds ... same cell-level protocol.'
+  interpretation: Establishes dataset-level transfer, downstream finetuning, the three atomic metrics, cell-level
+    statistical unit, and seed averaging.
+- id: evaluation_datasets
+  source_type: paper
+  source_url: https://doi.org/10.48550/arXiv.2611.02311
+  document_sha256: 89827d17b53e70dec1d4d1dc64a51e5753698b511ae4b008f308825120a754b9
+  line_start: 605
+  line_end: 625
+  locator: Appendix C, evaluation datasets
+  excerpt: DatlingerBock2017 ... DatlingerBock2017 (stim) ... GasperiniShendure2019 ... PapalexiSatija2021 ... SantinhaPlatt2023
+    ... datasets are strictly excluded from the pretraining corpus ... multiple CRISPR modalities ... cell-line
+    and primary-cell experiments.
+  interpretation: Resolves the four underlying experiments and the unstimulated/stimulated Datlinger strata.
+- id: metric_definitions
+  source_type: paper
+  source_url: https://doi.org/10.48550/arXiv.2611.02311
+  document_sha256: 89827d17b53e70dec1d4d1dc64a51e5753698b511ae4b008f308825120a754b9
+  line_start: 627
+  line_end: 671
+  locator: Appendix D, Evaluation metrics
+  excerpt: ground-truth and predicted expression changes ... y_i-x_i and yhat_i-x_i ... x_i is sampled from control
+    cells under the same condition and metadata group ... Delta PCC (all genes) ... average over all test examples
+    ... Delta PCC20 ... 20 genes with the largest absolute ground-truth change ... MAE ... genes with non-zero expression
+    in either the reference control or perturbed profile ... average MAE over all test examples.
+  interpretation: Defines the per-cell response representation, truth-selected top-20 panel, MAE feature inclusion,
+    and equal test-example means.
+- id: preprocessing
+  source_type: paper
+  source_url: https://doi.org/10.48550/arXiv.2611.02311
+  document_sha256: 89827d17b53e70dec1d4d1dc64a51e5753698b511ae4b008f308825120a754b9
+  line_start: 348
+  line_end: 381
+  locator: Appendix B, harmonization and normalization
+  excerpt: genes are mapped to orthology-level identifiers ... per-cell ... counts are scaled such that the total
+    expression per cell matches the median total count across the dataset ... transformed using a log(1+x) function.
+  interpretation: Defines the common cross-species expression preprocessing used by all evaluated protocols.
+- id: code_availability
+  source_type: paper
+  source_url: https://doi.org/10.48550/arXiv.2611.02311
+  document_sha256: 89827d17b53e70dec1d4d1dc64a51e5753698b511ae4b008f308825120a754b9
+  line_start: 338
+  line_end: 340
+  locator: Appendix A, Data and Code Availability
+  excerpt: All processed datasets and code will be made publicly available upon acceptance of the paper.
+  interpretation: The arXiv v1 artifact promises a future release but supplies no repository, archive, or immutable
+    software revision for the reported evaluation implementation.
+protocols:
+- id: cell_level_delta_pcc_all_genes
+  contexts:
+  - heldout_dataset_finetuning
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence: &id001
+      - task_and_datasets
+      - preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: subtract_reference
+      reference_population: control
+      details: one matched control cell sampled from the same experimental condition and metadata group for each
+        perturbed test cell
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: per-cell library-size normalization to the dataset median followed by log1p transformation and cross-species
+      orthology mapping
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence: &id002
+      - task_and_datasets
+      - preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id002
+    - operation: subtract_reference
+      reference_population: control
+      details: one matched control cell sampled from the same experimental condition and metadata group for each
+        perturbed test cell
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id002
+    details: per-cell library-size normalization to the dataset median followed by log1p transformation and cross-species
+      orthology mapping
+  comparison_features:
+    feature_set: All
+  feature_weighting:
+    weighting: uniform
+  metric_family: joint_distribution
+  metric_reported: Delta PCC
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: ArXiv v1 states that code will be made publicly available upon acceptance but provides no repository or
+      archive. The LiteratureDB work has no linked repository, and the author's public CytoWave project page exposed
+      no source link when inspected on 2026-11-13; no paper-linked immutable revision is available for verification.
+  evidence:
+  - task_and_datasets
+  - metric_definitions
+  - preprocessing
+  - code_availability
+  confidence: explicit
+  reference_details: one matched control cell sampled from the same experimental condition and metadata group for
+    each perturbed test cell
+  details: Version 1 uses SC/joint_distribution as the closest label for paired cell-level response-vector scoring;
+    this is not an unpaired distribution metric.
+- id: cell_level_delta_pcc_top20_effect
+  contexts:
+  - heldout_dataset_finetuning
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: subtract_reference
+      reference_population: control
+      details: one matched control cell sampled from the same experimental condition and metadata group for each
+        perturbed test cell
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: per-cell library-size normalization to the dataset median followed by log1p transformation and cross-species
+      orthology mapping
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence: &id003
+      - task_and_datasets
+      - preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id003
+    - operation: subtract_reference
+      reference_population: control
+      details: one matched control cell sampled from the same experimental condition and metadata group for each
+        perturbed test cell
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id003
+    details: per-cell library-size normalization to the dataset median followed by log1p transformation and cross-species
+      orthology mapping
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: 20 largest absolute ground-truth cell-level changes relative to the sampled matched control
+    k: 20
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: effect
+      top_k: 20
+      top_k_rule: fixed
+      details: 20 largest absolute ground-truth cell-level changes relative to the sampled matched control
+  feature_weighting:
+    weighting: uniform
+  metric_family: joint_distribution
+  metric_reported: Delta PCC20
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: ArXiv v1 states that code will be made publicly available upon acceptance but provides no repository or
+      archive. The LiteratureDB work has no linked repository, and the author's public CytoWave project page exposed
+      no source link when inspected on 2026-11-13; no paper-linked immutable revision is available for verification.
+  evidence:
+  - task_and_datasets
+  - metric_definitions
+  - preprocessing
+  - code_availability
+  confidence: explicit
+  reference_details: one matched control cell sampled from the same experimental condition and metadata group for
+    each perturbed test cell
+  details: Version 1 uses SC/joint_distribution as the closest label for paired cell-level response-vector scoring;
+    this is not an unpaired distribution metric.
+- id: cell_level_mae_nonzero_union
+  contexts:
+  - heldout_dataset_finetuning
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: per-cell library-size normalization to the dataset median followed by log1p transformation and cross-species
+      orthology mapping
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence: &id004
+      - task_and_datasets
+      - preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id004
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id004
+    details: per-cell library-size normalization to the dataset median followed by log1p transformation and cross-species
+      orthology mapping
+  comparison_features:
+    feature_set: Other
+    details: genes with nonzero expression in either the matched control or ground-truth perturbed cell
+  feature_weighting:
+    weighting: uniform
+  metric_family: joint_distribution
+  metric_reported: MAE
+  metric_canonical: mae
+  ranking_equivalence_family: absolute-error
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: ArXiv v1 states that code will be made publicly available upon acceptance but provides no repository or
+      archive. The LiteratureDB work has no linked repository, and the author's public CytoWave project page exposed
+      no source link when inspected on 2026-11-13; no paper-linked immutable revision is available for verification.
+  evidence:
+  - task_and_datasets
+  - metric_definitions
+  - preprocessing
+  - code_availability
+  confidence: explicit
+  details: Per-cell MAE of predicted versus observed post-perturbation expression after excluding genes that are
+    zero in both matched control and truth.
+reporting_pipelines:
+- id: cell_level_delta_pcc_all_genes__reported
+  label: Reported Delta PCC
+  inputs:
+  - cell_level_delta_pcc_all_genes
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    confidence: explicit
+    details: Equal arithmetic mean of per-test-cell scores.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - task_and_datasets
+    confidence: explicit
+    details: Equal mean across random seeds 0, 1, and 2.
+  evidence:
+  - metric_definitions
+  - preprocessing
+  - task_and_datasets
+  confidence: explicit
+- id: cell_level_delta_pcc_top20_effect__reported
+  label: Reported Delta PCC20
+  inputs:
+  - cell_level_delta_pcc_top20_effect
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    confidence: explicit
+    details: Equal arithmetic mean of per-test-cell scores.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - task_and_datasets
+    confidence: explicit
+    details: Equal mean across random seeds 0, 1, and 2.
+  evidence:
+  - metric_definitions
+  - preprocessing
+  - task_and_datasets
+  confidence: explicit
+- id: cell_level_mae_nonzero_union__reported
+  label: Reported MAE
+  inputs:
+  - cell_level_mae_nonzero_union
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    confidence: explicit
+    details: Equal arithmetic mean of per-test-cell scores.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - task_and_datasets
+    confidence: explicit
+    details: Equal mean across random seeds 0, 1, and 2.
+  evidence:
+  - metric_definitions
+  - preprocessing
+  - task_and_datasets
+  confidence: explicit

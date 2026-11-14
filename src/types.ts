@@ -30,12 +30,24 @@ export interface Protocol {
   role: PublicationRole
   population: string
   centering: string
-  reference_basis: string
+  record_type: string
+  coverage: string
+  reporting_tiers: string
+  contexts: string
+  datasets: string
+  observed_representation: string
+  predicted_representation: string
+  reference_population: string
   reference_details: string
   feature_set: string
-  feature_ranking: string
+  feature_ranking_basis: string
+  feature_details: string
   feature_k: string
   feature_k_bin: string
+  feature_universe_set: string
+  feature_universe_k: string
+  feature_universe_ranking: string
+  feature_de_definition: string
   space: string
   space_method: string
   weighting: string
@@ -47,19 +59,17 @@ export interface Protocol {
   metric_reported: string
   metric_canonical: string
   ranking_equivalence_family: string
+  wide_display_family: string
   matrix_column: string
   confidence: string
   evidence_ids: string
-  normalization: string
   evaluation_sampling: string
-  response_transform: string
   cross_perturbation_group: string
   cross_perturbation_method: string
-  de_object: string
-  de_evidence: string
-  de_calling: string
-  post_metric_status: string
-  post_metric_summary: string
+  de_definition: string
+  code_review_outcome: string
+  code_review_evidence_ids: string
+  code_review_details: string
   details: string
   [key: string]: string
 }
@@ -103,7 +113,24 @@ export interface Evidence {
   permalink: string
   protocol_ids: string
   context_ids: string
+  reporting_pipeline_ids: string
   [key: string]: string
+}
+
+export interface ReportingPipeline {
+  reporting_pipeline_id: string
+  work_id: string
+  paper: string
+  record_type: string
+  role: PublicationRole
+  label: string
+  input_protocol_ids: string
+  status: string
+  steps: string
+  step_summary: string
+  confidence: string
+  evidence_ids: string
+  details: string
 }
 
 export interface Dataset {
@@ -125,13 +152,14 @@ export interface AtlasData {
   protocols: Protocol[]
   contexts: ProtocolContext[]
   evidence: Evidence[]
+  reportingPipelines: ReportingPipeline[]
   datasets: Dataset[]
   manifest: Manifest
 }
 
 export interface WideProtocol {
   id: string
-  metricGroup: string
+  metricFamily: string
   metric: string
   population: string
   referencePopulation: string
@@ -139,6 +167,8 @@ export interface WideProtocol {
   size: string
   space: string
   weighting: string
+  deObject: string
+  crossPerturbation: string
   prevalence: number
 }
 

@@ -1,0 +1,587 @@
+paper:
+  work_id: lit_01M5Y5BQYZ32W8ZR9WAM703F7Y
+  citekey: mejia2025diversitydesignaddressingmode
+  role: independent_benchmark
+  record_type: paper
+coverage: complete_reported_replogle_unseen_gene_metric_panel
+contexts:
+- id: replogle_unseen_gene
+  datasets:
+  - replogle_k562_essential
+  perturbation_modality: single_gene
+  generalization_target: unseen_perturbation
+  evidence:
+  - real_data_design
+  - reported_panel
+  details: The processed Replogle22 release has 1,334 perturbations and Figure 6G-L identifies an unseen-single-gene
+    task. The dimensions match the independently processed K562 essential-screen derivative; this dataset identity
+    remains an evidence-backed inference because the paper calls it genome-wide.
+evidence:
+- id: real_data_design
+  source_type: paper
+  source_url: https://doi.org/10.48550/arXiv.2506.22641
+  document_sha256: 7db79eb20661df02518400e1550a8a56b27d329c91394dbe3a4bcb62b547950e
+  line_start: 92
+  line_end: 96
+  locator: Sections 3.1-3.2, Real Data Experiments
+  excerpt: library-size normalized to 10^4 counts per cell and log1p transformed ... Replogle22 ... selected the
+    top 8192 highly-variable genes ... t-test_overestim_var ... DEGs vs Control ... and ... DEGs vs Rest
+  interpretation: Establishes expression preprocessing, feature universe, and both DE reference populations.
+- id: metric_definitions
+  source_type: paper
+  source_url: https://doi.org/10.48550/arXiv.2506.22641
+  document_sha256: 7db79eb20661df02518400e1550a8a56b27d329c91394dbe3a4bcb62b547950e
+  line_start: 98
+  line_end: 126
+  locator: Section 3.3, Proposed Metrics
+  excerpt: Delta_i = mu_i^p - mu_i^all ... center of all perturbed cells ... WMSE = sum_i w_i(mu_i^p-hat_mu_i^p)^2
+    ... t-scores for every gene with respect to the rest of the perturbed cells
+  interpretation: Defines pert-centered delta R2, profile-level WMSE, and perturbation-versus-rest DE weights.
+- id: weight_construction
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics
+  commit: b2a75eeb36b079a5670adb139e57409d347dff2a
+  file_path: analyses/common.py
+  permalink: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics/blob/b2a75eeb36b079a5670adb139e57409d347dff2a/analyses/common.py#L27-L43
+  excerpt: normalized_weights = weights_arr / np.sum(weights_arr) ... np.sum(normalized_weights * ((x1_arr - x2_arr)
+    ** 2)) ... r2_score(... sample_weight=weights)
+  interpretation: Confirms sum-normalized feature weights for WMSE and sklearn sample weights for weighted R2.
+- id: weight_preprocessing
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics
+  commit: b2a75eeb36b079a5670adb139e57409d347dff2a
+  file_path: analyses/common.py
+  permalink: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics/blob/b2a75eeb36b079a5670adb139e57409d347dff2a/analyses/common.py#L143-L177
+  excerpt: abs_scores = np.abs(scores_df_vsrest[pert].values) ... (abs_scores - min_val) / (max_val - min_val) ...
+    normalized_weights = np.square(normalized_weights)
+  interpretation: Confirms absolute perturbation-versus-rest t-scores, per-perturbation min-max scaling, and squaring.
+- id: executed_metrics
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics
+  commit: b2a75eeb36b079a5670adb139e57409d347dff2a
+  file_path: analyses/modeling_metrics/plotting.py
+  permalink: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics/blob/b2a75eeb36b079a5670adb139e57409d347dff2a/analyses/modeling_metrics/plotting.py#L188-L232
+  excerpt: wmse(pred_mean, second_half_mean, current_pert_weights) ... delta_pred = pred_mean - total_mean_first_half
+    ... pearson(delta_pred, delta_second_half) ... r2_score_on_deltas(... current_pert_weights)
+  interpretation: Confirms per-perturbation WMSE, pert-centered Pearson, unweighted delta R2, and weighted delta
+    R2 execution.
+- id: reported_panel
+  source_type: paper
+  source_url: https://doi.org/10.48550/arXiv.2506.22641
+  document_sha256: 7db79eb20661df02518400e1550a8a56b27d329c91394dbe3a4bcb62b547950e
+  line_start: 347
+  line_end: 353
+  locator: Figures 6 and 8
+  excerpt: MSE ... DEG score-weighted MSE (WMSE) ... R2 ... DEG score-weighted Rw2 ... Pearson ... filtering for
+    DEGs (per perturbation) ... Replogle22 dataset in which the task was prediction of unseen single genes
+  interpretation: Establishes the six included Replogle22 protocols and their use in the unseen-gene comparison.
+protocols:
+- id: mse_all
+  contexts:
+  - replogle_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id001
+      - real_data_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-10000 + log1p + 8192 HVGs
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id002
+      - real_data_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id002
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id002
+    details: library-size-10000 + log1p + 8192 HVGs
+  comparison_features:
+    feature_set: HVG
+    k: 8192
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: MSE
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
+      not establish this exact atomic protocol.
+  evidence:
+  - real_data_design
+  - reported_panel
+  confidence: explicit
+  details: The paper retains perturbation-level scores for the displayed distributions; no dataset-level reduction
+    is part of this atomic protocol.
+- id: wmse_de_weighted
+  contexts:
+  - replogle_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-10000 + log1p + 8192 HVGs
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id003
+      - real_data_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id003
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id003
+    details: library-size-10000 + log1p + 8192 HVGs
+  comparison_features:
+    feature_set: HVG
+    k: 8192
+  feature_weighting:
+    weighting: continuous
+    weight_source: DE_statistic
+    reference_population: pert-rest
+    data: observed
+    transform: abs-minmax-square-sum-normalize
+  metric_family: centroid
+  metric_reported: DEG score-weighted MSE (WMSE)
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - executed_metrics
+    - weight_construction
+    - weight_preprocessing
+  evidence:
+  - metric_definitions
+  - weight_construction
+  - weight_preprocessing
+  - executed_metrics
+  - reported_panel
+  confidence: code_backed
+- id: r2_pert_all
+  contexts:
+  - replogle_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: training_perturbations
+      details: mean of all perturbed cells
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-10000 + log1p + 8192 HVGs
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id004
+      - real_data_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id004
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: training_perturbations
+      details: mean of all perturbed cells
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id004
+    details: library-size-10000 + log1p + 8192 HVGs
+  comparison_features:
+    feature_set: HVG
+    k: 8192
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: delta R2
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  reference_population: training_perturbations
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - executed_metrics
+  evidence:
+  - metric_definitions
+  - executed_metrics
+  - reported_panel
+  confidence: code_backed
+  reference_details: mean of all perturbed cells
+- id: weighted_r2_pert_all
+  contexts:
+  - replogle_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: training_perturbations
+      details: mean of all perturbed cells
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-10000 + log1p + 8192 HVGs
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id005
+      - real_data_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id005
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: training_perturbations
+      details: mean of all perturbed cells
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id005
+    details: library-size-10000 + log1p + 8192 HVGs
+  comparison_features:
+    feature_set: HVG
+    k: 8192
+  feature_weighting:
+    weighting: continuous
+    weight_source: DE_statistic
+    reference_population: pert-rest
+    data: observed
+    transform: abs-minmax-square
+  metric_family: centroid
+  metric_reported: DEG score-weighted delta R2
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  reference_population: training_perturbations
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - executed_metrics
+    - weight_construction
+    - weight_preprocessing
+  evidence:
+  - metric_definitions
+  - weight_construction
+  - weight_preprocessing
+  - executed_metrics
+  - reported_panel
+  confidence: code_backed
+  reference_details: mean of all perturbed cells
+- id: pearson_pert_all
+  contexts:
+  - replogle_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: training_perturbations
+      details: mean of all perturbed cells
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-10000 + log1p + 8192 HVGs
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id006
+      - real_data_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id006
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: training_perturbations
+      details: mean of all perturbed cells
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id006
+    details: library-size-10000 + log1p + 8192 HVGs
+  comparison_features:
+    feature_set: HVG
+    k: 8192
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Pearson correlation
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: training_perturbations
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - executed_metrics
+  evidence:
+  - metric_definitions
+  - executed_metrics
+  - reported_panel
+  confidence: code_backed
+  reference_details: mean of all perturbed cells
+- id: pearson_pert_degs
+  contexts:
+  - replogle_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: library-size-10000 + log1p + 8192 HVGs
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id007
+      - real_data_design
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id007
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id007
+    details: library-size-10000 + log1p + 8192 HVGs
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: observed perturbation-versus-rest Scanpy t-test_overestim_var significance
+    de_definition:
+      method: t_test
+      reference_population: training_perturbations
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: binary_calls
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      details: observed perturbation-versus-rest Scanpy t-test_overestim_var significance
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Pearson correlation on perturbation-specific DEGs
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: training_perturbations
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - executed_metrics
+  evidence:
+  - real_data_design
+  - executed_metrics
+  - reported_panel
+  confidence: code_backed
+  reference_details: mean of all perturbed cells
+  details: The DE mask is defined against all other perturbed cells, not against controls.
+  de_definition:
+    method: t_test
+    reference_population: training_perturbations
+    multiple_testing: unknown
+    evidence_basis: effect_size
+    evaluated_object: continuous_evidence
+    thresholds: []
+    applies_to: both
+    ranking_details: observed perturbation-versus-rest Scanpy t-test_overestim_var significance
+    details: observed perturbation-versus-rest Scanpy t-test_overestim_var significance The DE mask is defined against
+      all other perturbed cells, not against controls.

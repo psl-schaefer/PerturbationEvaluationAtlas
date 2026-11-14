@@ -1,0 +1,576 @@
+paper:
+  work_id: lit_01M5Y5BQYZCQSS42YPY4X02RK6
+  citekey: scPert
+  role: model_paper
+  record_type: paper
+coverage: complete_reported_anchor_metric_panel_excluding_downstream_gi_and_cancer_analyses
+contexts:
+- id: single_gene_unseen_suite
+  datasets:
+  - norman2019
+  - adamson2016
+  - dixit2016
+  - replogle_k562_gwps
+  - replogle_rpe1
+  perturbation_modality: single_gene
+  generalization_target: unseen_perturbation
+  evidence:
+  - single_gene_results
+  details: The paper reports a held-out target-gene strategy across all five named datasets.
+- id: norman_unseen_combination
+  datasets:
+  - norman2019
+  perturbation_modality: gene_combination
+  generalization_target: unseen_combination
+  evidence:
+  - combination_results
+  details: Performance is reported separately for combinations whose two component genes were observed individually
+    0/2, 1/2, or 2/2 times during training; the pilot retains one unseen-combination task and records the stratification
+    here.
+evidence:
+- id: single_gene_results
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.04.24.720560
+  document_sha256: 8c998330e47f6888dfce53591a35884f21c18d8f3b64a03de8ef3244527f04ce
+  line_start: 50
+  line_end: 60
+  locator: Results 2.3 and Figure 3a-b
+  excerpt: we employed a held-out gene strategy ... [and evaluated] MSE ... for differentially expressed genes (MSE_DE),
+    Pearson correlation for differentially expressed genes (Pearson_DE), and centroid accuracy ... [on] Norman,
+    Adamson, Dixit, Replogle K562, and Replogle RPE1
+  interpretation: Establishes the five single-gene unseen-perturbation datasets and the three reported evaluation
+    protocols.
+- id: combination_results
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.04.24.720560
+  document_sha256: 8c998330e47f6888dfce53591a35884f21c18d8f3b64a03de8ef3244527f04ce
+  line_start: 73
+  line_end: 76
+  locator: Results 2.4.1 and Figure 3c-d
+  excerpt: two-gene combinatorial perturbations using the Norman dataset containing 131 gene pairs ... 'Seen 0'
+    ... 'Seen 1' ... 'Seen 2' ... [evaluated with] MSE_DE ... [and] Pearson correlation delta
+  interpretation: Establishes the unseen-combination task, its reported exposure strata, and the MSE_DE and control-delta
+    Pearson protocols.
+- id: data_sources
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.04.24.720560
+  document_sha256: 8c998330e47f6888dfce53591a35884f21c18d8f3b64a03de8ef3244527f04ce
+  line_start: 281
+  line_end: 285
+  locator: Data and code availability
+  excerpt: all required single-cell perturbation datasets ... were sourced from publicly available databases and
+    repositories ... All processed datasets ... can be accessed through our project repository.
+  interpretation: Establishes the public dataset provenance but does not state a complete normalization pipeline;
+    the repository ships model code and embeddings rather than the processed benchmark h5ad files.
+- id: de_ranking_code
+  source_type: code
+  repo_url: https://github.com/AI4VirtualCell/scPert
+  commit: d47548aa2fac69021ec773b0305f236d0405f9c9
+  file_path: models/data_utils.py
+  permalink: https://github.com/AI4VirtualCell/scPert/blob/d47548aa2fac69021ec773b0305f236d0405f9c9/models/data_utils.py#L15-L69
+  excerpt: "sc.tl.rank_genes_groups(\n    adata_cov,\n    groupby=groupby,\n    reference=control_group_cov,\n \
+    \   rankby_abs=rankby_abs,\n    n_genes=n_genes,\n    use_raw=False\n)"
+  interpretation: Ranks observed perturbation-versus-matched-control genes by the absolute Scanpy default t-test
+    score, without applying a significance threshold.
+- id: top20_code
+  source_type: code
+  repo_url: https://github.com/AI4VirtualCell/scPert
+  commit: d47548aa2fac69021ec773b0305f236d0405f9c9
+  file_path: models/ProcePertdata.py
+  permalink: https://github.com/AI4VirtualCell/scPert/blob/d47548aa2fac69021ec773b0305f236d0405f9c9/models/ProcePertdata.py#L565-L595
+  excerpt: "num_de_genes = 20\nde_idx = np.where(adata_.var_names.isin(\n    np.array(de_genes[pert_de_category][:num_de_genes])))[0]"
+  interpretation: Applies each observed perturbation's top-20 gene list to every predicted and observed cell used
+    by the evaluator.
+- id: metric_code
+  source_type: code
+  repo_url: https://github.com/AI4VirtualCell/scPert
+  commit: d47548aa2fac69021ec773b0305f236d0405f9c9
+  file_path: models/inference.py
+  permalink: https://github.com/AI4VirtualCell/scPert/blob/d47548aa2fac69021ec773b0305f236d0405f9c9/models/inference.py#L59-L115
+  excerpt: 'val = fct(results[''pred_de''][p_idx].mean(0), results[''truth_de''][p_idx].mean(0))
+
+    metrics_pert[pert][m + ''_de''] = val
+
+    metrics[m + ''_de''].append(metrics_pert[pert][m + ''_de''])
+
+    metrics[m + ''_de''] = np.mean(metrics[m + ''_de''])'
+  interpretation: Computes MSE and Pearson between predicted and observed top-20 pseudobulk vectors separately for
+    each perturbation, then takes an equal perturbation mean; constant-vector Pearson NaNs are replaced with zero.
+- id: combination_metric_code
+  source_type: code
+  repo_url: https://github.com/AI4VirtualCell/scPert
+  commit: d47548aa2fac69021ec773b0305f236d0405f9c9
+  file_path: models/inference.py
+  permalink: https://github.com/AI4VirtualCell/scPert/blob/d47548aa2fac69021ec773b0305f236d0405f9c9/models/inference.py#L549-L564
+  excerpt: "val = fct(test_res['pred'][p_idx].mean(0)[de_idx] - ctrl[0][de_idx],\n          test_res['truth'][p_idx].mean(0)[de_idx]-ctrl[0][de_idx])[0]\n\
+    pert_metric[pert][m + '_delta_top20_de'] = val"
+  interpretation: Defines the combination-task Pearson delta as Pearson between predicted and observed control-centered
+    top-20 response vectors. The analogous MSE_DE is obtained from the uncentered top-20 evaluator because subtracting
+    the same control leaves squared errors unchanged.
+- id: combination_reduction_code
+  source_type: code
+  repo_url: https://github.com/AI4VirtualCell/scPert
+  commit: d47548aa2fac69021ec773b0305f236d0405f9c9
+  file_path: models/scpert.py
+  permalink: https://github.com/AI4VirtualCell/scPert/blob/d47548aa2fac69021ec773b0305f236d0405f9c9/models/scpert.py#L510-L552
+  excerpt: "for name, pert_list in subgroup['test_subgroup'].items():\n    for pert in pert_list:\n        subgroup_analysis[name][m].append(res)\n\
+    subgroup_analysis[name][m] = np.mean(subgroup_analysis[name][m])"
+  interpretation: Establishes equal perturbation means separately within each reported Seen-0, Seen-1, and Seen-2
+    subgroup.
+- id: centroid_results
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.04.24.720560
+  document_sha256: 8c998330e47f6888dfce53591a35884f21c18d8f3b64a03de8ef3244527f04ce
+  line_start: 54
+  line_end: 60
+  locator: Results 2.3, centroid accuracy
+  excerpt: Centroid accuracy measures whether predicted post-perturbation profiles are closer to their correct groundtruth
+    centroid than to centroids of other perturbations ... [and is reported] across all five datasets.
+  interpretation: Confirms application of the Systema centroid-accuracy metric to the five single-gene datasets;
+    scPert's repository does not contain the centroid evaluator.
+- id: centroid_accuracy_code
+  source_type: code
+  repo_url: https://github.com/mlbio-epfl/systema
+  commit: aaf5b5353993b48b78543f2f93b3e18ca65df515
+  file_path: evaluation/centroid_accuracy.py
+  permalink: https://github.com/mlbio-epfl/systema/blob/aaf5b5353993b48b78543f2f93b3e18ca65df515/evaluation/centroid_accuracy.py#L40-L57
+  excerpt: scores[method] = ((x_df > y_df.values).sum(axis=1)) / (x_df.shape[-1] - 1)
+  interpretation: The source explicitly cited by scPert defines centroid accuracy as the fraction of nonmatching
+    observed centroids farther from a prediction than its matching centroid, equivalent to normalized transposed
+    retrieval rank.
+protocols:
+- id: mse_top20_de_single
+  contexts:
+  - single_gene_unseen_suite
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: &id001
+    - data_sources
+    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
+      evaluator
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - data_sources
+    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
+      evaluator
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: absolute observed perturbation-versus-matched-control Scanpy t-test score
+    k: 20
+    de_definition:
+      method: t_test
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: test_statistic
+      top_k: 20
+      top_k_rule: fixed
+      details: absolute observed perturbation-versus-matched-control Scanpy t-test score
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: MSE_DE
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - de_ranking_code
+    - metric_code
+    - top20_code
+  evidence:
+  - single_gene_results
+  - de_ranking_code
+  - top20_code
+  - metric_code
+  confidence: code_backed
+- id: pearson_top20_de_single
+  contexts:
+  - single_gene_unseen_suite
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
+      evaluator
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - data_sources
+    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
+      evaluator
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: absolute observed perturbation-versus-matched-control Scanpy t-test score
+    k: 20
+    de_definition:
+      method: t_test
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: test_statistic
+      top_k: 20
+      top_k_rule: fixed
+      details: absolute observed perturbation-versus-matched-control Scanpy t-test score
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Pearson_DE
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - de_ranking_code
+    - metric_code
+    - top20_code
+  evidence:
+  - single_gene_results
+  - de_ranking_code
+  - top20_code
+  - metric_code
+  confidence: code_backed
+  details: Pearson is computed on uncentered top-20 pseudobulk expression profiles; only the combination analysis
+    switches to a control-centered Pearson-delta variant.
+- id: centroid_accuracy_single
+  contexts:
+  - single_gene_unseen_suite
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
+      evaluator
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - data_sources
+    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
+      evaluator
+  comparison_features:
+    feature_set: All
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Centroid Accuracy
+  metric_canonical: transposed_retrieval_accuracy
+  ranking_equivalence_family: transposed-retrieval-rank-MSE
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - centroid_accuracy_code
+  evidence:
+  - single_gene_results
+  - centroid_results
+  - centroid_accuracy_code
+  confidence: explicit
+  cross_perturbation_group: identity_matching
+  cross_perturbation_method: predicted_query_rank
+  details: For each predicted perturbation centroid, compare Euclidean distance to its matching observed centroid
+    with distances to every nonmatching observed centroid. A common perturbed-centroid reference translation cancels
+    from Euclidean pairwise distances and is therefore not encoded as centering.
+- id: mse_top20_de_combination
+  contexts:
+  - norman_unseen_combination
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
+      evaluator
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - data_sources
+    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
+      evaluator
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: absolute observed perturbation-versus-matched-control Scanpy t-test score
+    k: 20
+    de_definition:
+      method: t_test
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: test_statistic
+      top_k: 20
+      top_k_rule: fixed
+      details: absolute observed perturbation-versus-matched-control Scanpy t-test score
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: MSE_DE
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - combination_reduction_code
+    - de_ranking_code
+    - metric_code
+    - top20_code
+  evidence:
+  - combination_results
+  - de_ranking_code
+  - top20_code
+  - metric_code
+  - combination_reduction_code
+  confidence: code_backed
+- id: pearson_control_top20_de_combination
+  contexts:
+  - norman_unseen_combination
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: matched control cells
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
+      evaluator
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: matched control cells
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - data_sources
+    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
+      evaluator
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: absolute observed perturbation-versus-matched-control Scanpy t-test score
+    k: 20
+    de_definition:
+      method: t_test
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: test_statistic
+      top_k: 20
+      top_k_rule: fixed
+      details: absolute observed perturbation-versus-matched-control Scanpy t-test score
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Pearson correlation delta
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - combination_metric_code
+    - combination_reduction_code
+    - de_ranking_code
+    - top20_code
+  evidence:
+  - combination_results
+  - de_ranking_code
+  - top20_code
+  - combination_metric_code
+  - combination_reduction_code
+  confidence: code_backed
+  reference_details: matched control cells
+  details: Despite the paper's description in terms of gene coexpression structure, the released evaluator computes
+    ordinary Pearson correlation between predicted and observed control-centered top-20 mean-expression response
+    vectors.
+reporting_pipelines:
+- id: mse_top20_de_single__reported
+  label: Reported MSE_DE
+  inputs:
+  - mse_top20_de_single
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_code
+    confidence: code_backed
+  evidence:
+  - de_ranking_code
+  - metric_code
+  - single_gene_results
+  - top20_code
+  confidence: code_backed
+- id: pearson_top20_de_single__reported
+  label: Reported Pearson_DE
+  inputs:
+  - pearson_top20_de_single
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_code
+    confidence: code_backed
+  evidence:
+  - de_ranking_code
+  - metric_code
+  - single_gene_results
+  - top20_code
+  confidence: code_backed
+- id: centroid_accuracy_single__reported
+  label: Reported Centroid Accuracy
+  inputs:
+  - centroid_accuracy_single
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - centroid_results
+    confidence: inferred
+    details: The paper reports one dataset-level centroid-accuracy value and cites the Systema definition, but does
+      not release its own scoring call.
+  evidence:
+  - centroid_accuracy_code
+  - centroid_results
+  - single_gene_results
+  confidence: explicit
+- id: mse_top20_de_combination__reported
+  label: Reported MSE_DE
+  inputs:
+  - mse_top20_de_combination
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - combination_reduction_code
+    confidence: code_backed
+    details: Computed separately within each Seen-0, Seen-1, and Seen-2 subgroup.
+  evidence:
+  - combination_reduction_code
+  - combination_results
+  - de_ranking_code
+  - metric_code
+  - top20_code
+  confidence: code_backed
+- id: pearson_control_top20_de_combination__reported
+  label: Reported Pearson correlation delta
+  inputs:
+  - pearson_control_top20_de_combination
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - combination_reduction_code
+    confidence: code_backed
+    details: Computed separately within each Seen-0, Seen-1, and Seen-2 subgroup.
+  evidence:
+  - combination_metric_code
+  - combination_reduction_code
+  - combination_results
+  - de_ranking_code
+  - top20_code
+  confidence: code_backed

@@ -1,0 +1,703 @@
+paper:
+  work_id: lit_01M5Y5BQYZTNHQP6QN675J9Q6G
+  citekey: lingshuCell
+  role: model_paper
+  record_type: paper
+coverage: complete_reported_direct_perturbation_metric_panel; excludes_unconditional_generation_and_composite_average_score
+contexts:
+- id: vcc_h1_unseen_genes
+  datasets:
+  - arc_virtual_cell_challenge_h1
+  perturbation_modality: single_gene
+  generalization_target: unseen_perturbation
+  evidence:
+  - data_and_splits
+  - reported_panel
+  details: The 100 H1 test perturbation targets are held out during model training; external screens contribute
+    auxiliary cells only for target genes overlapping the 300-gene H1 benchmark.
+- id: parse_heldout_donor_cytokines
+  datasets:
+  - pbmc_cytokines
+  perturbation_modality: cytokine
+  generalization_target: unseen_context
+  evidence:
+  - data_and_splits
+  - reported_panel
+  details: Four of twelve donors form the test set; 30% of each test donor's cytokine conditions are exposed during
+    training and the other 70% are tested.
+evidence:
+- id: reported_panel
+  source_type: paper
+  source_url: https://doi.org/10.48550/arXiv.2603.25240
+  document_sha256: fbe2c2369daf26d6565f603486f67015c93427ca1801a965763a62e7ca6c1ed1
+  line_start: 73
+  line_end: 103
+  locator: Results, Figures 3-4 and associated text
+  excerpt: 'prediction performance across eight metrics (DES, PDS, MAE, Spearman #DEG, Spearman LFC, AUPRC, Pearson-Delta,
+    and average score) on the H1 test set (n=100 perturbation targets) ... test set comprising 4 of 12 donors, with
+    70% of cytokine conditions (63 of 90) held out for each donor.'
+  interpretation: Establishes the shared seven atomic response metrics and the two genetic and cytokine evaluation
+    settings; the eighth value is a composite score and is excluded from the atomic protocol panel.
+- id: data_and_splits
+  source_type: paper
+  source_url: https://doi.org/10.48550/arXiv.2603.25240
+  document_sha256: fbe2c2369daf26d6565f603486f67015c93427ca1801a965763a62e7ca6c1ed1
+  line_start: 350
+  line_end: 364
+  locator: Appendix A.1.2, conditional-generation data processing
+  excerpt: VCC H1 ... 150 training targets, 50 validation targets, and 100 test targets ... PARSE 10M PBMC ... four
+    additional donors ... 30% of cytokine perturbation conditions were included in training, whereas the remaining
+    70% were held out for testing.
+  interpretation: Defines the two dataset-task strata and their held-out units.
+- id: metric_definitions
+  source_type: paper
+  source_url: https://doi.org/10.48550/arXiv.2603.25240
+  document_sha256: fbe2c2369daf26d6565f603486f67015c93427ca1801a965763a62e7ca6c1ed1
+  line_start: 411
+  line_end: 470
+  locator: Appendix B.2, metrics for perturbation prediction
+  excerpt: 'All metrics are computed on pseudobulked expression profiles averaged over cells sharing the same perturbation
+    condition ... Wilcoxon rank-sum test with Benjamini-Hochberg correction at padj<0.05 ... Mean Absolute Error
+    ... Pearson-Delta ... Perturbation Discrimination Score ... Manhattan distance ... DE Overlap Accuracy ... Spearman
+    #DEG ... Spearman LFC ... Precision-Recall AUC.'
+  interpretation: Defines the population representation, control reference, DE pipeline, metric formulas, and cross-perturbation
+    constructions.
+protocols:
+- id: mae
+  contexts:
+  - vcc_h1_unseen_genes
+  - parse_heldout_donor_cytokines
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: &id001
+      - data_and_splits
+      - metric_definitions
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: log1p-normalized expression; perturbation metrics use condition-level pseudobulks across the full modeled
+      gene space
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: &id002
+      - data_and_splits
+      - metric_definitions
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id002
+    details: log1p-normalized expression; perturbation metrics use condition-level pseudobulks across the full modeled
+      gene space
+  comparison_features:
+    feature_set: All
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: MAE
+  metric_canonical: mae
+  ranking_equivalence_family: absolute-error
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: The primary arXiv revision provides no code-availability statement or implementation repository, and
+      the LiteratureDB work contract records no repository; no public Lingshu-Cell revision existed to verify this
+      exact atomic protocol at the 2026-11-13 audit.
+  evidence:
+  - reported_panel
+  - data_and_splits
+  - metric_definitions
+  confidence: explicit
+  details: Mean L1 distance between predicted and observed perturbation pseudobulks, averaged equally over perturbations.
+- id: pearson_absolute_delta
+  contexts:
+  - vcc_h1_unseen_genes
+  - parse_heldout_donor_cytokines
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: subtract_reference
+      reference_population: control
+      details: shared unperturbed pseudobulk
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: log1p-normalized expression; perturbation metrics use condition-level pseudobulks across the full modeled
+      gene space
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: &id003
+      - data_and_splits
+      - metric_definitions
+    - operation: subtract_reference
+      reference_population: control
+      details: shared unperturbed pseudobulk
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id003
+    details: log1p-normalized expression; perturbation metrics use condition-level pseudobulks across the full modeled
+      gene space
+  comparison_features:
+    feature_set: All
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Pearson-Delta
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: The primary arXiv revision provides no code-availability statement or implementation repository, and
+      the LiteratureDB work contract records no repository; no public Lingshu-Cell revision existed to verify this
+      exact atomic protocol at the 2026-11-13 audit.
+  evidence:
+  - reported_panel
+  - data_and_splits
+  - metric_definitions
+  confidence: explicit
+  reference_details: shared unperturbed pseudobulk
+  response_transform: absolute
+  cross_perturbation_group: pooled_response
+  details: Pearson correlation over predicted and observed absolute expression-delta entries pooled across genes
+    and perturbations; signs are discarded by the paper's explicit absolute-delta construction.
+- id: pds_manhattan
+  contexts:
+  - vcc_h1_unseen_genes
+  - parse_heldout_donor_cytokines
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: log1p-normalized expression; perturbation metrics use condition-level pseudobulks across the full modeled
+      gene space
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: &id004
+      - data_and_splits
+      - metric_definitions
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id004
+    details: log1p-normalized expression; perturbation metrics use condition-level pseudobulks across the full modeled
+      gene space
+  comparison_features:
+    feature_set: All
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: PDS
+  metric_canonical: transposed_retrieval_rank_manhattan
+  ranking_equivalence_family: transposed-retrieval-rank-MAE
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: The primary arXiv revision provides no code-availability statement or implementation repository, and
+      the LiteratureDB work contract records no repository; no public Lingshu-Cell revision existed to verify this
+      exact atomic protocol at the 2026-11-13 audit.
+  evidence:
+  - reported_panel
+  - data_and_splits
+  - metric_definitions
+  confidence: explicit
+  cross_perturbation_group: identity_matching
+  cross_perturbation_method: predicted_query_rank
+  details: For each prediction, rank its matching observed perturbation among all observed pseudobulks by Manhattan
+    distance and average the normalized transposed ranks.
+- id: de_overlap_truth_size
+  contexts:
+  - vcc_h1_unseen_genes
+  - parse_heldout_donor_cytokines
+  observed_representation:
+    input_state:
+      population: DE
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: log1p-normalized expression; perturbation metrics use condition-level pseudobulks across the full modeled
+      gene space
+  predicted_representation:
+    input_state:
+      population: DE
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: &id005
+      - data_and_splits
+      - metric_definitions
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id005
+    details: log1p-normalized expression; perturbation metrics use condition-level pseudobulks across the full modeled
+      gene space
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: separate observed and predicted FDR<0.05 DEG sets ranked by absolute log-fold change
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: mixed
+      evaluated_object: binary_calls
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      ranking_direction: descending
+      threshold_combination: all
+      applies_to: observed
+      ranking_basis: effect_size
+      details: separate observed and predicted FDR<0.05 DEG sets ranked by absolute log-fold change
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: DES
+  metric_canonical: set_overlap_at_truth_size
+  ranking_equivalence_family: set-overlap-at-truth-size
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: The primary arXiv revision provides no code-availability statement or implementation repository, and
+      the LiteratureDB work contract records no repository; no public Lingshu-Cell revision existed to verify this
+      exact atomic protocol at the 2026-11-13 audit.
+  evidence:
+  - reported_panel
+  - data_and_splits
+  - metric_definitions
+  confidence: explicit
+  reference_details: shared unperturbed pseudobulk
+  details: Intersection of observed and predicted top-N DEG rankings divided by N, where N is the number of observed
+    significant DEGs, averaged over perturbations.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: mixed
+    evaluated_object: binary_calls
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    ranking_direction: descending
+    threshold_combination: all
+    ranking_basis: effect_size
+    applies_to: both
+    ranking_details: separate observed and predicted FDR<0.05 DEG sets ranked by absolute log-fold change
+    details: separate observed and predicted FDR<0.05 DEG sets ranked by absolute log-fold change Intersection of
+      observed and predicted top-N DEG rankings divided by N, where N is the number of observed significant DEGs,
+      averaged over perturbations.
+- id: lfc_spearman
+  contexts:
+  - vcc_h1_unseen_genes
+  - parse_heldout_donor_cytokines
+  observed_representation:
+    input_state:
+      population: DE
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: log1p-normalized expression; perturbation metrics use condition-level pseudobulks across the full modeled
+      gene space
+  predicted_representation:
+    input_state:
+      population: DE
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: &id006
+      - data_and_splits
+      - metric_definitions
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id006
+    details: log1p-normalized expression; perturbation metrics use condition-level pseudobulks across the full modeled
+      gene space
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: separate observed and predicted FDR<0.05 DEG sets ranked by absolute log-fold change
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: mixed
+      evaluated_object: binary_calls
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      ranking_direction: descending
+      threshold_combination: all
+      applies_to: observed
+      ranking_basis: effect_size
+      details: separate observed and predicted FDR<0.05 DEG sets ranked by absolute log-fold change
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Spearman LFC
+  metric_canonical: spearman
+  ranking_equivalence_family: spearman
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: The primary arXiv revision provides no code-availability statement or implementation repository, and
+      the LiteratureDB work contract records no repository; no public Lingshu-Cell revision existed to verify this
+      exact atomic protocol at the 2026-11-13 audit.
+  evidence:
+  - reported_panel
+  - data_and_splits
+  - metric_definitions
+  confidence: uncertain
+  reference_details: shared unperturbed pseudobulk
+  details: The prose calls this a per-perturbation Spearman correlation of predicted and observed log-fold changes
+    over observed FDR<0.05 genes, but the printed equation uses the previously defined absolute-delta vectors. The
+    signed-versus-absolute construction is therefore unresolved.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: effect_size
+    evaluated_object: continuous_evidence
+    thresholds: []
+    applies_to: both
+    ranking_details: separate observed and predicted FDR<0.05 DEG sets ranked by absolute log-fold change
+    details: separate observed and predicted FDR<0.05 DEG sets ranked by absolute log-fold change The prose calls
+      this a per-perturbation Spearman correlation of predicted and observed log-fold changes over observed FDR<0.05
+      genes, but the printed equation uses the previously defined absolute-delta vectors. The signed-versus-absolute
+      construction is therefore unresolved.
+- id: de_auprc
+  contexts:
+  - vcc_h1_unseen_genes
+  - parse_heldout_donor_cytokines
+  observed_representation:
+    input_state:
+      population: DE
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: log1p-normalized expression; perturbation metrics use condition-level pseudobulks across the full modeled
+      gene space
+  predicted_representation:
+    input_state:
+      population: DE
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: &id007
+      - data_and_splits
+      - metric_definitions
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id007
+    details: log1p-normalized expression; perturbation metrics use condition-level pseudobulks across the full modeled
+      gene space
+  comparison_features:
+    feature_set: All
+    details: separate observed and predicted FDR<0.05 DEG sets ranked by absolute log-fold change
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: AUPRC
+  metric_canonical: average_precision
+  ranking_equivalence_family: average-precision
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: The primary arXiv revision provides no code-availability statement or implementation repository, and
+      the LiteratureDB work contract records no repository; no public Lingshu-Cell revision existed to verify this
+      exact atomic protocol at the 2026-11-13 audit.
+  evidence:
+  - reported_panel
+  - data_and_splits
+  - metric_definitions
+  confidence: explicit
+  reference_details: shared unperturbed pseudobulk
+  details: Per-perturbation precision-recall area using observed FDR<0.05 status as labels and predicted -log10
+    adjusted p-values as scores.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: adjusted_p_value
+    evaluated_object: ranked_genes
+    thresholds: []
+    applies_to: both
+    ranking_details: separate observed and predicted FDR<0.05 DEG sets ranked by absolute log-fold change
+    details: separate observed and predicted FDR<0.05 DEG sets ranked by absolute log-fold change Per-perturbation
+      precision-recall area using observed FDR<0.05 status as labels and predicted -log10 adjusted p-values as scores.
+- id: cross_perturbation_deg_count_spearman
+  contexts:
+  - vcc_h1_unseen_genes
+  - parse_heldout_donor_cytokines
+  observed_representation:
+    input_state:
+      population: DE
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: log1p-normalized expression; perturbation metrics use condition-level pseudobulks across the full modeled
+      gene space
+  predicted_representation:
+    input_state:
+      population: DE
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: &id008
+      - data_and_splits
+      - metric_definitions
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id008
+    details: log1p-normalized expression; perturbation metrics use condition-level pseudobulks across the full modeled
+      gene space
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: FDR<0.05 DEGs called separately in observed and predicted populations
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: adjusted_p_value
+      evaluated_object: binary_calls
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      threshold_combination: all
+      applies_to: observed
+      ranking_basis: significance
+      details: FDR<0.05 DEGs called separately in observed and predicted populations
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Spearman
+  metric_canonical: spearman
+  ranking_equivalence_family: spearman
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: The primary arXiv revision provides no code-availability statement or implementation repository, and
+      the LiteratureDB work contract records no repository; no public Lingshu-Cell revision existed to verify this
+      exact atomic protocol at the 2026-11-13 audit.
+  evidence:
+  - reported_panel
+  - data_and_splits
+  - metric_definitions
+  confidence: explicit
+  reference_details: shared unperturbed pseudobulk
+  cross_perturbation_group: effect_size
+  cross_perturbation_method: cross_perturbation_effect_size_agreement
+  details: One Spearman correlation across perturbations between the predicted and observed counts of FDR<0.05 DEGs.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: adjusted_p_value
+    evaluated_object: continuous_evidence
+    thresholds: []
+    applies_to: both
+    ranking_details: FDR<0.05 DEGs called separately in observed and predicted populations
+    details: FDR<0.05 DEGs called separately in observed and predicted populations One Spearman correlation across
+      perturbations between the predicted and observed counts of FDR<0.05 DEGs.
+reporting_pipelines:
+- id: mae__reported
+  label: Reported MAE
+  inputs:
+  - mae
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    confidence: explicit
+  evidence:
+  - data_and_splits
+  - metric_definitions
+  - reported_panel
+  confidence: explicit
+- id: de_overlap_truth_size__reported
+  label: Reported DES
+  inputs:
+  - de_overlap_truth_size
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    confidence: explicit
+  evidence:
+  - data_and_splits
+  - metric_definitions
+  - reported_panel
+  confidence: explicit
+- id: lfc_spearman__reported
+  label: Reported Spearman LFC
+  inputs:
+  - lfc_spearman
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    confidence: explicit
+  evidence:
+  - data_and_splits
+  - metric_definitions
+  - reported_panel
+  confidence: uncertain
+- id: de_auprc__reported
+  label: Reported AUPRC
+  inputs:
+  - de_auprc
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    confidence: explicit
+  evidence:
+  - data_and_splits
+  - metric_definitions
+  - reported_panel
+  confidence: explicit

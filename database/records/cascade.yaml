@@ -1,0 +1,1269 @@
+paper:
+  work_id: lit_01M5Y5BQYY1QKEA5M57ZKX721N
+  citekey: cascade
+  role: model_paper
+  record_type: paper
+coverage: complete_reported_forward_counterfactual_panel; causal_discovery_and_inverse_intervention_design_metrics_excluded;
+  Norman_nonadditive_interaction_residual_analysis_excluded
+contexts:
+- id: five_screen_unseen_single_gene
+  datasets:
+  - adamson2016
+  - replogle_rpe1_essential
+  - replogle_k562_essential
+  - replogle_k562_gwps
+  - norman2019
+  perturbation_modality: single_gene
+  generalization_target: unseen_perturbation
+  evidence:
+  - benchmark_design
+  - reported_panel
+  - feature_panel_config
+  details: Perturbed genes are split 90/10 into seen and unseen sets; all single-gene interventions on unseen genes
+    are assigned to test. Norman contributes its single-gene conditions alongside the four CRISPRi screens.
+- id: norman_unseen_gene_combinations
+  datasets:
+  - norman2019
+  perturbation_modality: gene_combination
+  generalization_target: unseen_combination
+  evidence:
+  - benchmark_design
+  - reported_panel
+  - feature_panel_config
+  details: Multi-gene interventions composed only of seen genes are split 3:1 into train/test, while every combination
+    containing at least one unseen gene is assigned to test. The 0/2, 1/2 and 2/2 strata are retained only as reporting
+    detail.
+evidence:
+- id: benchmark_design
+  source_type: paper
+  source_url: https://doi.org/10.1101/2025.11.20.689377
+  document_sha256: 515248cf43ff5d00bbbeeb1172b216151b67a2fd0f78ca25243a3aefb8e827ea
+  line_start: 637
+  line_end: 662
+  locator: Methods, preprocessing and unseen-perturbation benchmark
+  excerpt: raw expression counts were log-normalized ... highly variable genes ... Mixscape ... global effect size
+    ... E-distance ... perturbed genes ... randomly partitioned into seen and unseen subsets at 9:1 ratio ... single-gene
+    ... unseen ... test ... multi-gene perturbations ... seen ... 3:1 ... containing any ... unseen ... test ...
+    k-nearest neighbor ... k=20.
+  interpretation: Defines expression preprocessing, signal filtering, and the single- and double-gene holdout constructions.
+- id: reported_panel
+  source_type: paper
+  source_url: https://doi.org/10.1101/2025.11.20.689377
+  document_sha256: 515248cf43ff5d00bbbeeb1172b216151b67a2fd0f78ca25243a3aefb8e827ea
+  line_start: 53
+  line_end: 64
+  locator: Results and Figure 3
+  excerpt: held-out single-gene perturbations ... 5 Perturb-seq datasets ... across different numbers of DEGs ...
+    delta correlation and normalized mean square error ... top 20 DEGs ... double-gene perturbations ... 0/2 unseen
+    ... 1/2 unseen ... 2/2 unseen ... Figure 3 ... N=5 with different train/test splits.
+  interpretation: Confirms the two atomic metrics, feature-panel sensitivity analysis, five-split reporting, and
+    both single-gene and combination tasks.
+- id: metric_definitions
+  source_type: paper
+  source_url: https://doi.org/10.1101/2025.11.20.689377
+  document_sha256: 515248cf43ff5d00bbbeeb1172b216151b67a2fd0f78ca25243a3aefb8e827ea
+  line_start: 670
+  line_end: 679
+  locator: Methods, counterfactual metrics
+  excerpt: Delta correlation=corr(x_pred_bar-x_ctrl_bar, x_true_bar-x_ctrl_bar) ... Normalized MSE=||x_pred_bar-x_true_bar||_2^2
+    / ||x_true_bar-x_ctrl_bar||_2^2 ... average delta correlation and normalized MSE across all test perturbations
+    in each dataset/category that have E-distance>2.
+  interpretation: Defines the control-centered centroid correlation, no-change-normalized squared error, responsive-condition
+    filter, and equal perturbation mean.
+- id: metric_code
+  source_type: code
+  repo_url: https://github.com/gao-lab/CASCADE
+  commit: d62354e0ab44d6ae81f34440ba23b66864d230a3
+  file_path: src/cascade/metrics.py
+  permalink: https://github.com/gao-lab/CASCADE/blob/d62354e0ab44d6ae81f34440ba23b66864d230a3/src/cascade/metrics.py#L541-L630
+  excerpt: 'degs = sc.get.rank_genes_groups_df(true, g, key=de_key)["names"]
+
+    degs = degs.head(n=top_de or degs.size)
+
+    normalized_mse = pred_mse / true_mse
+
+    true_delta = true_df - ctrl_df.iloc[0]
+
+    pred_delta = pred_df - ctrl_df.iloc[0]
+
+    pcc.append(true_delta.loc[g, degs].corr(pred_delta.loc[g, degs]))'
+  interpretation: Confirms observed-test DEG ranking, fixed top-k truncation, the MSE denominator, and gene-axis
+    Pearson implementation.
+- id: aggregation_code
+  source_type: code
+  repo_url: https://github.com/gao-lab/CASCADE
+  commit: d62354e0ab44d6ae81f34440ba23b66864d230a3
+  file_path: evaluation/workflow/scripts/metrics_ctfact.py
+  permalink: https://github.com/gao-lab/CASCADE/blob/d62354e0ab44d6ae81f34440ba23b66864d230a3/evaluation/workflow/scripts/metrics_ctfact.py#L49-L79
+  excerpt: 'top_de_suffix = {k: "" if k is None else f"_top{k}" for k in [*args.top_de, None]}
+
+    combined_category = combined.loc[combined["edist"] > args.edist_cutoff].groupby("category", observed=True).mean()
+
+    combined_category[f"normalized_mse{suffix}"] = combined_category[f"pred_mse{suffix}"] / combined_category[f"true_mse{suffix}"]'
+  interpretation: Confirms that the configured top-k panels and all-gene panel are each averaged within response
+    category before MSE is normalized.
+- id: feature_panel_config
+  source_type: code
+  repo_url: https://github.com/gao-lab/CASCADE
+  commit: d62354e0ab44d6ae81f34440ba23b66864d230a3
+  file_path: evaluation/config/config.yaml
+  permalink: https://github.com/gao-lab/CASCADE/blob/d62354e0ab44d6ae81f34440ba23b66864d230a3/evaluation/config/config.yaml#L21-L46
+  excerpt: "top_de:\n  - 20\n  - 80\n  - 320\ndatasets:\n  Adamson-2016:\n  Norman-2019:\n  Replogle-2022-RPE1:\n\
+    \  Replogle-2022-K562-ess:\n  Replogle-2022-K562-gwps:"
+  interpretation: Establishes the exact three top-DEG cutoffs and five benchmark dataset identifiers.
+protocols:
+- id: delta_pearson_top20_de
+  contexts:
+  - five_screen_unseen_single_gene
+  - norman_unseen_gene_combinations
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: &id001
+      - benchmark_design
+      - metric_code
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: unperturbed-control centroid
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
+      rankings and excludes perturbations with E-distance at most 2
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: &id002
+      - benchmark_design
+      - metric_code
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id002
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: unperturbed-control centroid
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id002
+    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
+      rankings and excludes perturbations with E-distance at most 2
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: observed test perturbation differential-expression ranking from Scanpy rank_genes_groups; the precomputed
+      test-data method is not exposed in the pinned evaluation code
+    k: 20
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 20
+      top_k_rule: fixed
+      details: observed test perturbation differential-expression ranking from Scanpy rank_genes_groups; the precomputed
+        test-data method is not exposed in the pinned evaluation code
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Delta correlation, top 20 DEGs
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - aggregation_code
+    - feature_panel_config
+    - metric_code
+  evidence:
+  - benchmark_design
+  - reported_panel
+  - metric_definitions
+  - metric_code
+  - aggregation_code
+  - feature_panel_config
+  confidence: code_backed
+  reference_details: unperturbed-control centroid
+  details: Pearson across the observed top-20 DEG panel between predicted and observed control-centered population-mean
+    response vectors.
+- id: delta_pearson_top80_de
+  contexts:
+  - five_screen_unseen_single_gene
+  - norman_unseen_gene_combinations
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: *id001
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: unperturbed-control centroid
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
+      rankings and excludes perturbations with E-distance at most 2
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: &id003
+      - benchmark_design
+      - metric_code
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id003
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: unperturbed-control centroid
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id003
+    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
+      rankings and excludes perturbations with E-distance at most 2
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: observed test perturbation differential-expression ranking from Scanpy rank_genes_groups; the precomputed
+      test-data method is not exposed in the pinned evaluation code
+    k: 80
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 80
+      top_k_rule: fixed
+      details: observed test perturbation differential-expression ranking from Scanpy rank_genes_groups; the precomputed
+        test-data method is not exposed in the pinned evaluation code
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Delta correlation, top 80 DEGs
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - aggregation_code
+    - feature_panel_config
+    - metric_code
+  evidence:
+  - benchmark_design
+  - reported_panel
+  - metric_definitions
+  - metric_code
+  - aggregation_code
+  - feature_panel_config
+  confidence: code_backed
+  reference_details: unperturbed-control centroid
+  details: The same control-centered Pearson protocol on the observed top-80 DEG panel.
+- id: delta_pearson_top320_de
+  contexts:
+  - five_screen_unseen_single_gene
+  - norman_unseen_gene_combinations
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: *id001
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: unperturbed-control centroid
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
+      rankings and excludes perturbations with E-distance at most 2
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: &id004
+      - benchmark_design
+      - metric_code
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id004
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: unperturbed-control centroid
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id004
+    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
+      rankings and excludes perturbations with E-distance at most 2
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: observed test perturbation differential-expression ranking from Scanpy rank_genes_groups; the precomputed
+      test-data method is not exposed in the pinned evaluation code
+    k: 320
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 320
+      top_k_rule: fixed
+      details: observed test perturbation differential-expression ranking from Scanpy rank_genes_groups; the precomputed
+        test-data method is not exposed in the pinned evaluation code
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Delta correlation, top 320 DEGs
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - aggregation_code
+    - feature_panel_config
+    - metric_code
+  evidence:
+  - benchmark_design
+  - reported_panel
+  - metric_definitions
+  - metric_code
+  - aggregation_code
+  - feature_panel_config
+  confidence: code_backed
+  reference_details: unperturbed-control centroid
+  details: The same control-centered Pearson protocol on the observed top-320 DEG panel.
+- id: delta_pearson_all
+  contexts:
+  - five_screen_unseen_single_gene
+  - norman_unseen_gene_combinations
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: *id001
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: unperturbed-control centroid
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
+      rankings and excludes perturbations with E-distance at most 2
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: &id005
+      - benchmark_design
+      - metric_code
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id005
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: unperturbed-control centroid
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id005
+    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
+      rankings and excludes perturbations with E-distance at most 2
+  comparison_features:
+    feature_set: All
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Delta correlation, all evaluated genes
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - aggregation_code
+    - feature_panel_config
+    - metric_code
+  evidence:
+  - benchmark_design
+  - reported_panel
+  - metric_definitions
+  - metric_code
+  - aggregation_code
+  - feature_panel_config
+  confidence: code_backed
+  reference_details: unperturbed-control centroid
+  details: The same control-centered Pearson protocol on the complete evaluated gene panel.
+- id: normalized_mse_top20_de
+  contexts:
+  - five_screen_unseen_single_gene
+  - norman_unseen_gene_combinations
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: *id001
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: unperturbed-control centroid
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
+      rankings and excludes perturbations with E-distance at most 2
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: &id006
+      - benchmark_design
+      - metric_code
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id006
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: unperturbed-control centroid
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id006
+    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
+      rankings and excludes perturbations with E-distance at most 2
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: observed test perturbation differential-expression ranking from Scanpy rank_genes_groups; the precomputed
+      test-data method is not exposed in the pinned evaluation code
+    k: 20
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 20
+      top_k_rule: fixed
+      details: observed test perturbation differential-expression ranking from Scanpy rank_genes_groups; the precomputed
+        test-data method is not exposed in the pinned evaluation code
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Normalized MSE, top 20 DEGs
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - aggregation_code
+    - feature_panel_config
+    - metric_code
+  evidence:
+  - benchmark_design
+  - reported_panel
+  - metric_definitions
+  - metric_code
+  - aggregation_code
+  - feature_panel_config
+  confidence: code_backed
+  reference_details: unperturbed-control centroid
+  details: Squared error between predicted and observed population means on the observed top-20 DEG panel, normalized
+    by the corresponding no-change error after perturbation averaging.
+- id: normalized_mse_top80_de
+  contexts:
+  - five_screen_unseen_single_gene
+  - norman_unseen_gene_combinations
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: *id001
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: unperturbed-control centroid
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
+      rankings and excludes perturbations with E-distance at most 2
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: &id007
+      - benchmark_design
+      - metric_code
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id007
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: unperturbed-control centroid
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id007
+    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
+      rankings and excludes perturbations with E-distance at most 2
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: observed test perturbation differential-expression ranking from Scanpy rank_genes_groups; the precomputed
+      test-data method is not exposed in the pinned evaluation code
+    k: 80
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 80
+      top_k_rule: fixed
+      details: observed test perturbation differential-expression ranking from Scanpy rank_genes_groups; the precomputed
+        test-data method is not exposed in the pinned evaluation code
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Normalized MSE, top 80 DEGs
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - aggregation_code
+    - feature_panel_config
+    - metric_code
+  evidence:
+  - benchmark_design
+  - reported_panel
+  - metric_definitions
+  - metric_code
+  - aggregation_code
+  - feature_panel_config
+  confidence: code_backed
+  reference_details: unperturbed-control centroid
+  details: The same no-change-normalized squared-error protocol on the observed top-80 DEG panel.
+- id: normalized_mse_top320_de
+  contexts:
+  - five_screen_unseen_single_gene
+  - norman_unseen_gene_combinations
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: *id001
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: unperturbed-control centroid
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
+      rankings and excludes perturbations with E-distance at most 2
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: &id008
+      - benchmark_design
+      - metric_code
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id008
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: unperturbed-control centroid
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id008
+    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
+      rankings and excludes perturbations with E-distance at most 2
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: observed test perturbation differential-expression ranking from Scanpy rank_genes_groups; the precomputed
+      test-data method is not exposed in the pinned evaluation code
+    k: 320
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 320
+      top_k_rule: fixed
+      details: observed test perturbation differential-expression ranking from Scanpy rank_genes_groups; the precomputed
+        test-data method is not exposed in the pinned evaluation code
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Normalized MSE, top 320 DEGs
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - aggregation_code
+    - feature_panel_config
+    - metric_code
+  evidence:
+  - benchmark_design
+  - reported_panel
+  - metric_definitions
+  - metric_code
+  - aggregation_code
+  - feature_panel_config
+  confidence: code_backed
+  reference_details: unperturbed-control centroid
+  details: The same no-change-normalized squared-error protocol on the observed top-320 DEG panel.
+- id: normalized_mse_all
+  contexts:
+  - five_screen_unseen_single_gene
+  - norman_unseen_gene_combinations
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: *id001
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: unperturbed-control centroid
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
+      rankings and excludes perturbations with E-distance at most 2
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: &id009
+      - benchmark_design
+      - metric_code
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id009
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: unperturbed-control centroid
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id009
+    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
+      rankings and excludes perturbations with E-distance at most 2
+  comparison_features:
+    feature_set: All
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Normalized MSE, all evaluated genes
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - aggregation_code
+    - feature_panel_config
+    - metric_code
+  evidence:
+  - benchmark_design
+  - reported_panel
+  - metric_definitions
+  - metric_code
+  - aggregation_code
+  - feature_panel_config
+  confidence: code_backed
+  reference_details: unperturbed-control centroid
+  details: The same no-change-normalized squared-error protocol on the complete evaluated gene panel.
+reporting_pipelines:
+- id: delta_pearson_top20_de__reported
+  label: Reported Delta correlation, top 20 DEGs
+  inputs:
+  - delta_pearson_top20_de
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    - aggregation_code
+    confidence: code_backed
+    details: Equal mean across test interventions with E-distance greater than 2, separately within each single-gene
+      dataset or Norman combination stratum.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - reported_panel
+    confidence: explicit
+    details: Report mean and standard deviation over five train/test splits.
+  evidence:
+  - aggregation_code
+  - benchmark_design
+  - feature_panel_config
+  - metric_code
+  - metric_definitions
+  - reported_panel
+  confidence: code_backed
+- id: delta_pearson_top80_de__reported
+  label: Reported Delta correlation, top 80 DEGs
+  inputs:
+  - delta_pearson_top80_de
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    - aggregation_code
+    confidence: code_backed
+    details: Equal mean across test interventions with E-distance greater than 2, separately within each single-gene
+      dataset or Norman combination stratum.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - reported_panel
+    confidence: explicit
+    details: Report mean and standard deviation over five train/test splits.
+  evidence:
+  - aggregation_code
+  - benchmark_design
+  - feature_panel_config
+  - metric_code
+  - metric_definitions
+  - reported_panel
+  confidence: code_backed
+- id: delta_pearson_top320_de__reported
+  label: Reported Delta correlation, top 320 DEGs
+  inputs:
+  - delta_pearson_top320_de
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    - aggregation_code
+    confidence: code_backed
+    details: Equal mean across test interventions with E-distance greater than 2, separately within each single-gene
+      dataset or Norman combination stratum.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - reported_panel
+    confidence: explicit
+    details: Report mean and standard deviation over five train/test splits.
+  evidence:
+  - aggregation_code
+  - benchmark_design
+  - feature_panel_config
+  - metric_code
+  - metric_definitions
+  - reported_panel
+  confidence: code_backed
+- id: delta_pearson_all__reported
+  label: Reported Delta correlation, all evaluated genes
+  inputs:
+  - delta_pearson_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    - aggregation_code
+    confidence: code_backed
+    details: Equal mean across test interventions with E-distance greater than 2, separately within each single-gene
+      dataset or Norman combination stratum.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - reported_panel
+    confidence: explicit
+    details: Report mean and standard deviation over five train/test splits.
+  evidence:
+  - aggregation_code
+  - benchmark_design
+  - feature_panel_config
+  - metric_code
+  - metric_definitions
+  - reported_panel
+  confidence: code_backed
+- id: normalized_mse_top20_de__reported
+  label: Reported Normalized MSE, top 20 DEGs
+  inputs:
+  - normalized_mse_top20_de
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    - aggregation_code
+    confidence: code_backed
+    details: Average prediction squared error and no-change squared effect separately over test interventions with
+      E-distance greater than 2.
+  - operation: baseline_normalization
+    reference_scope:
+    - dataset
+    - other
+    negative_reference: no_change
+    formula: ratio_to_baseline
+    orientation: lower_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    evidence:
+    - metric_definitions
+    - metric_code
+    - aggregation_code
+    confidence: code_backed
+    details: Within each dataset/category, divide perturbation-mean prediction MSE by perturbation-mean squared
+      distance between truth and the control centroid; normalization occurs after perturbation averaging.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - reported_panel
+    confidence: explicit
+    details: Report mean and standard deviation over five train/test splits.
+  evidence:
+  - aggregation_code
+  - benchmark_design
+  - feature_panel_config
+  - metric_code
+  - metric_definitions
+  - reported_panel
+  confidence: code_backed
+- id: normalized_mse_top80_de__reported
+  label: Reported Normalized MSE, top 80 DEGs
+  inputs:
+  - normalized_mse_top80_de
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    - aggregation_code
+    confidence: code_backed
+    details: Average prediction squared error and no-change squared effect separately over test interventions with
+      E-distance greater than 2.
+  - operation: baseline_normalization
+    reference_scope:
+    - dataset
+    - other
+    negative_reference: no_change
+    formula: ratio_to_baseline
+    orientation: lower_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    evidence:
+    - metric_definitions
+    - metric_code
+    - aggregation_code
+    confidence: code_backed
+    details: Within each dataset/category, divide perturbation-mean prediction MSE by perturbation-mean squared
+      distance between truth and the control centroid; normalization occurs after perturbation averaging.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - reported_panel
+    confidence: explicit
+    details: Report mean and standard deviation over five train/test splits.
+  evidence:
+  - aggregation_code
+  - benchmark_design
+  - feature_panel_config
+  - metric_code
+  - metric_definitions
+  - reported_panel
+  confidence: code_backed
+- id: normalized_mse_top320_de__reported
+  label: Reported Normalized MSE, top 320 DEGs
+  inputs:
+  - normalized_mse_top320_de
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    - aggregation_code
+    confidence: code_backed
+    details: Average prediction squared error and no-change squared effect separately over test interventions with
+      E-distance greater than 2.
+  - operation: baseline_normalization
+    reference_scope:
+    - dataset
+    - other
+    negative_reference: no_change
+    formula: ratio_to_baseline
+    orientation: lower_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    evidence:
+    - metric_definitions
+    - metric_code
+    - aggregation_code
+    confidence: code_backed
+    details: Within each dataset/category, divide perturbation-mean prediction MSE by perturbation-mean squared
+      distance between truth and the control centroid; normalization occurs after perturbation averaging.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - reported_panel
+    confidence: explicit
+    details: Report mean and standard deviation over five train/test splits.
+  evidence:
+  - aggregation_code
+  - benchmark_design
+  - feature_panel_config
+  - metric_code
+  - metric_definitions
+  - reported_panel
+  confidence: code_backed
+- id: normalized_mse_all__reported
+  label: Reported Normalized MSE, all evaluated genes
+  inputs:
+  - normalized_mse_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_definitions
+    - aggregation_code
+    confidence: code_backed
+    details: Average prediction squared error and no-change squared effect separately over test interventions with
+      E-distance greater than 2.
+  - operation: baseline_normalization
+    reference_scope:
+    - dataset
+    - other
+    negative_reference: no_change
+    formula: ratio_to_baseline
+    orientation: lower_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    evidence:
+    - metric_definitions
+    - metric_code
+    - aggregation_code
+    confidence: code_backed
+    details: Within each dataset/category, divide perturbation-mean prediction MSE by perturbation-mean squared
+      distance between truth and the control centroid; normalization occurs after perturbation averaging.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - reported_panel
+    confidence: explicit
+    details: Report mean and standard deviation over five train/test splits.
+  evidence:
+  - aggregation_code
+  - benchmark_design
+  - feature_panel_config
+  - metric_code
+  - metric_definitions
+  - reported_panel
+  confidence: code_backed

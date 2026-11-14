@@ -1,6 +1,6 @@
 # ADR 0001: Keep public publication explicit
 
-- Status: accepted
+- Status: superseded by ADR 0002
 - Date: 2026-11-13
 
 ## Context

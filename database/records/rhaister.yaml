@@ -1,0 +1,1157 @@
+paper:
+  work_id: lit_01M5Y5BQYZ162F2GB2D6SYKRXH
+  citekey: rhaister
+  role: model_paper
+  record_type: paper
+coverage: complete_primary_six_metric_transcriptomic_panel_excluding_scalar_sensitivity_prediction
+contexts:
+- id: tahoe_panel_transfer
+  datasets:
+  - tahoe100m
+  perturbation_modality: single_compound
+  generalization_target: unseen_context
+  evidence:
+  - dataset_designs
+  details: Five splits hold out five query cell lines, expose 120 panel drugs at three doses in those contexts,
+    and evaluate 240 non-panel drugs at three doses; every drug-dose is treated as a separate perturbation.
+- id: parse_panel_transfer
+  datasets:
+  - pbmc_cytokines
+  perturbation_modality: cytokine
+  generalization_target: unseen_context
+  evidence:
+  - dataset_designs
+  details: All cell types from four donors are query contexts; 28 panel cytokines are observed and 62 non-panel
+    cytokines are predicted.
+- id: replogle_nadig_panel_transfer
+  datasets:
+  - replogle_k562_gwps
+  - replogle_rpe1
+  - nadig2025_hepg2
+  - nadig2025_jurkat
+  perturbation_modality: single_gene
+  generalization_target: unseen_context
+  evidence:
+  - dataset_designs
+  details: Four folds hold out one cell line, expose 400-500 panel targets, and evaluate 1,000 non-panel targets
+    shared across the four contexts.
+evidence:
+- id: dataset_designs
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.06.09.731197
+  document_sha256: c013de4909e876a0537407a66a84df6c1ca95673ae6b3a90d5c456568585b888
+  line_start: 310
+  line_end: 329
+  locator: Methods, perturbation datasets
+  excerpt: five independent train-test splits ... five cell lines as query contexts ... 120 drugs ... panel perturbations
+    ... 240 ... non-panel ... four donors ... 28 ... panel ... 62 non-panel ... one cell line is held out ... 400
+    and 500 ... panel ... 1,000 ... non-panel.
+  interpretation: Defines the three transcriptomic anchor tasks, their context holdouts, and panel/non-panel perturbation
+    splits.
+- id: summary_statistics
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.06.09.731197
+  document_sha256: c013de4909e876a0537407a66a84df6c1ca95673ae6b3a90d5c456568585b888
+  line_start: 365
+  line_end: 391
+  locator: Methods, summary statistics
+  excerpt: two-sided MWU with tie-correction and continuity correction ... adjusted through FDR correction ... expression
+    delta ... mean log library-size-normalized perturbation expression minus ... control.
+  interpretation: Establishes the predicted and observed LFC, significance, and signed control-delta response views.
+- id: metric_definitions
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.06.09.731197
+  document_sha256: c013de4909e876a0537407a66a84df6c1ca95673ae6b3a90d5c456568585b888
+  line_start: 396
+  line_end: 460
+  locator: Methods, evaluation metrics
+  excerpt: arithmetic mean averaging across the combinations ... Pearson ... predicted and observed Deltas ... discrimination
+    ... L1 ... PR-AUC ... q<0.05 ... Spearman LFC ... DE overlap ... Spearman effect size ... number of genes that
+    pass a MWU p-value threshold.
+  interpretation: Defines the six atomic transcriptomic metrics, FDR threshold, feature restrictions, and stated
+    query-context aggregation.
+- id: pearson_delta_code
+  source_type: code
+  repo_url: https://huggingface.co/tahoebio/Rhaister
+  commit: 75fed20a1d97b05a09bf25c5341762141882106a
+  file_path: rhaister/state_metrics.py
+  permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/state_metrics.py#L26-L60
+  excerpt: "def _rowwise_pearson(A: np.ndarray, B: np.ndarray) -> np.ndarray:\n    \"\"\"Vectorized row-wise Pearson\
+    \ correlation between (n, p) arrays.\n\n    Returns (n,) array of correlations. Rows with zero variance get\
+    \ r=0.\n    \"\"\"\n    A_c = A - A.mean(axis=1, keepdims=True)\n    B_c = B - B.mean(axis=1, keepdims=True)\n\
+    \    num = (A_c * B_c).sum(axis=1)\n    den = np.sqrt((A_c ** 2).sum(axis=1) * (B_c ** 2).sum(axis=1))\n   \
+    \ den = np.where(den == 0, 1.0, den)  # avoid division by zero\n    r = num / den\n    return np.where(np.isfinite(r),\
+    \ r, 0.0)\n\n\n# ---------------------------------------------------------------------------\n# Expression delta\
+    \ metrics\n# ---------------------------------------------------------------------------\n\n\ndef pearson_delta(\n\
+    \    real_deltas: np.ndarray,\n    pred_deltas: np.ndarray,\n) -> np.ndarray:\n    \"\"\"Per-perturbation Pearson\
+    \ correlation between real and predicted expression deltas.\n\n    Fig 2E: \"Pearson correlation\"\n\n    Args:\n\
+    \        real_deltas: (n_perts, n_genes) real pseudobulk deltas (perturbed - control).\n        pred_deltas:\
+    \ (n_perts, n_genes) predicted pseudobulk deltas.\n\n    Returns:\n        Pearson r for each perturbation (across\
+    \ genes).\n    \"\"\"\n    return _rowwise_pearson(real_deltas, pred_deltas)"
+  interpretation: Defines row-wise Pearson correlation across genes on observed and predicted pseudobulk deltas,
+    with zero returned for zero-variance or non-finite rows.
+- id: discrimination_l1_code
+  source_type: code
+  repo_url: https://huggingface.co/tahoebio/Rhaister
+  commit: 75fed20a1d97b05a09bf25c5341762141882106a
+  file_path: rhaister/state_metrics.py
+  permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/state_metrics.py#L63-L88
+  excerpt: "def discrimination_score(\n    real_deltas: np.ndarray,\n    pred_deltas: np.ndarray,\n) -> np.ndarray:\n\
+    \    \"\"\"Perturbation discrimination score using L1 (Manhattan) distance.\n\n    Fig 2D: \"Perturbation discrimination\"\
+    \n\n    For each perturbation, ranks the predicted delta against all real deltas.\n    Returns 1 - rank/N per\
+    \ perturbation (cell-eval convention).\n\n    Args:\n        real_deltas: (n_perts, n_genes) real pseudobulk\
+    \ deltas.\n        pred_deltas: (n_perts, n_genes) predicted pseudobulk deltas.\n\n    Returns:\n        Normalized\
+    \ inverse rank for each perturbation (1.0 = perfect).\n    \"\"\"\n    n = real_deltas.shape[0]\n    scores\
+    \ = np.empty(n)\n    for i in range(n):\n        distances = pairwise_distances(real_deltas, pred_deltas[i].reshape(1,\
+    \ -1), metric=\"l1\").flatten()\n        sorted_indices = np.argsort(distances)\n        rank = np.flatnonzero(sorted_indices\
+    \ == i)[0]\n        scores[i] = 1.0 - rank / n\n    return scores"
+  interpretation: Uses each prediction as a query against every observed response row, ranks its matching row by
+    L1 distance, and returns one minus zero-based rank divided by the number of candidates.
+- id: de_lfc_spearman_code
+  source_type: code
+  repo_url: https://huggingface.co/tahoebio/Rhaister
+  commit: 75fed20a1d97b05a09bf25c5341762141882106a
+  file_path: rhaister/state_metrics.py
+  permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/state_metrics.py#L96-L142
+  excerpt: "def de_spearman_lfc_sig(\n    de_real: pl.DataFrame,\n    de_pred: pl.DataFrame,\n    fdr_threshold:\
+    \ float = 0.05,\n    target_col: str = \"target\",\n    feature_col: str = \"feature\",\n    fold_change_col:\
+    \ str = \"fold_change\",\n    fdr_col: str = \"fdr\",\n) -> dict[str, float]:\n    \"\"\"Per-perturbation Spearman\
+    \ correlation of log fold changes (significant genes only).\n\n    Fig 2H: \"Fold Change\"\n\n    Args:\n  \
+    \      de_real: Real DE results with columns [target, feature, fold_change, fdr].\n        de_pred: Predicted\
+    \ DE results with same columns.\n        fdr_threshold: Significance threshold applied to real DE.\n\n    Returns:\n\
+    \        Spearman rho for each perturbation.\n    \"\"\"\n    merged = (\n        de_real.filter(pl.col(fdr_col)\
+    \ < fdr_threshold)\n        .select([target_col, feature_col, fold_change_col])\n        .join(\n          \
+    \  de_pred.select([target_col, feature_col, fold_change_col]),\n            on=[target_col, feature_col],\n\
+    \            suffix=\"_pred\",\n            how=\"left\",\n        )\n        .with_columns(pl.col(f\"{fold_change_col}_pred\"\
+    ).fill_null(0.0))\n    )\n\n    results = {}\n    for row in (\n        merged.group_by(target_col)\n      \
+    \  .agg(\n            pl.corr(\n                pl.col(fold_change_col).cast(pl.Float64),\n                pl.col(f\"\
+    {fold_change_col}_pred\").cast(pl.Float64),\n                method=\"spearman\",\n            ).alias(\"spearman\"\
+    )\n        )\n        .iter_rows()\n    ):\n        results[row[0]] = row[1]\n    return results"
+  interpretation: Filters genes by observed FDR below 0.05, fills absent predicted fold changes with zero, and computes
+    per-perturbation Spearman correlation between observed and predicted fold changes.
+- id: de_average_precision_code
+  source_type: code
+  repo_url: https://huggingface.co/tahoebio/Rhaister
+  commit: 75fed20a1d97b05a09bf25c5341762141882106a
+  file_path: rhaister/state_metrics.py
+  permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/state_metrics.py#L145-L237
+  excerpt: "def pr_auc(\n    de_real: pl.DataFrame,\n    de_pred: pl.DataFrame,\n    fdr_threshold: float = 0.05,\n\
+    \    target_col: str = \"target\",\n    feature_col: str = \"feature\",\n    fdr_col: str = \"fdr\",\n) -> dict[str,\
+    \ float]:\n    \"\"\"Per-perturbation area under the precision-recall curve for DE gene recovery.\n\n    Fig\
+    \ 2F: \"P-value\"\n\n    Binary label: gene is significant in real (FDR < threshold).\n    Score: -log10(predicted\
+    \ FDR).\n\n    Args:\n        de_real: Real DE results with columns [target, feature, fdr].\n        de_pred:\
+    \ Predicted DE results with same columns.\n\n    Returns:\n        AUPRC for each perturbation.\n    \"\"\"\n\
+    \    real_fdr_col = fdr_col\n    pred_fdr_col = fdr_col\n\n    labeled_real = de_real.with_columns((pl.col(real_fdr_col)\
+    \ < fdr_threshold).cast(pl.Float32).alias(\"label\")).select(\n        [target_col, feature_col, \"label\"]\n\
+    \    )\n\n    pred_q = pl.col(pred_fdr_col).fill_null(1.0).clip(1e-10, 1.0)\n    merged = (\n        labeled_real.join(\n\
+    \            de_pred.select([target_col, feature_col, pred_fdr_col]),\n            on=[target_col, feature_col],\n\
+    \            how=\"left\",\n            suffix=\"_pred\",\n        )\n        .drop_nulls([\"label\"])\n   \
+    \     .with_columns(\n            pred_q.alias(pred_fdr_col),\n            (-pred_q.log10()).alias(\"nlp\"),\n\
+    \        )\n    )\n\n    # Extract arrays grouped by target for batch AUPRC computation.\n    sorted_df = merged.sort(target_col)\n\
+    \    all_labels = sorted_df[\"label\"].to_numpy().astype(np.float32)\n    all_scores = sorted_df[\"nlp\"].to_numpy().astype(np.float64)\n\
+    \    all_targets = sorted_df[target_col].to_numpy()\n\n    # Find group boundaries\n    changes = np.concatenate([[0],\
+    \ np.where(all_targets[1:] != all_targets[:-1])[0] + 1, [len(all_targets)]])\n\n    # Reshape into (n_targets,\
+    \ n_genes) if all groups have the same size\n    n_targets = len(changes) - 1\n    group_size = changes[1] -\
+    \ changes[0]\n    uniform = all(changes[i+1] - changes[i] == group_size for i in range(n_targets))\n\n    if\
+    \ uniform:\n        # Fast path: reshape + vectorized argsort\n        labels_2d = all_labels.reshape(n_targets,\
+    \ group_size)\n        scores_2d = all_scores.reshape(n_targets, group_size)\n        target_names = all_targets[changes[:-1]]\n\
+    \n        # Vectorized AUPRC: sort each row by descending score\n        order = np.argsort(-scores_2d, axis=1)\n\
+    \        sorted_labels = np.take_along_axis(labels_2d, order, axis=1)\n\n        # Cumulative precision-recall\n\
+    \        tp_cum = np.cumsum(sorted_labels, axis=1)\n        n_pos = tp_cum[:, -1:]  # total positives per target\n\
+    \        precision = tp_cum / np.arange(1, group_size + 1)\n        recall_diff = sorted_labels / np.maximum(n_pos,\
+    \ 1)\n        ap = (precision * recall_diff).sum(axis=1)\n\n        # Mark invalid (no positives or all positives)\n\
+    \        valid = (n_pos.ravel() > 0) & (n_pos.ravel() < group_size)\n        results = {}\n        for i in\
+    \ range(n_targets):\n            results[target_names[i]] = float(ap[i]) if valid[i] else float(\"nan\")\n \
+    \   else:\n        # Fallback: per-target loop (rare — only when gene counts differ across targets)\n      \
+    \  results = {}\n        for i in range(n_targets):\n            start, end = changes[i], changes[i + 1]\n \
+    \           labels = all_labels[start:end]\n            scores = all_scores[start:end]\n            pos = labels.sum()\n\
+    \            if not (0 < pos < len(labels)):\n                results[all_targets[start]] = float(\"nan\")\n\
+    \                continue\n            results[all_targets[start]] = float(average_precision_score(labels, scores))\n\
+    \    return results"
+  interpretation: Uses observed FDR below 0.05 as binary labels and negative log10 predicted FDR as scores, computes
+    average precision per perturbation, and returns missing values for all-positive or all-negative rows.
+- id: de_overlap_code
+  source_type: code
+  repo_url: https://huggingface.co/tahoebio/Rhaister
+  commit: 75fed20a1d97b05a09bf25c5341762141882106a
+  file_path: rhaister/state_metrics.py
+  permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/state_metrics.py#L240-L299
+  excerpt: "def de_overlap(\n    de_real: pl.DataFrame,\n    de_pred: pl.DataFrame,\n    k: int | None = None,\n\
+    \    fdr_threshold: float = 0.05,\n    target_col: str = \"target\",\n    feature_col: str = \"feature\",\n\
+    \    fdr_col: str = \"fdr\",\n    sort_col: str = \"abs_log2_fold_change\",\n) -> dict[str, float]:\n    \"\"\
+    \"Per-perturbation overlap in top DE genes.\n\n    Fig 2I: \"DE Overlap Accuracy\"\n\n    For each perturbation,\
+    \ takes top-k significant genes (sorted by |LFC|) from real\n    and predicted, and computes the fraction of\
+    \ real top-k found in predicted top-k.\n\n    Args:\n        de_real: Real DE results.\n        de_pred: Predicted\
+    \ DE results.\n        k: Number of top genes. None = all significant genes.\n        fdr_threshold: Significance\
+    \ threshold.\n        sort_col: Column to sort genes by (descending).\n\n    Returns:\n        Overlap fraction\
+    \ for each perturbation.\n    \"\"\"\n\n    def _top_genes(de: pl.DataFrame) -> dict[str, np.ndarray]:\n   \
+    \     sig = de.filter(pl.col(fdr_col) < fdr_threshold)\n        result = {}\n        for pert in sig[target_col].unique().sort().to_list():\n\
+    \            genes = (\n                sig.filter(pl.col(target_col) == pert)\n                .sort(sort_col,\
+    \ descending=True)\n                .select(feature_col)\n                .to_series()\n                .to_numpy()\n\
+    \            )\n            result[pert] = genes\n        return result\n\n    real_top = _top_genes(de_real)\n\
+    \    pred_top = _top_genes(de_pred)\n\n    all_perts = sorted(set(real_top) | set(pred_top))\n    overlaps =\
+    \ {}\n    for pert in all_perts:\n        real_genes = real_top.get(pert, np.array([]))\n        pred_genes\
+    \ = pred_top.get(pert, np.array([]))\n\n        k_eff = real_genes.size if k is None else min(k, real_genes.size)\n\
+    \        if k_eff == 0:\n            overlaps[pert] = 0.0\n            continue\n\n        real_subset = real_genes[:k_eff]\n\
+    \        pred_subset = pred_genes[:k_eff]\n        overlaps[pert] = np.intersect1d(real_subset, pred_subset).size\
+    \ / k_eff\n    return overlaps"
+  interpretation: Filters observed and predicted genes separately at FDR below 0.05, ranks each significant set
+    by absolute fold change, uses the observed significant-set size as k, and reports intersection size divided
+    by k; no observed significant genes scores zero.
+- id: deg_count_spearman_code
+  source_type: code
+  repo_url: https://huggingface.co/tahoebio/Rhaister
+  commit: 75fed20a1d97b05a09bf25c5341762141882106a
+  file_path: rhaister/state_metrics.py
+  permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/state_metrics.py#L302-L346
+  excerpt: "def de_spearman_sig(\n    de_real: pl.DataFrame,\n    de_pred: pl.DataFrame,\n    fdr_threshold: float\
+    \ = 0.05,\n    target_col: str = \"target\",\n    fdr_col: str = \"fdr\",\n) -> float:\n    \"\"\"Spearman correlation\
+    \ of perturbation effect sizes (number of significant DE genes).\n\n    Fig 2J: \"Effect Size Prediction\"\n\
+    \n    Counts significant genes per perturbation in real and predicted, then computes\n    the Spearman correlation\
+    \ across perturbations.\n\n    Args:\n        de_real: Real DE results.\n        de_pred: Predicted DE results.\n\
+    \n    Returns:\n        Single Spearman rho across perturbations.\n    \"\"\"\n    counts_real = de_real.filter(pl.col(fdr_col)\
+    \ < fdr_threshold).group_by(target_col).len()\n    counts_pred = de_pred.filter(pl.col(fdr_col) < fdr_threshold).group_by(target_col).len()\n\
+    \n    merged = counts_real.join(\n        counts_pred,\n        on=target_col,\n        suffix=\"_pred\",\n\
+    \        how=\"left\",\n    ).fill_null(0)\n\n    if merged.shape[0] == 0:\n        return 1.0  # No significant\
+    \ genes in either — perfect agreement by convention\n\n    return float(\n        merged.select(\n         \
+    \   pl.corr(\n                pl.col(\"len\"),\n                pl.col(\"len_pred\"),\n                method=\"\
+    spearman\",\n            )\n        )\n        .to_numpy()\n        .flatten()[0]\n    )"
+  interpretation: Counts observed and predicted FDR-significant genes per perturbation and computes one Spearman
+    correlation across perturbations; missing predicted counts are filled with zero.
+- id: within_split_aggregation_code
+  source_type: code
+  repo_url: https://huggingface.co/tahoebio/Rhaister
+  commit: 75fed20a1d97b05a09bf25c5341762141882106a
+  file_path: rhaister/prepare_combined.py
+  permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/prepare_combined.py#L526-L604
+  excerpt: "def evaluate(\n    Y_true, Y_pred, P_true=None, P_pred=None,\n    D_true=None, D_pred=None, F_true=None,\
+    \ F_pred=None,\n    test_cells=None, test_treatments=None, gene_cols=None,\n    compute_discrimination=False,\n\
+    ):\n    \"\"\"Evaluate all six State metrics plus legacy metrics.\"\"\"\n    n_samples = Y_true.shape[0]\n\n\
+    \    # --- Legacy: Pearson on FC ---\n    from rhaister.state_metrics import _rowwise_pearson\n    per_obs_fc\
+    \ = _rowwise_pearson(np.asarray(Y_true), np.asarray(Y_pred))\n    results = {\n        \"pdex_static/pearson_delta_mean\"\
+    : float(np.mean(per_obs_fc)),\n        \"pdex_static/pearson_delta_median\": float(np.median(per_obs_fc)),\n\
+    \        \"pdex_static/pearson_delta_std\": float(np.std(per_obs_fc)),\n        \"n_samples\": n_samples,\n\
+    \    }\n\n    # --- Legacy: AUPRC on p-values ---\n    if P_true is not None and P_pred is not None:\n     \
+    \   labels = (np.asarray(P_true) < 0.05).astype(np.int32).ravel()\n        scores = (1.0 - np.asarray(P_pred)).ravel()\n\
+    \        results[\"pdex_static/auprc_p05\"] = float(average_precision_score(labels, scores))\n\n    # --- State\
+    \ metric 1: Pearson on expression deltas ---\n    if D_true is not None and D_pred is not None:\n        per_obs_delta\
+    \ = pearson_delta(np.asarray(D_true), np.asarray(D_pred))\n        # Replace NaN with 0 for aggregation\n  \
+    \      per_obs_delta = np.where(np.isfinite(per_obs_delta), per_obs_delta, 0.0)\n        results[\"state/pearson_delta_mean\"\
+    ] = float(np.nanmean(per_obs_delta))\n        results[\"state/pearson_delta_median\"] = float(np.nanmedian(per_obs_delta))\n\
+    \n    # --- State metric 2: Discrimination score (optional, slow) ---\n    if compute_discrimination and D_true\
+    \ is not None and D_pred is not None:\n        disc = discrimination_score(np.asarray(D_true), np.asarray(D_pred))\n\
+    \        results[\"state/discrimination_mean\"] = float(np.mean(disc))\n        results[\"state/discrimination_median\"\
+    ] = float(np.median(disc))\n\n    # --- State metrics 3-6: DE metrics via Polars ---\n    if F_true is not None\
+    \ and test_cells is not None and gene_cols is not None:\n        # Resolve F_pred: use provided FDR, or derive\
+    \ from P_pred via BH\n        f_pred = F_pred\n        if f_pred is None and P_pred is not None:\n         \
+    \   f_pred = pvalues_to_fdr_bh(np.asarray(P_pred))\n\n        if f_pred is not None:\n            de_real =\
+    \ _build_de_frame(\n                np.asarray(Y_true), np.asarray(F_true),\n                test_cells, test_treatments,\
+    \ gene_cols,\n            )\n            de_pred = _build_de_frame(\n                np.asarray(Y_pred), np.asarray(f_pred),\n\
+    \                test_cells, test_treatments, gene_cols,\n            )\n\n            # Metric 3: Spearman\
+    \ LFC (significant genes)\n            spearman_lfc = de_spearman_lfc_sig(de_real, de_pred)\n            vals\
+    \ = [v for v in spearman_lfc.values() if np.isfinite(v)]\n            if vals:\n                results[\"state/spearman_lfc_sig_mean\"\
+    ] = float(np.mean(vals))\n                results[\"state/spearman_lfc_sig_median\"] = float(np.median(vals))\n\
+    \n            # Metric 4: PR-AUC\n            prauc = pr_auc(de_real, de_pred)\n            vals = [v for v\
+    \ in prauc.values() if np.isfinite(v)]\n            if vals:\n                results[\"state/pr_auc_mean\"\
+    ] = float(np.mean(vals))\n                results[\"state/pr_auc_median\"] = float(np.median(vals))\n\n    \
+    \        # Metric 5: DE overlap\n            overlap = de_overlap(de_real, de_pred)\n            vals = [v for\
+    \ v in overlap.values() if np.isfinite(v)]\n            if vals:\n                results[\"state/de_overlap_mean\"\
+    ] = float(np.mean(vals))\n                results[\"state/de_overlap_median\"] = float(np.median(vals))\n\n\
+    \            # Metric 6: Effect size Spearman\n            results[\"state/de_spearman_sig\"] = float(de_spearman_sig(de_real,\
+    \ de_pred))\n\n    return results"
+  interpretation: Computes equal-weight within-split means for finite per-row Pearson, discrimination, LFC-Spearman,
+    average-precision, and DE-overlap values; effect-size Spearman is already a single cross-perturbation score
+    per split.
+- id: across_split_aggregation_code
+  source_type: code
+  repo_url: https://huggingface.co/tahoebio/Rhaister
+  commit: 75fed20a1d97b05a09bf25c5341762141882106a
+  file_path: rhaister/eval_splits.py
+  permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/eval_splits.py#L49-L96
+  excerpt: "for split in SPLITS:\n    print(f\"\\n{'='*60}\")\n    print(f\"Evaluating on {split}\")\n    print(f\"\
+    {'='*60}\")\n\n    metrics = train.train_and_evaluate(split_name=split, log=False, compute_discrimination=True)\n\
+    \n    # Collect results\n    wandb_metrics = {}\n    for name, key in METRICS:\n        val = metrics[key]\n\
+    \        results[name].append(val)\n        wandb_metrics[name] = val\n    per_split_records[split] = {name:\
+    \ float(val) for name, val in wandb_metrics.items()}\n\n    # Log to perturbation-eval\n    split_config = f\"\
+    configs/{split}/generalization_converted_cell_lines_3b.toml\"\n    wandb.init(\n        project=\"perturbation-eval\"\
+    ,\n        job_type=\"rhaister\",\n        name=f\"eval_rhaister_{run_name}\",\n        config={\"split_config\"\
+    : split_config, \"mode\": mode},\n        reinit=True,\n    )\n    wandb.log(wandb_metrics)\n    wandb.finish()\n\
+    \n# Write local aggregate so figure scripts can read without re-fetching from wandb.\n# Schema mirrors fetch_wandb.py\
+    \ output: {run_name: {split: {metric: value}}}.\nexisting = {}\nif os.path.exists(OUTPUT_JSON):\n    with open(OUTPUT_JSON)\
+    \ as f:\n        existing = json.load(f)\nrun_key = f\"eval_rhaister_{run_name}\"\nexisting[run_key] = per_split_records\n\
+    with open(OUTPUT_JSON, \"w\") as f:\n    json.dump(existing, f, indent=2, sort_keys=True)\nprint(f\"\\nwrote\
+    \ {OUTPUT_JSON} under key '{run_key}'\")\n\nprint(f\"\\n{'='*60}\")\nprint(\"SUMMARY\")\nprint(f\"{'='*60}\"\
+    )\nprint(f\"  {'Metric':<42} {'Mean':>8} {'Std':>8}   per-split\")\nprint(f\"  {'-'*80}\")\nfor name, _ in METRICS:\n\
+    \    vals = results[name]\n    per = \"  \".join(f\"{v:.4f}\" for v in vals)\n    print(f\"  {name:<42} {np.mean(vals):>8.4f}\
+    \ {np.std(vals):>8.4f}   {per}\")"
+  interpretation: Collects one score for every configured split and reports the unweighted arithmetic mean and standard
+    deviation across split values.
+- id: static_gene_contract_code
+  source_type: code
+  repo_url: https://huggingface.co/tahoebio/Rhaister
+  commit: 75fed20a1d97b05a09bf25c5341762141882106a
+  file_path: rhaister/prepare_combined.py
+  permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/prepare_combined.py#L1-L4
+  excerpt: '"""
+
+    prepare_combined.py — Data loading, split parsing, evaluation, caching.
+
+    Loads both pdex (fold_change, p_value, fdr) and cell_eval (expression deltas)
+
+    for the static 2K gene set, evaluates all six State paper metrics.'
+  interpretation: States that the evaluator aligns pdex and cell-eval inputs to a static nominal 2,000-gene set
+    for all six metrics.
+- id: static_gene_inventory_code
+  source_type: code
+  repo_url: https://huggingface.co/tahoebio/Rhaister
+  commit: 75fed20a1d97b05a09bf25c5341762141882106a
+  file_path: docs/data_inventory.md
+  permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/docs/data_inventory.md#L69-L75
+  excerpt: '## Gene lists
+
+
+    | List | Path | Count | Notes |
+
+    |---|---|---|---|
+
+    | Tahoe static 2K | `splits/tahoe/static_2k_genes.json` | 2,000 | Current model gene set |
+
+    | Parse static 2K | `splits/parse/static_2k_genes.json` | 2,000 | 530 overlap with Tahoe |
+
+    | PerturbAI static 2K | `splits/perturbai/static_2k_genes.json` | 2,000 | Mouse genes |'
+  interpretation: Identifies nominal 2,000-gene static lists for each dataset family.
+- id: static_gene_alignment_code
+  source_type: code
+  repo_url: https://huggingface.co/tahoebio/Rhaister
+  commit: 75fed20a1d97b05a09bf25c5341762141882106a
+  file_path: rhaister/prepare_combined.py
+  permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/prepare_combined.py#L1019-L1026
+  excerpt: "    # --- Align gene columns (intersection, preserving static gene order) ---\n    with open(dataset_cfg[\"\
+    gene_list\"]) as f:\n        static_genes = json.load(f)\n    shared_genes = [g for g in static_genes if g in\
+    \ set(gene_cols) and g in set(ce_gene_cols)]\n    if len(shared_genes) < len(static_genes):\n        print(f\"\
+    \  Gene alignment: {len(shared_genes)}/{len(static_genes)} shared \"\n              f\"(pdex: {len(gene_cols)},\
+    \ cell_eval: {len(ce_gene_cols)})\")\n    gene_cols = shared_genes"
+  interpretation: Shows that the executed feature universe is the ordered intersection of the nominal static list
+    with genes present in both pdex and cell-eval inputs, and therefore may contain fewer than 2,000 genes.
+protocols:
+- id: pearson_delta
+  contexts:
+  - tahoe_panel_transfer
+  - parse_panel_transfer
+  - replogle_nadig_panel_transfer
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: &id001
+      - summary_statistics
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: batch- and context-matched negative controls
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: expression deltas are differences of library-size-normalized log1p pseudobulks; DE views use pdex log2
+      fold changes and two-sided Mann-Whitney U-test p-values with BH-FDR correction
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: &id002
+      - summary_statistics
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: *id002
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: batch- and context-matched negative controls
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id002
+    details: expression deltas are differences of library-size-normalized log1p pseudobulks; DE views use pdex log2
+      fold changes and two-sided Mann-Whitney U-test p-values with BH-FDR correction
+  comparison_features:
+    feature_set: HVG
+    k: 2000
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Pearson correlation of delta
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - across_split_aggregation_code
+    - pearson_delta_code
+    - static_gene_alignment_code
+    - static_gene_contract_code
+    - static_gene_inventory_code
+    - within_split_aggregation_code
+  evidence:
+  - dataset_designs
+  - summary_statistics
+  - metric_definitions
+  - pearson_delta_code
+  - within_split_aggregation_code
+  - across_split_aggregation_code
+  - static_gene_contract_code
+  - static_gene_inventory_code
+  - static_gene_alignment_code
+  confidence: code_backed
+  reference_details: batch- and context-matched negative controls
+  details: Pearson between predicted and observed signed control-delta pseudobulks across the executed shared-gene
+    intersection of the nominal static 2,000-gene list; the executed intersection may contain fewer than 2,000 genes.
+    Zero-variance rows score zero.
+- id: perturbation_discrimination_l1
+  contexts:
+  - tahoe_panel_transfer
+  - parse_panel_transfer
+  - replogle_nadig_panel_transfer
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: *id001
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: batch- and context-matched negative controls
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: expression deltas are differences of library-size-normalized log1p pseudobulks; DE views use pdex log2
+      fold changes and two-sided Mann-Whitney U-test p-values with BH-FDR correction
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: &id003
+      - summary_statistics
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: *id003
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: batch- and context-matched negative controls
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id003
+    details: expression deltas are differences of library-size-normalized log1p pseudobulks; DE views use pdex log2
+      fold changes and two-sided Mann-Whitney U-test p-values with BH-FDR correction
+  comparison_features:
+    feature_set: HVG
+    k: 2000
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: perturbation discrimination
+  metric_canonical: transposed_retrieval_rank_l1
+  ranking_equivalence_family: transposed-retrieval-rank-MAE
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - across_split_aggregation_code
+    - discrimination_l1_code
+    - static_gene_alignment_code
+    - static_gene_contract_code
+    - static_gene_inventory_code
+    - within_split_aggregation_code
+  evidence:
+  - metric_definitions
+  - discrimination_l1_code
+  - within_split_aggregation_code
+  - across_split_aggregation_code
+  - static_gene_contract_code
+  - static_gene_inventory_code
+  - static_gene_alignment_code
+  confidence: code_backed
+  reference_details: batch- and context-matched negative controls
+  cross_perturbation_group: identity_matching
+  cross_perturbation_method: predicted_query_rank
+  details: For each predicted context-perturbation delta on the executed shared-gene intersection of the nominal
+    static 2,000-gene list, rank its matching observed row among all observed test rows by L1 distance and return
+    1-rank/N. The paper equation holds context fixed, but the released evaluator supplies the complete context-by-perturbation
+    test matrix, so other contexts are also candidates.
+- id: de_average_precision
+  contexts:
+  - tahoe_panel_transfer
+  - parse_panel_transfer
+  - replogle_nadig_panel_transfer
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: *id001
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: expression deltas are differences of library-size-normalized log1p pseudobulks; DE views use pdex log2
+      fold changes and two-sided Mann-Whitney U-test p-values with BH-FDR correction
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: &id004
+      - summary_statistics
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: *id004
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id004
+    details: expression deltas are differences of library-size-normalized log1p pseudobulks; DE views use pdex log2
+      fold changes and two-sided Mann-Whitney U-test p-values with BH-FDR correction
+  comparison_features:
+    feature_set: HVG
+    k: 2000
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: PR-AUC of differential-expression classification
+  metric_canonical: average_precision
+  ranking_equivalence_family: average-precision
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - across_split_aggregation_code
+    - de_average_precision_code
+    - static_gene_alignment_code
+    - static_gene_contract_code
+    - static_gene_inventory_code
+    - within_split_aggregation_code
+  evidence:
+  - summary_statistics
+  - metric_definitions
+  - de_average_precision_code
+  - within_split_aggregation_code
+  - across_split_aggregation_code
+  - static_gene_contract_code
+  - static_gene_inventory_code
+  - static_gene_alignment_code
+  confidence: code_backed
+  reference_details: batch- and context-matched negative controls
+  details: Observed BH-FDR<0.05 supplies binary labels and predicted -log10(FDR) supplies ranking scores on the
+    executed shared-gene intersection of the nominal static 2,000-gene list. The implementation is average precision,
+    not trapezoidal PR-AUC; all-positive and all-negative rows are omitted.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: adjusted_p_value
+    evaluated_object: ranked_genes
+    thresholds: []
+    applies_to: both
+    top_k: 2000
+    top_k_rule: fixed
+    details: Observed BH-FDR<0.05 supplies binary labels and predicted -log10(FDR) supplies ranking scores on the
+      executed shared-gene intersection of the nominal static 2,000-gene list. The implementation is average precision,
+      not trapezoidal PR-AUC; all-positive and all-negative rows are omitted.
+- id: de_lfc_spearman
+  contexts:
+  - tahoe_panel_transfer
+  - parse_panel_transfer
+  - replogle_nadig_panel_transfer
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: *id001
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: expression deltas are differences of library-size-normalized log1p pseudobulks; DE views use pdex log2
+      fold changes and two-sided Mann-Whitney U-test p-values with BH-FDR correction
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: &id005
+      - summary_statistics
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: *id005
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id005
+    details: expression deltas are differences of library-size-normalized log1p pseudobulks; DE views use pdex log2
+      fold changes and two-sided Mann-Whitney U-test p-values with BH-FDR correction
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: observed two-sided Mann-Whitney U-test BH-FDR below 0.05
+    de_definition:
+      method: mann_whitney_u
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: adjusted_p_value
+      evaluated_object: binary_calls
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      threshold_combination: all
+      applies_to: observed
+      ranking_basis: significance
+      details: observed two-sided Mann-Whitney U-test BH-FDR below 0.05
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Spearman LFC
+  metric_canonical: spearman
+  ranking_equivalence_family: spearman
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - across_split_aggregation_code
+    - de_lfc_spearman_code
+    - within_split_aggregation_code
+  evidence:
+  - summary_statistics
+  - metric_definitions
+  - de_lfc_spearman_code
+  - within_split_aggregation_code
+  - across_split_aggregation_code
+  confidence: code_backed
+  reference_details: batch- and context-matched negative controls
+  details: Per context-perturbation Spearman across observed significant genes between observed and predicted log2
+    fold changes; missing predicted LFC values are filled with zero and undefined rows are omitted.
+  de_definition:
+    method: mann_whitney_u
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: effect_size
+    evaluated_object: continuous_evidence
+    thresholds: []
+    applies_to: both
+    ranking_details: observed two-sided Mann-Whitney U-test BH-FDR below 0.05
+    details: observed two-sided Mann-Whitney U-test BH-FDR below 0.05 Per context-perturbation Spearman across observed
+      significant genes between observed and predicted log2 fold changes; missing predicted LFC values are filled
+      with zero and undefined rows are omitted.
+- id: de_overlap_at_truth_size
+  contexts:
+  - tahoe_panel_transfer
+  - parse_panel_transfer
+  - replogle_nadig_panel_transfer
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: *id001
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: expression deltas are differences of library-size-normalized log1p pseudobulks; DE views use pdex log2
+      fold changes and two-sided Mann-Whitney U-test p-values with BH-FDR correction
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: &id006
+      - summary_statistics
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: *id006
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id006
+    details: expression deltas are differences of library-size-normalized log1p pseudobulks; DE views use pdex log2
+      fold changes and two-sided Mann-Whitney U-test p-values with BH-FDR correction
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: observed and predicted BH-FDR below 0.05, each ranked by absolute log2 fold change
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: mixed
+      evaluated_object: binary_calls
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      ranking_direction: descending
+      threshold_combination: all
+      applies_to: observed
+      ranking_basis: effect_size
+      details: observed and predicted BH-FDR below 0.05, each ranked by absolute log2 fold change
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: DE overlap
+  metric_canonical: set_overlap_at_truth_size
+  ranking_equivalence_family: set-overlap-at-truth-size
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - across_split_aggregation_code
+    - de_overlap_code
+    - within_split_aggregation_code
+  evidence:
+  - summary_statistics
+  - metric_definitions
+  - de_overlap_code
+  - within_split_aggregation_code
+  - across_split_aggregation_code
+  confidence: code_backed
+  reference_details: batch- and context-matched negative controls
+  details: For each context-perturbation row, k is the number of observed FDR<0.05 genes; compare the first k absolute-LFC-ranked
+    genes from the observed and predicted significant sets and divide the intersection by k. No observed significant
+    genes scores zero.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: mixed
+    evaluated_object: binary_calls
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    ranking_direction: descending
+    threshold_combination: all
+    ranking_basis: effect_size
+    applies_to: both
+    ranking_details: observed and predicted BH-FDR below 0.05, each ranked by absolute log2 fold change
+    details: observed and predicted BH-FDR below 0.05, each ranked by absolute log2 fold change For each context-perturbation
+      row, k is the number of observed FDR<0.05 genes; compare the first k absolute-LFC-ranked genes from the observed
+      and predicted significant sets and divide the intersection by k. No observed significant genes scores zero.
+- id: deg_count_spearman
+  contexts:
+  - tahoe_panel_transfer
+  - parse_panel_transfer
+  - replogle_nadig_panel_transfer
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: *id001
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: expression deltas are differences of library-size-normalized log1p pseudobulks; DE views use pdex log2
+      fold changes and two-sided Mann-Whitney U-test p-values with BH-FDR correction
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence: &id007
+      - summary_statistics
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: *id007
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id007
+    details: expression deltas are differences of library-size-normalized log1p pseudobulks; DE views use pdex log2
+      fold changes and two-sided Mann-Whitney U-test p-values with BH-FDR correction
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: observed and predicted two-sided Mann-Whitney U-test BH-FDR below 0.05
+    de_definition:
+      method: mann_whitney_u
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: adjusted_p_value
+      evaluated_object: binary_calls
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      threshold_combination: all
+      applies_to: observed
+      ranking_basis: significance
+      details: observed and predicted two-sided Mann-Whitney U-test BH-FDR below 0.05
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Spearman effect size
+  metric_canonical: spearman
+  ranking_equivalence_family: spearman
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - across_split_aggregation_code
+    - deg_count_spearman_code
+    - within_split_aggregation_code
+  evidence:
+  - metric_definitions
+  - deg_count_spearman_code
+  - within_split_aggregation_code
+  - across_split_aggregation_code
+  confidence: code_backed
+  reference_details: batch- and context-matched negative controls
+  cross_perturbation_group: effect_size
+  cross_perturbation_method: cross_perturbation_effect_size_agreement
+  details: One Spearman correlation compares observed and predicted FDR<0.05 DEG counts across all eligible context-perturbation
+    pairs in a split. This executed scope is broader than the paper's per-context notation.
+  de_definition:
+    method: mann_whitney_u
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: adjusted_p_value
+    evaluated_object: continuous_evidence
+    thresholds: []
+    applies_to: both
+    ranking_details: observed and predicted two-sided Mann-Whitney U-test BH-FDR below 0.05
+    details: observed and predicted two-sided Mann-Whitney U-test BH-FDR below 0.05 One Spearman correlation compares
+      observed and predicted FDR<0.05 DEG counts across all eligible context-perturbation pairs in a split. This
+      executed scope is broader than the paper's per-context notation.
+reporting_pipelines:
+- id: pearson_delta__reported
+  label: Reported Pearson correlation of delta
+  inputs:
+  - pearson_delta
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - within_split_aggregation_code
+    confidence: code_backed
+    details: Equal-weight mean over every eligible query-context and non-panel-perturbation row within a split;
+      the unit label is perturbation although context-perturbation combinations are the actual rows.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - across_split_aggregation_code
+    confidence: code_backed
+    details: Equal-weight mean of split-level scores for the reported summary.
+  evidence:
+  - across_split_aggregation_code
+  - dataset_designs
+  - metric_definitions
+  - pearson_delta_code
+  - static_gene_alignment_code
+  - static_gene_contract_code
+  - static_gene_inventory_code
+  - summary_statistics
+  - within_split_aggregation_code
+  confidence: code_backed
+- id: perturbation_discrimination_l1__reported
+  label: Reported perturbation discrimination
+  inputs:
+  - perturbation_discrimination_l1
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - within_split_aggregation_code
+    confidence: code_backed
+    details: Equal-weight mean over every eligible query-context and non-panel-perturbation row within a split;
+      the unit label is perturbation although context-perturbation combinations are the actual rows.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - across_split_aggregation_code
+    confidence: code_backed
+    details: Equal-weight mean of split-level scores for the reported summary.
+  evidence:
+  - across_split_aggregation_code
+  - discrimination_l1_code
+  - metric_definitions
+  - static_gene_alignment_code
+  - static_gene_contract_code
+  - static_gene_inventory_code
+  - within_split_aggregation_code
+  confidence: code_backed
+- id: de_average_precision__reported
+  label: Reported PR-AUC of differential-expression classification
+  inputs:
+  - de_average_precision
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - within_split_aggregation_code
+    confidence: code_backed
+    details: Equal-weight mean over every eligible query-context and non-panel-perturbation row within a split;
+      the unit label is perturbation although context-perturbation combinations are the actual rows.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - across_split_aggregation_code
+    confidence: code_backed
+    details: Equal-weight mean of split-level scores for the reported summary.
+  evidence:
+  - across_split_aggregation_code
+  - de_average_precision_code
+  - metric_definitions
+  - static_gene_alignment_code
+  - static_gene_contract_code
+  - static_gene_inventory_code
+  - summary_statistics
+  - within_split_aggregation_code
+  confidence: code_backed
+- id: de_lfc_spearman__reported
+  label: Reported Spearman LFC
+  inputs:
+  - de_lfc_spearman
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - within_split_aggregation_code
+    confidence: code_backed
+    details: Equal-weight mean over every eligible query-context and non-panel-perturbation row within a split;
+      the unit label is perturbation although context-perturbation combinations are the actual rows.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - across_split_aggregation_code
+    confidence: code_backed
+    details: Equal-weight mean of split-level scores for the reported summary.
+  evidence:
+  - across_split_aggregation_code
+  - de_lfc_spearman_code
+  - metric_definitions
+  - summary_statistics
+  - within_split_aggregation_code
+  confidence: code_backed
+- id: de_overlap_at_truth_size__reported
+  label: Reported DE overlap
+  inputs:
+  - de_overlap_at_truth_size
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - within_split_aggregation_code
+    confidence: code_backed
+    details: Equal-weight mean over every eligible query-context and non-panel-perturbation row within a split;
+      the unit label is perturbation although context-perturbation combinations are the actual rows.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - across_split_aggregation_code
+    confidence: code_backed
+    details: Equal-weight mean of split-level scores for the reported summary.
+  evidence:
+  - across_split_aggregation_code
+  - de_overlap_code
+  - metric_definitions
+  - summary_statistics
+  - within_split_aggregation_code
+  confidence: code_backed
+- id: deg_count_spearman__reported
+  label: Reported Spearman effect size
+  inputs:
+  - deg_count_spearman
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - across_split_aggregation_code
+    confidence: code_backed
+    details: The atomic Spearman is computed once across all query-context-by-perturbation DEG-count pairs in a
+      split; the reported summary averages split-level correlations equally.
+  evidence:
+  - across_split_aggregation_code
+  - deg_count_spearman_code
+  - metric_definitions
+  - within_split_aggregation_code
+  confidence: code_backed

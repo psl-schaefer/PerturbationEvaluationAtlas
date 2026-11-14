@@ -1,0 +1,440 @@
+# Evaluation-protocol ontology v3.0
+
+Version 3 separates the scientific construction of an atomic evaluation score
+from the pipeline used to normalize, aggregate, or combine scores for reporting.
+It also makes observed and predicted representation construction explicit and
+links implementation review directly to every atomic protocol.
+
+The YAML records in `data/` are canonical. Generated CSV files in `outputs/`
+are public, denormalized views. `build.py` is the strict validator and generator.
+
+## Entity model
+
+```text
+ScholarlyRecord
+  ├── EvaluationContext
+  ├── Evidence
+  ├── AtomicProtocol
+  │     ├── ObservedRepresentation
+  │     ├── PredictedRepresentation
+  │     ├── ComparisonFeatures
+  │     ├── FeatureWeighting
+  │     ├── optional DEConstruction
+  │     └── CodeReview
+  └── ReportingPipeline ── consumes one or more AtomicProtocols
+```
+
+There is no separate `ReportedResult` entity. A paper figure, table, or
+leaderboard occurrence is evidence attached to an AtomicProtocol or
+ReportingPipeline. There are no identity pipelines: when an atomic score is
+reported unchanged, its evidence remains directly on the AtomicProtocol.
+
+## Scholarly record
+
+```yaml
+paper:
+  work_id: lit_...
+  citekey: example2026
+  record_type: paper        # paper | challenge
+  role: model_paper         # model_paper | independent_benchmark
+coverage: complete_reported_protocols
+```
+
+`record_type` says what the row represents. `role` says what contribution it
+makes. A challenge remains an independent benchmark; challenge is not a third
+paper role. One challenge should have one canonical record even when its
+evidence comes from several specifications, webpages, or reports.
+
+## Evaluation context
+
+```yaml
+contexts:
+  - id: k562_unseen_gene
+    datasets: [replogle_k562_essential]
+    perturbation_modality: single_gene
+    generalization_target: unseen_perturbation
+    evaluation_sampling: all_pairs       # optional
+    evidence: [context_definition]
+    details: ...
+```
+
+Controlled perturbation modalities are `single_gene`, `gene_combination`,
+`single_compound`, `compound_combination`, `cytokine`, `other`, and `mixed`.
+Generalization targets are `unseen_perturbation`, `unseen_combination`,
+`unseen_context`, `unseen_dose`, `unseen_time`, and `mixed`.
+
+`evaluation_sampling` is optional and controlled as `all_pairs`,
+`non_de_downsampled`, or `other`. It records which evaluation cases were
+sampled, not which genes were evaluated. Dataset identifiers resolve through
+the canonical dataset catalog; source-reported aliases remain visible in the
+generated long table.
+
+## Atomic protocol
+
+An AtomicProtocol is one representation × metric construction. An ordinary
+atomic protocol produces one scalar per evaluated perturbation–context case.
+A metric calculated jointly from several perturbations must declare a
+cross-perturbation group.
+
+```yaml
+protocols:
+  - id: pearson_delta_top20
+    contexts: [k562_unseen_gene]
+    observed_representation: {...}
+    predicted_representation: {...}
+    comparison_features: {...}
+    feature_weighting: {...}
+    metric_family: centroid
+    metric_reported: Pearson delta
+    metric_canonical: pearson
+    ranking_equivalence_family: pearson
+    reference_population: control
+    code_review: {...}
+    evidence: [metric_definition]
+    confidence: explicit
+```
+
+### Observed and predicted representations
+
+Both sides use the same structure and are never implicitly assumed equal:
+
+```yaml
+observed_representation:
+  input_state:
+    population: SC
+    space: GEX
+    expression_scale: counts
+  steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: [preprocessing_code]
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: [preprocessing_code]
+    - operation: mean_expression_across_cells
+      group_by: [context, perturbation]
+    - operation: subtract_reference
+      reference_population: control
+  output:
+    population: PBULK
+    space: GEX
+  pipeline_completeness: complete
+  evidence: [preprocessing_code]
+  details: ...
+```
+
+Population values are:
+
+- `SC`: cell-level vectors remain represented;
+- `PBULK`: one aggregated expression vector per condition;
+- `VAR`: one gene-wise dispersion vector per condition;
+- `DE`: differential-expression evidence, rankings, calls, or classes;
+- `COMP`: cell-state/type composition.
+
+Spaces are `GEX`, `PCA`, `NLE`, `FM`, `BIO`, `OTHER`, and `NR`.
+
+The input `expression_scale` is `counts`, `linear_normalized_expression`,
+`log_expression`, `standardized_expression`, `other`, or `unknown`. It records
+only the pipeline's starting state. The output scale is derived from ordered
+steps rather than duplicated.
+
+Controlled representation operations are:
+
+- `sum_counts_across_cells`
+- `mean_expression_across_cells`
+- `normalize_counts`
+- `log_transform`
+- `z_score_features`
+- `subtract_reference`
+- `embed`
+- `compute_differential_expression`
+- `compute_gene_variance`
+- `compute_cell_state_composition`
+- `other`
+
+The order is scientifically meaningful. For example, summing raw counts and
+then normalizing is not interchangeable with normalizing each cell and then
+averaging.
+
+Count normalization uses:
+
+```yaml
+operation: normalize_counts
+method: total_count  # total_count | transcripts_per_million |
+                     # deseq2_median_of_ratios | other
+target:
+  strategy: median_input_total  # fixed | median_input_total |
+                                # not_applicable | other
+  value: null                   # numeric only for fixed
+```
+
+`transcripts_per_million` remains distinct from total-count scaling because it
+also adjusts for feature length. `log1p` and `log2p1` are represented by one
+parameterized operation:
+
+```yaml
+operation: log_transform
+base: e          # e | 2 | 10 | other
+pseudocount: 1
+```
+
+`pipeline_completeness` is `complete`, `partial`, or `unknown`. A mechanically
+migrated paper-level normalization statement is `partial` until protocol-level
+paper/code review verifies it.
+
+### Comparison features
+
+Feature selection applies to the comparison, not solely to the observed or
+predicted representation:
+
+```yaml
+comparison_features:
+  feature_set: DEG        # All | HVG | HEG | DEG | Curated | Other
+  feature_ranking_basis: effect  # significance | effect | expression | other
+  k: 20                   # exact integer or source-reported dynamic rule
+  details: ranked by absolute observed log-fold change
+```
+
+`feature_k_bin` is derived only for the readable wide table and is never source
+ontology. `feature_set: All` never receives a top-K bin.
+
+When an inner feature selection is evaluated inside a distinct outer feature
+universe, the universe is encoded separately rather than left only in prose:
+
+```yaml
+comparison_features:
+  feature_set: DEG
+  feature_ranking_basis: effect
+  k: 20
+  feature_universe_set: HVG
+  feature_universe_k: 200
+  feature_universe_ranking: control_variance
+```
+
+The three `feature_universe_*` fields are all-or-none. The universe set uses the
+same controlled feature-set vocabulary; its size is a positive integer and may
+not be smaller than an integer inner `k`. Controlled universe rankings are
+`control_variance`, `expression_variance`, `other`, and `unknown`.
+
+### Feature weighting
+
+```yaml
+feature_weighting:
+  weighting: continuous       # uniform | continuous
+  weight_source: DE_statistic # DE_statistic | effect_magnitude |
+                              # variance_ratio | other
+  reference_population: control
+  data: observed
+  transform: absolute → minmax → square
+```
+
+Weighted metrics retain their base canonical metric and equivalence family;
+weighting is an orthogonal construction.
+
+### Metric family and registries
+
+`metric_family` describes the scientific object compared:
+
+- `centroid`
+- `marginal_distribution`
+- `joint_distribution`
+- `differential_expression`
+- `composition`
+
+`metric_reported` preserves author terminology. `metric_canonical` and
+`ranking_equivalence_family` are controlled keys defined in
+`metric_registry.yaml` and `ranking_equivalence_registry.yaml`.
+
+A canonical metric may permit several exact equivalence families when its name
+is deliberately broader than the complete construction. Every AtomicProtocol
+still selects exactly one allowed family. The registry also maps that family to
+a readable `wide_display_family`. Equivalence means identical model rankings
+when all other ranking-relevant protocol fields are fixed.
+
+### Reference population
+
+`reference_population` is categorical:
+
+- `none`
+- `control`
+- `training_perturbations`
+- `component_perturbations`
+- `other`
+
+`reference_details` retains exact weighting and construction. “Population” is
+used broadly enough to include component responses used as a reference.
+
+### Structured DE construction
+
+DE semantics no longer use `de_calling: threshold/top_k`. They are explicit:
+
+```yaml
+de_definition:
+  method: wilcoxon_rank_sum
+  reference_population: control
+  covariates: []
+  multiple_testing: benjamini_hochberg
+  evidence_basis: adjusted_p_value
+  evaluated_object: binary_calls
+  thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+  threshold_combination: all
+  ranking_basis: effect_size
+  ranking_direction: descending
+  top_k: 20
+  top_k_rule: fixed
+  applies_to: both
+  details: ...
+```
+
+The current controlled methods include Wilcoxon rank-sum, Mann–Whitney U,
+t-test, DESeq2, edgeR, limma, `unknown`, and `other`. Evidence bases cover
+effect size, test statistic, p-value, adjusted p-value, signed score, class
+label, `mixed`, `unknown`, and `other`. Use `mixed` only for a deliberate
+combination of at least two established evidence types. Use `unknown` when the
+source does not establish the evidence basis. Reserve `other` for a known
+evidence signal that the controlled vocabulary does not yet model. Evaluated
+objects are continuous evidence, ranked genes, binary calls, signed classes,
+and top-K sets. `applies_to` is `observed`, `predicted`, or `both`, enabling
+asymmetric DE evaluation.
+
+### Cross-perturbation evaluation
+
+Groups are:
+
+- `identity_matching`
+- `relational_structure`
+- `effect_size`
+- `hit_retrieval`
+- `pooled_response`
+
+Controlled long constructions include observed/predicted query rank,
+neighborhood agreement, reference-cluster assignment agreement, independent
+partition agreement, similarity-matrix agreement, cross-perturbation effect-size
+agreement, and perturbation hit retrieval.
+
+Pooled-response metrics intentionally have no singleton method labels. Their
+exact formula is retained by the canonical metric and evidence. Kernfeld and
+STATE both receive the readable family “cluster agreement” but remain distinct
+long constructions.
+
+### Code review
+
+Every AtomicProtocol has exactly one review outcome:
+
+```yaml
+code_review:
+  outcome: code_evidence_linked  # or no_verifiable_code
+  evidence: [metric_implementation_code]
+  details: ...
+```
+
+When evaluation code is public, it must be inspected and linked using immutable
+GitHub/Hugging Face permalinks. `no_verifiable_code` requires details explaining
+whether no repository exists, evaluation code is absent, or the executed
+revision cannot be recovered. There is no `pending` state in a frozen release.
+
+### Paper–code discrepancies
+
+The canonical protocol records the evaluation practice the authors intended to
+use. Released code supplies exact implementation detail when it agrees with the
+paper or resolves otherwise underspecified prose. If the paper/specification
+clearly defines an intended metric but released code contains a demonstrable bug
+or conflicting implementation, the intended construction remains canonical and
+the executed difference must be explicit and code-backed. In that case:
+
+- `metric_reported` preserves the authors' terminology;
+- canonical representation/metric fields encode the intended construction;
+- `details` explain exactly what the released code does differently and whether
+  rankings can change;
+- protocol evidence links both the paper definition and immutable code; and
+- `code_review` links the conflicting implementation.
+
+If author intent is ambiguous rather than merely implemented incorrectly, do not
+guess: retain `partial`, `unknown`, `unresolved`, or
+`not_publicly_documented` and exclude the record from analyses requiring that
+missing detail.
+
+## Reporting pipeline
+
+A ReportingPipeline consumes AtomicProtocols and applies at least one ordered
+operation. It cannot consume another ReportingPipeline.
+
+```yaml
+reporting_pipelines:
+  - id: overall_rank
+    label: Final model rank
+    inputs: [pearson, mse, pds]
+    status: encoded
+    steps:
+      - operation: aggregation
+        unit: metric
+        function: mean_rank
+        weight_source: uniform
+        evidence: [leaderboard_code]
+        confidence: code_backed
+      - operation: aggregation
+        unit: dataset
+        function: mean
+        weight_source: uniform
+        evidence: [leaderboard_code]
+        confidence: code_backed
+    evidence: [leaderboard_code]
+    confidence: code_backed
+```
+
+Statuses are `encoded`, `unresolved`, and `not_publicly_documented`.
+Aggregation units include `gene`, `perturbation`, `context`, `dataset`,
+`metric`, `fold`, `seed`, `resample`, `replicate`, and `other`.
+`replicate` is reserved for independently measured technical or biological
+experiments, not model seeds or computational resamples.
+
+Baseline normalization retains controlled reference scope, negative and
+positive reference, formula, score orientation, clipping, and invalid-case
+handling. Operation order distinguishes normalize-then-aggregate from
+aggregate-then-normalize.
+
+## Evidence
+
+Evidence records contain searchable excerpts, interpretations, and immutable
+locators where possible. Code evidence requires repository URL, 40-character
+commit, file path, and immutable permalink. Document evidence requires a
+canonical SHA-256 and line range, or an explicit reason why only an external
+source is available.
+
+Generated `evidence.csv` exposes reverse links to `protocol_ids`, `context_ids`,
+and `reporting_pipeline_ids`. Presentation layers must preserve these links
+rather than merging all paper evidence into one undifferentiated panel.
+
+## Generated outputs
+
+- `protocols.csv`: public AtomicProtocol long table
+- `protocol_contexts.csv`: explicit dataset–task expansion
+- `reporting_pipelines.csv`: normalization/aggregation recipes
+- `evidence.csv`: evidence and reverse claim links
+- `paper_protocol_matrix.csv`: readable paper × protocol-family matrix
+- `protocol_review_audit.csv`: lossless v2.2-to-v3.0 migration review
+- `protocol_semantic_review.csv`: v3 semantic and code-review disposition for
+  every AtomicProtocol
+
+Run:
+
+```bash
+python database/build.py
+python database/audit_v3_semantics.py
+```
+
+The one-time v2-to-v3 migration parity audit was completed in the private
+curation workbench before this database moved here. The Atlas retains its
+validation helpers and adjudicated v3 records, while the runnable public audit
+checks the current canonical semantics directly.
+
+The builder rejects unregistered metric/equivalence pairs, invalid categorical
+values, dangling evidence, orphan evidence, pipeline chaining, unverified code
+outcomes without details, and incomplete reporting-tier rules.

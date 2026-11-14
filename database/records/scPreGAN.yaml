@@ -1,0 +1,279 @@
+paper:
+  work_id: lit_01M5Y5BQYZ85QWHA20QRTQVN29
+  citekey: scPreGAN
+  role: model_paper
+  record_type: paper
+coverage: primary_within_species_response_metric_panel
+contexts:
+- id: pbmc_ifnb_unseen_cell_type
+  datasets:
+  - kang_pbmc
+  perturbation_modality: cytokine
+  generalization_target: unseen_context
+  evidence:
+  - prediction_tasks
+  details: The perturbed cells of one cell type are removed from training while its control cells and other perturbed
+    cell types remain.
+- id: haber_hpoly_unseen_cell_type
+  datasets:
+  - haber_hpoly
+  perturbation_modality: other
+  generalization_target: unseen_context
+  evidence:
+  - prediction_tasks
+  details: Heligmosomoides polygyrus infection is the biological stimulus; perturbed cells of one intestinal cell
+    type are held out. Infection exposure is represented as other rather than cytokine.
+evidence:
+- id: prediction_tasks
+  source_type: paper
+  source_url: https://doi.org/10.1093/bioinformatics/btac357
+  document_sha256: 9cb863f79b6c8888910be2ff8c34a126d6617433b63677a7e2e6d9337cea75ba
+  line_start: 190
+  line_end: 216
+  locator: Dataset experiments and held-out-cell-type design
+  excerpt: PBMC ... interferon-beta ... [and] H.poly ... for the cell type to be predicted, the perturbed data of
+    this cell type are removed from the training data ... highly variable genes.
+  interpretation: Establishes the two within-species unseen-cell-type response tasks and shared feature universe.
+- id: deg_overlap
+  source_type: paper
+  source_url: https://doi.org/10.1093/bioinformatics/btac357
+  document_sha256: 9cb863f79b6c8888910be2ff8c34a126d6617433b63677a7e2e6d9337cea75ba
+  line_start: 217
+  line_end: 225
+  locator: Common-DEG evaluation
+  excerpt: top 100 DEGs between the real unperturbed data and the real perturbed data, and the top 100 DEGs between
+    the predicted perturbed data ... and the real unperturbed data are given by Scanpy ... number of common DEGs
+    is counted.
+  interpretation: Defines an intersection-count score between observed and predicted control-referenced top-100
+    DEG sets.
+- id: ablation_metrics
+  source_type: paper
+  source_url: https://doi.org/10.1093/bioinformatics/btac357
+  document_sha256: 9cb863f79b6c8888910be2ff8c34a126d6617433b63677a7e2e6d9337cea75ba
+  line_start: 248
+  line_end: 248
+  locator: Sub-model evaluation
+  excerpt: train a k-nearest neighbors classifier based on the real perturbed data and the unperturbed data ...
+    accuracy that the predicted perturbed data are classified as perturbed ... squared Pearson correlation (R2)
+    between the predicted perturbed data and the real perturbed data for each cell type ... mean and standard deviation.
+  interpretation: Defines generated-cell perturbation classification accuracy and cell-type-level squared Pearson
+    similarity, with mean reporting across evaluated cell types.
+- id: deg_overlap_code
+  source_type: code
+  repo_url: https://github.com/JaneJiayiDong/scPreGAN-reproducibility
+  commit: aaef4313e3acb937d46e7a64e035437d9b3ce07d
+  file_path: hyper_opt_scPreGAN.py
+  permalink: https://github.com/JaneJiayiDong/scPreGAN-reproducibility/blob/aaef4313e3acb937d46e7a64e035437d9b3ce07d/hyper_opt_scPreGAN.py#L761-L780
+  excerpt: ctrl_case_adata = adata ... ctrl_pred_adata = all_adata[(all_adata.obs[opt['cell_type_key']] ==
+    cell_type) ... sc.tl.rank_genes_groups(... reference=opt['condition']['control'], method='wilcoxon') ...
+    names[...][0:100].tolist() ... same_DEGs = list(set(ctrl_case_DEGs).intersection(set(ctrl_pred_DEGs)))
+  interpretation: Implements separate control-referenced Scanpy Wilcoxon rankings, selects the first 100 names from
+    each ranking, and counts their set intersection. Contrary to the paper's per-cell-type description, the released
+    code filters the predicted comparison by cell type but assigns the full observed data to `ctrl_case_adata`.
+protocols:
+- id: common_top100_degs
+  contexts:
+  - pbmc_ifnb_unseen_cell_type
+  - haber_hpoly_unseen_cell_type
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - deg_overlap_code
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    details: The released evaluator applies control-referenced Scanpy Wilcoxon ranking to preprocessed single-cell
+      expression. It assigns the full observed matrix rather than filtering it within the cell-type loop, contrary
+      to the paper's per-cell-type description; the upstream expression transformation remains unstated.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - deg_overlap_code
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    details: The released evaluator filters predicted and real-control cells to the current cell type before applying
+      control-referenced Scanpy Wilcoxon ranking; the upstream expression transformation remains unstated.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: First 100 genes from separate Scanpy Wilcoxon-statistic rankings against real controls; the released
+      observed ranking is global rather than cell-type-specific
+    k: 100
+    de_definition:
+      method: wilcoxon_rank_sum
+      reference_population: control
+      multiple_testing: none
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: both
+      ranking_basis: test_statistic
+      ranking_direction: descending
+      top_k: 100
+      top_k_rule: fixed
+      details: First 100 genes returned by separate control-referenced Scanpy Wilcoxon rankings; no p-value threshold
+        is applied. Released code uses all observed cell types for one ranking but filters the predicted ranking to
+        the current cell type.
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: number of common DEGs
+  metric_canonical: intersection_count
+  ranking_equivalence_family: deg-set-intersection
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - deg_overlap_code
+    details: The paper-linked reproducibility repository has no release tag. Commit
+      aaef4313e3acb937d46e7a64e035437d9b3ce07d is the publication-era AC revision and implements the exact overlap
+      score, while exposing a paper/code conflict in observed cell-type filtering.
+  evidence:
+  - prediction_tasks
+  - deg_overlap
+  - deg_overlap_code
+  confidence: code_backed
+  reference_details: real unperturbed cells
+  de_definition:
+    method: wilcoxon_rank_sum
+    reference_population: control
+    multiple_testing: none
+    evidence_basis: test_statistic
+    evaluated_object: top_k_set
+    thresholds: []
+    applies_to: both
+    ranking_basis: test_statistic
+    ranking_direction: descending
+    top_k: 100
+    top_k_rule: fixed
+    ranking_details: First 100 genes returned by Scanpy Wilcoxon statistic order
+    details: The atomic score is the set-intersection count between two control-referenced top-100 Wilcoxon rankings.
+      The paper describes both rankings per cell type, but the released evaluator uses the full observed matrix for
+      the observed ranking and only filters the predicted comparison by cell type.
+- id: perturbed_classifier_accuracy
+  contexts:
+  - pbmc_ifnb_unseen_cell_type
+  - haber_hpoly_unseen_cell_type
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    details: Evaluation operates on paper-defined highly variable genes; DEG overlap uses condition-specific Scanpy
+      top-100 lists. The cross-species LPS transfer task is outside the current pilot scope.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    details: Evaluation operates on paper-defined highly variable genes; DEG overlap uses condition-specific Scanpy
+      top-100 lists. The cross-species LPS transfer task is outside the current pilot scope.
+  comparison_features:
+    feature_set: HVG
+  feature_weighting:
+    weighting: uniform
+  metric_family: joint_distribution
+  metric_reported: accuracy classified as perturbed data
+  metric_canonical: perturbation_classifier_accuracy
+  ranking_equivalence_family: classifier-accuracy
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: The paper-linked reproducibility repository was inspected at commit
+      aaef4313e3acb937d46e7a64e035437d9b3ce07d; no implementation of this exact classifier-accuracy protocol was
+      located.
+  evidence:
+  - prediction_tasks
+  - ablation_metrics
+  confidence: explicit
+  details: A kNN classifier is fitted to real control and perturbed cells, then applied to predicted cells; the
+    score is the fraction assigned to the perturbed class rather than a balanced two-sample distinguishability score.
+- id: squared_pearson
+  contexts:
+  - pbmc_ifnb_unseen_cell_type
+  - haber_hpoly_unseen_cell_type
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: Evaluation operates on paper-defined highly variable genes; DEG overlap uses condition-specific Scanpy
+      top-100 lists. The cross-species LPS transfer task is outside the current pilot scope.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: Evaluation operates on paper-defined highly variable genes; DEG overlap uses condition-specific Scanpy
+      top-100 lists. The cross-species LPS transfer task is outside the current pilot scope.
+  comparison_features:
+    feature_set: HVG
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: squared Pearson correlation (R2)
+  metric_canonical: squared_pearson
+  ranking_equivalence_family: pearson
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: The paper-linked reproducibility repository was inspected at commit
+      aaef4313e3acb937d46e7a64e035437d9b3ce07d; no implementation of this exact squared-Pearson protocol was located.
+  evidence:
+  - prediction_tasks
+  - ablation_metrics
+  confidence: explicit
+reporting_pipelines:
+- id: squared_pearson__reported
+  label: Reported squared Pearson correlation (R2)
+  inputs:
+  - squared_pearson
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - ablation_metrics
+    confidence: explicit
+    details: Mean across evaluated cell types; standard deviation is also reported.
+  evidence:
+  - ablation_metrics
+  - prediction_tasks
+  confidence: explicit

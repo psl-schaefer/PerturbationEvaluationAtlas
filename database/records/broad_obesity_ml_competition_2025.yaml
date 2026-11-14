@@ -1,0 +1,408 @@
+paper:
+  work_id: lit_01M5Y5BQYY79DWS2WFWXE3X0RX
+  citekey: broad_obesity_ml_competition_2025
+  role: independent_benchmark
+  record_type: challenge
+coverage: complete_executed_crunch1_metric_panel
+contexts:
+- id: broad_obesity_heldout_single_gene
+  datasets:
+  - broad_obesity_adipocyte_crispr
+  perturbation_modality: single_gene
+  generalization_target: unseen_perturbation
+  evidence:
+  - task_and_dataset
+  details: Crunch 1 predicts held-out single-gene perturbations at day 14 of adipocyte differentiation; the combinatorial
+    and inverse-design crunches are outside this forward-response protocol record.
+evidence:
+- id: task_and_dataset
+  source_type: project_documentation
+  source_url: https://www.ericandwendyschmidtcenter.org/cppc-challenges/obesity-machine-learning-competition-tackling-metabolic-diseases
+  locator: Challenge overview, dataset, and evaluation
+  excerpt: Crunch 1 predicts single-cell transcriptomic responses for held-out single-gene perturbations. The dataset
+    targets 157 genes, including 150 transcription factors, at day 14 of adipocyte differentiation. The announced
+    metrics are Pearson delta, MMD over predicted and observed cell distributions, and an L1 program-proportion
+    loss.
+  interpretation: Establishes the forward single-gene task, adipocyte dataset, and three independently ranked challenge
+    targets.
+- id: scoring_loop
+  source_type: code
+  repo_url: https://github.com/crunchdao/competitions
+  commit: 25d8b4e2f76f122c8fe21b82e9556308ba8d8988
+  file_path: competitions/broad-obesity-1/scoring/scoring.py
+  permalink: https://github.com/crunchdao/competitions/blob/25d8b4e2f76f122c8fe21b82e9556308ba8d8988/competitions/broad-obesity-1/scoring/scoring.py#L172-L230
+  excerpt: "hvg_mask = gtruth_adata.uns[\"scoring_gene_mask\"]\nperturbed_centroid = gtruth_adata.uns[\"perturbed_centroid_train\"\
+    ][hvg_mask]\nperson_values = []\nmmd_values = []\nperturbations = gtruth_adata.obs[\"gene\"].cat.categories.tolist()\n\
+    for perturbation in perturbations:\n    gtruth_mask = gtruth_adata.obs[\"gene\"] == perturbation\n    prediction_mask\
+    \ = prediction_adata.obs[\"gene\"] == perturbation\n    gtruth_X = _as_numpy_array(gtruth_adata[gtruth_mask,\
+    \ hvg_mask].X)\n    pred_X = _as_numpy_array(prediction_adata[prediction_mask, gtruth_adata[:, hvg_mask].var_names].X)\n\
+    \    person_values.append(_pearson(gtruth_X, pred_X, perturbed_centroid))\n    mmd_values.append(_mmd(gtruth_X,\
+    \ pred_X))\nperson_value = statistics.mean(person_values)\nmmd_value = statistics.mean(mmd_values)\n"
+  interpretation: Shows that the executed scorer uses its embedded scoring-gene mask and perturbed-training centroid,
+    computes Pearson and MMD per perturbation, and averages both equally.
+- id: pearson_code
+  source_type: code
+  repo_url: https://github.com/crunchdao/competitions
+  commit: 25d8b4e2f76f122c8fe21b82e9556308ba8d8988
+  file_path: competitions/broad-obesity-1/scoring/scoring.py
+  permalink: https://github.com/crunchdao/competitions/blob/25d8b4e2f76f122c8fe21b82e9556308ba8d8988/competitions/broad-obesity-1/scoring/scoring.py#L235-L246
+  excerpt: "ground_truth_X_target = ground_truth_X.mean(axis=0)\nprediction_X_target = prediction_X.mean(axis=0)\n\
+    return scipy.stats.pearsonr(\n    ground_truth_X_target - perturbed_centroid,\n    prediction_X_target - perturbed_centroid,\n\
+    ).statistic\n"
+  interpretation: Defines correlation between observed and predicted perturbation centroids after subtracting the
+    same training-perturbation centroid.
+- id: mmd_code
+  source_type: code
+  repo_url: https://github.com/crunchdao/competitions
+  commit: 25d8b4e2f76f122c8fe21b82e9556308ba8d8988
+  file_path: competitions/broad-obesity-1/scoring/scoring.py
+  permalink: https://github.com/crunchdao/competitions/blob/25d8b4e2f76f122c8fe21b82e9556308ba8d8988/competitions/broad-obesity-1/scoring/scoring.py#L249-L308
+  excerpt: "n_samples = int(source.shape[0]) + int(target.shape[0])\ntotal = numpy.concatenate([source, target],\
+    \ axis=0)\ntotal0 = numpy.broadcast_to(numpy.expand_dims(total, axis=0), (int(total.shape[0]), int(total.shape[0]),\
+    \ int(total.shape[1])))\ntotal1 = numpy.broadcast_to(numpy.expand_dims(total, axis=1), (int(total.shape[0]),\
+    \ int(total.shape[0]), int(total.shape[1])))\nL2_distance = numpy.sum((total0 - total1)**2, axis=2)\nif fix_sigma:\n\
+    \    bandwidth = fix_sigma\nelse:\n    bandwidth = numpy.sum(L2_distance) / (n_samples**2 - n_samples)\nbandwidth\
+    \ /= kernel_mul ** (kernel_num // 2)\nbandwidth_list = [bandwidth * (kernel_mul**i) for i in range(kernel_num)]\n\
+    kernel_val = [numpy.exp(-L2_distance / bandwidth_temp) for bandwidth_temp in bandwidth_list]\nreturn sum(kernel_val)\n"
+  interpretation: Defines the executed multi-bandwidth RBF kernel over squared Euclidean cell distances.
+- id: mmd_estimator_code
+  source_type: code
+  repo_url: https://github.com/crunchdao/competitions
+  commit: 25d8b4e2f76f122c8fe21b82e9556308ba8d8988
+  file_path: competitions/broad-obesity-1/scoring/scoring.py
+  permalink: https://github.com/crunchdao/competitions/blob/25d8b4e2f76f122c8fe21b82e9556308ba8d8988/competitions/broad-obesity-1/scoring/scoring.py#L275-L285
+  excerpt: 'num_batch_element = X_batch.shape[0]
+
+    kernels = kernel_func(X_batch, Y_batch, kernel_mul, kernel_num, fix_sigma)
+
+    XX = kernels[:num_batch_element, :num_batch_element]
+
+    YY = kernels[num_batch_element:, num_batch_element:]
+
+    XY = kernels[:num_batch_element, num_batch_element:]
+
+    YX = kernels[num_batch_element:, :num_batch_element]
+
+    mmd_val = numpy.sum(XX + YY - XY - YX)
+
+    return mmd_val / num_batch_element ** 2
+
+    '
+  interpretation: Defines the biased empirical MMD estimator over equally sized observed and predicted samples.
+- id: mmd_sampling_code
+  source_type: code
+  repo_url: https://github.com/crunchdao/competitions
+  commit: 25d8b4e2f76f122c8fe21b82e9556308ba8d8988
+  file_path: competitions/broad-obesity-1/scoring/scoring.py
+  permalink: https://github.com/crunchdao/competitions/blob/25d8b4e2f76f122c8fe21b82e9556308ba8d8988/competitions/broad-obesity-1/scoring/scoring.py#L287-L307
+  excerpt: 'min_sample = min(num_gtruth, num_pred)
+
+    return gtruth_X_tgt[0:min_sample, :], pred_X_tgt[0:min_sample, :]
+
+    kernel_mul = 2.0
+
+    kernel_num = 5
+
+    fix_sigma = 2326
+
+    gtruth_X, pred_X = balance_source_target_sample_per_perturbation(ground_truth_X, prediction_X)
+
+    return _compute_mmd(gtruth_X, pred_X, kernel_mul, kernel_num, fix_sigma, _gaussian_kernel)
+
+    '
+  interpretation: Defines deterministic truncation to equal observed and predicted sample sizes and the fixed five-bandwidth
+    parameters.
+- id: program_l1_code
+  source_type: code
+  repo_url: https://github.com/crunchdao/competitions
+  commit: 25d8b4e2f76f122c8fe21b82e9556308ba8d8988
+  file_path: competitions/broad-obesity-1/scoring/scoring.py
+  permalink: https://github.com/crunchdao/competitions/blob/25d8b4e2f76f122c8fe21b82e9556308ba8d8988/competitions/broad-obesity-1/scoring/scoring.py#L311-L344
+  excerpt: 'l1_three = abs(true_pre-pred_pre) + abs(true_adipo-pred_adipo) + abs(true_other-pred_other)
+
+    pred_lipo_adipo = prediction_lipo / (prediction_adipo + 1e-20)
+
+    true_lipo_adipo = ground_truth_lipo / (ground_truth_adipo + 1e-20)
+
+    l1_lipo_adipo = abs(true_lipo_adipo - pred_lipo_adipo)
+
+    average_l1 = 0.75 * l1_three + 0.25 * l1_lipo_adipo
+
+    l1_loss = numpy.mean(all_l1_loss_list)
+
+    '
+  interpretation: Defines the exact 0.75/0.25 program loss and its equal mean over perturbations.
+protocols:
+- id: pearson_delta_perturbed_mean
+  contexts:
+  - broad_obesity_heldout_single_gene
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: &id001
+      - task_and_dataset
+      - scoring_loop
+    - operation: subtract_reference
+      reference_population: training_perturbations
+      details: same hidden training-perturbation centroid subtracted from observed and predicted perturbation centroids
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: The challenge distributes per-cell total-normalized log2(1+x) expression; the official scorer reads
+      the hidden scoring-gene mask from the ground-truth AnnData and evaluates submitted and observed cells on that
+      common panel
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: &id002
+      - task_and_dataset
+      - scoring_loop
+    - operation: subtract_reference
+      reference_population: training_perturbations
+      details: same hidden training-perturbation centroid subtracted from observed and predicted perturbation centroids
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id002
+    details: The challenge distributes per-cell total-normalized log2(1+x) expression; the official scorer reads
+      the hidden scoring-gene mask from the ground-truth AnnData and evaluates submitted and observed cells on that
+      common panel
+  comparison_features:
+    feature_set: Other
+    details: official hidden scoring_gene_mask embedded in the ground-truth AnnData
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: pearson-delta
+  metric_canonical: pearson_correlation
+  ranking_equivalence_family: pearson-correlation
+  reference_population: training_perturbations
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - pearson_code
+    - scoring_loop
+  evidence:
+  - task_and_dataset
+  - scoring_loop
+  - pearson_code
+  confidence: code_backed
+  reference_details: same hidden training-perturbation centroid subtracted from observed and predicted perturbation
+    centroids
+  details: The webpage describes 5,000 HVGs, whereas the executable scorer uses a hidden scoring_gene_mask. The
+    executed code is treated as authoritative for the leaderboard protocol.
+- id: multibandwidth_rbf_mmd
+  contexts:
+  - broad_obesity_heldout_single_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: *id001
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: The challenge distributes per-cell total-normalized log2(1+x) expression; the official scorer reads
+      the hidden scoring-gene mask from the ground-truth AnnData and evaluates submitted and observed cells on that
+      common panel
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: &id003
+      - task_and_dataset
+      - scoring_loop
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id003
+    details: The challenge distributes per-cell total-normalized log2(1+x) expression; the official scorer reads
+      the hidden scoring-gene mask from the ground-truth AnnData and evaluates submitted and observed cells on that
+      common panel
+  comparison_features:
+    feature_set: Other
+    details: official hidden scoring_gene_mask embedded in the ground-truth AnnData
+  feature_weighting:
+    weighting: uniform
+  metric_family: joint_distribution
+  metric_reported: mmd
+  metric_canonical: biased_multibandwidth_rbf_mmd
+  ranking_equivalence_family: biased-multibandwidth-rbf-MMD
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - mmd_code
+    - mmd_estimator_code
+    - mmd_sampling_code
+    - scoring_loop
+  evidence:
+  - task_and_dataset
+  - scoring_loop
+  - mmd_code
+  - mmd_estimator_code
+  - mmd_sampling_code
+  confidence: code_backed
+  details: Observed and predicted cell sets are truncated to the smaller sample count before the biased MMD. The
+    five code-derived bandwidth denominators are 581.5, 1163, 2326, 4652, and 9304; this differs from the older
+    webpage list.
+- id: program_proportion_l1
+  contexts:
+  - broad_obesity_heldout_single_gene
+  observed_representation:
+    input_state:
+      population: COMP
+      space: BIO
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_cell_state_composition
+    - operation: embed
+      target_space: BIO
+      method: other
+    output:
+      population: COMP
+      space: BIO
+    pipeline_completeness: partial
+    evidence: *id001
+    details: The challenge distributes per-cell total-normalized log2(1+x) expression; the official scorer reads
+      the hidden scoring-gene mask from the ground-truth AnnData and evaluates submitted and observed cells on that
+      common panel
+  predicted_representation:
+    input_state:
+      population: COMP
+      space: BIO
+      expression_scale: log_expression
+    steps:
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: &id004
+      - task_and_dataset
+      - scoring_loop
+    - operation: compute_cell_state_composition
+    - operation: embed
+      target_space: BIO
+      method: other
+    output:
+      population: COMP
+      space: BIO
+    pipeline_completeness: partial
+    evidence: *id004
+    details: The challenge distributes per-cell total-normalized log2(1+x) expression; the official scorer reads
+      the hidden scoring-gene mask from the ground-truth AnnData and evaluates submitted and observed cells on that
+      common panel
+  comparison_features:
+    feature_set: Curated
+    details: expert-curated pre-adipocyte, adipocyte, lipogenic, and other programs
+    k: 4
+  feature_weighting:
+    weighting: uniform
+  metric_family: composition
+  metric_reported: l1-distance
+  metric_canonical: weighted_program_proportion_l1
+  ranking_equivalence_family: weighted-program-proportion-L1
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - program_l1_code
+    - scoring_loop
+  evidence:
+  - task_and_dataset
+  - scoring_loop
+  - program_l1_code
+  confidence: code_backed
+  details: 'For each perturbation: 0.75 times the summed absolute errors for pre-adipocyte, adipocyte, and other
+    proportions plus 0.25 times absolute error of the lipogenic/adipocyte ratio; then equal mean over perturbations.'
+reporting_pipelines:
+- id: pearson_delta_perturbed_mean__reported
+  label: Reported pearson-delta
+  inputs:
+  - pearson_delta_perturbed_mean
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - scoring_loop
+    confidence: code_backed
+    details: Equal arithmetic mean over held-out perturbations.
+  evidence:
+  - pearson_code
+  - scoring_loop
+  - task_and_dataset
+  confidence: code_backed
+- id: multibandwidth_rbf_mmd__reported
+  label: Reported mmd
+  inputs:
+  - multibandwidth_rbf_mmd
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - scoring_loop
+    confidence: code_backed
+    details: Equal arithmetic mean over held-out perturbations.
+  evidence:
+  - mmd_code
+  - mmd_estimator_code
+  - mmd_sampling_code
+  - scoring_loop
+  - task_and_dataset
+  confidence: code_backed
+- id: program_proportion_l1__reported
+  label: Reported l1-distance
+  inputs:
+  - program_proportion_l1
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - scoring_loop
+    confidence: code_backed
+    details: Equal arithmetic mean over held-out perturbations.
+  evidence:
+  - program_l1_code
+  - scoring_loop
+  - task_and_dataset
+  confidence: code_backed

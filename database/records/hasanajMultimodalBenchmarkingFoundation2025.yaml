@@ -1,0 +1,602 @@
+paper:
+  work_id: lit_01M5Y5BQYY1KEKB8TDWGTEY642
+  citekey: hasanajMultimodalBenchmarkingFoundation2025
+  role: independent_benchmark
+  record_type: paper
+coverage: complete_reported_expression_and_function_prediction_metric_panel
+contexts:
+- id: four_essential_screens_unseen_gene
+  datasets:
+  - replogle_k562_essential
+  - replogle_rpe1_essential
+  - nadig2025_jurkat
+  - nadig2025_hepg2
+  perturbation_modality: single_gene
+  generalization_target: unseen_perturbation
+  evidence:
+  - benchmark_protocol
+  - normalization_and_splits
+  details: Perturbations are split uniformly at random within each cell line, with five outer folds and no test
+    perturbation identity seen during training. Only perturbations represented by every embedding collection are
+    retained.
+- id: k562_go_function_prediction_unseen_gene
+  datasets:
+  - replogle_k562_essential
+  perturbation_modality: single_gene
+  generalization_target: unseen_perturbation
+  evidence:
+  - benchmark_protocol
+  - normalization_and_splits
+  - function_truth
+  details: The K562-only function-prediction task uses the same perturbation-disjoint five-fold design but predicts
+    a 966-dimensional multi-label vector of significant Gene Ontology terms derived from each observed response.
+evidence:
+- id: response_formulation
+  source_type: paper
+  source_url: https://openreview.net/forum?id=47pd5EfGIh
+  document_sha256: 64d1b05be40dbe1d683f8ec22cda29ff5f64b15b952855a64d6320777d5e263c
+  line_start: 35
+  line_end: 57
+  locator: Section 3, perturbation response prediction formulations
+  excerpt: Denote the mean post-perturbation expression ... and ... mean control expression ... predict ... the
+    average change in gene expression relative to control ... f_theta(E_k) approximately mean(X^Pk)-mean(X^C) =
+    Delta^Pk ... one cell type at a time ... function prediction ... compute differentially expressed genes ...
+    perform gene set enrichment analysis against gene ontology terms ... a binary vector y_k ... multi-label linear
+    classifier.
+  interpretation: Defines the control-delta pseudobulk response representation and the separate GO-term multi-label
+    prediction target.
+- id: benchmark_protocol
+  source_type: paper
+  source_url: https://openreview.net/forum?id=47pd5EfGIh
+  document_sha256: 64d1b05be40dbe1d683f8ec22cda29ff5f64b15b952855a64d6320777d5e263c
+  line_start: 59
+  line_end: 70
+  locator: Section 4, benchmarking protocols and metrics
+  excerpt: 'For each cell line, perturbations are randomly split into train and test sets ... nested cross-validation:
+    5-fold cross-validation to robustly assess generalization performance, and 5-fold cross-validation for hyperparameter
+    tuning ... average l2 error ... (1/K) sum_k ||f_theta(E_k)-Delta^Pk||_2 ... more complex metrics (e.g. average
+    l2 error on per-perturbation DE genes, cosine similarity, correlation) ... For function prediction, we report
+    macro-F1.'
+  interpretation: Establishes the perturbation-disjoint nested-CV design and the complete reported metric panel,
+    including the paper's intentionally unspecified correlation variant.
+- id: normalization_and_splits
+  source_type: supplement
+  source_url: https://openreview.net/forum?id=47pd5EfGIh
+  document_sha256: 64d1b05be40dbe1d683f8ec22cda29ff5f64b15b952855a64d6320777d5e263c
+  line_start: 209
+  line_end: 226
+  locator: Appendix B, benchmarking protocol details
+  excerpt: 'four cell lines: K562 ... RPE1 ... Jurkat ... HepG2 ... ''essential'' gene knockout data ... x_j^norm
+    = log(1 + x_j^raw/T * 10^4) ... normalized values are used to compute average expression and regression targets
+    ... split uniformly at random by perturbation. Test perturbations are never seen during training ... only benchmark
+    the perturbations ... present in all embedding collections ... k-nearest neighbor regressors ... tune the number
+    of neighbors using 5-fold cross-validation.'
+  interpretation: Identifies the four essential-gene screens, exact cell normalization, unseen-gene split, common
+    perturbation universe, and nested model selection.
+- id: function_truth
+  source_type: supplement
+  source_url: https://openreview.net/forum?id=47pd5EfGIh
+  document_sha256: 64d1b05be40dbe1d683f8ec22cda29ff5f64b15b952855a64d6320777d5e263c
+  line_start: 228
+  line_end: 234
+  locator: Appendix B, function prediction and gene-set enrichment
+  excerpt: restrict our analysis of function prediction to the K-562 cell line ... compare ... each perturbation
+    against 5000 randomly sampled control cells using gene-wise t-tests. Genes with significant enrichment (FDR
+    <= 0.05, Benjamini Hochberg correction) are passed to gene set enrichment analysis using gene ontology annotations,
+    as implemented in GSEApy ... GO terms that reach FDR <= 0.05 ... discard terms associated with fewer than 20
+    perturbations ... final label set of 966 GO terms.
+  interpretation: Defines the K562 ground-truth DE test, multiple-testing correction, enrichment method, GO-term
+    threshold, frequency filter, and 966-label output space.
+protocols:
+- id: mean_l2_all_genes
+  contexts:
+  - four_essential_screens_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id001
+      - response_formulation
+      - normalization_and_splits
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: mean normalized control expression within each cell line
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
+      means are computed in that space, and expression-prediction targets are their signed differences
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id002
+      - response_formulation
+      - normalization_and_splits
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id002
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: mean normalized control expression within each cell line
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id002
+    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
+      means are computed in that space, and expression-prediction targets are their signed differences
+  comparison_features:
+    feature_set: All
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Average l2 error
+  metric_canonical: l2_norm
+  ranking_equivalence_family: squared-error
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: The paper contains no code-availability or repository statement, and LiteratureDB records no repository
+      for this work. No immutable implementation revision exists to inspect for this atomic protocol.
+  evidence:
+  - response_formulation
+  - benchmark_protocol
+  - normalization_and_splits
+  confidence: explicit
+  reference_details: mean normalized control expression within each cell line
+  details: The long table preserves the mean-of-L2 construction; the readable matrix follows the established v1
+    convention of displaying L2/MSE/RMSE variants under the MSE family.
+- id: mean_l2_per_perturbation_de_genes
+  contexts:
+  - four_essential_screens_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: mean normalized control expression within each cell line
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
+      means are computed in that space, and expression-prediction targets are their signed differences
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id003
+      - response_formulation
+      - normalization_and_splits
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id003
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: mean normalized control expression within each cell line
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id003
+    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
+      means are computed in that space, and expression-prediction targets are their signed differences
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: paper reports per-perturbation DE genes but does not disclose the calling procedure for this sensitivity
+      metric
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: binary_calls
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      details: paper reports per-perturbation DE genes but does not disclose the calling procedure for this sensitivity
+        metric
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Average l2 error on per-perturbation DE genes
+  metric_canonical: l2_norm
+  ranking_equivalence_family: squared-error
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: The paper contains no code-availability or repository statement, and LiteratureDB records no repository
+      for this work. No immutable implementation revision exists to inspect for this atomic protocol.
+  evidence:
+  - benchmark_protocol
+  confidence: uncertain
+  reference_details: mean normalized control expression within each cell line
+  details: The paper states that this sensitivity analysis was computed but gives neither its DE procedure nor exact
+    gene count; those fields remain unresolved rather than being borrowed from the separate GO-function task.
+- id: cosine_all_genes
+  contexts:
+  - four_essential_screens_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: mean normalized control expression within each cell line
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
+      means are computed in that space, and expression-prediction targets are their signed differences
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id004
+      - response_formulation
+      - normalization_and_splits
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id004
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: mean normalized control expression within each cell line
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id004
+    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
+      means are computed in that space, and expression-prediction targets are their signed differences
+  comparison_features:
+    feature_set: All
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Cosine similarity
+  metric_canonical: cosine_similarity
+  ranking_equivalence_family: cosine
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: The paper contains no code-availability or repository statement, and LiteratureDB records no repository
+      for this work. No immutable implementation revision exists to inspect for this atomic protocol.
+  evidence: &id007
+  - benchmark_protocol
+  confidence: explicit
+  reference_details: mean normalized control expression within each cell line
+  details: The sensitivity metric is named and its conclusions reported, but the paper does not state whether per-perturbation
+    cosine values are averaged within folds.
+- id: correlation_all_genes_unspecified
+  contexts:
+  - four_essential_screens_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: mean normalized control expression within each cell line
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
+      means are computed in that space, and expression-prediction targets are their signed differences
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id005
+      - response_formulation
+      - normalization_and_splits
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id005
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: mean normalized control expression within each cell line
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id005
+    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
+      means are computed in that space, and expression-prediction targets are their signed differences
+  comparison_features:
+    feature_set: All
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Correlation
+  metric_canonical: correlation_unspecified
+  ranking_equivalence_family: correlation-unspecified
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: The paper contains no code-availability or repository statement, and LiteratureDB records no repository
+      for this work. No immutable implementation revision exists to inspect for this atomic protocol.
+  evidence: &id008
+  - benchmark_protocol
+  confidence: uncertain
+  reference_details: mean normalized control expression within each cell line
+  details: The paper calls this metric only 'correlation'; it does not identify Pearson versus Spearman or give
+    the reduction across test perturbations.
+- id: macro_f1_go_terms
+  contexts:
+  - k562_go_function_prediction_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    - operation: embed
+      target_space: BIO
+      method: 966-dimensional binary Gene Ontology enrichment vector
+    output:
+      population: DE
+      space: BIO
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
+      means are computed in that space, and expression-prediction targets are their signed differences
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id006
+      - response_formulation
+      - normalization_and_splits
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id006
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    - operation: embed
+      target_space: BIO
+      method: 966-dimensional binary Gene Ontology enrichment vector
+    output:
+      population: DE
+      space: BIO
+    pipeline_completeness: partial
+    evidence: *id006
+    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
+      means are computed in that space, and expression-prediction targets are their signed differences
+  comparison_features:
+    feature_set: Curated
+    details: GO terms significant at GSEApy FDR<=0.05 after gene-wise t-test BH-FDR<=0.05; retain terms present
+      for at least 20 perturbations
+    k: 966
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Macro-F1
+  metric_canonical: macro_f1
+  ranking_equivalence_family: macro-f1
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: The paper contains no code-availability or repository statement, and LiteratureDB records no repository
+      for this work. No immutable implementation revision exists to inspect for this atomic protocol.
+  evidence:
+  - response_formulation
+  - benchmark_protocol
+  - function_truth
+  confidence: explicit
+  reference_details: 5000 randomly sampled control cells
+  details: Macro-F1 evaluates multi-label GO-term predictions, not gene-level expression reconstruction; it is retained
+    because the labels are explicitly derived from the observed transcriptomic perturbation response.
+  de_definition:
+    method: t_test
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: adjusted_p_value
+    evaluated_object: signed_classes
+    thresholds: []
+    applies_to: both
+    top_k: 966
+    top_k_rule: fixed
+    ranking_details: GO terms significant at GSEApy FDR<=0.05 after gene-wise t-test BH-FDR<=0.05; retain terms
+      present for at least 20 perturbations
+    details: GO terms significant at GSEApy FDR<=0.05 after gene-wise t-test BH-FDR<=0.05; retain terms present
+      for at least 20 perturbations Macro-F1 evaluates multi-label GO-term predictions, not gene-level expression
+      reconstruction; it is retained because the labels are explicitly derived from the observed transcriptomic
+      perturbation response.
+reporting_pipelines:
+- id: mean_l2_all_genes__reported
+  label: Reported Average l2 error
+  inputs:
+  - mean_l2_all_genes
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - benchmark_protocol
+    confidence: explicit
+    details: Equal mean of the per-perturbation Euclidean norms within each outer test fold; folds remain separate
+      observations in the reported benchmark distributions.
+  evidence:
+  - benchmark_protocol
+  - normalization_and_splits
+  - response_formulation
+  confidence: explicit
+- id: mean_l2_per_perturbation_de_genes__reported
+  label: Reported Average l2 error on per-perturbation DE genes
+  inputs:
+  - mean_l2_per_perturbation_de_genes
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - benchmark_protocol
+    confidence: explicit
+  evidence:
+  - benchmark_protocol
+  confidence: uncertain
+- id: cosine_all_genes__reported
+  label: Reported Cosine similarity
+  inputs:
+  - cosine_all_genes
+  status: unresolved
+  evidence: *id007
+  confidence: explicit
+  details: The sensitivity metric is named and its conclusions reported, but the paper does not state whether per-perturbation
+    cosine values are averaged within folds.
+  steps: []
+- id: correlation_all_genes_unspecified__reported
+  label: Reported Correlation
+  inputs:
+  - correlation_all_genes_unspecified
+  status: unresolved
+  evidence: *id008
+  confidence: uncertain
+  details: The paper calls this metric only 'correlation'; it does not identify Pearson versus Spearman or give
+    the reduction across test perturbations.
+  steps: []

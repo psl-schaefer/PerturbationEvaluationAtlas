@@ -6,16 +6,19 @@ import type { Evidence, MatrixCell, Protocol, ProtocolContext } from './types'
 function protocol(id: string, title: string, evidenceIds: string): Protocol {
   return {
     protocol_id: id, work_id: 'work-1', paper: 'paper-1', role: 'benchmark_paper',
-    population: 'PBULK', centering: 'control-centered', reference_basis: 'control',
-    reference_details: '', feature_set: 'All', feature_ranking: '', feature_k: '',
-    feature_k_bin: '', space: 'GEX', space_method: '', weighting: 'uniform',
+    record_type: 'paper', coverage: '', reporting_tiers: 'main', contexts: 'context-1',
+    datasets: 'dataset-1', observed_representation: '', predicted_representation: '',
+    population: 'PBULK', centering: 'control-centered', reference_population: 'control',
+    reference_details: '', feature_set: 'All', feature_ranking_basis: '', feature_details: '',
+    feature_k: '', feature_k_bin: '', feature_universe_set: '', feature_universe_k: '',
+    feature_universe_ranking: '', feature_de_definition: '', space: 'GEX', weighting: 'uniform',
     weight_source: '', weight_reference: '', weight_data: '', weight_transform: '',
     metric_family: 'centroid', metric_reported: title, metric_canonical: title.toLowerCase(),
-    ranking_equivalence_family: title.toLowerCase(), matrix_column: 'Shared wide protocol',
-    confidence: 'explicit', evidence_ids: evidenceIds, normalization: '',
-    evaluation_sampling: '', response_transform: '', cross_perturbation_group: '',
-    cross_perturbation_method: '', de_object: '', de_evidence: '', de_calling: '',
-    post_metric_status: '', post_metric_summary: '', details: `${title} description`,
+    ranking_equivalence_family: title.toLowerCase(), wide_display_family: title.toLowerCase(),
+    matrix_column: 'Shared wide protocol', confidence: 'explicit', evidence_ids: evidenceIds,
+    evaluation_sampling: '', cross_perturbation_group: '', cross_perturbation_method: '',
+    de_definition: '', code_review_outcome: 'no_verifiable_code', code_review_evidence_ids: '',
+    code_review_details: '', details: `${title} description`,
   }
 }
 
@@ -39,6 +42,7 @@ function evidence(
     source_url: 'https://example.org/source', document_sha256: '', line_start: '', line_end: '',
     locator: `${sourceType} locator`, excerpt, interpretation: `Interpretation for ${id}`,
     repo_url: '', commit: '', file_path: '', permalink: '', protocol_ids: '', context_ids: '',
+    reporting_pipeline_ids: '',
     ...overrides,
   }
 }

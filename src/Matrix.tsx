@@ -11,12 +11,20 @@ const BAND_FIELDS: Array<{
   description: string
 }> = [
   {
-    key: 'metricGroup', label: 'Metric group', colorKey: 'metricGroup',
-    description: 'Broad family of the reported evaluation metric.',
+    key: 'metricFamily', label: 'Evaluated object', colorKey: 'metricGroup',
+    description: 'Biological or statistical object compared by the metric.',
   },
   {
     key: 'metric', label: 'Metric', colorKey: 'metricGroup',
     description: 'Readable metric identity used for the matrix column.',
+  },
+  {
+    key: 'deObject', label: 'DE object', colorKey: 'deObject',
+    description: 'Differential-expression result evaluated by a DE protocol; not applicable otherwise.',
+  },
+  {
+    key: 'crossPerturbation', label: 'Cross-perturbation', colorKey: 'crossPerturbation',
+    description: 'Whether the construction is per condition or jointly relates multiple perturbations.',
   },
   {
     key: 'population', label: 'Representation', colorKey: 'population',
@@ -45,12 +53,12 @@ const BAND_FIELDS: Array<{
 ]
 
 function runs(protocols: WideProtocol[], field: keyof WideProtocol) {
-  const result: Array<{ value: string; length: number; metricGroup: string }> = []
+  const result: Array<{ value: string; length: number; metricFamily: string }> = []
   for (const protocol of protocols) {
     const value = String(protocol[field])
     const previous = result.at(-1)
     if (previous?.value === value) previous.length += 1
-    else result.push({ value, length: 1, metricGroup: protocol.metricGroup })
+    else result.push({ value, length: 1, metricFamily: protocol.metricFamily })
   }
   return result
 }
@@ -106,14 +114,14 @@ export function Matrix({
             <th className="band-name" style={{ top: bandIndex * 23 }}>{band.label}</th>
             {runs(protocols, band.key).map((run, index) => {
               const backgroundColor = band.key === 'metric'
-                ? colorFor('metricGroup', run.metricGroup)
+                ? colorFor('metricGroup', run.metricFamily)
                 : colorFor(band.colorKey, run.value)
               const minimum = Math.max(3, Math.ceil(run.value.length / 3))
               return (
                 <th
                   key={`${run.value}-${index}`}
                   colSpan={run.length}
-                  className={`band-cell ${band.key === 'metricGroup' ? 'major-band' : ''}`}
+                  className={`band-cell ${band.key === 'metricFamily' ? 'major-band' : ''}`}
                   style={{ top: bandIndex * 23, backgroundColor }}
                   title={run.value}
                   onMouseMove={(event) => onHover({

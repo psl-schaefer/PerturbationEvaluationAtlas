@@ -1,0 +1,1549 @@
+"""Tests for the evaluation-protocol calibration schema."""
+
+import csv
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+
+import yaml
+
+from database.build import (
+    load_dataset_identifier_map,
+    load_provisional_dataset_ids,
+    matrix_column,
+    metric_family,
+    post_metric_status,
+    post_metric_summary,
+    public_post_metric_steps,
+    reference_basis,
+    resolve_dataset_identifier,
+    validate_context,
+    validate_evidence,
+    validate_evidence_source_identity,
+    validate_post_metric_steps,
+    validate_protocol,
+    validate_summary,
+    v3_load_registries,
+    v3_validate_feature_universe,
+)
+from database.audit_v3_semantics import (
+    has_explicit_de_transition,
+    review_protocol as review_v3_protocol,
+)
+from database.audit_v3_migration import (
+    APPROVED_PROTOCOL_REMOVALS,
+    audit_protocol_identifiers,
+)
+
+
+EVIDENCE_IDS = {"metric", "calibration", "summary"}
+
+
+class EvaluationProtocolPilotTests(unittest.TestCase):
+    def test_nested_feature_universe_is_structured_and_validated(self) -> None:
+        features = {
+            "feature_set": "DEG",
+            "feature_ranking_basis": "effect",
+            "k": 20,
+            "feature_universe_set": "HVG",
+            "feature_universe_k": 200,
+            "feature_universe_ranking": "control_variance",
+        }
+        v3_validate_feature_universe(
+            features, path=Path("example.yaml"), owner="protocol example"
+        )
+        incomplete = dict(features)
+        incomplete.pop("feature_universe_ranking")
+        with self.assertRaisesRegex(ValueError, "requires"):
+            v3_validate_feature_universe(
+                incomplete,
+                path=Path("example.yaml"),
+                owner="protocol example",
+            )
+        with self.assertRaisesRegex(ValueError, "exceeds"):
+            v3_validate_feature_universe(
+                {**features, "feature_universe_k": 10},
+                path=Path("example.yaml"),
+                owner="protocol example",
+            )
+
+    def test_turbognn_jaccard_protocols_encode_outer_hvg_universe(self) -> None:
+        pilot = (
+            Path(__file__).resolve().parents[1]
+        )
+        data = yaml.safe_load(
+            (pilot / "records" / "niBenchmarkingBiologicalKnowledgegraph2027.yaml")
+            .read_text()
+        )
+        protocols = {item["id"]: item for item in data["protocols"]}
+        for panel_size in (200, 500, 1000):
+            features = protocols[
+                f"top20_absolute_delta_jaccard_hvg{panel_size}"
+            ]["comparison_features"]
+            self.assertEqual(features["feature_universe_set"], "HVG")
+            self.assertEqual(features["feature_universe_k"], panel_size)
+            self.assertEqual(
+                features["feature_universe_ranking"], "control_variance"
+            )
+        with (pilot.parent / "data" / "protocols.csv").open(newline="") as handle:
+            rows = {
+                row["protocol_id"]: row
+                for row in csv.DictReader(handle)
+                if row["paper"] == "niBenchmarkingBiologicalKnowledgegraph2027"
+            }
+        for panel_size in (200, 500, 1000):
+            row = rows[
+                "niBenchmarkingBiologicalKnowledgegraph2027__"
+                f"top20_absolute_delta_jaccard_hvg{panel_size}"
+            ]
+            self.assertEqual(row["feature_universe_set"], "HVG")
+            self.assertEqual(row["feature_universe_k"], str(panel_size))
+            self.assertEqual(
+                row["feature_universe_ranking"], "control_variance"
+            )
+
+    def test_evidence_source_identity_matches_immutable_document(self) -> None:
+        document_hash = "a" * 64
+        work = SimpleNamespace(
+            doi="10.48550/arXiv.2603.17380",
+            url="https://arxiv.org/abs/2603.17380v3",
+            documents=(
+                {
+                    "sha256": document_hash,
+                    "source_url": "https://arxiv.org/pdf/2603.17380v3",
+                },
+            ),
+        )
+        literature = SimpleNamespace(work=lambda work_id: work)
+        validate_evidence_source_identity(
+            {
+                "id": "source",
+                "source_url": "https://doi.org/10.48550/arXiv.2603.17380",
+                "document_sha256": document_hash,
+            },
+            paper_work_id="lit_example",
+            literature=literature,
+            path=Path("example.yaml"),
+        )
+
+        with self.assertRaisesRegex(ValueError, "source_url identifies"):
+            validate_evidence_source_identity(
+                {
+                    "id": "wrong_source",
+                    "source_url": "https://doi.org/10.48550/arXiv.2506.08747",
+                    "document_sha256": document_hash,
+                },
+                paper_work_id="lit_example",
+                literature=literature,
+                path=Path("example.yaml"),
+            )
+
+    def test_evidence_document_must_belong_to_declared_source_work(self) -> None:
+        work = SimpleNamespace(
+            doi="10.1000/example",
+            url="https://doi.org/10.1000/example",
+            documents=(),
+        )
+        with self.assertRaisesRegex(ValueError, "does not belong"):
+            validate_evidence_source_identity(
+                {
+                    "id": "wrong_document",
+                    "source_url": "https://doi.org/10.1000/example",
+                    "document_sha256": "b" * 64,
+                },
+                paper_work_id="lit_example",
+                literature=SimpleNamespace(work=lambda work_id: work),
+                path=Path("example.yaml"),
+            )
+
+    def test_reviewed_atomic_removals_require_reporting_pipeline_replacements(self) -> None:
+        removed = APPROVED_PROTOCOL_REMOVALS["perturbhd.yaml"]
+        old_protocols = {protocol_id: {} for protocol_id in removed | {"mae_all"}}
+        new_protocols = {"mae_all": {}}
+        pipelines = {
+            f"{protocol_id}__reported": {"inputs": ["mae_all"]}
+            for protocol_id in removed
+        }
+        self.assertEqual(
+            audit_protocol_identifiers(
+                Path("perturbhd.yaml"),
+                old_protocols,
+                new_protocols,
+                pipelines,
+            ),
+            removed,
+        )
+        del pipelines["normalized_mae_all__reported"]
+        with self.assertRaisesRegex(ValueError, "not preserved"):
+            audit_protocol_identifiers(
+                Path("perturbhd.yaml"),
+                old_protocols,
+                new_protocols,
+                pipelines,
+            )
+
+    def test_unreviewed_protocol_identifier_changes_still_fail(self) -> None:
+        with self.assertRaisesRegex(ValueError, "protocol identifiers changed"):
+            audit_protocol_identifiers(
+                Path("example.yaml"),
+                {"expected": {}},
+                {},
+                {},
+            )
+
+    def test_documented_effect_steps_are_explicit_de_transitions(self) -> None:
+        base = {
+            "input_state": {"population": "PBULK"},
+            "steps": [],
+        }
+        self.assertFalse(has_explicit_de_transition(base))
+        for operation in ("subtract_reference", "other"):
+            block = {
+                **base,
+                "steps": [
+                    {
+                        "operation": operation,
+                        "details": "source-backed effect construction",
+                        "evidence": ["effect_code"],
+                    }
+                ],
+            }
+            self.assertTrue(has_explicit_de_transition(block))
+        self.assertFalse(
+            has_explicit_de_transition(
+                {
+                    **base,
+                    "steps": [
+                        {
+                            "operation": "other",
+                            "details": "",
+                            "evidence": [],
+                        }
+                    ],
+                }
+            )
+        )
+
+    def test_every_v3_protocol_passes_semantic_review(self) -> None:
+        pilot = (
+            Path(__file__).resolve().parents[1]
+        )
+        metrics, equivalences = v3_load_registries()
+        with (pilot / "code_evidence_verification.csv").open(
+            newline=""
+        ) as handle:
+            supported_code = {
+                row["evidence_id"]
+                for row in csv.DictReader(handle)
+                if row["status"] == "supported_by_pinned_range"
+            }
+        reviewed = []
+        for path in (pilot / "records").glob("*.yaml"):
+            data = yaml.safe_load(path.read_text())
+            citekey = data["paper"]["citekey"]
+            evidence = {item["id"]: item for item in data["evidence"]}
+            pipelines = data.get("reporting_pipelines", [])
+            for protocol in data["protocols"]:
+                reviewed.append(
+                    review_v3_protocol(
+                        citekey=citekey,
+                        protocol=protocol,
+                        evidence=evidence,
+                        pipelines=pipelines,
+                        metrics=metrics,
+                        equivalences=equivalences,
+                        supported_code=supported_code,
+                    )
+                )
+        self.assertEqual(len(reviewed), 1192)
+        self.assertEqual(
+            [row for row in reviewed if row["semantic_review_status"] != "pass"],
+            [],
+        )
+
+    def test_every_source_record_uses_v3_entities(self) -> None:
+        data_dir = (
+            Path(__file__).resolve().parents[1]
+            / "records"
+        )
+        forbidden = {
+            "population",
+            "centering",
+            "feature_set",
+            "feature_k",
+            "space",
+            "weighting",
+            "de_object",
+            "de_evidence",
+            "de_calling",
+            "post_metric_steps",
+            "post_metric_status",
+        }
+        for path in data_dir.glob("*.yaml"):
+            data = yaml.safe_load(path.read_text())
+            self.assertIn(data["paper"]["record_type"], {"paper", "challenge"})
+            self.assertNotIn("normalization", data)
+            self.assertNotIn("summaries", data)
+            local_protocol_ids = {item["id"] for item in data["protocols"]}
+            for protocol in data["protocols"]:
+                self.assertFalse(forbidden & set(protocol), (path, protocol["id"]))
+                self.assertIn("observed_representation", protocol)
+                self.assertIn("predicted_representation", protocol)
+                self.assertIn(
+                    protocol["code_review"]["outcome"],
+                    {"code_evidence_linked", "no_verifiable_code"},
+                )
+            for pipeline in data.get("reporting_pipelines", []):
+                self.assertTrue(set(pipeline["inputs"]) <= local_protocol_ids)
+
+    def test_every_differential_expression_protocol_defines_its_evidence(self) -> None:
+        data_dir = (
+            Path(__file__).resolve().parents[1]
+            / "records"
+        )
+        missing = []
+        for path in data_dir.glob("*.yaml"):
+            data = yaml.safe_load(path.read_text())
+            for protocol in data["protocols"]:
+                if (
+                    protocol["metric_family"] == "differential_expression"
+                    and "de_definition" not in protocol
+                ):
+                    missing.append((path.name, protocol["id"]))
+        self.assertEqual(missing, [])
+
+    def test_metric_registry_controls_every_protocol_pair(self) -> None:
+        metrics, equivalences = v3_load_registries()
+        data_dir = (
+            Path(__file__).resolve().parents[1]
+            / "records"
+        )
+        for path in data_dir.glob("*.yaml"):
+            data = yaml.safe_load(path.read_text())
+            for protocol in data["protocols"]:
+                metric = metrics[protocol["metric_canonical"]]
+                family = protocol["ranking_equivalence_family"]
+                self.assertIn(family, equivalences)
+                self.assertIn(
+                    family,
+                    metric["allowed_ranking_equivalence_families"],
+                    (path, protocol["id"]),
+                )
+
+    def test_reference_basis_is_controlled_and_preserves_details(self) -> None:
+        self.assertEqual(
+            reference_basis({"centering": "uncentered"}),
+            "none",
+        )
+        self.assertEqual(
+            reference_basis(
+                {
+                    "centering": "control-centered",
+                    "reference_details": "matched non-targeting controls",
+                }
+            ),
+            "control",
+        )
+        self.assertEqual(
+            reference_basis(
+                {
+                    "centering": "pert-centered",
+                    "reference_details": "mean of training perturbations",
+                }
+            ),
+            "training_perturbations",
+        )
+        self.assertEqual(
+            reference_basis(
+                {
+                    "centering": "other",
+                    "reference_basis": "component_perturbations",
+                    "reference_details": "additive A and B response",
+                }
+            ),
+            "component_perturbations",
+        )
+
+    def test_metric_family_tracks_evaluated_object(self) -> None:
+        self.assertEqual(metric_family({"population": "PBULK"}), "centroid")
+        self.assertEqual(
+            metric_family({"population": "VAR"}), "marginal_distribution"
+        )
+        self.assertEqual(
+            metric_family(
+                {"population": "SC", "metric_family": "marginal_distribution"}
+            ),
+            "marginal_distribution",
+        )
+        self.assertEqual(
+            metric_family(
+                {"population": "SC", "metric_family": "joint_distribution"}
+            ),
+            "joint_distribution",
+        )
+
+    def test_single_cell_protocol_requires_distribution_family(self) -> None:
+        with self.assertRaisesRegex(ValueError, "requires metric_family"):
+            validate_protocol(
+                {
+                    "id": "wasserstein",
+                    "contexts": ["example"],
+                    "population": "SC",
+                    "centering": "uncentered",
+                    "feature_set": "All",
+                    "space": "GEX",
+                    "metric_reported": "Wasserstein",
+                    "metric_canonical": "wasserstein",
+                    "ranking_equivalence_family": "wasserstein",
+                    "post_metric_status": "not_applicable",
+                    "evidence": ["metric"],
+                    "confidence": "explicit",
+                },
+                path=Path("example.yaml"),
+                context_ids={"example"},
+                evidence_ids={"metric"},
+            )
+
+    def test_distribution_metrics_are_classified_by_construction(self) -> None:
+        data_dir = (
+            Path(__file__).resolve().parents[1]
+            / "records"
+        )
+
+        def protocol(file_name: str, protocol_id: str) -> dict[str, object]:
+            data = yaml.safe_load((data_dir / file_name).read_text())
+            return next(item for item in data["protocols"] if item["id"] == protocol_id)
+
+        expected = {
+            ("cpa.yaml", "gene_wise_wasserstein_all_cpa"): "marginal_distribution",
+            ("weiBenchmarkingAlgorithmsGeneralizable2025.yaml", "kl_all"): "marginal_distribution",
+            ("scLambda.yaml", "wasserstein_hvg5000"): "joint_distribution",
+            ("condOT.yaml", "mmd_rbf_top50_markers"): "joint_distribution",
+        }
+        for (file_name, protocol_id), family in expected.items():
+            with self.subTest(protocol_id=protocol_id):
+                self.assertEqual(protocol(file_name, protocol_id)["metric_family"], family)
+
+        cellflow_energy = protocol("cellflow.yaml", "reported_energy_pca30")
+        self.assertEqual(cellflow_energy["metric_family"], "centroid")
+        self.assertEqual(
+            cellflow_energy["observed_representation"]["output"]["population"],
+            "PBULK",
+        )
+        self.assertEqual(
+            cellflow_energy["metric_canonical"], "squared_euclidean_between_means"
+        )
+        self.assertEqual(cellflow_energy["ranking_equivalence_family"], "squared-error")
+
+        pertdiff_energy = protocol(
+            "songPertDiffBenchBenchmarkingDiffusion2026.yaml",
+            "reported_energy_distance",
+        )
+        self.assertEqual(
+            pertdiff_energy["metric_canonical"], "energy_distance"
+        )
+        self.assertEqual(
+            pertdiff_energy["ranking_equivalence_family"],
+            "energy-distance",
+        )
+        self.assertEqual(pertdiff_energy["confidence"], "explicit")
+        self.assertIn("implementation bug", pertdiff_energy["details"])
+
+    def test_challenge_extensions_preserve_ranking_relevant_constructions(self) -> None:
+        data_dir = (
+            Path(__file__).resolve().parents[1]
+            / "records"
+        )
+
+        myllia = yaml.safe_load(
+            (data_dir / "mylliaEchoesSilencedGenes2026.yaml").read_text()
+        )
+        protocols = {item["id"]: item for item in myllia["protocols"]}
+        pooled_cosine = protocols["pooled_weighted_cosine"]
+        self.assertEqual(
+            pooled_cosine["feature_weighting"]["weighting"], "continuous"
+        )
+        self.assertEqual(
+            pooled_cosine["cross_perturbation_group"], "pooled_response"
+        )
+        self.assertNotIn("cross_perturbation_method", pooled_cosine)
+        self.assertEqual(
+            pooled_cosine["feature_weighting"]["data"], "observed+predicted"
+        )
+
+        immunotherapy = yaml.safe_load(
+            (data_dir / "zhangCommunityMachineLearning2026.yaml").read_text()
+        )
+        immunotherapy_protocols = {
+            item["id"]: item for item in immunotherapy["protocols"]
+        }
+        self.assertEqual(len(immunotherapy_protocols), 6)
+        ranking_auc = immunotherapy_protocols["icb_ranking_auc_filtered"]
+        self.assertEqual(
+            ranking_auc["cross_perturbation_group"], "hit_retrieval"
+        )
+        self.assertEqual(
+            ranking_auc["cross_perturbation_method"],
+            "perturbation_hit_retrieval",
+        )
+        self.assertEqual(
+            ranking_auc["metric_canonical"], "top_prefix_overlap_auc"
+        )
+
+        vcc2026 = yaml.safe_load((data_dir / "VirtualCellChallenge.yaml").read_text())
+        self.assertEqual(len(vcc2026["protocols"]), 6)
+        mse = next(
+            item
+            for item in vcc2026["protocols"]
+            if item["id"] == "expression_mse_sampling_corrected_ratio"
+        )
+        self.assertEqual(
+            mse["metric_canonical"], "sampling_corrected_panel_mse_ratio"
+        )
+        self.assertNotEqual(mse["ranking_equivalence_family"], "squared-error")
+        self.assertEqual(mse["cross_perturbation_group"], "pooled_response")
+        self.assertNotIn("cross_perturbation_method", mse)
+        self.assertEqual(mse["reference_population"], "control")
+        self.assertTrue(
+            all(
+                protocol["code_review"]["outcome"] == "code_evidence_linked"
+                for protocol in vcc2026["protocols"]
+            )
+        )
+        de_protocol = next(
+            item
+            for item in vcc2026["protocols"]
+            if item["id"] == "de_significant_set_jaccard"
+        )
+        self.assertEqual(
+            de_protocol["observed_representation"]["steps"][0]["target"]["value"],
+            1_000_000,
+        )
+        self.assertEqual(de_protocol["de_definition"]["method"], "wilcoxon_rank_sum")
+        self.assertEqual(
+            de_protocol["de_definition"]["multiple_testing"],
+            "benjamini_hochberg",
+        )
+
+    def test_resolved_code_audits_are_encoded(self) -> None:
+        data_dir = (
+            Path(__file__).resolve().parents[1]
+            / "records"
+        )
+
+        artemis = yaml.safe_load((data_dir / "artemis.yaml").read_text())
+        artemis_protocol = artemis["protocols"][0]
+        self.assertEqual(artemis_protocol["metric_family"], "joint_distribution")
+        self.assertEqual(
+            artemis_protocol["code_review"]["outcome"], "code_evidence_linked"
+        )
+        self.assertEqual(
+            artemis_protocol["observed_representation"]["input_state"]["expression_scale"],
+            "log_expression",
+        )
+        self.assertEqual(artemis_protocol["predicted_representation"]["steps"], [])
+        self.assertEqual(artemis["reporting_pipelines"][0]["status"], "encoded")
+
+        sams_vae = yaml.safe_load((data_dir / "samsVAE.yaml").read_text())
+        self.assertTrue(
+            all(
+                protocol["code_review"]["outcome"] == "code_evidence_linked"
+                for protocol in sams_vae["protocols"]
+            )
+        )
+        self.assertTrue(
+            all(
+                protocol["cross_perturbation_group"] == "pooled_response"
+                for protocol in sams_vae["protocols"]
+            )
+        )
+        self.assertTrue(
+            all(pipeline["status"] == "encoded" for pipeline in sams_vae["reporting_pipelines"])
+        )
+
+        scgen = yaml.safe_load((data_dir / "scGen.yaml").read_text())
+        self.assertTrue(
+            all(
+                protocol["observed_representation"]["input_state"]["population"] == "SC"
+                and protocol["observed_representation"]["steps"][0]["operation"]
+                == "mean_expression_across_cells"
+                and protocol["observed_representation"]["output"]["population"]
+                == "PBULK"
+                and protocol["predicted_representation"]["input_state"]["population"]
+                == "SC"
+                and protocol["predicted_representation"]["output"]["population"]
+                == "PBULK"
+                and protocol["code_review"]["outcome"] == "code_evidence_linked"
+                for protocol in scgen["protocols"]
+            )
+        )
+        self.assertEqual(
+            scgen["protocols"][1]["comparison_features"]["de_definition"]["method"],
+            "wilcoxon_rank_sum",
+        )
+
+        scdca = yaml.safe_load((data_dir / "scDCA.yaml").read_text())
+        scdca_protocol = scdca["protocols"][0]
+        self.assertEqual(scdca_protocol["metric_canonical"], "r2")
+        self.assertEqual(scdca_protocol["reference_population"], "control")
+        self.assertEqual(
+            scdca_protocol["comparison_features"]["de_definition"]["reference_population"],
+            "control",
+        )
+        self.assertEqual(scdca["reporting_pipelines"][0]["status"], "unresolved")
+        self.assertEqual(scdca["reporting_pipelines"][0]["steps"], [])
+
+        myllia = yaml.safe_load(
+            (data_dir / "mylliaEchoesSilencedGenes2026.yaml").read_text()
+        )
+        self.assertTrue(
+            all(
+                protocol["observed_representation"]["input_state"]["population"]
+                == "DE"
+                and protocol["observed_representation"]["steps"] == []
+                and protocol["predicted_representation"]["steps"] == []
+                and protocol["code_review"]["outcome"] == "no_verifiable_code"
+                and "Kaggle" in protocol["code_review"]["details"]
+                for protocol in myllia["protocols"]
+            )
+        )
+        self.assertIn(
+            "x/0.2",
+            myllia["protocols"][1]["feature_weighting"]["transform"],
+        )
+        self.assertIn(
+            "overview says 0.3",
+            myllia["protocols"][1]["feature_weighting"]["transform"],
+        )
+
+        mvcbench = yaml.safe_load(
+            (data_dir / "liMVCBenchMultimodalBenchmark2026.yaml").read_text()
+        )
+        mvc_protocols = {item["id"]: item for item in mvcbench["protocols"]}
+        for protocol_id in ("deg_pcc", "deg_rmse"):
+            protocol = mvc_protocols[protocol_id]
+            self.assertEqual(protocol["observed_representation"]["steps"], [])
+            self.assertEqual(protocol["reference_population"], "none")
+            self.assertEqual(
+                protocol["code_review"]["outcome"], "code_evidence_linked"
+            )
+        for protocol_id in ("deg_rmse", "systema_rmse"):
+            self.assertEqual(
+                mvc_protocols[protocol_id]["ranking_equivalence_family"],
+                "mean-per-perturbation-rmse",
+            )
+        self.assertEqual(
+            mvc_protocols["direction_acc"]["observed_representation"]["input_state"]["population"],
+            "PBULK",
+        )
+        self.assertEqual(
+            mvc_protocols["direction_acc"]["code_review"]["outcome"],
+            "no_verifiable_code",
+        )
+
+        scdrp = yaml.safe_load(
+            (data_dir / "sunSinglecellDisentangledRepresentations2026.yaml").read_text()
+        )
+        scdrp_protocol = scdrp["protocols"][0]
+        self.assertEqual(scdrp_protocol["metric_canonical"], "pearson")
+        self.assertNotIn("cross_perturbation_group", scdrp_protocol)
+        self.assertEqual(
+            scdrp_protocol["observed_representation"]["input_state"]["population"],
+            "SC",
+        )
+        self.assertEqual(
+            scdrp_protocol["predicted_representation"]["steps"][0]["operation"],
+            "other",
+        )
+        self.assertEqual(
+            scdrp_protocol["code_review"]["outcome"], "no_verifiable_code"
+        )
+        self.assertIn("no Figure 6", scdrp_protocol["code_review"]["details"])
+
+        geosinkhorn = yaml.safe_load(
+            (data_dir / "xuGeoSinkhornFlowGeometryAware2026.yaml").read_text()
+        )
+        self.assertEqual(geosinkhorn["protocols"], [])
+        self.assertTrue(
+            all(
+                evidence["source_url"]
+                == "https://www.biorxiv.org/content/10.64898/2026.10.16.759724v1"
+                for evidence in geosinkhorn["evidence"]
+            )
+        )
+
+        gpo = yaml.safe_load((data_dir / "baekGPOVAE2025.yaml").read_text())
+        self.assertTrue(
+            all(
+                protocol["observed_representation"]["input_state"]["population"]
+                == "SC"
+                and protocol["observed_representation"]["steps"][0]["target"]["value"]
+                == 10_000
+                and protocol["code_review"]["outcome"] == "code_evidence_linked"
+                for protocol in gpo["protocols"]
+            )
+        )
+        self.assertEqual(gpo["protocols"][2]["de_definition"]["evaluated_object"], "top_k_set")
+
+        cradle = yaml.safe_load((data_dir / "cradleVAE.yaml").read_text())
+        self.assertTrue(
+            all(
+                protocol["metric_family"] == "differential_expression"
+                and "de_definition" in protocol
+                and protocol["confidence"] == "code_backed"
+                for protocol in cradle["protocols"]
+            )
+        )
+        cradle_pipelines = {item["id"]: item for item in cradle["reporting_pipelines"]}
+        self.assertEqual(
+            cradle_pipelines["jaccard_top50_de__reported"]["steps"][0]["unit"],
+            "perturbation",
+        )
+
+        garm = yaml.safe_load((data_dir / "garm.yaml").read_text())
+        self.assertTrue(
+            all(
+                protocol["predicted_representation"]["input_state"]["population"]
+                == "PBULK"
+                and protocol["predicted_representation"]["steps"] == []
+                and protocol["confidence"] == "code_backed"
+                for protocol in garm["protocols"]
+            )
+        )
+        self.assertEqual(garm["reporting_pipelines"][0]["steps"][0]["unit"], "perturbation")
+
+        perturbvae = yaml.safe_load((data_dir / "perturbVAE.yaml").read_text())
+        perturbvae_protocols = {item["id"]: item for item in perturbvae["protocols"]}
+        self.assertEqual(
+            perturbvae_protocols["rmse_all"]["ranking_equivalence_family"],
+            "mean-per-perturbation-rmse",
+        )
+        self.assertEqual(
+            perturbvae_protocols["regression_r2_all"]["ranking_equivalence_family"],
+            "squared-pearson",
+        )
+        self.assertTrue(
+            all(pipeline["status"] == "encoded" for pipeline in perturbvae["reporting_pipelines"])
+        )
+
+        presage = yaml.safe_load((data_dir / "presage.yaml").read_text())
+        presage_protocols = {item["id"]: item for item in presage["protocols"]}
+        self.assertTrue(
+            all(
+                protocol["code_review"]["outcome"] == "code_evidence_linked"
+                for protocol in presage_protocols.values()
+            )
+        )
+        self.assertEqual(
+            presage_protocols["phenocopy_recall_at_10"]["predicted_representation"]["input_state"]["population"],
+            "PBULK",
+        )
+        self.assertIn(
+            "training-observed",
+            presage_protocols["gene_set_upregulation_auroc"]["hit_truth_threshold"],
+        )
+
+        sherlock = yaml.safe_load((data_dir / "sherlock.yaml").read_text())
+        sherlock_protocol = sherlock["protocols"][0]
+        self.assertEqual(
+            sherlock_protocol["observed_representation"]["steps"][0]["target"]["value"],
+            10_000,
+        )
+        self.assertEqual(
+            sherlock_protocol["predicted_representation"]["steps"][0]["operation"],
+            "other",
+        )
+        self.assertEqual(
+            sherlock_protocol["code_review"]["outcome"], "code_evidence_linked"
+        )
+        self.assertEqual(sherlock_protocol["cross_perturbation_group"], "pooled_response")
+        self.assertNotIn("top_k", sherlock_protocol["de_definition"])
+
+        perturbhd = yaml.safe_load((data_dir / "perturbhd.yaml").read_text())
+        perturbhd_protocols = {
+            item["id"]: item for item in perturbhd["protocols"]
+        }
+        self.assertEqual(len(perturbhd_protocols), 10)
+        self.assertFalse(
+            any(protocol_id.startswith("normalized_") for protocol_id in perturbhd_protocols)
+        )
+        for pipeline in perturbhd["reporting_pipelines"]:
+            if pipeline["id"].startswith("normalized_"):
+                self.assertFalse(pipeline["inputs"][0].startswith("normalized_"))
+        raw = perturbhd_protocols["mae_all"]
+        self.assertEqual(
+            raw["predicted_representation"]["input_state"]["population"],
+            "PBULK",
+        )
+        systema = perturbhd_protocols["systema_pearson_all"]
+        self.assertEqual(
+            [step["reference_population"] for step in systema["observed_representation"]["steps"] if step["operation"] == "subtract_reference"],
+            ["control", "training_perturbations"],
+        )
+        discovery = perturbhd_protocols["hit_prioritization_recall_budget_5pct"]
+        discovery_observed_steps = discovery["observed_representation"]["steps"]
+        self.assertLess(
+            next(i for i, step in enumerate(discovery_observed_steps) if step["operation"] == "embed"),
+            next(i for i, step in enumerate(discovery_observed_steps) if step["operation"] == "mean_expression_across_cells"),
+        )
+        self.assertEqual(
+            [step["target_space"] for step in discovery["predicted_representation"]["steps"]],
+            ["PCA", "BIO"],
+        )
+        self.assertIn("max(1, floor(0.02 * n_test))", discovery["hit_truth_threshold"])
+
+        scbig = yaml.safe_load((data_dir / "scBIG.yaml").read_text())
+        scbig_protocols = {item["id"]: item for item in scbig["protocols"]}
+        for protocol_id in ("mse", "mae"):
+            protocol = scbig_protocols[protocol_id]
+            self.assertEqual(
+                protocol["observed_representation"]["output"]["population"],
+                "PBULK",
+            )
+            self.assertEqual(protocol["confidence"], "code_backed")
+            self.assertIn("mse_mae_implementation_code", protocol["evidence"])
+
+        sccbgm = yaml.safe_load((data_dir / "scCBGM.yaml").read_text())
+        sinkhorn = next(
+            item
+            for item in sccbgm["protocols"]
+            if item["id"] == "relative_sinkhorn_divergence"
+        )
+        self.assertEqual(sinkhorn["confidence"], "code_backed")
+        self.assertIn("epsilon at 0.1", sinkhorn["details"])
+
+        pertmind = yaml.safe_load((data_dir / "pertMind.yaml").read_text())
+        for pipeline in pertmind["reporting_pipelines"]:
+            self.assertEqual(
+                pipeline["status"], "not_publicly_documented"
+            )
+
+        cellpb = yaml.safe_load(
+            (data_dir / "liBenchmarkingAIModels2025.yaml").read_text()
+        )
+        for pipeline in cellpb["reporting_pipelines"]:
+            self.assertEqual(pipeline["steps"][0]["unit"], "perturbation")
+            self.assertEqual(pipeline["steps"][0]["function"], "mean")
+
+    def test_evidence_requires_immutable_or_explicit_external_provenance(self) -> None:
+        validate_evidence(
+            {
+                "id": "code",
+                "source_type": "code",
+                "excerpt": "value = metric(x, y)",
+                "interpretation": "The metric is executed.",
+                "repo_url": "https://github.com/example/repo",
+                "commit": "a" * 40,
+                "file_path": "metric.py",
+                "permalink": f"https://github.com/example/repo/blob/{'a' * 40}/metric.py#L1",
+            },
+            path=Path("example.yaml"),
+        )
+        validate_evidence(
+            {
+                "id": "external",
+                "source_type": "supplement",
+                "source_url": "https://example.org/source.xlsx",
+                "locator": "sheet 1",
+                "external_only_reason": "Not yet represented by a canonical document.",
+                "excerpt": "Metric values",
+                "interpretation": "The sheet reports metric values.",
+            },
+            path=Path("example.yaml"),
+        )
+        with self.assertRaisesRegex(ValueError, "canonical document hash"):
+            validate_evidence(
+                {
+                    "id": "floating",
+                    "source_type": "paper",
+                    "source_url": "https://example.org/paper",
+                    "locator": "Methods",
+                    "excerpt": "Metric values",
+                    "interpretation": "The paper reports metric values.",
+                },
+                path=Path("example.yaml"),
+            )
+
+    def test_primeflow_pca_rows_follow_released_code(self) -> None:
+        data_dir = (
+            Path(__file__).resolve().parents[1]
+            / "records"
+        )
+        data = yaml.safe_load((data_dir / "primeflow.yaml").read_text())
+        protocols = {item["id"]: item for item in data["protocols"]}
+        for protocol_id in ("pb_energy_pca", "pb_rank_energy_pca"):
+            with self.subTest(protocol_id=protocol_id):
+                protocol = protocols[protocol_id]
+                self.assertEqual(protocol["confidence"], "code_backed")
+                embed = next(
+                    step
+                    for step in protocol["observed_representation"]["steps"]
+                    if step["operation"] == "embed"
+                )
+                self.assertIn("100 PCs", embed["method"])
+                self.assertIn("manuscript reports 30 PCs", embed["method"])
+
+    def test_primeflow_h1_rows_use_documented_dated_cell_eval_proxy(self) -> None:
+        data_dir = (
+            Path(__file__).resolve().parents[1]
+            / "records"
+        )
+        data = yaml.safe_load((data_dir / "primeflow.yaml").read_text())
+        evidence = {item["id"]: item for item in data["evidence"]}
+        self.assertEqual(
+            evidence["cell_eval_v070_version"]["commit"],
+            "2db6b9c65498c2e801cc1cf96f2e42e65e7b5016",
+        )
+        protocols = {item["id"]: item for item in data["protocols"]}
+        for protocol_id in (
+            "vcc_des",
+            "vcc_pds_l1",
+            "vcc_mae",
+            "vcc_pearson_delta",
+            "vcc_spearman_lfc",
+            "vcc_auprc",
+            "vcc_spearman_effect_size",
+        ):
+            with self.subTest(protocol_id=protocol_id):
+                self.assertEqual(protocols[protocol_id]["confidence"], "inferred")
+                self.assertIn(
+                    "cell_eval_v070_version", protocols[protocol_id]["evidence"]
+                )
+        self.assertEqual(protocols["vcc_auprc"]["metric_canonical"], "average_precision")
+
+    def test_scdisentangle_source_tables_resolve_metric_shape_not_closed_code(self) -> None:
+        data_dir = (
+            Path(__file__).resolve().parents[1]
+            / "records"
+        )
+        data = yaml.safe_load(
+            (data_dir / "mejjadScDisentangleSequentialDisentanglement2026.yaml").read_text()
+        )
+        protocols = {item["id"]: item for item in data["protocols"]}
+        wasserstein = protocols["wasserstein_topk_de"]
+        self.assertEqual(wasserstein["metric_family"], "marginal_distribution")
+        pipelines = {item["id"]: item for item in data["reporting_pipelines"]}
+        self.assertEqual(
+            pipelines["wasserstein_topk_de__reported"]["status"], "unresolved"
+        )
+
+        mae_accuracy = protocols["norman_mae_accuracy"]
+        self.assertEqual(mae_accuracy["metric_canonical"], "retrieval_top1_accuracy_mae")
+        self.assertEqual(mae_accuracy["cross_perturbation_method"], "observed_query_rank")
+        self.assertEqual(
+            pipelines["norman_mae_accuracy__reported"]["steps"][0]["function"],
+            "mean",
+        )
+
+    def test_scarchon_marks_current_pertpy_proxy_as_inferred(self) -> None:
+        data_dir = (
+            Path(__file__).resolve().parents[1]
+            / "records"
+        )
+        data = yaml.safe_load((data_dir / "scArchon.yaml").read_text())
+        evidence = {item["id"]: item for item in data["evidence"]}
+        self.assertEqual(
+            evidence["pertpy_current_t_test"]["commit"],
+            "f7438c140ff8c21708d66a0292a807ea8441308a",
+        )
+        protocols = {item["id"]: item for item in data["protocols"]}
+        self.assertEqual(protocols["t_test_all"]["confidence"], "inferred")
+        self.assertIn("absolute gene-wise", protocols["t_test_all"]["details"])
+        self.assertIn(
+            "exact installed Pertpy revision remains unavailable",
+            protocols["t_test_all"]["details"],
+        )
+
+    def test_dataset_aliases_resolve_without_merging_distinct_screens(self) -> None:
+        identifier_map = load_dataset_identifier_map()
+        expected = {
+            "adamson": "adamson2016",
+            "adamson_upr_corrected": "adamson2016",
+            "norman": "norman2019",
+            "norman19": "norman2019",
+            "norman_crispra": "norman2019",
+            "kang2018": "kang2018_pbmc_ifnb",
+            "kang_pbmc": "kang2018_pbmc_ifnb",
+            "kang_cross_cell": "kang2018_pbmc_ifnb",
+            "kang_cross_patient": "kang2018_pbmc_ifnb",
+            "replogle_exp6": "replogle2020_cholesterol_dna_repair_combinations",
+            "replogle_exp7": "replogle2020_crispri_multiplexing",
+            "replogle_exp8": "replogle2020_crispra_multiplexing",
+            "replogle_rpe1": "replogle_rpe1_essential",
+            "replogle22k562": "replogle_k562_essential",
+            "parse_10m_pbmc_cytokine": "pbmc_cytokines",
+            "sciplex3": "srivatsan_sciplex3",
+            "sciplex3_a549": "sciplex_a549",
+            "sciplex3_k562": "sciplex_k562",
+            "sciplex3_mcf7": "sciplex_mcf7",
+        }
+        for reported, canonical in expected.items():
+            with self.subTest(reported=reported):
+                self.assertEqual(
+                    resolve_dataset_identifier(reported, identifier_map)["canonical"],
+                    canonical,
+                )
+
+        for canonical in (
+            "replogle_k562_essential",
+            "replogle_k562_gwps",
+            "replogle2020_cholesterol_dna_repair_combinations",
+            "replogle2020_crispri_multiplexing",
+            "replogle2020_crispra_multiplexing",
+            "kang2018_pbmc_ifnb",
+        ):
+            with self.subTest(canonical=canonical):
+                self.assertEqual(
+                    resolve_dataset_identifier(canonical, identifier_map)["canonical"],
+                    canonical,
+                )
+
+    def test_dataset_identifiers_form_a_controlled_vocabulary(self) -> None:
+        registered = set(load_dataset_identifier_map())
+        provisional = load_provisional_dataset_ids()
+        self.assertFalse(registered & provisional)
+
+        controlled = registered | provisional
+        validate_context(
+            {
+                "id": "registered",
+                "datasets": ["norman2019"],
+                "perturbation_modality": "single_gene",
+                "generalization_target": "unseen_perturbation",
+                "evidence": ["metric"],
+            },
+            path=Path("example.yaml"),
+            dataset_ids=controlled,
+        )
+        validate_context(
+            {
+                "id": "provisional",
+                "datasets": ["afriat"],
+                "perturbation_modality": "other",
+                "generalization_target": "unseen_context",
+                "evidence": ["metric"],
+            },
+            path=Path("example.yaml"),
+            dataset_ids=controlled,
+        )
+        with self.assertRaisesRegex(ValueError, "outside the controlled vocabulary"):
+            validate_context(
+                {
+                    "id": "unknown",
+                    "datasets": ["brand_new_unregistered_dataset"],
+                    "perturbation_modality": "other",
+                    "generalization_target": "unseen_context",
+                    "evidence": ["metric"],
+                },
+                path=Path("example.yaml"),
+                dataset_ids=controlled,
+            )
+
+    def test_generic_replogle_k562_labels_are_resolved_paper_by_paper(self) -> None:
+        data_dir = (
+            Path(__file__).resolve().parents[1]
+            / "records"
+        )
+        expected_contexts = {
+            "liBenchmarkingAIModels2025.yaml": "replogle_k562_unseen_gene",
+            "prescribe.yaml": "k562_unseen_gene",
+            "x-pert.yaml": "k562_unseen_gene",
+        }
+        for file_name, context_id in expected_contexts.items():
+            with self.subTest(file_name=file_name):
+                data = yaml.safe_load((data_dir / file_name).read_text())
+                context = next(
+                    item for item in data["contexts"] if item["id"] == context_id
+                )
+                self.assertEqual(context["datasets"], ["replogle_k562_essential"])
+                evidence_text = " ".join(
+                    str(item.get("excerpt", "")) for item in data["evidence"]
+                )
+                self.assertIn("Replogle2022_K562", evidence_text)
+
+    def test_control_reference_variants_collapse_only_in_visible_matrix(self) -> None:
+        base = {
+            "feature_set": "DEG-significance",
+            "feature_k": 50,
+            "ranking_equivalence_family": "pooled-pearson",
+            "population": "DE",
+            "space": "GEX",
+        }
+
+        self.assertEqual(
+            matrix_column({**base, "centering": "control-ratio"}),
+            matrix_column({**base, "centering": "control-centered"}),
+        )
+
+    def test_all_feature_set_never_receives_a_top_k_bin(self) -> None:
+        protocol = {
+            "feature_set": "All",
+            "feature_k": 8561,
+            "centering": "control-centered",
+            "ranking_equivalence_family": "class-recall",
+            "population": "DE",
+            "space": "GEX",
+            "de_object": "class",
+            "de_evidence": "mixed",
+            "de_calling": "threshold",
+        }
+        self.assertEqual(
+            matrix_column(protocol),
+            "class-recall | DE | control-centered | All | GEX | "
+            "object:class | evidence:mixed | calling:threshold",
+        )
+
+    def test_nondefault_evaluation_sampling_is_visible(self) -> None:
+        base = {
+            "feature_set": "All",
+            "centering": "control-centered",
+            "ranking_equivalence_family": "class-recall",
+            "population": "DE",
+            "space": "GEX",
+            "de_object": "class",
+            "de_evidence": "mixed",
+            "de_calling": "threshold",
+        }
+        self.assertNotIn(
+            "sampling:",
+            matrix_column({**base, "evaluation_sampling": "all_pairs"}),
+        )
+        self.assertIn(
+            "sampling:non_de_downsampled",
+            matrix_column(
+                {**base, "evaluation_sampling": "non_de_downsampled"}
+            ),
+        )
+
+    def test_feature_weighting_defaults_to_uniform(self) -> None:
+        protocol = {
+            "id": "mse",
+            "contexts": ["example"],
+            "population": "PBULK",
+            "centering": "uncentered",
+            "feature_set": "All",
+            "space": "GEX",
+            "metric_reported": "MSE",
+            "metric_canonical": "mse",
+            "ranking_equivalence_family": "squared-error",
+            "post_metric_status": "not_applicable",
+            "evidence": ["metric"],
+            "confidence": "explicit",
+        }
+        validate_protocol(
+            protocol,
+            path=Path("example.yaml"),
+            context_ids={"example"},
+            evidence_ids={"metric"},
+        )
+        with self.assertRaisesRegex(ValueError, "invalid feature weighting"):
+            validate_protocol(
+                {**protocol, "weighting": "none"},
+                path=Path("example.yaml"),
+                context_ids={"example"},
+                evidence_ids={"metric"},
+            )
+
+    def test_cross_perturbation_taxonomy_is_visible_in_matrix_column(self) -> None:
+        self.assertEqual(
+            matrix_column(
+                {
+                    "feature_set": "HVG",
+                    "feature_k": 2000,
+                    "centering": "control-logfc",
+                    "ranking_equivalence_family": "adjusted-rand-index",
+                    "population": "PBULK",
+                    "space": "GEX",
+                    "cross_perturbation_group": "relational_structure",
+                    "cross_perturbation_method": "cluster_agreement",
+                }
+            ),
+            "adjusted-rand-index | PBULK | control-centered | HVG-K>1000 | GEX | "
+            "cross:relational_structure:cluster_agreement",
+        )
+
+    def test_hit_retrieval_taxonomy_is_visible_in_matrix_column(self) -> None:
+        self.assertEqual(
+            matrix_column(
+                {
+                    "feature_set": "Curated",
+                    "centering": "control-centered",
+                    "ranking_equivalence_family": "recall-at-budget",
+                    "population": "PBULK",
+                    "space": "BIO",
+                    "cross_perturbation_group": "hit_retrieval",
+                    "cross_perturbation_method": "hit_ranking",
+                    "hit_target": "gene_set_upregulation",
+                }
+            ),
+            "recall-at-budget | PBULK | control-centered | Curated | BIO | "
+            "cross:hit_retrieval:hit_ranking | target:gene_set_upregulation",
+        )
+
+    def test_error_variants_use_mse_and_mae_in_visible_matrix(self) -> None:
+        base = {
+            "feature_set": "All",
+            "centering": "uncentered",
+            "population": "PBULK",
+            "space": "GEX",
+        }
+
+        for family in (
+            "l2-distance",
+            "mean-per-perturbation-rmse",
+            "pooled-squared-error",
+            "squared-error",
+        ):
+            with self.subTest(family=family):
+                self.assertEqual(
+                    matrix_column({**base, "ranking_equivalence_family": family}),
+                    "MSE | PBULK | uncentered | All | GEX",
+                )
+
+        self.assertEqual(
+            matrix_column({**base, "ranking_equivalence_family": "absolute-error"}),
+            "MAE | PBULK | uncentered | All | GEX",
+        )
+
+    def test_mean_and_variance_population_summaries_remain_distinct(self) -> None:
+        base = {
+            "feature_set": "HVG",
+            "feature_k": 2000,
+            "centering": "uncentered",
+            "space": "GEX",
+            "ranking_equivalence_family": "squared-pearson",
+        }
+
+        self.assertEqual(
+            matrix_column({**base, "population": "PBULK"}),
+            "squared-pearson | PBULK | uncentered | HVG-K>1000 | GEX",
+        )
+        self.assertEqual(
+            matrix_column({**base, "population": "VAR"}),
+            "squared-pearson | VAR | uncentered | HVG-K>1000 | GEX",
+        )
+
+    def test_cytokine_and_other_are_valid_perturbation_modalities(self) -> None:
+        for modality in ("cytokine", "other"):
+            validate_context(
+                {
+                    "id": modality,
+                    "datasets": [f"{modality}_dataset"],
+                    "perturbation_modality": modality,
+                    "generalization_target": "unseen_context",
+                    "evidence": ["metric"],
+                },
+                path=Path("example.yaml"),
+            )
+
+    def test_context_evaluation_sampling_is_controlled(self) -> None:
+        base = {
+            "id": "example",
+            "datasets": ["example_dataset"],
+            "perturbation_modality": "single_gene",
+            "generalization_target": "unseen_perturbation",
+            "evidence": ["metric"],
+        }
+        for sampling in ("all_pairs", "non_de_downsampled"):
+            validate_context(
+                {**base, "evaluation_sampling": sampling},
+                path=Path("example.yaml"),
+            )
+        with self.assertRaisesRegex(ValueError, "invalid evaluation_sampling"):
+            validate_context(
+                {**base, "evaluation_sampling": "balanced"},
+                path=Path("example.yaml"),
+            )
+        with self.assertRaisesRegex(ValueError, "requires details"):
+            validate_context(
+                {**base, "evaluation_sampling": "other"},
+                path=Path("example.yaml"),
+            )
+
+    def test_ranking_equivalence_families_are_canonicalized_safely(self) -> None:
+        data_dir = (
+            Path(__file__).resolve().parents[1]
+            / "records"
+        )
+        deprecated = {
+            "direction-accuracy",
+            "sign-agreement",
+            "direction-error",
+            "transposed-retrieval-rank-euclidean",
+            "transposed-retrieval-rank-rmse",
+            "transposed-retrieval-rank-l1",
+            "transposed-retrieval-rank-manhattan",
+            "transposed-retrieval-rank-weighted-mse",
+            "transposed-retrieval-rank-weighted-pearson",
+            "weighted-r2",
+            "weighted-squared-error",
+        }
+        families = {}
+        for path in data_dir.glob("*.yaml"):
+            data = yaml.safe_load(path.read_text())
+            for protocol in data["protocols"]:
+                families[(data["paper"]["citekey"], protocol["id"])] = protocol[
+                    "ranking_equivalence_family"
+                ]
+        self.assertFalse(deprecated & set(families.values()))
+        self.assertEqual(
+            families[("attentionPert", "opposite_direction_top20_de")],
+            "opposite-direction-fraction",
+        )
+        self.assertEqual(
+            families[("sbb", "pds_wmse")],
+            "transposed-retrieval-rank-MSE",
+        )
+
+    def test_context_rejects_grouped_dataset_placeholder(self) -> None:
+        with self.assertRaisesRegex(ValueError, "grouped dataset placeholders"):
+            validate_context(
+                {
+                    "id": "suite",
+                    "datasets": ["perturbench_benchmark_suite"],
+                    "perturbation_modality": "mixed",
+                    "generalization_target": "mixed",
+                    "evidence": ["metric"],
+                },
+                path=Path("example.yaml"),
+            )
+
+    def test_normalization_and_aggregation_order_is_preserved(self) -> None:
+        steps = [
+            {
+                "operation": "aggregation",
+                "unit": "perturbation",
+                "function": "mean",
+                "weight_source": "uniform",
+                "evidence": ["metric"],
+                "confidence": "explicit",
+            },
+            {
+                "operation": "baseline_normalization",
+                "reference_scope": ["metric"],
+                "negative_reference": "training_perturbation_mean",
+                "positive_reference": "theoretical_optimum",
+                "formula": "fraction_of_reference_gap",
+                "orientation": "higher_is_better",
+                "clipping": "lower",
+                "clip_lower": 0,
+                "invalid_case_handling": "not_applicable",
+                "evidence": ["calibration"],
+                "confidence": "explicit",
+            },
+            {
+                "operation": "aggregation",
+                "unit": "metric",
+                "function": "mean",
+                "weight_source": "uniform",
+                "evidence": ["summary"],
+                "confidence": "explicit",
+            },
+        ]
+
+        validate_post_metric_steps(
+            steps,
+            path=Path("example.yaml"),
+            protocol_id="example",
+            evidence_ids=EVIDENCE_IDS,
+        )
+
+        self.assertEqual(
+            post_metric_summary(steps),
+            "aggregate:perturbation:mean[uniform] > "
+            "normalize:metric:fraction_of_reference_gap > "
+            "aggregate:metric:mean[uniform]",
+        )
+
+    def test_step_evidence_is_globalized_for_public_table(self) -> None:
+        steps = [
+            {
+                "operation": "aggregation",
+                "unit": "perturbation",
+                "function": "median",
+                "evidence": ["summary"],
+                "confidence": "code_backed",
+            }
+        ]
+
+        public = public_post_metric_steps(steps, citekey="paper")
+
+        self.assertEqual(public[0]["evidence"], ["paper__summary"])
+        self.assertEqual(steps[0]["evidence"], ["summary"])
+
+    def test_equal_weight_mean_must_be_explicit(self) -> None:
+        with self.assertRaisesRegex(ValueError, "mean requires weight_source 'uniform'"):
+            validate_post_metric_steps(
+                [
+                    {
+                        "operation": "aggregation",
+                        "unit": "perturbation",
+                        "function": "mean",
+                        "evidence": ["summary"],
+                        "confidence": "explicit",
+                    }
+                ],
+                path=Path("example.yaml"),
+                protocol_id="example",
+                evidence_ids=EVIDENCE_IDS,
+            )
+
+    def test_fraction_of_gap_requires_positive_reference(self) -> None:
+        with self.assertRaisesRegex(ValueError, "requires positive_reference"):
+            validate_post_metric_steps(
+                [
+                    {
+                        "operation": "baseline_normalization",
+                        "reference_scope": ["perturbation"],
+                        "negative_reference": "no_change",
+                        "formula": "fraction_of_reference_gap",
+                        "orientation": "lower_is_better",
+                        "clipping": "none",
+                        "invalid_case_handling": "exclude",
+                        "evidence": ["calibration"],
+                        "confidence": "explicit",
+                    }
+                ],
+                path=Path("example.yaml"),
+                protocol_id="example",
+                evidence_ids=EVIDENCE_IDS,
+            )
+
+    def test_fraction_of_gap_is_higher_is_better(self) -> None:
+        with self.assertRaisesRegex(ValueError, "must be higher_is_better"):
+            validate_post_metric_steps(
+                [
+                    {
+                        "operation": "baseline_normalization",
+                        "reference_scope": ["perturbation"],
+                        "negative_reference": "no_change",
+                        "positive_reference": "technical_duplicate",
+                        "formula": "fraction_of_reference_gap",
+                        "orientation": "lower_is_better",
+                        "clipping": "none",
+                        "invalid_case_handling": "exclude",
+                        "evidence": ["calibration"],
+                        "confidence": "explicit",
+                    }
+                ],
+                path=Path("example.yaml"),
+                protocol_id="example",
+                evidence_ids=EVIDENCE_IDS,
+            )
+
+    def test_other_requires_exact_details(self) -> None:
+        with self.assertRaisesRegex(ValueError, "controlled value 'other' requires details"):
+            validate_post_metric_steps(
+                [
+                    {
+                        "operation": "baseline_normalization",
+                        "reference_scope": ["other"],
+                        "negative_reference": "other",
+                        "formula": "other",
+                        "orientation": "higher_is_better",
+                        "clipping": "other",
+                        "invalid_case_handling": "other",
+                        "evidence": ["calibration"],
+                        "confidence": "explicit",
+                    }
+                ],
+                path=Path("example.yaml"),
+                protocol_id="example",
+                evidence_ids=EVIDENCE_IDS,
+            )
+
+    def test_post_metric_step_rejects_unknown_evidence(self) -> None:
+        with self.assertRaisesRegex(ValueError, "unknown evidence"):
+            validate_post_metric_steps(
+                [
+                    {
+                        "operation": "aggregation",
+                        "unit": "perturbation",
+                        "function": "median",
+                        "evidence": ["missing"],
+                        "confidence": "explicit",
+                    }
+                ],
+                path=Path("example.yaml"),
+                protocol_id="example",
+                evidence_ids=EVIDENCE_IDS,
+            )
+
+    def test_cross_metric_summary_links_atomic_protocols(self) -> None:
+        summary = {
+            "id": "overall",
+            "label": "Overall score",
+            "inputs": ["des", "pds", "mae"],
+            "post_metric_steps": [
+                {
+                    "operation": "aggregation",
+                    "unit": "metric",
+                    "function": "mean",
+                    "weight_source": "uniform",
+                    "evidence": ["summary"],
+                    "confidence": "explicit",
+                }
+            ],
+            "evidence": ["summary"],
+            "confidence": "explicit",
+        }
+
+        validate_summary(
+            summary,
+            path=Path("example.yaml"),
+            protocol_ids={"des", "pds", "mae"},
+            evidence_ids=EVIDENCE_IDS,
+        )
+
+    def test_post_metric_status_distinguishes_review_states(self) -> None:
+        self.assertEqual(
+            post_metric_status(
+                {"id": "global", "post_metric_status": "not_applicable"},
+                path=Path("example.yaml"),
+            ),
+            "not_applicable",
+        )
+        self.assertEqual(
+            post_metric_status(
+                {"id": "missing", "post_metric_status": "unresolved"},
+                path=Path("example.yaml"),
+            ),
+            "unresolved",
+        )
+        self.assertEqual(
+            post_metric_status(
+                {
+                    "id": "unreleased",
+                    "post_metric_status": "not_publicly_documented",
+                },
+                path=Path("example.yaml"),
+            ),
+            "not_publicly_documented",
+        )
+        with self.assertRaisesRegex(ValueError, "requires post_metric_status"):
+            post_metric_status({"id": "blank"}, path=Path("example.yaml"))
+
+    def test_steps_imply_encoded_post_metric_status(self) -> None:
+        self.assertEqual(
+            post_metric_status(
+                {
+                    "id": "mean",
+                    "post_metric_steps": [
+                        {
+                            "operation": "aggregation",
+                            "unit": "perturbation",
+                            "function": "mean",
+                            "weight_source": "uniform",
+                            "evidence": ["metric"],
+                            "confidence": "explicit",
+                        }
+                    ],
+                },
+                path=Path("example.yaml"),
+            ),
+            "encoded",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
