@@ -74,13 +74,23 @@ dataset identity:
 
 ```yaml
 datasets: [xatlas_pisces_ipsc_200]
-dataset_subsets:
-  xatlas_pisces_ipsc_200: 200 held-out validation perturbations from the full screen
+dataset_selections:
+  xatlas_pisces_ipsc_200:
+    subset_scope: selected
+    additional_subset_details: 200 held-out validation perturbations
 ```
 
-`dataset_subsets` keys must occur in `datasets`. The generated context table
-exposes the description as `dataset_subset_details` after resolving the
-source-reported identifier to its canonical dataset.
+`dataset_selections` is keyed by the source-reported identifier in `datasets`,
+so one context can describe different selections from several datasets.
+`subset_scope` is controlled as `complete`, `selected`, or `unknown`.
+`subset_ids` refer to evidence-backed `named_subsets` on the resolved canonical
+dataset. `additional_subset_details` preserves a paper-specific selection that
+does not warrant a reusable registry entry. A selected dataset requires at
+least one subset ID or additional detail. The legacy `dataset_subsets` mapping
+is accepted as migration input, but generated tables always expose the three
+structured fields. If several reported aliases of one canonical dataset occur
+in a context, their explicit scopes must agree; subset IDs and details are then
+merged deterministically.
 
 ## Dataset catalog
 
@@ -88,27 +98,39 @@ Reconciled pilot datasets use dataset schema version 2:
 
 ```yaml
 schema_version: 2
-slug: replogle2022_k562_essential
-short_name: Replogle K562 essential
-name: Replogle 2022 · K562 essential-gene CRISPRi screen
+slug: srivatsan2020_sciplex3
+short_name: Srivatsan sci-Plex 3
+name: Srivatsan 2020 · sci-Plex 3 compound-dose screen
 status: canonical
-source_year: 2022
+source_year: 2020
 organism_taxonomy_ids: [9606]
-perturbation_modalities: [single_gene]
-cell_system: K562 cell line
-collection_id: replogle_nadig_essential_collection  # optional
-source_urls: [https://doi.org/10.1016/j.cell.2022.05.013]
+perturbation_modalities: [single_compound]
+cell_system: A549, K562, and MCF7 cell lines
+source_urls: [https://doi.org/10.1126/science.aax6234]
+named_subsets:
+  - subset_id: a549_cells
+    label: A549 cells
+    details: Observations from the A549 cell-line arm of sci-Plex 3.
+    evidence_urls: [https://doi.org/10.1126/science.aax6234]
 identifiers:
-  - identifier: replogle22k562
+  - identifier: sciplex3
     relation: alias_of
-    details: Source-specific shorthand for the same experimental screen.
-    evidence_urls: [https://doi.org/10.1016/j.cell.2022.05.013]
+    details: Source shorthand for the same experimental screen.
+    evidence_urls: [https://doi.org/10.1126/science.aax6234]
 ```
 
 One canonical dataset represents one experimentally distinct screen. Ordinary
-processing differences, selected perturbations, donors, cell types, and
-timepoints remain on the Evaluation Context rather than becoming datasets.
+processing differences and paper-specific selections remain on the Evaluation
+Context rather than becoming datasets. Reusable biological donor, cell-type,
+condition, time-point, or tissue groupings may be registered as Named Subsets,
+while the context records which of those subsets were actually evaluated.
 Collections may group several screens without replacing their identities.
+Named subsets are dataset-local, evidence-backed biological groupings such as
+cell lines or types, biological conditions, time points, or tissues. They are
+not benchmark splits, held-out perturbation panels, top-K selections, doses,
+compound lists, or processing variants; those remain paper-specific
+`additional_subset_details`. Named subsets may overlap.
+`broader_subset_ids` records containment, not a mutually exclusive partition.
 
 Canonical slugs include the year of the first identifiable public release or
 originating preprint. A collection spanning sources from several years may use
@@ -122,6 +144,9 @@ processing. Generic aliases may declare `source_work_ids`, in which case they
 resolve only for those scholarly records. Every canonical identity and alias
 must cite public source evidence. Unresolved labels remain in
 `provisional_datasets.yaml` until adjudicated rather than being guessed.
+Generated context rows distinguish `canonical`, `alias_of`, and `provisional`;
+`unregistered` is reserved for an identifier used outside the source scope of a
+registered alias and should not occur in a valid curated context.
 
 ## Atomic protocol
 

@@ -178,6 +178,13 @@ def main() -> int:
             "cell_system": item.get("cell_system") or "",
             "collection_id": item.get("collection_id") or "",
             "source_urls": item.get("source_urls") or [],
+            "named_subsets": [
+                {
+                    **subset,
+                    "broader_subset_ids": subset.get("broader_subset_ids") or [],
+                }
+                for subset in item.get("named_subsets", [])
+            ],
         })
     contexts = read_csv(DATA / "protocol_contexts.csv")
     datasets_by_id = {item["id"]: item for item in datasets}
@@ -193,6 +200,7 @@ def main() -> int:
             "cell_system": "",
             "collection_id": "",
             "source_urls": [],
+            "named_subsets": [],
         })
     datasets = [datasets_by_id[key] for key in sorted(datasets_by_id)]
 

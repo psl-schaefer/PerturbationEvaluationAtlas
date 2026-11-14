@@ -85,7 +85,9 @@ export interface ProtocolContext {
   dataset_reported: string
   dataset_identity_relation: string
   dataset_identity_details: string
-  dataset_subset_details: string
+  subset_scope: string
+  subset_ids: string
+  additional_subset_details: string
   perturbation_modality: string
   generalization_target: string
   evaluation_sampling: string
@@ -145,6 +147,15 @@ export interface Dataset {
   cell_system: string
   collection_id: string
   source_urls: string[]
+  named_subsets: NamedSubset[]
+}
+
+export interface NamedSubset {
+  subset_id: string
+  label: string
+  details: string
+  evidence_urls: string[]
+  broader_subset_ids: string[]
 }
 
 export interface Manifest {

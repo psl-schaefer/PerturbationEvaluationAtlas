@@ -7,6 +7,7 @@ import csv
 import json
 import re
 from collections import defaultdict
+from functools import cache
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -73,6 +74,7 @@ CONFIDENCE = {"explicit", "code_backed", "inferred", "uncertain"}
 EVIDENCE_SOURCE_TYPES = {"paper", "supplement", "code", "project_documentation"}
 RESPONSE_TRANSFORMS = {"none", "absolute"}
 EVALUATION_SAMPLING = {"all_pairs", "non_de_downsampled", "other"}
+SUBSET_SCOPES = {"complete", "selected", "unknown"}
 FEATURE_WEIGHTINGS = {"uniform", "continuous_DE", "continuous_effect"}
 DE_OBJECTS = {"continuous", "rank", "set", "class"}
 DE_EVIDENCE = {"LFC", "statistic", "significance", "signed_score", "mixed"}
@@ -345,7 +347,9 @@ PROTOCOL_CONTEXT_FIELDS = [
     "dataset_reported",
     "dataset_identity_relation",
     "dataset_identity_details",
-    "dataset_subset_details",
+    "subset_scope",
+    "subset_ids",
+    "additional_subset_details",
     "perturbation_modality",
     "generalization_target",
     "evaluation_sampling",
@@ -533,6 +537,36 @@ def reference_basis(protocol: dict[str, Any]) -> str:
 
 def validate_dataset_record(record: dict[str, Any], *, path: Path) -> None:
     """Validate the strict dataset-catalog schema used by reconciled records."""
+    validate_named_subsets(record, path=path)
+    for identifier in record.get("identifiers", []):
+        required_identifier = {"identifier", "relation", "details", "evidence_urls"}
+        missing_identifier = sorted(required_identifier - identifier.keys())
+        if missing_identifier:
+            fail(
+                f"{path}: dataset alias {identifier.get('identifier', '<missing>')} "
+                f"missing {missing_identifier}"
+            )
+        if identifier["relation"] != "alias_of":
+            fail(f"{path}: dataset aliases must use relation 'alias_of'")
+        if not identifier["details"]:
+            fail(f"{path}: dataset alias requires explanatory details")
+        evidence_urls = identifier["evidence_urls"]
+        if (
+            not isinstance(evidence_urls, list)
+            or not evidence_urls
+            or not all(
+                isinstance(item, str) and item.startswith(("https://", "http://"))
+                for item in evidence_urls
+            )
+        ):
+            fail(f"{path}: dataset alias requires public evidence_urls")
+        source_work_ids = identifier.get("source_work_ids")
+        if source_work_ids is not None and (
+            not isinstance(source_work_ids, list)
+            or not source_work_ids
+            or not all(isinstance(item, str) and item for item in source_work_ids)
+        ):
+            fail(f"{path}: source_work_ids must be a non-empty list when provided")
     if record.get("schema_version", 1) == 1:
         return
     if record.get("schema_version") != 2:
@@ -586,28 +620,84 @@ def validate_dataset_record(record: dict[str, Any], *, path: Path) -> None:
     ):
         fail(f"{path}: source_urls must contain public URLs")
 
-    for identifier in record.get("identifiers", []):
-        required_identifier = {"identifier", "relation", "details", "evidence_urls"}
-        missing_identifier = sorted(required_identifier - identifier.keys())
-        if missing_identifier:
-            fail(
-                f"{path}: dataset alias {identifier.get('identifier', '<missing>')} "
-                f"missing {missing_identifier}"
-            )
-        if identifier["relation"] != "alias_of":
-            fail(f"{path}: reconciled dataset aliases must use relation 'alias_of'")
-        if not identifier["details"]:
-            fail(f"{path}: dataset alias requires explanatory details")
-        evidence_urls = identifier["evidence_urls"]
-        if not isinstance(evidence_urls, list) or not evidence_urls:
-            fail(f"{path}: dataset alias requires evidence_urls")
-        source_work_ids = identifier.get("source_work_ids")
-        if source_work_ids is not None and (
-            not isinstance(source_work_ids, list)
-            or not source_work_ids
-            or not all(isinstance(item, str) and item for item in source_work_ids)
+def validate_named_subsets(record: dict[str, Any], *, path: Path) -> None:
+    """Validate named, potentially overlapping subsets of one canonical dataset."""
+    subsets = record.get("named_subsets", [])
+    if not isinstance(subsets, list):
+        fail(f"{path}: named_subsets must be a list")
+    allowed = {
+        "subset_id",
+        "label",
+        "details",
+        "evidence_urls",
+        "broader_subset_ids",
+    }
+    ids: list[str] = []
+    for subset in subsets:
+        if not isinstance(subset, dict):
+            fail(f"{path}: each named subset must be a mapping")
+        unknown = set(subset) - allowed
+        if unknown:
+            fail(f"{path}: named subset has unknown fields {sorted(unknown)}")
+        missing = sorted(
+            {"subset_id", "label", "details", "evidence_urls"} - subset.keys()
+        )
+        if missing:
+            fail(f"{path}: named subset missing {missing}")
+        subset_id = subset["subset_id"]
+        if not isinstance(subset_id, str) or not re.fullmatch(
+            r"[a-z0-9][a-z0-9_]*", subset_id
         ):
-            fail(f"{path}: source_work_ids must be a non-empty list when provided")
+            fail(f"{path}: named subset_id must be a lowercase identifier")
+        if not all(
+            isinstance(subset[key], str) and subset[key].strip()
+            for key in ("label", "details")
+        ):
+            fail(f"{path}: named subset label and details must be non-empty strings")
+        evidence_urls = subset["evidence_urls"]
+        if (
+            not isinstance(evidence_urls, list)
+            or not evidence_urls
+            or not all(
+                isinstance(item, str) and item.startswith(("https://", "http://"))
+                for item in evidence_urls
+            )
+        ):
+            fail(f"{path}: named subset requires public evidence_urls")
+        broader = subset.get("broader_subset_ids", [])
+        if (
+            not isinstance(broader, list)
+            or len(broader) != len(set(broader))
+            or not all(isinstance(item, str) and item for item in broader)
+        ):
+            fail(f"{path}: broader_subset_ids must be a unique list of identifiers")
+        ids.append(subset_id)
+    if len(ids) != len(set(ids)):
+        fail(f"{path}: duplicate named subset id")
+
+    known = set(ids)
+    parents = {
+        subset["subset_id"]: set(subset.get("broader_subset_ids", []))
+        for subset in subsets
+    }
+    for subset_id, broader in parents.items():
+        unknown = broader - known
+        if unknown:
+            fail(
+                f"{path}: named subset {subset_id!r} references unknown broader "
+                f"subsets {sorted(unknown)}"
+            )
+        if subset_id in broader:
+            fail(f"{path}: named subset {subset_id!r} cannot contain itself")
+
+    def visit(subset_id: str, trail: set[str]) -> None:
+        if subset_id in trail:
+            fail(f"{path}: broader_subset_ids must not contain cycles")
+        for parent in parents[subset_id]:
+            visit(parent, trail | {subset_id})
+
+    for subset_id in ids:
+        visit(subset_id, set())
 
 
 def load_dataset_identifier_map() -> dict[str, dict[str, Any]]:
@@ -617,10 +707,14 @@ def load_dataset_identifier_map() -> dict[str, dict[str, Any]]:
         record = yaml.safe_load(path.read_text())
         validate_dataset_record(record, path=path)
         canonical = record["slug"]
+        named_subsets = {
+            item["subset_id"]: item for item in record.get("named_subsets", [])
+        }
         result[canonical] = {
             "canonical": canonical,
             "relation": "canonical",
             "details": f"Canonical Atlas dataset identifier ({record['name']}).",
+            "named_subsets": named_subsets,
         }
         for identifier in record.get("identifiers", []):
             reported = identifier["identifier"]
@@ -634,10 +728,12 @@ def load_dataset_identifier_map() -> dict[str, dict[str, Any]]:
                 "relation": identifier["relation"],
                 "details": identifier["details"],
                 "source_work_ids": identifier.get("source_work_ids", []),
+                "named_subsets": named_subsets,
             }
     return result
 
 
+@cache
 def load_provisional_dataset_ids() -> set[str]:
     """Load the reviewed categorical identifiers awaiting catalog reconciliation."""
     document = yaml.safe_load(PROVISIONAL_DATASETS_PATH.read_text())
@@ -668,6 +764,15 @@ def resolve_dataset_identifier(
             "details": (
                 "Identifier is registered only within a different source scope; "
                 "it is not resolved globally."
+            ),
+        }
+    if reported in load_provisional_dataset_ids():
+        return {
+            "canonical": reported,
+            "relation": "provisional",
+            "details": (
+                "Identifier is explicitly retained as unresolved pending "
+                "sufficient public evidence."
             ),
         }
     return {
@@ -1216,6 +1321,67 @@ def validate_context(
             f"{path}: context {context['id']} dataset subset descriptions "
             "must be non-empty"
         )
+    dataset_selections = context.get("dataset_selections", {})
+    if not isinstance(dataset_selections, dict):
+        fail(f"{path}: context {context['id']} dataset_selections must be a mapping")
+    if dataset_subsets and dataset_selections:
+        fail(
+            f"{path}: context {context['id']} cannot mix legacy dataset_subsets "
+            "with dataset_selections"
+        )
+    unknown_selection_keys = set(dataset_selections) - set(context["datasets"])
+    if unknown_selection_keys:
+        fail(
+            f"{path}: context {context['id']} dataset_selections contains "
+            f"identifiers not listed in datasets {sorted(unknown_selection_keys)}"
+        )
+    selection_fields = {"subset_scope", "subset_ids", "additional_subset_details"}
+    for dataset, selection in dataset_selections.items():
+        if not isinstance(selection, dict):
+            fail(
+                f"{path}: context {context['id']} selection for {dataset!r} "
+                "must be a mapping"
+            )
+        unknown_fields = set(selection) - selection_fields
+        if unknown_fields:
+            fail(
+                f"{path}: context {context['id']} selection for {dataset!r} "
+                f"has unknown fields {sorted(unknown_fields)}"
+            )
+        scope = selection.get("subset_scope")
+        if scope not in SUBSET_SCOPES:
+            fail(
+                f"{path}: context {context['id']} selection for {dataset!r} "
+                f"has invalid subset_scope {scope!r}"
+            )
+        subset_ids = selection.get("subset_ids", [])
+        if (
+            not isinstance(subset_ids, list)
+            or len(subset_ids) != len(set(subset_ids))
+            or not all(isinstance(item, str) and item for item in subset_ids)
+        ):
+            fail(
+                f"{path}: context {context['id']} selection for {dataset!r} "
+                "subset_ids must be a unique list of identifiers"
+            )
+        details = selection.get("additional_subset_details")
+        if details is not None and (
+            not isinstance(details, str) or not details.strip()
+        ):
+            fail(
+                f"{path}: context {context['id']} selection for {dataset!r} "
+                "additional_subset_details must be a non-empty string"
+            )
+        if scope != "selected" and subset_ids:
+            fail(
+                f"{path}: context {context['id']} selection for {dataset!r} "
+                f"cannot declare subset_ids when subset_scope is {scope!r}"
+            )
+        if scope == "selected" and not subset_ids and not details:
+            fail(
+                f"{path}: context {context['id']} selected scope for {dataset!r} "
+                "requires subset_ids or additional_subset_details"
+            )
     if dataset_ids is not None:
         unknown_datasets = set(context["datasets"]) - dataset_ids
         if unknown_datasets:
@@ -1241,6 +1407,72 @@ def validate_context(
             f"{path}: context {context['id']} evaluation_sampling 'other' "
             "requires details"
         )
+
+
+def validate_context_dataset_selections(
+    context: dict[str, Any],
+    *,
+    identifier_map: dict[str, dict[str, Any]],
+    source_work_id: str,
+    path: Path,
+) -> None:
+    """Validate named subset references against each resolved canonical dataset."""
+    for reported, selection in context.get("dataset_selections", {}).items():
+        resolved = resolve_dataset_identifier(
+            reported, identifier_map, source_work_id=source_work_id
+        )
+        known = set(resolved.get("named_subsets", {}))
+        unknown = set(selection.get("subset_ids", [])) - known
+        if unknown:
+            fail(
+                f"{path}: context {context['id']} selection for {reported!r} "
+                f"references unknown named subsets {sorted(unknown)} of canonical "
+                f"dataset {resolved['canonical']!r}"
+            )
+
+
+def context_dataset_selection(
+    context: dict[str, Any],
+    identities: list[tuple[str, dict[str, Any]]],
+    *,
+    path: Path,
+) -> tuple[str, list[str], str]:
+    """Return the deterministic selection attached to one canonical output row."""
+    structured = context.get("dataset_selections", {})
+    explicit = [
+        structured[reported]
+        for reported, _ in identities
+        if reported in structured
+    ]
+    if explicit:
+        scopes = {item["subset_scope"] for item in explicit}
+        if len(scopes) != 1:
+            fail(
+                f"{path}: context {context['id']} aliases of one canonical dataset "
+                f"have conflicting subset_scope values {sorted(scopes)}"
+            )
+        scope = next(iter(scopes))
+        subset_ids = sorted({
+            subset_id
+            for item in explicit
+            for subset_id in item.get("subset_ids", [])
+        })
+        details = sorted({
+            item["additional_subset_details"].strip()
+            for item in explicit
+            if item.get("additional_subset_details")
+        })
+        return scope, subset_ids, " | ".join(details)
+
+    legacy = context.get("dataset_subsets", {})
+    legacy_details = sorted({
+        legacy[reported].strip()
+        for reported, _ in identities
+        if reported in legacy
+    })
+    if legacy_details:
+        return "selected", [], " | ".join(legacy_details)
+    return "unknown", [], ""
 
 
 def validate_summary(
@@ -1327,6 +1559,12 @@ def legacy_main() -> None:
                 context,
                 path=path,
                 dataset_ids=controlled_dataset_ids,
+            )
+            validate_context_dataset_selections(
+                context,
+                identifier_map=dataset_identifier_map,
+                source_work_id=work_id,
+                path=path,
             )
         evidence = {item["id"]: item for item in data["evidence"]}
         if len(evidence) != len(data["evidence"]):
@@ -1570,6 +1808,9 @@ def legacy_main() -> None:
                             if context_id not in evidence_to_contexts[evidence_id]:
                                 evidence_to_contexts[evidence_id].append(context_id)
                         reporting_tier_details = reporting_rule.get("details", "")
+                    subset_scope, subset_ids, additional_subset_details = (
+                        context_dataset_selection(context, identities, path=path)
+                    )
                     protocol_context_rows.append(
                         {
                             "protocol_context_id": (
@@ -1590,19 +1831,9 @@ def legacy_main() -> None:
                             "dataset_identity_details": joined(
                                 sorted({item[1]["details"] for item in identities})
                             ),
-                            "dataset_subset_details": joined(
-                                sorted(
-                                    {
-                                        context.get("dataset_subsets", {}).get(
-                                            reported, ""
-                                        )
-                                        for reported, _ in identities
-                                        if context.get("dataset_subsets", {}).get(
-                                            reported
-                                        )
-                                    }
-                                )
-                            ),
+                            "subset_scope": subset_scope,
+                            "subset_ids": joined(subset_ids),
+                            "additional_subset_details": additional_subset_details,
                             "perturbation_modality": context["perturbation_modality"],
                             "generalization_target": context["generalization_target"],
                             "evaluation_sampling": joined(
@@ -1867,7 +2098,7 @@ V3_PROTOCOL_CONTEXT_FIELDS = [
     "protocol_context_id", "protocol_id", "work_id", "paper", "record_type",
     "role", "context_id", "dataset", "dataset_reported",
     "dataset_identity_relation", "dataset_identity_details",
-    "dataset_subset_details",
+    "subset_scope", "subset_ids", "additional_subset_details",
     "perturbation_modality", "generalization_target", "evaluation_sampling",
     "reporting_tier", "reporting_tier_evidence_ids", "reporting_tier_details",
     "evidence_ids", "details",
@@ -2245,6 +2476,12 @@ def main() -> None:
             seen_evidence.add(global_id)
         for context in contexts.values():
             validate_context(context, path=path, dataset_ids=dataset_ids)
+            validate_context_dataset_selections(
+                context,
+                identifier_map=dataset_map,
+                source_work_id=paper["work_id"],
+                path=path,
+            )
             v3_validate_evidence_links(
                 context["evidence"], evidence_ids=set(evidence), path=path,
                 owner=f"context {context['id']}",
@@ -2424,6 +2661,9 @@ def main() -> None:
                             evidence_to_contexts[evidence_id].append(
                                 f"{citekey}__{context['id']}"
                             )
+                    subset_scope, subset_ids, additional_subset_details = (
+                        context_dataset_selection(context, identities, path=path)
+                    )
                     context_rows.append({
                         "protocol_context_id": f"{protocol_id}__{context['id']}__{dataset}",
                         "protocol_id": protocol_id,
@@ -2440,11 +2680,9 @@ def main() -> None:
                         "dataset_identity_details": joined(sorted({
                             item[1]["details"] for item in identities if item[1]["details"]
                         })),
-                        "dataset_subset_details": joined(sorted({
-                            context.get("dataset_subsets", {}).get(item[0], "")
-                            for item in identities
-                            if context.get("dataset_subsets", {}).get(item[0])
-                        })),
+                        "subset_scope": subset_scope,
+                        "subset_ids": joined(subset_ids),
+                        "additional_subset_details": additional_subset_details,
                         "perturbation_modality": context["perturbation_modality"],
                         "generalization_target": context["generalization_target"],
                         "evaluation_sampling": joined(context.get("evaluation_sampling")),

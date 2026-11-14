@@ -20,8 +20,14 @@ A source-reported identifier that denotes the same underlying experiment as one 
 _Avoid_: Processed version, distinct screen
 
 **Evaluation Subset**:
-A selected part of a Canonical Dataset, such as particular donors, cell types, perturbations, or timepoints, used in one Evaluation Context.
+A paper-specific selection from a Canonical Dataset used in one Evaluation Context. It may describe a benchmark split, held-out perturbation panel, dose, top-K selection, or other one-off restriction and need not become a reusable registry entity.
 _Avoid_: Dataset
+
+**Named Subset**:
+An evidence-backed, reusable biological grouping defined within one Canonical Dataset, such as a cell line or type, biological condition, time point, or tissue. Named Subsets may overlap; an optional broader-subset relation records containment without implying a partition. Benchmark splits, perturbation panels, doses, compounds, top-K selections, and processing variants are Evaluation Subsets, not Named Subsets.
+
+**Subset Scope**:
+Whether an Evaluation Context uses the `complete` Canonical Dataset, a `selected` subset, or an `unknown` extent. Dataset selections are attached separately to each source-reported dataset in a context.
 
 **Dataset Collection**:
 A named grouping of several Canonical Datasets that preserves each constituent screen's identity.

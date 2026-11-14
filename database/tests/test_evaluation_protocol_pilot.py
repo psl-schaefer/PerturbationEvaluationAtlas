@@ -8,6 +8,7 @@ import unittest
 import yaml
 
 from database.build import (
+    context_dataset_selection,
     load_dataset_identifier_map,
     load_provisional_dataset_ids,
     matrix_column,
@@ -18,6 +19,7 @@ from database.build import (
     reference_basis,
     resolve_dataset_identifier,
     validate_context,
+    validate_context_dataset_selections,
     validate_dataset_record,
     validate_evidence,
     validate_evidence_source_identity,
@@ -972,7 +974,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             "replogle_exp8": "replogle2020_crispra_multiplexing",
             "replogle_rpe1": "replogle2022_rpe1_essential",
             "replogle22k562": "replogle2022_k562_essential",
-            "parse_10m_pbmc_cytokine": "pbmc_cytokines",
+            "parse_10m_pbmc_cytokine": "parse2024_pbmc_cytokines",
             "sciplex3": "srivatsan2020_sciplex3",
             "sciplex3_a549": "srivatsan2020_sciplex3",
             "sciplex3_k562": "srivatsan2020_sciplex3",
@@ -1039,6 +1041,21 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             "cell_system": "Example cells",
             "originating_papers": [],
             "source_urls": ["https://example.org/source"],
+            "named_subsets": [
+                {
+                    "subset_id": "all_donors",
+                    "label": "All donors",
+                    "details": "All donors in the source dataset.",
+                    "evidence_urls": ["https://example.org/source"],
+                },
+                {
+                    "subset_id": "donor_d2",
+                    "label": "Donor D2",
+                    "details": "The D2 donor subset.",
+                    "evidence_urls": ["https://example.org/source"],
+                    "broader_subset_ids": ["all_donors"],
+                },
+            ],
             "identifiers": [{
                 "identifier": "example",
                 "relation": "alias_of",
@@ -1058,8 +1075,221 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             "details": "Source shorthand.",
             "evidence_urls": [],
         }]
-        with self.assertRaisesRegex(ValueError, "requires evidence_urls"):
+        with self.assertRaisesRegex(ValueError, "requires public evidence_urls"):
             validate_dataset_record(broken, path=Path("example.yaml"))
+
+        broken_subset = dict(record)
+        broken_subset["named_subsets"] = [
+            {**record["named_subsets"][0], "evidence_urls": []}
+        ]
+        with self.assertRaisesRegex(ValueError, "requires public evidence_urls"):
+            validate_dataset_record(broken_subset, path=Path("example.yaml"))
+
+        cyclic_subsets = dict(record)
+        cyclic_subsets["named_subsets"] = [
+            {**record["named_subsets"][0], "broader_subset_ids": ["donor_d2"]},
+            record["named_subsets"][1],
+        ]
+        with self.assertRaisesRegex(ValueError, "must not contain cycles"):
+            validate_dataset_record(cyclic_subsets, path=Path("example.yaml"))
+
+    def test_agreed_dataset_subset_pilots_are_registered(self) -> None:
+        identifier_map = load_dataset_identifier_map()
+        expected_subsets = {
+            "srivatsan2020_sciplex3": {"a549", "k562", "mcf7"},
+            "kaggle2023_single_cell_perturbations": {
+                "b_cells",
+                "t_cells",
+                "nk_cells",
+                "myeloid_cells",
+            },
+            "zhu2025_cd4_crispri": {
+                "resting",
+                "stimulated_8h",
+                "stimulated_48h",
+            },
+            "xcell2026_pisces_ipsc_multidiff": {"melanocyte_progenitors"},
+        }
+        for dataset_id, subset_ids in expected_subsets.items():
+            with self.subTest(dataset_id=dataset_id):
+                self.assertEqual(
+                    set(identifier_map[dataset_id]["named_subsets"]), subset_ids
+                )
+
+        dataset_dir = Path(__file__).resolve().parents[1] / "datasets"
+        pisces_members = {
+            item["slug"]
+            for path in dataset_dir.glob("*.yaml")
+            if (item := yaml.safe_load(path.read_text())).get("collection_id")
+            == "xatlas_pisces_collection"
+        }
+        self.assertEqual(
+            pisces_members,
+            {
+                "xcell2026_pisces_hepg2",
+                "xcell2026_pisces_ipsc",
+                "xcell2026_pisces_ipsc_multidiff",
+                "xcell2026_pisces_jurkat_active",
+                "xcell2026_pisces_jurkat_resting",
+            },
+        )
+
+    def test_explicit_pilot_evaluation_subsets_are_structured(self) -> None:
+        record_dir = Path(__file__).resolve().parents[1] / "records"
+        cases = {
+            "burkhardtOpenProblemsSingleCell2023.yaml": {
+                "open_problems_masked_cell_types": (
+                    "kaggle2023_single_cell_perturbations",
+                    {"b_cells", "myeloid_cells"},
+                ),
+            },
+            "cpa.yaml": {
+                "sciplex3_unseen_high_dose": (
+                    "srivatsan2020_sciplex3",
+                    {"a549", "k562", "mcf7"},
+                ),
+                "chemcpa_partially_seen_compound": (
+                    "srivatsan2020_sciplex3",
+                    {"a549", "k562", "mcf7"},
+                ),
+                "chemcpa_unseen_compound": (
+                    "srivatsan2020_sciplex3",
+                    {"a549", "k562", "mcf7"},
+                ),
+            },
+            "cellflow.yaml": {
+                "sciplex3_unseen_compound": (
+                    "srivatsan2020_sciplex3",
+                    {"a549", "k562", "mcf7"},
+                ),
+            },
+            "scpram.yaml": {
+                "kaggle_belinostat_unseen_donor": (
+                    "kaggle2023_single_cell_perturbations",
+                    set(),
+                ),
+            },
+        }
+        for file_name, contexts in cases.items():
+            record = yaml.safe_load((record_dir / file_name).read_text())
+            by_id = {item["id"]: item for item in record["contexts"]}
+            for context_id, (dataset_id, expected_subsets) in contexts.items():
+                with self.subTest(file_name=file_name, context_id=context_id):
+                    selection = by_id[context_id]["dataset_selections"][dataset_id]
+                    self.assertEqual(selection["subset_scope"], "selected")
+                    self.assertEqual(
+                        set(selection.get("subset_ids", [])), expected_subsets
+                    )
+                    self.assertTrue(selection["additional_subset_details"].strip())
+
+    def test_structured_dataset_selections_validate_and_flatten(self) -> None:
+        context = {
+            "id": "subset",
+            "datasets": ["canonical", "canonical_alias"],
+            "dataset_selections": {
+                "canonical": {
+                    "subset_scope": "selected",
+                    "subset_ids": ["donor_d2"],
+                },
+                "canonical_alias": {
+                    "subset_scope": "selected",
+                    "additional_subset_details": "High-dose observations only.",
+                },
+            },
+            "perturbation_modality": "single_gene",
+            "generalization_target": "unseen_perturbation",
+            "evidence": ["metric"],
+        }
+        validate_context(
+            context,
+            path=Path("example.yaml"),
+            dataset_ids={"canonical", "canonical_alias"},
+        )
+        identifier_map = {
+            identifier: {
+                "canonical": "canonical",
+                "relation": "canonical" if identifier == "canonical" else "alias_of",
+                "details": "test",
+                "named_subsets": {"donor_d2": {}},
+            }
+            for identifier in ("canonical", "canonical_alias")
+        }
+        validate_context_dataset_selections(
+            context,
+            identifier_map=identifier_map,
+            source_work_id="work",
+            path=Path("example.yaml"),
+        )
+        identities = [
+            (identifier, resolve_dataset_identifier(identifier, identifier_map))
+            for identifier in context["datasets"]
+        ]
+        self.assertEqual(
+            context_dataset_selection(context, identities, path=Path("example.yaml")),
+            ("selected", ["donor_d2"], "High-dose observations only."),
+        )
+
+        conflicting = {
+            **context,
+            "dataset_selections": {
+                **context["dataset_selections"],
+                "canonical_alias": {"subset_scope": "complete"},
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "conflicting subset_scope"):
+            context_dataset_selection(
+                conflicting, identities, path=Path("example.yaml")
+            )
+
+        unknown_subset = {
+            **context,
+            "dataset_selections": {
+                "canonical": {
+                    "subset_scope": "selected",
+                    "subset_ids": ["missing"],
+                }
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "unknown named subsets"):
+            validate_context_dataset_selections(
+                unknown_subset,
+                identifier_map=identifier_map,
+                source_work_id="work",
+                path=Path("example.yaml"),
+            )
+
+    def test_dataset_selection_rejects_invalid_or_mixed_sources(self) -> None:
+        base = {
+            "id": "subset",
+            "datasets": ["canonical"],
+            "perturbation_modality": "single_gene",
+            "generalization_target": "unseen_perturbation",
+            "evidence": ["metric"],
+        }
+        with self.assertRaisesRegex(ValueError, "requires subset_ids"):
+            validate_context(
+                {
+                    **base,
+                    "dataset_selections": {
+                        "canonical": {"subset_scope": "selected"}
+                    },
+                },
+                path=Path("example.yaml"),
+            )
+        with self.assertRaisesRegex(ValueError, "cannot mix"):
+            validate_context(
+                {
+                    **base,
+                    "dataset_subsets": {"canonical": "Legacy selection"},
+                    "dataset_selections": {
+                        "canonical": {
+                            "subset_scope": "selected",
+                            "additional_subset_details": "Structured selection",
+                        }
+                    },
+                },
+                path=Path("example.yaml"),
+            )
 
     def test_dataset_identifiers_form_a_controlled_vocabulary(self) -> None:
         registered = set(load_dataset_identifier_map())
@@ -1115,6 +1345,25 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 path=Path("example.yaml"),
                 dataset_ids=controlled,
             )
+
+    def test_only_evidence_limited_dataset_identifiers_remain_provisional(self) -> None:
+        provisional = load_provisional_dataset_ids()
+        self.assertEqual(
+            provisional,
+            {
+                "otf",
+                "pbmc_zheng",
+                "replogle_k562_unspecified",
+                "replogle_unspecified",
+            },
+        )
+        identifier_map = load_dataset_identifier_map()
+        for identifier in provisional:
+            with self.subTest(identifier=identifier):
+                self.assertEqual(
+                    resolve_dataset_identifier(identifier, identifier_map)["relation"],
+                    "provisional",
+                )
 
     def test_generic_replogle_k562_labels_are_resolved_paper_by_paper(self) -> None:
         data_dir = (

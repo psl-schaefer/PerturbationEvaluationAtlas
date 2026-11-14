@@ -32,6 +32,7 @@ function context(overrides: Partial<ProtocolContext> = {}): ProtocolContext {
     protocol_context_id: 'context-1', protocol_id: 'protocol-1', work_id: 'work-1',
     paper: 'paper-1', role: 'model_paper', context_id: 'source-context', dataset: 'dataset-1',
     dataset_reported: '', dataset_identity_relation: '', dataset_identity_details: '',
+    subset_scope: 'unknown', subset_ids: '', additional_subset_details: '',
     perturbation_modality: 'single_gene', generalization_target: 'unseen_perturbation',
     evaluation_sampling: '', reporting_tier: 'main', reporting_tier_evidence_ids: '',
     reporting_tier_details: '', evidence_ids: '', details: '', ...overrides,
