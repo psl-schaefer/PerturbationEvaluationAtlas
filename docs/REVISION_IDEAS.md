@@ -5,7 +5,7 @@ Items here are proposals, not current application behavior.
 
 ## Matrix annotation-band hover details
 
-**Status:** requested; not implemented  
+**Status:** implemented
 **Recorded:** 2026-11-13
 
 The colored annotation bands above the paper-by-protocol matrix should themselves
@@ -20,13 +20,12 @@ requiring the user to locate and open a filled paper–protocol cell first. The
 hover treatment should be visually consistent with the compact previews already
 used for papers and filled cells.
 
-Questions to settle when implementing:
+Implemented behavior:
 
-- what information belongs in each compact hover card beyond the label and a
-  short definition;
-- whether hovering should highlight the full span of affected protocol columns;
-- whether the same behavior should extend to all annotation rows (metric group,
-  reference population, feature set, size, space, and weighting).
+- every semantic annotation row is hoverable;
+- the compact hover card shows a human-facing value, a field-specific
+  explanation, and the number of visible columns spanned;
+- exact protocol details remain accessible from filled cells.
 
 ## Use online-publication dates for chronological sorting
 
@@ -60,7 +59,7 @@ Sources:
 
 ## Drastically reduce vertical interface chrome
 
-**Status:** requested; not implemented  
+**Status:** implemented
 **Recorded:** 2026-11-13
 
 On a typical Mac display, the masthead, two filter rows, matrix introduction, and

@@ -1,5 +1,5 @@
 import type { CSSProperties, MouseEvent } from 'react'
-import { cellKey } from './model'
+import { bandValueDescription, bandValueLabel, cellKey } from './model'
 import { colorFor } from './palette'
 import type { MatrixCell, Paper, WideProtocol } from './types'
 import type { Hover, Selection } from './ui-types'
@@ -116,21 +116,23 @@ export function Matrix({
               const backgroundColor = band.key === 'metric'
                 ? colorFor('metricGroup', run.metricFamily)
                 : colorFor(band.colorKey, run.value)
-              const minimum = Math.max(3, Math.ceil(run.value.length / 3))
+              const displayValue = bandValueLabel(band.key, run.value)
+              const minimum = Math.max(3, Math.ceil(displayValue.length / 3))
               return (
                 <th
                   key={`${run.value}-${index}`}
                   colSpan={run.length}
                   className={`band-cell ${band.key === 'metricFamily' ? 'major-band' : ''}`}
                   style={{ top: bandIndex * 23, backgroundColor }}
-                  title={run.value}
+                  title={displayValue}
                   onMouseMove={(event) => onHover({
-                    type: 'band', label: band.label, value: run.value,
-                    description: band.description, columnCount: run.length, ...point(event),
+                    type: 'band', label: band.label, value: displayValue,
+                    description: bandValueDescription(band.key, run.value) || band.description,
+                    columnCount: run.length, ...point(event),
                   })}
                   onMouseLeave={() => onHover(null)}
                 >
-                  {run.length >= minimum ? run.value : ''}
+                  {run.length >= minimum ? displayValue : ''}
                 </th>
               )
             })}

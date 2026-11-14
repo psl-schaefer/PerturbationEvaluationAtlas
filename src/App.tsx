@@ -14,6 +14,7 @@ import type { Hover, Selection } from './ui-types'
 
 const DEFAULT_DATASET = 'replogle_k562_essential'
 const DEFAULT_TASK = 'single_gene::unseen_perturbation'
+const DEFAULT_YEAR_TO = new Date().getFullYear()
 
 type ProtocolFilterKey =
   | 'metricFamily' | 'metric' | 'population' | 'referencePopulation'
@@ -36,6 +37,11 @@ const FILTER_LABELS: Record<ProtocolFilterKey, string> = {
   size: 'Size (K)', space: 'Space', weighting: 'Weighting',
   deObject: 'DE object', crossPerturbation: 'Cross-perturbation',
 }
+const PRIMARY_PROTOCOL_FILTERS: ProtocolFilterKey[] = ['metricFamily', 'metric', 'deObject']
+const SECONDARY_PROTOCOL_FILTERS: ProtocolFilterKey[] = [
+  'population', 'referencePopulation', 'featureSet', 'size', 'space', 'weighting',
+  'crossPerturbation',
+]
 
 function MultiFilter({
   filterKey, values, selected, onChange,
@@ -76,7 +82,7 @@ function App() {
   const [columnOrder, setColumnOrder] = useState<ColumnOrder>('metric-first')
   const [roles, setRoles] = useState<Set<PublicationRole>>(new Set(['benchmark_paper']))
   const [yearFrom, setYearFrom] = useState(2019)
-  const [yearTo, setYearTo] = useState(2027)
+  const [yearTo, setYearTo] = useState(DEFAULT_YEAR_TO)
   const [protocolFilters, setProtocolFilters] = useState<ProtocolFilters>(emptyFilters)
   const [selection, setSelection] = useState<Selection>(null)
   const [hover, setHover] = useState<Hover>(null)
@@ -259,15 +265,26 @@ function App() {
             <input type="number" min="2010" max="2030" value={yearTo} onChange={(event) => setYearTo(Number(event.target.value))} />
           </div></div>
         </div>
-        <div className="protocol-controls"><span className="protocol-filter-label">Protocol columns</span>
+        <div className="protocol-controls"><span className="protocol-filter-label">Matrix view</span>
           <label className="column-order"><span>Order</span><select value={columnOrder} onChange={(event) => setColumnOrder(event.target.value as ColumnOrder)}>
             <option value="metric-first">Metric first</option>
             <option value="representation-first">Representation first</option>
           </select></label>
-          {(Object.keys(FILTER_LABELS) as ProtocolFilterKey[]).map((key) => <MultiFilter
+          {PRIMARY_PROTOCOL_FILTERS.map((key) => <MultiFilter
             key={key} filterKey={key} values={protocolFilterValues[key]}
             selected={protocolFilters[key]} onChange={toggleProtocolFilter}
           />)}
+          <details className="more-filters">
+            <summary>More filters{SECONDARY_PROTOCOL_FILTERS.reduce((count, key) => count + protocolFilters[key].size, 0) ? (
+              <span>{SECONDARY_PROTOCOL_FILTERS.reduce((count, key) => count + protocolFilters[key].size, 0)}</span>
+            ) : null}</summary>
+            <div className="more-filter-popover">
+              {SECONDARY_PROTOCOL_FILTERS.map((key) => <MultiFilter
+                key={key} filterKey={key} values={protocolFilterValues[key]}
+                selected={protocolFilters[key]} onChange={toggleProtocolFilter}
+              />)}
+            </div>
+          </details>
           {Object.values(protocolFilters).some((value) => value.size) ? <button
             className="clear-button" type="button" onClick={() => setProtocolFilters(emptyFilters())}
           >Clear protocol filters</button> : null}

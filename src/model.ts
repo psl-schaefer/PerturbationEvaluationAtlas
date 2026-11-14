@@ -24,6 +24,73 @@ export function formatToken(value = ''): string {
   return value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
+const DISPLAY_TOKENS: Record<string, string> = {
+  auprc: 'AUPRC', auroc: 'AUROC', bio: 'BIO', deg: 'DEG', f1: 'F1',
+  fm: 'FM', gex: 'GEX', heg: 'HEG', hvg: 'HVG', kl: 'KL', mae: 'MAE',
+  mmd: 'MMD', mse: 'MSE', nle: 'NLE', pbulk: 'PBULK', pca: 'PCA',
+  r2: 'R2', rbf: 'RBF', sc: 'SC', var: 'VAR',
+}
+
+export function displayToken(value = ''): string {
+  return value
+    .replaceAll('_', ' ')
+    .replaceAll('-', ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((token, index) => DISPLAY_TOKENS[token.toLowerCase()]
+      ?? (index === 0 ? token.charAt(0).toUpperCase() + token.slice(1) : token.toLowerCase()))
+    .join(' ')
+}
+
+export function bandValueLabel(field: keyof WideProtocol, value: string): string {
+  if (['population', 'space', 'featureSet', 'size'].includes(field)) return value
+  return displayToken(value)
+}
+
+const OBJECT_DESCRIPTIONS: Record<string, string> = {
+  'Expression centroid': 'Compares one aggregate expression vector for each perturbation condition.',
+  'Marginal distribution': 'Compares each gene or feature distribution separately across cells.',
+  'Joint distribution': 'Compares multivariate cell-state distributions while retaining dependencies between features.',
+  'Differential expression': 'Compares differential-expression scores, rankings, sets, or directions.',
+  'Cell composition': 'Compares proportions of cell types or states.',
+}
+
+const REPRESENTATION_DESCRIPTIONS: Record<string, string> = {
+  PBULK: 'One pseudobulk or centroid vector represents each perturbation condition.',
+  SC: 'The evaluation retains the collection of individual cells for each condition.',
+  DE: 'The evaluated representation consists of differential-expression results.',
+  COMP: 'The evaluated representation consists of cell-type or cell-state proportions.',
+  VAR: 'One per-feature variance vector represents each perturbation condition.',
+}
+
+export function bandValueDescription(field: keyof WideProtocol, value: string): string {
+  if (field === 'metricFamily') return OBJECT_DESCRIPTIONS[value] ?? 'Evaluated biological or statistical object.'
+  if (field === 'metric') {
+    return `${bandValueLabel(field, value)} is the readable metric family used by this matrix. Exact formulas and implementation details remain in each AtomicProtocol.`
+  }
+  if (field === 'population') return REPRESENTATION_DESCRIPTIONS[value] ?? 'Population-level object supplied to the metric.'
+  if (field === 'deObject') return ({
+    'N/A': 'This column does not evaluate a differential-expression object.',
+    'DE score': 'Evaluates continuous differential-expression evidence or effect scores.',
+    'DE ranking': 'Evaluates an ordered list of genes.',
+    'DEG set': 'Evaluates a binary or top-K set of differentially expressed genes.',
+    'DEG direction': 'Evaluates up- versus down-regulation classes.',
+  } as Record<string, string>)[value] ?? 'Differential-expression object evaluated by this protocol.'
+  if (field === 'crossPerturbation') return value === 'Per condition'
+    ? 'Scores each perturbation condition independently before any reporting aggregation.'
+    : `${bandValueLabel(field, value)} jointly relates responses from multiple perturbations.`
+  if (field === 'size') return value === 'N/A'
+    ? 'No top-K feature count defines this display bin.'
+    : `Groups protocols whose exact selected feature count falls in the ${value} range. Exact K remains in each AtomicProtocol.`
+  if (field === 'referencePopulation') return `Uses ${bandValueLabel(field, value).toLowerCase()} as the response reference population.`
+  if (field === 'featureSet') return `Evaluates the ${bandValueLabel(field, value)} feature-set family; exact selection rules remain in each AtomicProtocol.`
+  if (field === 'space') return `Compares responses in ${value} space.`
+  if (field === 'weighting') return value === 'uniform'
+    ? 'Every evaluated feature contributes equally.'
+    : 'Features receive unequal weights; the exact source and transformation remain in each AtomicProtocol.'
+  return 'Readable matrix display bin.'
+}
+
 export function taskKey(context: ProtocolContext): string {
   return `${context.perturbation_modality}::${context.generalization_target}`
 }

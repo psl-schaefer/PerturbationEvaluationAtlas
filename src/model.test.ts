@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  buildCells, sortPapers, taskLabel, tierMatches, visibleIdentity, wideProtocol, wideProtocolTitle,
+  bandValueDescription, bandValueLabel, buildCells, sortPapers, taskLabel, tierMatches,
+  visibleIdentity, wideProtocol, wideProtocolTitle,
 } from './model'
 import type { Paper, Protocol, ProtocolContext } from './types'
 
@@ -49,6 +50,13 @@ describe('wide protocol model', () => {
 
   it('renders a readable display-bin title without exposing the internal matrix key', () => {
     expect(wideProtocolTitle(protocol())).toBe('Pearson · PBULK · Control-Centered · DEG (1-50) · GEX')
+  })
+
+  it('renders matrix-band values as human-facing labels with inspectable definitions', () => {
+    expect(bandValueLabel('metric', 'mean-marginal-mmd-rbf')).toBe('Mean marginal MMD RBF')
+    expect(bandValueLabel('metric', 'transposed-retrieval-rank-MSE')).toBe('Transposed retrieval rank MSE')
+    expect(bandValueDescription('population', 'PBULK')).toContain('pseudobulk')
+    expect(bandValueDescription('size', '1-50')).toContain('Exact K')
   })
 
   it('keeps main and supplementary tier semantics distinct', () => {
