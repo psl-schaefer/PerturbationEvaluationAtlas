@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  bandValueDescription, bandValueLabel, buildCells, sortPapers, taskLabel, tierMatches,
+  bandValueDescription, bandValueLabel, buildCells, matrixPaperLabel, sortPapers, taskLabel, tierMatches,
   visibleIdentity, wideProtocol, wideProtocolTitle,
 } from './model'
 import type { Paper, Protocol, ProtocolContext } from './types'
@@ -57,6 +57,27 @@ describe('wide protocol model', () => {
     expect(bandValueLabel('metric', 'transposed-retrieval-rank-MSE')).toBe('Transposed retrieval rank MSE')
     expect(bandValueDescription('population', 'PBULK')).toContain('pseudobulk')
     expect(bandValueDescription('size', '1-50')).toContain('Exact K')
+  })
+
+  it('uses compact role-specific matrix row labels', () => {
+    const base: Paper = {
+      work_id: '', paper: 'benchmark', citekey: '', title: 'A benchmark',
+      authors: ['Ada Lovelace'], authors_display: 'Ada Lovelace', date: '',
+      date_precision: '', sort_date: '', year: 2025, publication_role: 'benchmark_paper',
+      item_type: '', venue: '', doi: '', url: '', notes: [], citation_count: null,
+      citation_source: '', citation_retrieved_at: '',
+    }
+    expect(matrixPaperLabel(base)).toBe('Lovelace')
+    expect(matrixPaperLabel({
+      ...base, paper: 'cradleVAE', title: 'CRADLE-VAE: a model', publication_role: 'model_paper',
+    })).toBe('CRADLE-VAE')
+    expect(matrixPaperLabel({
+      ...base, paper: 'cellot', title: 'Learning perturbations', publication_role: 'model_paper',
+    })).toBe('CellOT')
+    expect(matrixPaperLabel({
+      ...base, paper: 'pallaTabularFoundationModels2026',
+      title: 'Tabular Foundation Models Are Competitive', publication_role: 'model_paper',
+    })).toBe('TabPFN/TabICL')
   })
 
   it('keeps main and supplementary tier semantics distinct', () => {

@@ -238,3 +238,50 @@ export function paperLabel(paper: Paper): string {
   return `${firstAuthor} et al. (${paper.year ?? 'n.d.'})`
 }
 
+function firstAuthorSurname(paper: Paper): string {
+  return paper.authors[0]?.split(' ').at(-1) || paper.paper
+}
+
+const MODEL_NAME_OVERRIDES: Record<string, string> = {
+  adaPert: 'AdaPert',
+  cellot: 'CellOT',
+  dynamo: 'Dynamo',
+  garm: 'GARM',
+  hoEMBERContextualizedGene2026: 'EMBER',
+  huangPredictingSinglecellCellular2024: 'cycleCDR',
+  luoDirectionConstrained2025: 'DC-DSB',
+  martensEnhancingGenerativePerturbation2024a: 'GP+LLM',
+  pallaTabularFoundationModels2026: 'TabPFN/TabICL',
+  ramakrishnanModelingGeneExpression2025: 'MLP+Hist',
+  sunRethinkingPerturbationPrediction2026: 'MV/kNN',
+  tanBioDSNN2025: 'BioDSNN',
+  perturbGraph: 'PerturbGraph',
+  'x-pert': 'X-Pert',
+}
+
+function modelName(paper: Paper): string {
+  if (MODEL_NAME_OVERRIDES[paper.paper]) return MODEL_NAME_OVERRIDES[paper.paper]
+
+  const normalizedId = paper.paper.toLowerCase().replace(/[^a-z0-9]/g, '')
+  const titleTokens = paper.title.match(/[A-Za-z0-9]+(?:[-+][A-Za-z0-9]+)*/g) ?? []
+  const titleSpelling = titleTokens.find((token) => (
+    token.toLowerCase().replace(/[^a-z0-9]/g, '') === normalizedId
+  ))
+  if (titleSpelling) return titleSpelling
+
+  const titlePrefix = paper.title.split(':', 1)[0].trim()
+  if (paper.title.includes(':') && titlePrefix.length <= 28) return titlePrefix
+
+  // Most curated model-paper identifiers are already the model name. Long
+  // author-year citekeys are not, so they fall back to the author's surname
+  // until the public paper registry gains an explicit model-name field.
+  if (!/\d{4}/.test(paper.paper) && paper.paper.length <= 28) return paper.paper
+  return firstAuthorSurname(paper)
+}
+
+export function matrixPaperLabel(paper: Paper): string {
+  if (paper.publication_role === 'benchmark_paper') return firstAuthorSurname(paper)
+  if (paper.publication_role === 'model_paper') return modelName(paper)
+  return /\d{4}/.test(paper.paper) ? firstAuthorSurname(paper) : displayToken(paper.paper)
+}
+

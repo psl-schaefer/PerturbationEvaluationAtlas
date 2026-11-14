@@ -3,6 +3,21 @@
 This document records requested changes for later discussion and implementation.
 Items here are proposals, not current application behavior.
 
+## Canonical compact paper labels
+
+**Status:** prototype implemented; metadata follow-up needed
+**Recorded:** 2026-11-14
+
+The matrix now uses first-author surnames for benchmark papers and model names
+for model papers, reducing the sticky label column from 330 to 180 pixels. Full
+citations remain available on hover and click.
+
+The current public paper export has no dedicated model-name field. The prototype
+therefore recovers names from titles and curated paper identifiers, with a small
+explicit override table for citation-style identifiers. A future database update
+should publish a canonical `model_name` (or more general `matrix_label`) field so
+these labels are data rather than application-level exceptions.
+
 ## Matrix annotation-band hover details
 
 **Status:** implemented

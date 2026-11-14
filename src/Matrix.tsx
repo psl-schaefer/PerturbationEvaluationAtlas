@@ -1,5 +1,5 @@
 import type { CSSProperties, MouseEvent } from 'react'
-import { bandValueDescription, bandValueLabel, cellKey } from './model'
+import { bandValueDescription, bandValueLabel, cellKey, matrixPaperLabel } from './model'
 import { colorFor } from './palette'
 import type { MatrixCell, Paper, WideProtocol } from './types'
 import type { Hover, Selection } from './ui-types'
@@ -63,14 +63,6 @@ function runs(protocols: WideProtocol[], field: keyof WideProtocol) {
   return result
 }
 
-function firstAuthor(paper: Paper) {
-  return paper.authors[0]?.split(' ').at(-1) || paper.paper
-}
-
-function paperLabel(paper: Paper) {
-  return `${firstAuthor(paper)} et al. (${paper.year ?? 'n.d.'})`
-}
-
 function point(event: MouseEvent) {
   return {
     x: Math.min(event.clientX + 14, window.innerWidth - 370),
@@ -103,9 +95,9 @@ export function Matrix({
   }
 
   return (
-    <table className="matrix-table" style={{ width: 330 + protocols.length * 20 } as CSSProperties}>
+    <table className="matrix-table" style={{ width: 180 + protocols.length * 20 } as CSSProperties}>
       <colgroup>
-        <col style={{ width: 330 }} />
+        <col style={{ width: 180 }} />
         {protocols.map((protocol) => <col key={protocol.id} style={{ width: 20 }} />)}
       </colgroup>
       <thead>
@@ -154,8 +146,7 @@ export function Matrix({
                   onMouseLeave={() => onHover(null)}
                   onClick={() => onSelect({ type: 'paper', paperId: paper.paper })}
                 >
-                  {paperLabel(paper)}
-                  <small>{paper.title}</small>
+                  {matrixPaperLabel(paper)}
                 </button>
               </th>
               {protocols.map((protocol) => {
