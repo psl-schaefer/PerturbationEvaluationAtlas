@@ -30,7 +30,7 @@ Questions to settle when implementing:
 
 ## Use online-publication dates for chronological sorting
 
-**Status:** confirmed metadata correction; not implemented  
+**Status:** implemented
 **Recorded:** 2026-11-13
 
 The record `niBenchmarkingBiologicalKnowledgegraph2027` currently appears in
@@ -46,19 +46,12 @@ The two dates describe different publication events:
   42860076), which is also consistent with the DOI
   `10.1016/j.compbiolchem.2026.109480` and 2026 PII.
 
-For the atlas chronology and year filter, use the first public online date,
-`2026-10-09`, rather than the future issue-assignment date. Preserve the 2027
-issue date separately if the bibliographic model later distinguishes online and
-issue publication dates.
-
-Implementation sequence for later:
-
-1. correct the Zotero/LiteratureDB publication date to `2026-10-09`;
-2. decide whether the citation key should remain stable or be migrated from its
-   current `...2027` suffix;
-3. rerun the explicit MetricHub-to-atlas export and verify chronological order;
-4. consider auditing other records where an ahead-of-print date and future issue
-   date differ.
+For the atlas chronology and year filter, the authoritative Zotero and
+LiteratureDB record now uses the first public online date, `2026-10-09`, rather
+than the future issue-assignment date. The stable work identifier and existing
+citation key are retained so that protocol and evidence links do not change.
+The public Atlas registry and generated application data inherit the corrected
+date.
 
 Sources:
 

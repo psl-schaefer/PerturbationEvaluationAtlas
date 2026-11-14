@@ -103,6 +103,11 @@ describe('exported public snapshot', () => {
     expect(papers.filter((paper) => paper.publication_role === 'competition').every((paper) => paper.year)).toBe(true)
   })
 
+  it('uses Ni et al.\'s online-publication date for chronology', () => {
+    const paper = papers.find((item) => item.citekey === 'niBenchmarkingBiologicalKnowledgegraph2027')
+    expect(paper).toMatchObject({ date: '2026-10-09', year: 2026, sort_date: '2026-10-09' })
+  })
+
   it('has resolvable protocol references and a non-empty default stratum', () => {
     const ids = new Set(protocols.map((item) => item.protocol_id))
     expect(contexts.every((item) => ids.has(item.protocol_id))).toBe(true)
