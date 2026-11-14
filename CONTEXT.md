@@ -11,6 +11,22 @@ The most specific curated representation–metric construction reported by a sou
 **Evaluation Context**:
 One canonical dataset paired with one prediction task. Matrix incidence is always conditioned on exactly one context.
 
+**Canonical Dataset**:
+One experimentally distinct screen with a stable Atlas identifier, regardless of ordinary downstream processing differences.
+_Avoid_: Processed dataset
+
+**Dataset Alias**:
+A source-reported identifier that denotes the same underlying experiment as one Canonical Dataset. An alias may be restricted to the scholarly source in which it is unambiguous.
+_Avoid_: Processed version, distinct screen
+
+**Evaluation Subset**:
+A selected part of a Canonical Dataset, such as particular donors, cell types, perturbations, or timepoints, used in one Evaluation Context.
+_Avoid_: Dataset
+
+**Dataset Collection**:
+A named grouping of several Canonical Datasets that preserves each constituent screen's identity.
+_Avoid_: Composite dataset
+
 **Reporting Pipeline**:
 The ordered processing that turns one or more Atomic Protocol scores into a reported result, such as normalization and aggregation.
 

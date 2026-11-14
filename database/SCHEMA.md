@@ -50,7 +50,7 @@ evidence comes from several specifications, webpages, or reports.
 ```yaml
 contexts:
   - id: k562_unseen_gene
-    datasets: [replogle_k562_essential]
+    datasets: [replogle2022_k562_essential]
     perturbation_modality: single_gene
     generalization_target: unseen_perturbation
     evaluation_sampling: all_pairs       # optional
@@ -68,6 +68,60 @@ Generalization targets are `unseen_perturbation`, `unseen_combination`,
 sampled, not which genes were evaluated. Dataset identifiers resolve through
 the canonical dataset catalog; source-reported aliases remain visible in the
 generated long table.
+
+An evaluation context may describe a source subset without inventing another
+dataset identity:
+
+```yaml
+datasets: [xatlas_pisces_ipsc_200]
+dataset_subsets:
+  xatlas_pisces_ipsc_200: 200 held-out validation perturbations from the full screen
+```
+
+`dataset_subsets` keys must occur in `datasets`. The generated context table
+exposes the description as `dataset_subset_details` after resolving the
+source-reported identifier to its canonical dataset.
+
+## Dataset catalog
+
+Reconciled pilot datasets use dataset schema version 2:
+
+```yaml
+schema_version: 2
+slug: replogle2022_k562_essential
+short_name: Replogle K562 essential
+name: Replogle 2022 · K562 essential-gene CRISPRi screen
+status: canonical
+source_year: 2022
+organism_taxonomy_ids: [9606]
+perturbation_modalities: [single_gene]
+cell_system: K562 cell line
+collection_id: replogle_nadig_essential_collection  # optional
+source_urls: [https://doi.org/10.1016/j.cell.2022.05.013]
+identifiers:
+  - identifier: replogle22k562
+    relation: alias_of
+    details: Source-specific shorthand for the same experimental screen.
+    evidence_urls: [https://doi.org/10.1016/j.cell.2022.05.013]
+```
+
+One canonical dataset represents one experimentally distinct screen. Ordinary
+processing differences, selected perturbations, donors, cell types, and
+timepoints remain on the Evaluation Context rather than becoming datasets.
+Collections may group several screens without replacing their identities.
+
+Canonical slugs include the year of the first identifiable public release or
+originating preprint. A collection spanning sources from several years may use
+`source_year: null` and remain yearless. Organisms use positive NCBI Taxonomy
+identifiers. Dataset-level perturbation modalities reuse the controlled context
+vocabulary. `cell_system` remains curated free text in version 2.
+
+`alias_of` is the only identity relation in reconciled records. It means the
+identifier denotes the same underlying experiment; it does not assert identical
+processing. Generic aliases may declare `source_work_ids`, in which case they
+resolve only for those scholarly records. Every canonical identity and alias
+must cite public source evidence. Unresolved labels remain in
+`provisional_datasets.yaml` until adjudicated rather than being guessed.
 
 ## Atomic protocol
 

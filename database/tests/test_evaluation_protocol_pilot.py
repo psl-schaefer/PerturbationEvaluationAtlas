@@ -18,6 +18,7 @@ from database.build import (
     reference_basis,
     resolve_dataset_identifier,
     validate_context,
+    validate_dataset_record,
     validate_evidence,
     validate_evidence_source_identity,
     validate_post_metric_steps,
@@ -969,13 +970,21 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             "replogle_exp6": "replogle2020_cholesterol_dna_repair_combinations",
             "replogle_exp7": "replogle2020_crispri_multiplexing",
             "replogle_exp8": "replogle2020_crispra_multiplexing",
-            "replogle_rpe1": "replogle_rpe1_essential",
-            "replogle22k562": "replogle_k562_essential",
+            "replogle_rpe1": "replogle2022_rpe1_essential",
+            "replogle22k562": "replogle2022_k562_essential",
             "parse_10m_pbmc_cytokine": "pbmc_cytokines",
-            "sciplex3": "srivatsan_sciplex3",
-            "sciplex3_a549": "sciplex_a549",
-            "sciplex3_k562": "sciplex_k562",
-            "sciplex3_mcf7": "sciplex_mcf7",
+            "sciplex3": "srivatsan2020_sciplex3",
+            "sciplex3_a549": "srivatsan2020_sciplex3",
+            "sciplex3_k562": "srivatsan2020_sciplex3",
+            "sciplex3_mcf7": "srivatsan2020_sciplex3",
+            "srivatsan_sciplex2": "srivatsan2020_sciplex2",
+            "burkhardt_openproblems": "kaggle2023_single_cell_perturbations",
+            "op3": "kaggle2023_single_cell_perturbations",
+            "haber_hpoly_day3": "haber2017_hpoly_infection",
+            "haber_hpoly_day10": "haber2017_hpoly_infection",
+            "haber_salmonella": "haber2017_salmonella_infection",
+            "primary_t_cells": "zhu2025_cd4_crispri",
+            "xatlas_pisces_hepg2_200": "xcell2026_pisces_hepg2",
         }
         for reported, canonical in expected.items():
             with self.subTest(reported=reported):
@@ -985,18 +994,72 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 )
 
         for canonical in (
-            "replogle_k562_essential",
-            "replogle_k562_gwps",
+            "replogle2022_k562_essential",
+            "replogle2022_k562_gwps",
             "replogle2020_cholesterol_dna_repair_combinations",
             "replogle2020_crispri_multiplexing",
             "replogle2020_crispra_multiplexing",
             "kang2018_pbmc_ifnb",
+            "srivatsan2020_sciplex3",
+            "srivatsan2020_sciplex2",
+            "kaggle2023_single_cell_perturbations",
+            "haber2017_hpoly_infection",
+            "haber2017_salmonella_infection",
         ):
             with self.subTest(canonical=canonical):
                 self.assertEqual(
                     resolve_dataset_identifier(canonical, identifier_map)["canonical"],
                     canonical,
                 )
+
+    def test_source_scoped_dataset_aliases_do_not_resolve_globally(self) -> None:
+        identifier_map = load_dataset_identifier_map()
+        compass_work_id = "lit_01M5Y5BQYY595SDGD8C277F42Q"
+        self.assertEqual(
+            resolve_dataset_identifier(
+                "hct116", identifier_map, source_work_id=compass_work_id
+            )["canonical"],
+            "huang2025_xatlas_hct116",
+        )
+        self.assertEqual(
+            resolve_dataset_identifier("hct116", identifier_map)["relation"],
+            "unregistered",
+        )
+
+    def test_reconciled_dataset_schema_requires_evidence_and_year_consistency(self) -> None:
+        record = {
+            "schema_version": 2,
+            "slug": "example2025_screen",
+            "short_name": "Example",
+            "name": "Example 2025 screen",
+            "status": "canonical",
+            "source_year": 2025,
+            "organism_taxonomy_ids": [9606],
+            "perturbation_modalities": ["single_gene"],
+            "cell_system": "Example cells",
+            "originating_papers": [],
+            "source_urls": ["https://example.org/source"],
+            "identifiers": [{
+                "identifier": "example",
+                "relation": "alias_of",
+                "details": "Source shorthand.",
+                "evidence_urls": ["https://example.org/source"],
+            }],
+        }
+        validate_dataset_record(record, path=Path("example.yaml"))
+        with self.assertRaisesRegex(ValueError, "must contain source_year"):
+            validate_dataset_record(
+                {**record, "slug": "example_screen"}, path=Path("example.yaml")
+            )
+        broken = dict(record)
+        broken["identifiers"] = [{
+            "identifier": "example",
+            "relation": "alias_of",
+            "details": "Source shorthand.",
+            "evidence_urls": [],
+        }]
+        with self.assertRaisesRegex(ValueError, "requires evidence_urls"):
+            validate_dataset_record(broken, path=Path("example.yaml"))
 
     def test_dataset_identifiers_form_a_controlled_vocabulary(self) -> None:
         registered = set(load_dataset_identifier_map())
@@ -1008,6 +1071,20 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             {
                 "id": "registered",
                 "datasets": ["norman2019"],
+                "perturbation_modality": "single_gene",
+                "generalization_target": "unseen_perturbation",
+                "evidence": ["metric"],
+            },
+            path=Path("example.yaml"),
+            dataset_ids=controlled,
+        )
+        validate_context(
+            {
+                "id": "subset",
+                "datasets": ["xatlas_pisces_hepg2_200"],
+                "dataset_subsets": {
+                    "xatlas_pisces_hepg2_200": "200 held-out perturbations"
+                },
                 "perturbation_modality": "single_gene",
                 "generalization_target": "unseen_perturbation",
                 "evidence": ["metric"],
@@ -1055,7 +1132,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 context = next(
                     item for item in data["contexts"] if item["id"] == context_id
                 )
-                self.assertEqual(context["datasets"], ["replogle_k562_essential"])
+                self.assertEqual(context["datasets"], ["replogle2022_k562_essential"])
                 evidence_text = " ".join(
                     str(item.get("excerpt", "")) for item in data["evidence"]
                 )

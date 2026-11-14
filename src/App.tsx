@@ -12,7 +12,7 @@ import type {
 } from './types'
 import type { Hover, Selection } from './ui-types'
 
-const DEFAULT_DATASET = 'replogle_k562_essential'
+const DEFAULT_DATASET = 'replogle2022_k562_essential'
 const DEFAULT_TASK = 'single_gene::unseen_perturbation'
 const DEFAULT_YEAR_TO = new Date().getFullYear()
 

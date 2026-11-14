@@ -85,6 +85,7 @@ export interface ProtocolContext {
   dataset_reported: string
   dataset_identity_relation: string
   dataset_identity_details: string
+  dataset_subset_details: string
   perturbation_modality: string
   generalization_target: string
   evaluation_sampling: string
@@ -135,7 +136,15 @@ export interface ReportingPipeline {
 
 export interface Dataset {
   id: string
+  short_name: string
   name: string
+  status: 'canonical' | 'legacy' | 'provisional'
+  source_year: number | null
+  organism_taxonomy_ids: number[]
+  perturbation_modalities: string[]
+  cell_system: string
+  collection_id: string
+  source_urls: string[]
 }
 
 export interface Manifest {

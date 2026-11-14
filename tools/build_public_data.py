@@ -164,15 +164,37 @@ def main() -> int:
             "citation_retrieved_at": "",
         })
 
-    datasets = []
+    datasets: list[dict[str, Any]] = []
     for path in sorted((DATABASE / "datasets").glob("*.yaml")):
         item = yaml.safe_load(path.read_text(encoding="utf-8"))
-        datasets.append({"id": item["slug"], "name": item.get("name") or item["slug"]})
+        datasets.append({
+            "id": item["slug"],
+            "short_name": item.get("short_name") or item.get("name") or item["slug"],
+            "name": item.get("name") or item["slug"],
+            "status": item.get("status") or "legacy",
+            "source_year": item.get("source_year"),
+            "organism_taxonomy_ids": item.get("organism_taxonomy_ids") or [],
+            "perturbation_modalities": item.get("perturbation_modalities") or [],
+            "cell_system": item.get("cell_system") or "",
+            "collection_id": item.get("collection_id") or "",
+            "source_urls": item.get("source_urls") or [],
+        })
     contexts = read_csv(DATA / "protocol_contexts.csv")
-    names_by_id = {item["id"]: item["name"] for item in datasets}
+    datasets_by_id = {item["id"]: item for item in datasets}
     for dataset_id in sorted({row["dataset"] for row in contexts}):
-        names_by_id.setdefault(dataset_id, dataset_id.replace("_", " ").title())
-    datasets = [{"id": key, "name": names_by_id[key]} for key in sorted(names_by_id)]
+        datasets_by_id.setdefault(dataset_id, {
+            "id": dataset_id,
+            "short_name": dataset_id.replace("_", " ").title(),
+            "name": dataset_id.replace("_", " ").title(),
+            "status": "provisional",
+            "source_year": None,
+            "organism_taxonomy_ids": [],
+            "perturbation_modalities": [],
+            "cell_system": "",
+            "collection_id": "",
+            "source_urls": [],
+        })
+    datasets = [datasets_by_id[key] for key in sorted(datasets_by_id)]
 
     tables = {name: read_csv(DATA / name) for name in TABLES}
     PUBLIC.mkdir(parents=True, exist_ok=True)

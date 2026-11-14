@@ -141,7 +141,7 @@ describe('exported public snapshot', () => {
     const ids = new Set(protocols.map((item) => item.protocol_id))
     expect(contexts.every((item) => ids.has(item.protocol_id))).toBe(true)
     expect(contexts.some((item) =>
-      item.dataset === 'replogle_k562_essential' &&
+      item.dataset === 'replogle2022_k562_essential' &&
       item.perturbation_modality === 'single_gene' &&
       item.generalization_target === 'unseen_perturbation' &&
       item.reporting_tier === 'main',

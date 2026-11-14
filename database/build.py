@@ -345,6 +345,7 @@ PROTOCOL_CONTEXT_FIELDS = [
     "dataset_reported",
     "dataset_identity_relation",
     "dataset_identity_details",
+    "dataset_subset_details",
     "perturbation_modality",
     "generalization_target",
     "evaluation_sampling",
@@ -530,11 +531,91 @@ def reference_basis(protocol: dict[str, Any]) -> str:
     return "none"
 
 
-def load_dataset_identifier_map() -> dict[str, dict[str, str]]:
+def validate_dataset_record(record: dict[str, Any], *, path: Path) -> None:
+    """Validate the strict dataset-catalog schema used by reconciled records."""
+    if record.get("schema_version", 1) == 1:
+        return
+    if record.get("schema_version") != 2:
+        fail(f"{path}: unsupported dataset schema_version")
+
+    required = {
+        "slug",
+        "short_name",
+        "name",
+        "status",
+        "source_year",
+        "organism_taxonomy_ids",
+        "perturbation_modalities",
+        "cell_system",
+        "originating_papers",
+        "source_urls",
+    }
+    missing = sorted(required - record.keys())
+    if missing:
+        fail(f"{path}: reconciled dataset record missing {missing}")
+    if record["status"] != "canonical":
+        fail(f"{path}: reconciled dataset status must be 'canonical'")
+    if not all(
+        isinstance(record[key], str) and record[key].strip()
+        for key in ("slug", "short_name", "name", "cell_system")
+    ):
+        fail(f"{path}: dataset names and cell_system must be non-empty strings")
+
+    year = record["source_year"]
+    if year is not None:
+        if not isinstance(year, int) or not 1900 <= year <= 2100:
+            fail(f"{path}: source_year must be a four-digit year or null")
+        if str(year) not in record["slug"]:
+            fail(f"{path}: year-bearing canonical slug must contain source_year")
+
+    organisms = record["organism_taxonomy_ids"]
+    if not isinstance(organisms, list) or not organisms or not all(
+        isinstance(item, int) and item > 0 for item in organisms
+    ):
+        fail(f"{path}: organism_taxonomy_ids must be positive NCBI Taxonomy IDs")
+    modalities = record["perturbation_modalities"]
+    if not isinstance(modalities, list) or not modalities:
+        fail(f"{path}: perturbation_modalities must be a non-empty list")
+    unknown_modalities = set(modalities) - PERTURBATION_MODALITIES
+    if unknown_modalities:
+        fail(f"{path}: unknown perturbation modalities {sorted(unknown_modalities)}")
+    source_urls = record["source_urls"]
+    if not isinstance(source_urls, list) or not source_urls or not all(
+        isinstance(item, str) and item.startswith(("https://", "http://"))
+        for item in source_urls
+    ):
+        fail(f"{path}: source_urls must contain public URLs")
+
+    for identifier in record.get("identifiers", []):
+        required_identifier = {"identifier", "relation", "details", "evidence_urls"}
+        missing_identifier = sorted(required_identifier - identifier.keys())
+        if missing_identifier:
+            fail(
+                f"{path}: dataset alias {identifier.get('identifier', '<missing>')} "
+                f"missing {missing_identifier}"
+            )
+        if identifier["relation"] != "alias_of":
+            fail(f"{path}: reconciled dataset aliases must use relation 'alias_of'")
+        if not identifier["details"]:
+            fail(f"{path}: dataset alias requires explanatory details")
+        evidence_urls = identifier["evidence_urls"]
+        if not isinstance(evidence_urls, list) or not evidence_urls:
+            fail(f"{path}: dataset alias requires evidence_urls")
+        source_work_ids = identifier.get("source_work_ids")
+        if source_work_ids is not None and (
+            not isinstance(source_work_ids, list)
+            or not source_work_ids
+            or not all(isinstance(item, str) and item for item in source_work_ids)
+        ):
+            fail(f"{path}: source_work_ids must be a non-empty list when provided")
+
+
+def load_dataset_identifier_map() -> dict[str, dict[str, Any]]:
     """Load canonical dataset identities and source-reported identifier relations."""
-    result: dict[str, dict[str, str]] = {}
+    result: dict[str, dict[str, Any]] = {}
     for path in sorted(DATASET_DIR.glob("*.yaml")):
         record = yaml.safe_load(path.read_text())
+        validate_dataset_record(record, path=path)
         canonical = record["slug"]
         result[canonical] = {
             "canonical": canonical,
@@ -552,6 +633,7 @@ def load_dataset_identifier_map() -> dict[str, dict[str, str]]:
                 "canonical": canonical,
                 "relation": identifier["relation"],
                 "details": identifier["details"],
+                "source_work_ids": identifier.get("source_work_ids", []),
             }
     return result
 
@@ -571,16 +653,28 @@ def load_provisional_dataset_ids() -> set[str]:
 
 def resolve_dataset_identifier(
     reported: str,
-    identifier_map: dict[str, dict[str, str]],
-) -> dict[str, str]:
-    return identifier_map.get(
-        reported,
-        {
+    identifier_map: dict[str, dict[str, Any]],
+    *,
+    source_work_id: str | None = None,
+) -> dict[str, Any]:
+    item = identifier_map.get(reported)
+    if item is not None:
+        scopes = item.get("source_work_ids", [])
+        if not scopes or source_work_id in scopes:
+            return item
+        return {
             "canonical": reported,
             "relation": "unregistered",
-            "details": "Identifier is not yet registered in the Atlas dataset registry.",
-        },
-    )
+            "details": (
+                "Identifier is registered only within a different source scope; "
+                "it is not resolved globally."
+            ),
+        }
+    return {
+        "canonical": reported,
+        "relation": "unregistered",
+        "details": "Identifier is not yet registered in the Atlas dataset registry.",
+    }
 
 
 def feature_k_bin(protocol: dict[str, Any]) -> str | None:
@@ -1105,6 +1199,23 @@ def validate_context(
         fail(f"{path}: context {context['id']} requires at least one dataset")
     if len(context["datasets"]) != len(set(context["datasets"])):
         fail(f"{path}: context {context['id']} contains duplicate datasets")
+    dataset_subsets = context.get("dataset_subsets", {})
+    if not isinstance(dataset_subsets, dict):
+        fail(f"{path}: context {context['id']} dataset_subsets must be a mapping")
+    unknown_subset_keys = set(dataset_subsets) - set(context["datasets"])
+    if unknown_subset_keys:
+        fail(
+            f"{path}: context {context['id']} dataset_subsets contains identifiers "
+            f"not listed in datasets {sorted(unknown_subset_keys)}"
+        )
+    if not all(
+        isinstance(value, str) and value.strip()
+        for value in dataset_subsets.values()
+    ):
+        fail(
+            f"{path}: context {context['id']} dataset subset descriptions "
+            "must be non-empty"
+        )
     if dataset_ids is not None:
         unknown_datasets = set(context["datasets"]) - dataset_ids
         if unknown_datasets:
@@ -1285,14 +1396,18 @@ def legacy_main() -> None:
                 {dataset for context in protocol_contexts for dataset in context["datasets"]}
             )
             resolved_datasets = [
-                resolve_dataset_identifier(dataset, dataset_identifier_map)
+                resolve_dataset_identifier(
+                    dataset, dataset_identifier_map, source_work_id=work_id
+                )
                 for dataset in reported_datasets
             ]
             protocol_reporting_tiers: set[str] = set()
             for context in protocol_contexts:
                 for reported_dataset in context["datasets"]:
                     canonical = resolve_dataset_identifier(
-                        reported_dataset, dataset_identifier_map
+                        reported_dataset,
+                        dataset_identifier_map,
+                        source_work_id=work_id,
                     )["canonical"]
                     rule_key = (citekey, context["id"], canonical)
                     if rule := reporting_tier_rules.get(rule_key):
@@ -1415,7 +1530,9 @@ def legacy_main() -> None:
                 grouped_datasets: dict[str, list[tuple[str, dict[str, str]]]] = defaultdict(list)
                 for reported_dataset in context["datasets"]:
                     resolved = resolve_dataset_identifier(
-                        reported_dataset, dataset_identifier_map
+                        reported_dataset,
+                        dataset_identifier_map,
+                        source_work_id=work_id,
                     )
                     grouped_datasets[resolved["canonical"]].append(
                         (reported_dataset, resolved)
@@ -1472,6 +1589,19 @@ def legacy_main() -> None:
                             ),
                             "dataset_identity_details": joined(
                                 sorted({item[1]["details"] for item in identities})
+                            ),
+                            "dataset_subset_details": joined(
+                                sorted(
+                                    {
+                                        context.get("dataset_subsets", {}).get(
+                                            reported, ""
+                                        )
+                                        for reported, _ in identities
+                                        if context.get("dataset_subsets", {}).get(
+                                            reported
+                                        )
+                                    }
+                                )
                             ),
                             "perturbation_modality": context["perturbation_modality"],
                             "generalization_target": context["generalization_target"],
@@ -1737,6 +1867,7 @@ V3_PROTOCOL_CONTEXT_FIELDS = [
     "protocol_context_id", "protocol_id", "work_id", "paper", "record_type",
     "role", "context_id", "dataset", "dataset_reported",
     "dataset_identity_relation", "dataset_identity_details",
+    "dataset_subset_details",
     "perturbation_modality", "generalization_target", "evaluation_sampling",
     "reporting_tier", "reporting_tier_evidence_ids", "reporting_tier_details",
     "evidence_ids", "details",
@@ -2144,11 +2275,20 @@ def main() -> None:
             reported_datasets = sorted({
                 dataset for item in protocol_contexts for dataset in item["datasets"]
             })
-            resolved = [resolve_dataset_identifier(item, dataset_map) for item in reported_datasets]
+            resolved = [
+                resolve_dataset_identifier(
+                    item, dataset_map, source_work_id=paper["work_id"]
+                )
+                for item in reported_datasets
+            ]
             tiers: set[str] = set()
             for context in protocol_contexts:
                 for reported in context["datasets"]:
-                    canonical = resolve_dataset_identifier(reported, dataset_map)["canonical"]
+                    canonical = resolve_dataset_identifier(
+                        reported,
+                        dataset_map,
+                        source_work_id=paper["work_id"],
+                    )["canonical"]
                     if rule := reporting_rules.get((citekey, context["id"], canonical)):
                         tiers.add(rule.get("overrides", {}).get(protocol["id"], rule["default"]))
             metric = metrics[protocol["metric_canonical"]]
@@ -2257,7 +2397,11 @@ def main() -> None:
             for context in protocol_contexts:
                 grouped: dict[str, list[tuple[str, dict[str, str]]]] = defaultdict(list)
                 for reported in context["datasets"]:
-                    item = resolve_dataset_identifier(reported, dataset_map)
+                    item = resolve_dataset_identifier(
+                        reported,
+                        dataset_map,
+                        source_work_id=paper["work_id"],
+                    )
                     grouped[item["canonical"]].append((reported, item))
                 for dataset, identities in sorted(grouped.items()):
                     rule_key = (citekey, context["id"], dataset)
@@ -2295,6 +2439,11 @@ def main() -> None:
                         })),
                         "dataset_identity_details": joined(sorted({
                             item[1]["details"] for item in identities if item[1]["details"]
+                        })),
+                        "dataset_subset_details": joined(sorted({
+                            context.get("dataset_subsets", {}).get(item[0], "")
+                            for item in identities
+                            if context.get("dataset_subsets", {}).get(item[0])
                         })),
                         "perturbation_modality": context["perturbation_modality"],
                         "generalization_target": context["generalization_target"],

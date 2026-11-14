@@ -48,7 +48,7 @@ class EvaluationProtocolReportingTest(unittest.TestCase):
         scoped = [
             row
             for row in rows
-            if row["dataset"] == "replogle_k562_essential"
+            if row["dataset"] == "replogle2022_k562_essential"
             and row["perturbation_modality"] == "single_gene"
             and row["generalization_target"] == "unseen_perturbation"
         ]
