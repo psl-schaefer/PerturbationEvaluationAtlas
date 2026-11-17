@@ -14,7 +14,6 @@ export function HomePage() {
     <>
       <section className="home-hero page-width" aria-label="Introduction">
         <div className="home-hero-copy">
-          <div className="home-status"><span>Living knowledge base</span><span>Evidence-backed curation</span><span>Open scientific discussion</span></div>
           <MarkdownContent markdown={heroCopy} showReferences={false} />
         </div>
         {image ? <div className="home-hero-visual"><MarkdownContent markdown={image} showReferences={false} /></div> : null}

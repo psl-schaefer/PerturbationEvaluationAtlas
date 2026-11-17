@@ -235,18 +235,7 @@ export function AtlasPage() {
 
   return (
     <div className="atlas-app">
-      <header className="atlas-view-header page-width">
-        <div>
-          <p className="page-kicker">Evaluation Atlas</p>
-          <h1>How does the literature evaluate perturbation-response models?</h1>
-          <p>Explore reported evaluation components for a selected dataset and prediction task.</p>
-        </div>
-        <div className="snapshot">
-          <strong>{data.manifest.counts.papers}</strong> papers <span>·</span>
-          <strong>{data.manifest.counts.protocols.toLocaleString()}</strong> evaluation implementations <span>·</span>
-          snapshot {new Date(data.manifest.generated_at).toLocaleDateString()}
-        </div>
-      </header>
+      <h1 className="sr-only">Evaluation Atlas</h1>
 
       <section className="control-panel" aria-label="Matrix controls">
         <div className="primary-controls">
