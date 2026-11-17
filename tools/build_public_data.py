@@ -25,7 +25,13 @@ TABLES = {
     "evidence.csv": "evidence.json",
     "reporting_pipelines.csv": "reporting_pipelines.json",
 }
-PRIVATE_MARKERS = ("/Users/", "file://", "../LiteratureDB", "\\\\Users\\")
+PRIVATE_MARKERS = ("/Users/", "/home/", "file://", "../LiteratureDB", "\\\\Users\\")
+POSIX_PRIVATE_PATH = re.compile(
+    r"(?<![A-Za-z0-9:/])/(?:Users|home)/[^\s\"']+"
+)
+WINDOWS_PRIVATE_PATH = re.compile(
+    r"(?i)(?<![A-Za-z0-9])(?:[A-Z]:)?\\Users\\[^\s\"']+"
+)
 
 
 def read_csv(path: Path) -> list[dict[str, str]]:
@@ -108,10 +114,25 @@ def scan_private(value: Any, location: str = "root") -> list[str]:
         for index, item in enumerate(value):
             findings.extend(scan_private(item, f"{location}[{index}]"))
     elif isinstance(value, str):
-        for marker in PRIVATE_MARKERS:
+        if POSIX_PRIVATE_PATH.search(value) or WINDOWS_PRIVATE_PATH.search(value):
+            findings.append(f"{location}: contains a local user path")
+        for marker in ("file://", "../LiteratureDB"):
             if marker in value:
                 findings.append(f"{location}: contains private marker {marker!r}")
     return findings
+
+
+def sanitize_public(value: Any) -> Any:
+    """Redact local filesystem paths while preserving source evidence privately."""
+
+    if isinstance(value, dict):
+        return {key: sanitize_public(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [sanitize_public(item) for item in value]
+    if isinstance(value, str):
+        value = POSIX_PRIVATE_PATH.sub("<redacted-local-path>", value)
+        return WINDOWS_PRIVATE_PATH.sub("<redacted-local-path>", value)
+    return value
 
 
 def main() -> int:
@@ -169,14 +190,18 @@ def main() -> int:
         item = yaml.safe_load(path.read_text(encoding="utf-8"))
         datasets.append({
             "id": item["slug"],
+            "record_kind": item.get("record_kind") or "dataset",
             "short_name": item.get("short_name") or item.get("name") or item["slug"],
             "name": item.get("name") or item["slug"],
-            "status": item.get("status") or "legacy",
+            "status": item["status"],
             "source_year": item.get("source_year"),
             "organism_taxonomy_ids": item.get("organism_taxonomy_ids") or [],
             "perturbation_modalities": item.get("perturbation_modalities") or [],
             "cell_system": item.get("cell_system") or "",
             "collection_id": item.get("collection_id") or "",
+            "constituent_dataset_ids": item.get("constituent_dataset_ids") or [],
+            "constituent_scope": item.get("constituent_scope") or "",
+            "collection_details": item.get("collection_details") or "",
             "source_urls": item.get("source_urls") or [],
             "named_subsets": [
                 {
@@ -191,6 +216,7 @@ def main() -> int:
     for dataset_id in sorted({row["dataset"] for row in contexts}):
         datasets_by_id.setdefault(dataset_id, {
             "id": dataset_id,
+            "record_kind": "dataset",
             "short_name": dataset_id.replace("_", " ").title(),
             "name": dataset_id.replace("_", " ").title(),
             "status": "provisional",
@@ -199,12 +225,16 @@ def main() -> int:
             "perturbation_modalities": [],
             "cell_system": "",
             "collection_id": "",
+            "constituent_dataset_ids": [],
+            "constituent_scope": "",
+            "collection_details": "",
             "source_urls": [],
             "named_subsets": [],
         })
     datasets = [datasets_by_id[key] for key in sorted(datasets_by_id)]
 
     tables = {name: read_csv(DATA / name) for name in TABLES}
+    public_tables = sanitize_public(tables)
     PUBLIC.mkdir(parents=True, exist_ok=True)
     obsolete = PUBLIC / "summaries.json"
     if obsolete.exists():
@@ -222,7 +252,7 @@ def main() -> int:
     write_json(PUBLIC / "papers.json", papers)
     write_json(PUBLIC / "datasets.json", datasets)
     for csv_name, json_name in TABLES.items():
-        write_json(PUBLIC / json_name, tables[csv_name])
+        write_json(PUBLIC / json_name, public_tables[csv_name])
 
     commit = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, check=True,
@@ -241,6 +271,7 @@ def main() -> int:
         "audit_baseline": "MetricHub ffc0697a",
         "counts": {
             "papers": len(papers),
+            "datasets": len(datasets),
             "protocols": len(tables["protocols.csv"]),
             "contexts": len(contexts),
             "evidence": len(tables["evidence.csv"]),
@@ -254,7 +285,7 @@ def main() -> int:
     findings = scan_private({
         "papers": papers,
         "datasets": datasets,
-        "tables": tables,
+        "tables": public_tables,
     })
     if findings:
         raise SystemExit("Private paths detected:\n" + "\n".join(findings[:20]))

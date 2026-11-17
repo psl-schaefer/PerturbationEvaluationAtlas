@@ -116,6 +116,15 @@ evidence:
   excerpt: "Y_pred_full[:, k_te] = Y_pred_test_targets[te_targets_idx[tgt]]\nY_test_true = _pseudobulk_target_response(adata, guide_key, target_key, control_label, te_targets)\nnum_g += _fwd_mse(Y_pred_full, Y_test_full)\nden_g += float(np.sum(Y_test_full ** 2))\nShat_prog = W.T @ Y_pred_full\nS_test_prog = S_prog[:, te]\nnum_p += _fwd_mse(Shat_prog, S_test_prog)\nden_p += float(np.sum(S_test_prog ** 2))\n\"rho_pooled\": float(np.sqrt(num_p / max(den_p, 1e-30)))\n\"rho_pooled\": float(np.sqrt(num_g / max(den_g, 1e-30)))"
   interpretation: The released comparator accumulates squared errors and observed squared norms across all outer
     folds, then takes one square root of their ratio in gene and control-derived program space.
+- id: released_feature_construction
+  source_type: code
+  repo_url: https://github.com/manarai/Anchor-op
+  commit: 37e12bb38e1af25293294ac6173ad1921add7721
+  file_path: reproduction/03_fig3_k562_essential.py
+  permalink: https://github.com/manarai/Anchor-op/blob/37e12bb38e1af25293294ac6173ad1921add7721/reproduction/03_fig3_k562_essential.py#L23-L51
+  excerpt: "N_HVG = 3000 ... top_hvg = np.argsort(-gene_var)[:N_HVG] ... keep_feats = np.union1d(top_hvg, extra_idx)"
+  interpretation: The released feature construction starts from 3,000 highest-variance genes and then adds any
+    perturbation target genes not already selected. The analogous RPE1 and Jost scripts use the same rule.
 protocols:
 - id: normalized_frobenius_program
   contexts:
@@ -166,19 +175,23 @@ protocols:
       all forward responses are represented relative to non-targeting controls
   comparison_features:
     feature_set: HVG
-    details: variance-based selection with target genes force-kept
+    k: 3,000 base HVGs + forced targets (3,018–3,142 total)
+    details: The released panels contain 3,142 genes for Replogle K562, 3,114 for Replogle RPE1, and 3,018 for Jost;
+      each starts from 3,000 highest-variance genes and force-includes target genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: rho_fwd (program space)
   metric_canonical: normalized_frobenius_error
   ranking_equivalence_family: squared-error
+  cross_perturbation_group: pooled_response
   reference_population: control
   code_review:
     outcome: code_evidence_linked
     evidence:
     - released_pseudobulk_response
     - released_forward_metrics
+    - released_feature_construction
     details: Paper release v0.3.2 constructs control-relative target pseudobulks, projects predictions and truth
       through the control-derived basis, and computes one pooled normalized Frobenius error across outer folds.
   evidence:
@@ -188,12 +201,13 @@ protocols:
   - code_availability
   - released_pseudobulk_response
   - released_forward_metrics
+  - released_feature_construction
   confidence: explicit
   reference_details: non-targeting controls
-  details: One joint score is computed as the Frobenius norm of the held-out prediction-error matrix divided by
-    the Frobenius norm of the observed held-out response matrix. For a fixed evaluation set its denominator and
-    square root are model-independent, so model rankings equal those from joint squared error; it is not a mean
-    of per-perturbation errors.
+  details: >-
+    One score pools all held-out perturbations. It divides the total prediction-error magnitude by the
+    observed-response magnitude after projection into 30 control-derived principal components. Lower is better:
+    0 is perfect, 1 matches predicting no response, and values above 1 are worse than predicting no response.
 - id: normalized_frobenius_gene
   contexts:
   - replogle_k562_essential_target_held_out
@@ -235,19 +249,23 @@ protocols:
       all forward responses are represented relative to non-targeting controls
   comparison_features:
     feature_set: HVG
-    details: variance-based selection with target genes force-kept
+    k: 3,000 base HVGs + forced targets (3,018–3,142 total)
+    details: The released panels contain 3,142 genes for Replogle K562, 3,114 for Replogle RPE1, and 3,018 for Jost;
+      each starts from 3,000 highest-variance genes and force-includes target genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: rho_fwd (gene space)
   metric_canonical: normalized_frobenius_error
   ranking_equivalence_family: squared-error
+  cross_perturbation_group: pooled_response
   reference_population: control
   code_review:
     outcome: code_evidence_linked
     evidence:
     - released_pseudobulk_response
     - released_forward_metrics
+    - released_feature_construction
     details: Paper release v0.3.2 constructs control-relative target pseudobulks and computes one pooled normalized
       Frobenius error in gene space across all outer folds.
   evidence:
@@ -257,8 +275,10 @@ protocols:
   - code_availability
   - released_pseudobulk_response
   - released_forward_metrics
+  - released_feature_construction
   confidence: explicit
   reference_details: non-targeting controls
-  details: Reported for the learned encoding. One joint normalized Frobenius error is computed across the complete
-    held-out target-by-gene response matrix; it is ranking-equivalent to joint squared error on a fixed evaluation
-    set.
+  details: >-
+    Reported for the learned encoding. One score pools all held-out perturbations and genes by dividing the
+    total prediction-error magnitude by the observed-response magnitude. Lower is better: 0 is perfect, 1 matches
+    predicting no response, and values above 1 are worse than predicting no response.

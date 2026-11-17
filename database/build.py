@@ -71,7 +71,13 @@ FEATURE_K_BINS = {
 REPORTING_TIERS = {"main", "supplementary"}
 SPACES = {"GEX", "PCA", "NLE", "FM", "BIO", "OTHER", "NR"}
 CONFIDENCE = {"explicit", "code_backed", "inferred", "uncertain"}
-EVIDENCE_SOURCE_TYPES = {"paper", "supplement", "code", "project_documentation"}
+EVIDENCE_SOURCE_TYPES = {
+    "paper",
+    "supplement",
+    "code",
+    "project_documentation",
+    "dataset",
+}
 RESPONSE_TRANSFORMS = {"none", "absolute"}
 EVALUATION_SAMPLING = {"all_pairs", "non_de_downsampled", "other"}
 SUBSET_SCOPES = {"complete", "selected", "unknown"}
@@ -405,7 +411,7 @@ def validate_evidence(item: dict[str, Any], *, path: Path) -> None:
     if not item.get("locator"):
         fail(f"{path}: evidence {evidence_id} requires locator")
 
-    if source_type == "project_documentation":
+    if source_type in {"project_documentation", "dataset"}:
         return
 
     anchored = all(
@@ -538,6 +544,9 @@ def reference_basis(protocol: dict[str, Any]) -> str:
 def validate_dataset_record(record: dict[str, Any], *, path: Path) -> None:
     """Validate the strict dataset-catalog schema used by reconciled records."""
     validate_named_subsets(record, path=path)
+    record_kind = record.get("record_kind", "dataset")
+    if record_kind not in {"dataset", "collection"}:
+        fail(f"{path}: record_kind must be 'dataset' or 'collection'")
     for identifier in record.get("identifiers", []):
         required_identifier = {"identifier", "relation", "details", "evidence_urls"}
         missing_identifier = sorted(required_identifier - identifier.keys())
@@ -596,11 +605,10 @@ def validate_dataset_record(record: dict[str, Any], *, path: Path) -> None:
         fail(f"{path}: dataset names and cell_system must be non-empty strings")
 
     year = record["source_year"]
-    if year is not None:
-        if not isinstance(year, int) or not 1900 <= year <= 2100:
-            fail(f"{path}: source_year must be a four-digit year or null")
-        if str(year) not in record["slug"]:
-            fail(f"{path}: year-bearing canonical slug must contain source_year")
+    if year is not None and (
+        not isinstance(year, int) or not 1900 <= year <= 2100
+    ):
+        fail(f"{path}: source_year must be a four-digit year or null")
 
     organisms = record["organism_taxonomy_ids"]
     if not isinstance(organisms, list) or not organisms or not all(
@@ -619,6 +627,45 @@ def validate_dataset_record(record: dict[str, Any], *, path: Path) -> None:
         for item in source_urls
     ):
         fail(f"{path}: source_urls must contain public URLs")
+
+    collection_fields = {
+        "constituent_dataset_ids",
+        "constituent_scope",
+        "collection_details",
+    }
+    if record_kind == "dataset":
+        unexpected_collection = sorted(collection_fields & record.keys())
+        if unexpected_collection:
+            fail(
+                f"{path}: dataset record cannot declare collection fields "
+                f"{unexpected_collection}"
+            )
+    else:
+        required_collection = {
+            "constituent_dataset_ids",
+            "constituent_scope",
+            "collection_details",
+        }
+        missing_collection = sorted(required_collection - record.keys())
+        if missing_collection:
+            fail(f"{path}: dataset collection missing {missing_collection}")
+        constituents = record["constituent_dataset_ids"]
+        if (
+            not isinstance(constituents, list)
+            or len(constituents) != len(set(constituents))
+            or not all(isinstance(item, str) and item for item in constituents)
+        ):
+            fail(f"{path}: constituent_dataset_ids must be a unique list")
+        if record["constituent_scope"] not in {"complete", "partial"}:
+            fail(f"{path}: constituent_scope must be 'complete' or 'partial'")
+        if record["constituent_scope"] == "complete" and not constituents:
+            fail(f"{path}: a complete collection must list its constituents")
+        if not isinstance(record["collection_details"], str) or not record[
+            "collection_details"
+        ].strip():
+            fail(f"{path}: collection_details must be a non-empty string")
+        if record.get("named_subsets"):
+            fail(f"{path}: collections cannot declare dataset-local named_subsets")
 
 def validate_named_subsets(record: dict[str, Any], *, path: Path) -> None:
     """Validate named, potentially overlapping subsets of one canonical dataset."""
@@ -703,10 +750,31 @@ def validate_named_subsets(record: dict[str, Any], *, path: Path) -> None:
 def load_dataset_identifier_map() -> dict[str, dict[str, Any]]:
     """Load canonical dataset identities and source-reported identifier relations."""
     result: dict[str, dict[str, Any]] = {}
+    records = []
     for path in sorted(DATASET_DIR.glob("*.yaml")):
         record = yaml.safe_load(path.read_text())
         validate_dataset_record(record, path=path)
+        records.append((path, record))
+
+    records_by_slug: dict[str, dict[str, Any]] = {}
+    for path, record in records:
+        slug = record["slug"]
+        if slug in records_by_slug:
+            fail(f"{path}: duplicate canonical dataset slug {slug!r}")
+        records_by_slug[slug] = record
+    for path, record in records:
+        if record.get("record_kind", "dataset") != "collection":
+            continue
+        for constituent in record["constituent_dataset_ids"]:
+            target = records_by_slug.get(constituent)
+            if target is None:
+                fail(f"{path}: unknown constituent dataset {constituent!r}")
+            if target.get("record_kind", "dataset") != "dataset":
+                fail(f"{path}: collection constituents must be datasets")
+
+    for path, record in records:
         canonical = record["slug"]
+        record_kind = record.get("record_kind", "dataset")
         named_subsets = {
             item["subset_id"]: item for item in record.get("named_subsets", [])
         }
@@ -715,6 +783,8 @@ def load_dataset_identifier_map() -> dict[str, dict[str, Any]]:
             "relation": "canonical",
             "details": f"Canonical Atlas dataset identifier ({record['name']}).",
             "named_subsets": named_subsets,
+            "record_kind": record_kind,
+            "constituent_dataset_ids": record.get("constituent_dataset_ids", []),
         }
         for identifier in record.get("identifiers", []):
             reported = identifier["identifier"]
@@ -729,6 +799,8 @@ def load_dataset_identifier_map() -> dict[str, dict[str, Any]]:
                 "details": identifier["details"],
                 "source_work_ids": identifier.get("source_work_ids", []),
                 "named_subsets": named_subsets,
+                "record_kind": record_kind,
+                "constituent_dataset_ids": record.get("constituent_dataset_ids", []),
             }
     return result
 
@@ -791,6 +863,7 @@ def feature_k_bin(protocol: dict[str, Any]) -> str | None:
     if value in {None, ""}:
         return None
     text = str(value).strip().lower()
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
     if "observed significant" in text or "truth set" in text:
         return "truth-set-sized"
     values = [int(item) for item in re.findall(r"\d+", text)]
@@ -1335,7 +1408,12 @@ def validate_context(
             f"{path}: context {context['id']} dataset_selections contains "
             f"identifiers not listed in datasets {sorted(unknown_selection_keys)}"
         )
-    selection_fields = {"subset_scope", "subset_ids", "additional_subset_details"}
+    selection_fields = {
+        "subset_scope",
+        "subset_ids",
+        "additional_subset_details",
+        "reported_identifier",
+    }
     for dataset, selection in dataset_selections.items():
         if not isinstance(selection, dict):
             fail(
@@ -1371,6 +1449,19 @@ def validate_context(
             fail(
                 f"{path}: context {context['id']} selection for {dataset!r} "
                 "additional_subset_details must be a non-empty string"
+            )
+        reported_identifier = selection.get("reported_identifier")
+        if reported_identifier is not None and (
+            not isinstance(reported_identifier, str) or not reported_identifier.strip()
+        ):
+            fail(
+                f"{path}: context {context['id']} selection for {dataset!r} "
+                "reported_identifier must be a non-empty string"
+            )
+        if reported_identifier is not None and scope != "selected":
+            fail(
+                f"{path}: context {context['id']} selection for {dataset!r} "
+                "reported_identifier is only valid for a selected resource"
             )
         if scope != "selected" and subset_ids:
             fail(
@@ -1473,6 +1564,38 @@ def context_dataset_selection(
     if legacy_details:
         return "selected", [], " | ".join(legacy_details)
     return "unknown", [], ""
+
+
+def context_dataset_identity(
+    context: dict[str, Any],
+    identities: list[tuple[str, dict[str, Any]]],
+) -> tuple[str, str, str]:
+    """Return public source labels without equating a collection with a member.
+
+    Most source labels resolve through the catalog alias map. A collection context
+    may instead retain a paper-local label for one selected constituent through
+    ``reported_identifier`` on its selection. That label is deliberately marked
+    ``contextual_label`` rather than registered as an alias of the collection.
+    """
+    selections = context.get("dataset_selections", {})
+    reported: set[str] = set()
+    relations: set[str] = set()
+    details: set[str] = set()
+    for identifier, resolved in identities:
+        contextual = selections.get(identifier, {}).get("reported_identifier")
+        if contextual:
+            reported.add(contextual)
+            relations.add("contextual_label")
+            details.add(
+                "Source-reported label for the selected constituent or subset; "
+                "it is not an alias of the enclosing collection."
+            )
+        else:
+            reported.add(identifier)
+            relations.add(resolved["relation"])
+            if resolved.get("details"):
+                details.add(resolved["details"])
+    return joined(sorted(reported)), joined(sorted(relations)), joined(sorted(details))
 
 
 def validate_summary(
@@ -1811,6 +1934,11 @@ def legacy_main() -> None:
                     subset_scope, subset_ids, additional_subset_details = (
                         context_dataset_selection(context, identities, path=path)
                     )
+                    (
+                        dataset_reported,
+                        dataset_identity_relation,
+                        dataset_identity_details,
+                    ) = context_dataset_identity(context, identities)
                     protocol_context_rows.append(
                         {
                             "protocol_context_id": (
@@ -1822,15 +1950,9 @@ def legacy_main() -> None:
                             "role": paper["role"],
                             "context_id": f"{citekey}__{context['id']}",
                             "dataset": dataset,
-                            "dataset_reported": joined(
-                                sorted(item[0] for item in identities)
-                            ),
-                            "dataset_identity_relation": joined(
-                                sorted({item[1]["relation"] for item in identities})
-                            ),
-                            "dataset_identity_details": joined(
-                                sorted({item[1]["details"] for item in identities})
-                            ),
+                            "dataset_reported": dataset_reported,
+                            "dataset_identity_relation": dataset_identity_relation,
+                            "dataset_identity_details": dataset_identity_details,
                             "subset_scope": subset_scope,
                             "subset_ids": joined(subset_ids),
                             "additional_subset_details": additional_subset_details,
@@ -2128,6 +2250,23 @@ def v3_load_registries() -> tuple[dict[str, dict[str, Any]], set[str]]:
                 f"{metric_path}: metric {metric_id} must provide either one shared "
                 "wide family or one per allowed equivalence"
             )
+    displays_by_equivalence: dict[str, set[str]] = defaultdict(set)
+    for item in metrics.values():
+        allowed = item["allowed_ranking_equivalence_families"]
+        wide = item["wide_display_families"]
+        resolved = wide * len(allowed) if len(wide) == 1 else wide
+        for equivalence, display in zip(allowed, resolved, strict=True):
+            displays_by_equivalence[equivalence].add(display)
+    conflicts = {
+        equivalence: sorted(displays)
+        for equivalence, displays in displays_by_equivalence.items()
+        if len(displays) > 1
+    }
+    if conflicts:
+        fail(
+            f"{metric_path}: ranking-equivalence families have inconsistent "
+            f"wide display names: {conflicts}"
+        )
     return metrics, equivalences
 
 
@@ -2664,6 +2803,11 @@ def main() -> None:
                     subset_scope, subset_ids, additional_subset_details = (
                         context_dataset_selection(context, identities, path=path)
                     )
+                    (
+                        dataset_reported,
+                        dataset_identity_relation,
+                        dataset_identity_details,
+                    ) = context_dataset_identity(context, identities)
                     context_rows.append({
                         "protocol_context_id": f"{protocol_id}__{context['id']}__{dataset}",
                         "protocol_id": protocol_id,
@@ -2673,13 +2817,9 @@ def main() -> None:
                         "role": paper["role"],
                         "context_id": f"{citekey}__{context['id']}",
                         "dataset": dataset,
-                        "dataset_reported": joined(sorted(item[0] for item in identities)),
-                        "dataset_identity_relation": joined(sorted({
-                            item[1]["relation"] for item in identities
-                        })),
-                        "dataset_identity_details": joined(sorted({
-                            item[1]["details"] for item in identities if item[1]["details"]
-                        })),
+                        "dataset_reported": dataset_reported,
+                        "dataset_identity_relation": dataset_identity_relation,
+                        "dataset_identity_details": dataset_identity_details,
                         "subset_scope": subset_scope,
                         "subset_ids": joined(subset_ids),
                         "additional_subset_details": additional_subset_details,

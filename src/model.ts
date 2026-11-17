@@ -1,7 +1,10 @@
 import type {
-  MatrixCell, Paper, Protocol, ProtocolContext, PublicationRole,
+  Dataset, MatrixCell, Paper, Protocol, ProtocolContext, PublicationRole,
   ReportingTier, WideProtocol,
 } from './types'
+
+export const MIN_DATASET_PAPERS = 10
+export const DEFAULT_REPORTING_TIER: ReportingTier = 'main_and_supplementary'
 
 export const ROLE_LABELS: Record<PublicationRole, string> = {
   benchmark_paper: 'Benchmark Papers',
@@ -25,13 +28,108 @@ export function formatToken(value = ''): string {
 }
 
 const DISPLAY_TOKENS: Record<string, string> = {
-  auprc: 'AUPRC', auroc: 'AUROC', bio: 'BIO', deg: 'DEG', f1: 'F1',
-  fm: 'FM', gex: 'GEX', heg: 'HEG', hvg: 'HVG', kl: 'KL', mae: 'MAE',
-  mmd: 'MMD', mse: 'MSE', nle: 'NLE', pbulk: 'PBULK', pca: 'PCA',
-  r2: 'R2', rbf: 'RBF', sc: 'SC', var: 'VAR',
+  auc: 'AUC', auprc: 'AUPRC', auroc: 'AUROC', bio: 'BIO', de: 'DE', deg: 'DEG',
+  f1: 'F1', fdr: 'FDR', fm: 'FM', gaussian: 'Gaussian', gex: 'GEX', gsea: 'GSEA',
+  heg: 'HEG', hvg: 'HVG', k: 'K', kl: 'KL', l1: 'L1', l2: 'L2', mae: 'MAE',
+  mmd: 'MMD', mse: 'MSE', n: 'N', nle: 'NLE', nll: 'NLL', pbulk: 'PBULK',
+  pca: 'PCA', pearson: 'Pearson', pr: 'PR', r2: 'R²', rbf: 'RBF', rbo: 'RBO',
+  rmse: 'RMSE', sc: 'SC', sinkhorn: 'Sinkhorn', spearman: 'Spearman',
+  top1: 'Top-1', top5: 'Top-5', top10: 'Top-10', topk: 'Top-K', var: 'VAR',
+  wasserstein: 'Wasserstein',
+}
+
+const DISPLAY_LABELS: Record<string, string> = {
+  'adjusted-rand-index': 'Adjusted Rand index',
+  'classifier-two-sample-error': 'Classifier two-sample error',
+  'clipped-r2': 'R² (clipped at 0)',
+  'concordance-correlation': 'Concordance correlation coefficient',
+  'control-scaled-squared-error': 'Control-scaled squared error',
+  'correlation-matrix-l1': 'Correlation-matrix L1 distance',
+  'cross-perturbation-effect-size-agreement': 'Effect-size agreement across perturbations',
+  'cross-perturbation-effect-size-spearman': 'Effect-size Spearman across perturbations',
+  'de-set-overlap-accuracy': 'DE-set overlap accuracy',
+  'deg-identification-auprc': 'DEG identification AUPRC',
+  'deg-set-intersection': 'DEG-set intersection',
+  'deg-set-overlap': 'DEG-set overlap',
+  'deg-set-precision': 'DEG-set precision',
+  'direction-reach-at-90-percent-purity': 'Direction reach at 90% purity',
+  'entropy-regularized-wasserstein': 'Entropy-regularized Wasserstein',
+  'euclidean-l2': 'Euclidean (L2) distance',
+  'frechet-distance': 'Fréchet distance',
+  'hit-retrieval-average-precision': 'Hit-retrieval average precision',
+  'log-likelihood': 'Importance-weighted ELBO',
+  'marginal-nll': 'Per-gene marginal NLL',
+  'mean-rowwise-rmse': 'Mean row-wise RMSE',
+  'mmd-rbf': 'MMD (Gaussian/RBF)',
+  'negative-log-likelihood': 'Importance-weighted NLL',
+  'normalized-frobenius-error': 'Normalized Frobenius error',
+  normalized_frobenius_error: 'Normalized Frobenius error',
+  'neighborhood-agreement-rbo': 'Neighborhood agreement (RBO)',
+  'pr-auc-trapezoidal': 'PR-AUC (trapezoidal)',
+  'recall-at-fdr': 'Recall at empirical FDR',
+  'recall-at-k': 'Recall@K',
+  'relative-error-within-5-percent': 'Within 5% relative error',
+  'retrieval-rank-cosine': 'Identity-retrieval rank (cosine)',
+  'retrieval-rank-energy': 'Identity-retrieval rank (energy distance)',
+  'retrieval-rank-rmse': 'Identity-retrieval rank (RMSE)',
+  'retrieval-rank-topk-recall': 'Identity-retrieval rank (Top-K overlap)',
+  'retrieval-top1-MAE': 'Top-1 identity retrieval (MAE)',
+  'sampling-corrected-panel-MSE-ratio': 'Sampling-corrected panel MSE ratio',
+  'set-overlap-at-n': 'Set overlap@N',
+  'set-overlap-at-truth-size': 'Set overlap at truth-set size',
+  'similarity-matrix-frobenius': 'Similarity-matrix Frobenius distance',
+  'sinkhorn-wasserstein-2': 'Sinkhorn Wasserstein-2',
+  'sliced-wasserstein-1': 'Sliced Wasserstein-1',
+  'source-cell-retrieval-rank-MSE': 'Source-cell retrieval rank (MSE)',
+  'squared-pearson': 'Squared Pearson correlation',
+  'squared-error': 'Squared error',
+  'symmetric-gaussian-kl': 'Symmetric Gaussian KL',
+  't-test-distance': 't-test distance',
+  'three-class-accuracy': 'Three-class accuracy',
+  'three-class-down-f1': 'Three-class F1: down',
+  'three-class-down-precision': 'Three-class precision: down',
+  'three-class-down-recall': 'Three-class recall: down',
+  'three-class-not-de-f1': 'Three-class F1: not DE',
+  'three-class-not-de-precision': 'Three-class precision: not DE',
+  'three-class-not-de-recall': 'Three-class recall: not DE',
+  'three-class-up-f1': 'Three-class F1: up',
+  'three-class-up-precision': 'Three-class precision: up',
+  'three-class-up-recall': 'Three-class recall: up',
+  'top-prefix-overlap-AUC': 'Top-prefix overlap AUC',
+  'topk-overlap': 'Top-K set overlap',
+  'topk-precision': 'Precision@K',
+  'transposed-retrieval-median-rank-cosine': 'Prediction-query median rank (cosine)',
+  'transposed-retrieval-rank-cosine': 'Prediction-query retrieval rank (cosine)',
+  'transposed-retrieval-rank-MAE': 'Prediction-query retrieval rank (MAE)',
+  'transposed-retrieval-rank-MSE': 'Prediction-query retrieval rank (MSE)',
+  'transposed-retrieval-rank-pearson': 'Prediction-query retrieval rank (Pearson)',
+  'transposed-retrieval-rank-unspecified': 'Prediction-query retrieval rank (distance unspecified)',
+  'transposed-retrieval-reciprocal-rank-cosine': 'Prediction-query reciprocal rank (cosine)',
+  'transposed-retrieval-top1-cosine': 'Prediction-query Top-1 accuracy (cosine)',
+  'transposed-retrieval-top10-cosine': 'Prediction-query Top-10 accuracy (cosine)',
+  'transposed-retrieval-top5-cosine': 'Prediction-query Top-5 accuracy (cosine)',
+  'truth-topk-predicted-rank': 'Predicted rank of observed Top-K',
+  'wasserstein-1': 'Wasserstein-1',
+  'wasserstein-2': 'Wasserstein-2',
+  'weighted-program-proportion-L1': 'Weighted program-proportion L1',
+}
+
+const METRIC_DESCRIPTIONS: Record<string, string> = {
+  'clipped-r2': 'Standard R² with every negative value replaced by zero. This can create ties among poorly performing predictions. Open a filled cell for the exact aggregation and evidence.',
+  'explained-variance': 'Explained-variance score; unlike R², it does not penalize a constant prediction offset. Open a filled cell for the exact aggregation and evidence.',
+  'log-likelihood': 'Importance-weighted evidence lower bound (IWELBO) over held-out cells. Higher is better; open a filled cell for the exact generative likelihood.',
+  'marginal-nll': 'Mean negative log density of observed log-expression values under independently predicted per-gene distributions. The current protocols use histograms, truncated Gaussians, or zero-inflated truncated Gaussians—not Poisson or negative-binomial count likelihoods.',
+  'negative-log-likelihood': 'Negative importance-weighted evidence bound over held-out cells. Lower is better; open a filled cell for the exact generative likelihood.',
+  'normalized-frobenius-error': 'Relative error for an entire response matrix: the Frobenius norm of prediction minus observation, divided by the Frobenius norm of the observation. Lower is better; 0 is perfect and 1 matches predicting no response.',
+  'recall-at-k': 'Fraction of the observed truth set recovered among the top K predictions. Its truth-set denominator can differ from K.',
+  r2: 'Standard coefficient of determination; may be negative. Open a filled cell for the exact aggregation and evidence.',
+  'squared-error': 'Metrics in this family produce the same model ranking as squared error when their stated normalization and evaluation set are fixed. Open a filled cell for the exact reported metric and formula.',
+  'topk-overlap': 'Intersection of independently selected observed and predicted top-K sets. It is usually divided by K; fixed-K counts differ only by a constant scale. The construction is symmetric and equals both precision and recall when both sets contain exactly K items.',
+  'topk-precision': 'Fraction of the predicted top-K or effective predicted prefix that belongs to the observed truth set.',
 }
 
 export function displayToken(value = ''): string {
+  if (DISPLAY_LABELS[value]) return DISPLAY_LABELS[value]
   return value
     .replaceAll('_', ' ')
     .replaceAll('-', ' ')
@@ -52,21 +150,22 @@ const OBJECT_DESCRIPTIONS: Record<string, string> = {
   'Marginal distribution': 'Compares each gene or feature distribution separately across cells.',
   'Joint distribution': 'Compares multivariate cell-state distributions while retaining dependencies between features.',
   'Differential expression': 'Compares differential-expression scores, rankings, sets, or directions.',
-  'Cell composition': 'Compares proportions of cell types or states.',
+  'Cell composition': 'Compares proportions of cell types or states; documented exceptions may temporarily encode unconstrained population abundance here.',
 }
 
 const REPRESENTATION_DESCRIPTIONS: Record<string, string> = {
   PBULK: 'One pseudobulk or centroid vector represents each perturbation condition.',
   SC: 'The evaluation retains the collection of individual cells for each condition.',
   DE: 'The evaluated representation consists of differential-expression results.',
-  COMP: 'The evaluated representation consists of cell-type or cell-state proportions.',
+  COMP: 'The evaluated representation consists of cell-type or cell-state proportions; documented exceptions may temporarily encode unconstrained population abundance here.',
   VAR: 'One per-feature variance vector represents each perturbation condition.',
 }
 
 export function bandValueDescription(field: keyof WideProtocol, value: string): string {
   if (field === 'metricFamily') return OBJECT_DESCRIPTIONS[value] ?? 'Evaluated biological or statistical object.'
   if (field === 'metric') {
-    return `${bandValueLabel(field, value)} is the readable metric family used by this matrix. Exact formulas and implementation details remain in each AtomicProtocol.`
+    return METRIC_DESCRIPTIONS[value]
+      ?? `${bandValueLabel(field, value)} groups related metric implementations in the matrix. Open a filled cell for the exact formula and supporting evidence.`
   }
   if (field === 'population') return REPRESENTATION_DESCRIPTIONS[value] ?? 'Population-level object supplied to the metric.'
   if (field === 'deObject') return ({
@@ -81,13 +180,13 @@ export function bandValueDescription(field: keyof WideProtocol, value: string): 
     : `${bandValueLabel(field, value)} jointly relates responses from multiple perturbations.`
   if (field === 'size') return value === 'N/A'
     ? 'No top-K feature count defines this display bin.'
-    : `Groups protocols whose exact selected feature count falls in the ${value} range. Exact K remains in each AtomicProtocol.`
+    : `Groups evaluations whose selected feature count falls in the ${value} range. Open a filled cell for the exact count and selection rule.`
   if (field === 'referencePopulation') return `Uses ${bandValueLabel(field, value).toLowerCase()} as the response reference population.`
-  if (field === 'featureSet') return `Evaluates the ${bandValueLabel(field, value)} feature-set family; exact selection rules remain in each AtomicProtocol.`
+  if (field === 'featureSet') return `Evaluates the ${bandValueLabel(field, value)} feature-set family. Open a filled cell for the exact selection rule.`
   if (field === 'space') return `Compares responses in ${value} space.`
   if (field === 'weighting') return value === 'uniform'
     ? 'Every evaluated feature contributes equally.'
-    : 'Features receive unequal weights; the exact source and transformation remain in each AtomicProtocol.'
+    : 'Features receive unequal weights. Open a filled cell for the weight source and transformation.'
   return 'Readable matrix display bin.'
 }
 
@@ -102,6 +201,40 @@ export function taskLabel(key: string): string {
   if (modality === 'small_molecule' && target === 'unseen_perturbation') return 'Unseen small molecule'
   if (target === 'unseen_context') return `${formatToken(modality)} · unseen context`
   return `${formatToken(modality)} · ${formatToken(target)}`
+}
+
+export function eligibleDatasets(
+  datasets: Dataset[], contexts: ProtocolContext[], protocolsById: Map<string, Protocol>,
+  minimumPapers = MIN_DATASET_PAPERS,
+): Dataset[] {
+  const papersByDataset = new Map<string, Set<string>>()
+  for (const context of contexts) {
+    if (!protocolsById.get(context.protocol_id)?.matrix_column) continue
+    const papers = papersByDataset.get(context.dataset) ?? new Set<string>()
+    papers.add(context.paper)
+    papersByDataset.set(context.dataset, papers)
+  }
+  return datasets.filter((dataset) =>
+    (papersByDataset.get(dataset.id)?.size ?? 0) >= minimumPapers,
+  )
+}
+
+export function availableTaskKeys(
+  contexts: ProtocolContext[], dataset: string, protocolsById: Map<string, Protocol>,
+): string[] {
+  const papersByTask = new Map<string, Set<string>>()
+  for (const context of contexts) {
+    if (context.dataset !== dataset || !protocolsById.get(context.protocol_id)?.matrix_column) continue
+    const key = taskKey(context)
+    const papers = papersByTask.get(key) ?? new Set<string>()
+    papers.add(context.paper)
+    papersByTask.set(key, papers)
+  }
+  return [...papersByTask]
+    .sort(([leftKey, leftPapers], [rightKey, rightPapers]) =>
+      rightPapers.size - leftPapers.size || taskLabel(leftKey).localeCompare(taskLabel(rightKey)),
+    )
+    .map(([key]) => key)
 }
 
 export function tierMatches(value: string, tier: ReportingTier): boolean {
@@ -170,7 +303,7 @@ export function wideProtocolTitle(protocol: Protocol): string {
     ? wide.featureSet
     : `${wide.featureSet} (${wide.size})`
   return [
-    formatToken(wide.metric), wide.population, formatToken(protocol.centering),
+    displayToken(wide.metric), wide.population, formatToken(protocol.centering),
     feature, wide.space,
   ].filter(Boolean).join(' · ')
 }
@@ -280,8 +413,10 @@ function modelName(paper: Paper): string {
 }
 
 export function matrixPaperLabel(paper: Paper): string {
-  if (paper.publication_role === 'benchmark_paper') return firstAuthorSurname(paper)
-  if (paper.publication_role === 'model_paper') return modelName(paper)
-  return /\d{4}/.test(paper.paper) ? firstAuthorSurname(paper) : displayToken(paper.paper)
+  let label: string
+  if (paper.publication_role === 'benchmark_paper') label = firstAuthorSurname(paper)
+  else if (paper.publication_role === 'model_paper') label = modelName(paper)
+  else label = /\d{4}/.test(paper.paper) ? firstAuthorSurname(paper) : displayToken(paper.paper)
+  return `${label} (${paper.year ?? 'n.d.'})`
 }
 

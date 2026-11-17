@@ -29,22 +29,56 @@ An evidence-backed, reusable biological grouping defined within one Canonical Da
 **Subset Scope**:
 Whether an Evaluation Context uses the `complete` Canonical Dataset, a `selected` subset, or an `unknown` extent. Dataset selections are attached separately to each source-reported dataset in a context.
 
+**Contextual Dataset Label**:
+A paper-local label retained on a selected Dataset Collection constituent when
+the label cannot truthfully be registered as an alias of the entire collection.
+It preserves source provenance without inventing a new Canonical Dataset.
+
 **Dataset Collection**:
-A named grouping of several Canonical Datasets that preserves each constituent screen's identity.
+A named evaluation resource grouping several Canonical Datasets while preserving
+each constituent screen's identity. A collection declares whether its registered
+constituent list is `complete` or `partial`; selecting a collection never implies
+that its members are one experimental screen.
 _Avoid_: Composite dataset
 
 **Reporting Pipeline**:
 The ordered processing that turns one or more Atomic Protocol scores into a reported result, such as normalization and aggregation.
 
+**Cell Composition**:
+A vector of cell-type or cell-state proportions constrained to sum to one within a condition. It is conceptually distinct from population abundance.
+
+**Population Abundance**:
+An absolute or relative amount of a cell population whose components are not required to sum to one. Normalization against a control or total may be part of its derivation without turning it into Cell Composition.
+
 **Evidence Record**:
 A public excerpt or immutable code reference supporting a specific curated entity, kept separate from the curator interpretation.
 
+**Reported Metric Name**:
+The source's own wording for a score. It is retained for provenance and may be ambiguous, abbreviated, or historically inconsistent.
+
+**Canonical Metric**:
+The evidence-backed mathematical construction assigned to an Atomic Protocol. Scientific synonyms share one canonical name when the evidence resolves them; a generic name is retained when a defining choice such as kernel, estimator, or transport correction is unknown.
+
 **Wide Display Family**:
-A reader-facing bin of scientifically similar Atomic Protocols used as one matrix column. It is not a claim of guaranteed ranking equivalence.
-_Avoid_: Equivalence class
+A reader-facing name used as one matrix column. Every Ranking-Equivalence Family has exactly one Wide Display Family, so the same equivalence family is never shown under different metric names. Several distinct Ranking-Equivalence Families may still share a broad display name when that improves readability.
 
 **Ranking-Equivalence Family**:
-A mathematical family whose members are expected to preserve model ordering under the stated construction. It is more exact than a Wide Display Family.
+A mathematical family whose members are expected to preserve model ordering under the stated construction. Exact reported and canonical metrics remain visible inside the implementation drawer even when they share this matrix-level name.
+
+**Top-K Set Overlap**:
+The symmetric intersection construction for independently selected observed and predicted sets that both contain exactly K items. It is usually reported as `|A_K intersection B_K| / K`; a fixed-K intersection count differs only by a constant scale. Source names such as top-K precision or top-K recall belong here when their formulas reduce to this construction.
+
+**Precision@K**:
+The fraction of the predicted top-K or effective predicted prefix that belongs to the observed truth set. It remains distinct from Top-K Set Overlap when the predicted and observed sets can have different effective sizes.
+
+**Recall@K**:
+The fraction of an observed truth set recovered among the top-K predictions. Its denominator is the full or effective truth set and need not equal K.
+
+**Per-Gene Marginal NLL**:
+Mean negative log predictive density when each expression feature is modeled as an independent marginal distribution. The distribution family and expression scale must be stated by the Atomic Protocol; the name alone does not imply a Poisson or negative-binomial count likelihood.
+
+**Normalized Frobenius Error**:
+The Frobenius norm of a pooled prediction-error matrix divided by the Frobenius norm of the observed response matrix. It is a cross-perturbation score: zero is perfect, one matches predicting no response, and values above one are worse than predicting no response. On a fixed evaluation set it belongs to the Squared Error Ranking-Equivalence Family and therefore appears under the matrix heading “Squared error”; its exact name and formula remain visible in the implementation drawer.
 
 **Publication Role**:
 The mutually exclusive public role `benchmark_paper`, `model_paper`, or `competition`.

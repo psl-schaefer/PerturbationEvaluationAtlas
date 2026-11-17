@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  bandValueDescription, bandValueLabel, buildCells, matrixPaperLabel, sortPapers, taskLabel, tierMatches,
+  availableTaskKeys, bandValueDescription, bandValueLabel, buildCells, DEFAULT_REPORTING_TIER,
+  eligibleDatasets, matrixPaperLabel, MIN_DATASET_PAPERS, sortPapers, taskLabel, tierMatches,
   visibleIdentity, wideProtocol, wideProtocolTitle,
 } from './model'
-import type { Paper, Protocol, ProtocolContext } from './types'
+import type { Dataset, Paper, Protocol, ProtocolContext } from './types'
 
 function protocol(overrides: Partial<Protocol> = {}): Protocol {
   return {
@@ -51,13 +52,50 @@ describe('wide protocol model', () => {
 
   it('renders a readable display-bin title without exposing the internal matrix key', () => {
     expect(wideProtocolTitle(protocol())).toBe('Pearson · PBULK · Control-Centered · DEG (1-50) · GEX')
+    expect(wideProtocolTitle(protocol({
+      wide_display_family: 'squared-error', feature_set: 'HVG',
+      feature_k_bin: '>1000', space: 'PCA',
+    }))).toBe('Squared error · PBULK · Control-Centered · HVG (>1000) · PCA')
   })
 
   it('renders matrix-band values as human-facing labels with inspectable definitions', () => {
     expect(bandValueLabel('metric', 'mean-marginal-mmd-rbf')).toBe('Mean marginal MMD RBF')
-    expect(bandValueLabel('metric', 'transposed-retrieval-rank-MSE')).toBe('Transposed retrieval rank MSE')
+    expect(bandValueLabel('metric', 'mmd-rbf')).toBe('MMD (Gaussian/RBF)')
+    expect(bandValueLabel('metric', 'direction-concordance')).toBe('Direction concordance')
+    expect(bandValueLabel('metric', 'r2')).toBe('R²')
+    expect(bandValueLabel('metric', 'clipped-r2')).toBe('R² (clipped at 0)')
+    expect(bandValueLabel('metric', 'explained-variance')).toBe('Explained variance')
+    expect(bandValueLabel('metric', 'marginal-nll')).toBe('Per-gene marginal NLL')
+    expect(bandValueLabel('metric', 'squared-error')).toBe('Squared error')
+    expect(bandValueLabel('metric', 'topk-overlap')).toBe('Top-K set overlap')
+    expect(bandValueLabel('metric', 'topk-precision')).toBe('Precision@K')
+    expect(bandValueLabel('metric', 'recall-at-k')).toBe('Recall@K')
+    expect(bandValueLabel('metric', 'pr-auc-trapezoidal')).toBe('PR-AUC (trapezoidal)')
+    expect(bandValueLabel('metric', 'transposed-retrieval-rank-MSE')).toBe('Prediction-query retrieval rank (MSE)')
+    expect(bandValueDescription('metric', 'r2')).toContain('may be negative')
+    expect(bandValueDescription('metric', 'clipped-r2')).toContain('replaced by zero')
+    expect(bandValueDescription('metric', 'explained-variance')).toContain('constant prediction offset')
+    expect(bandValueDescription('metric', 'marginal-nll')).toContain('truncated Gaussians')
+    expect(bandValueDescription('metric', 'squared-error')).toContain('same model ranking')
+    expect(bandValueDescription('metric', 'topk-overlap')).toContain('exactly K items')
+    expect(bandValueDescription('metric', 'recall-at-k')).toContain('denominator can differ from K')
     expect(bandValueDescription('population', 'PBULK')).toContain('pseudobulk')
-    expect(bandValueDescription('size', '1-50')).toContain('Exact K')
+    expect(bandValueDescription('population', 'COMP')).toContain('documented exceptions')
+    expect(bandValueDescription('metricFamily', 'Cell composition')).toContain('unconstrained population abundance')
+    expect(bandValueDescription('size', '1-50')).toContain('exact count')
+  })
+
+  it('keeps every live metric heading free of raw identifier casing', () => {
+    const liveProtocols = JSON.parse(
+      readFileSync(resolve('public/data/protocols.json'), 'utf8'),
+    ) as Protocol[]
+    const liveFamilies = new Set(liveProtocols.map((item) => item.wide_display_family))
+    expect(liveFamilies.has('topk-recall')).toBe(false)
+    for (const family of liveFamilies) {
+      expect(bandValueLabel('metric', family)).not.toMatch(
+        /\b(?:auc|fdr|gsea|l1|l2|nll|rbo|rmse|topk|wasserstein)\b/,
+      )
+    }
   })
 
   it('uses compact role-specific matrix row labels', () => {
@@ -68,17 +106,17 @@ describe('wide protocol model', () => {
       item_type: '', venue: '', doi: '', url: '', notes: [], citation_count: null,
       citation_source: '', citation_retrieved_at: '',
     }
-    expect(matrixPaperLabel(base)).toBe('Lovelace')
+    expect(matrixPaperLabel(base)).toBe('Lovelace (2025)')
     expect(matrixPaperLabel({
       ...base, paper: 'cradleVAE', title: 'CRADLE-VAE: a model', publication_role: 'model_paper',
-    })).toBe('CRADLE-VAE')
+    })).toBe('CRADLE-VAE (2025)')
     expect(matrixPaperLabel({
       ...base, paper: 'cellot', title: 'Learning perturbations', publication_role: 'model_paper',
-    })).toBe('CellOT')
+    })).toBe('CellOT (2025)')
     expect(matrixPaperLabel({
       ...base, paper: 'pallaTabularFoundationModels2026',
       title: 'Tabular Foundation Models Are Competitive', publication_role: 'model_paper',
-    })).toBe('TabPFN/TabICL')
+    })).toBe('TabPFN/TabICL (2025)')
   })
 
   it('keeps main and supplementary tier semantics distinct', () => {
@@ -86,6 +124,11 @@ describe('wide protocol model', () => {
     expect(tierMatches('supplementary', 'main')).toBe(false)
     expect(tierMatches('supplementary', 'main_and_supplementary')).toBe(true)
     expect(tierMatches('', 'main_and_supplementary')).toBe(true)
+  })
+
+  it('defaults to the inclusive tier while most contexts remain unclassified', () => {
+    expect(DEFAULT_REPORTING_TIER).toBe('main_and_supplementary')
+    expect(tierMatches('', DEFAULT_REPORTING_TIER)).toBe(true)
   })
 
   it('merges atomic records into one paper-by-visible-protocol cell', () => {
@@ -97,6 +140,22 @@ describe('wide protocol model', () => {
     )
     expect(cells.size).toBe(1)
     expect([...cells.values()][0].protocolIds).toEqual(['protocol-1', 'protocol-2'])
+  })
+
+  it('offers only tasks backed by visible matrix protocols', () => {
+    const visible = protocol()
+    const hidden = protocol({ protocol_id: 'protocol-2', matrix_column: '' })
+    const contexts = [
+      context(),
+      context({
+        protocol_context_id: 'context-2', protocol_id: 'protocol-2',
+        perturbation_modality: 'other',
+      }),
+    ]
+
+    expect(availableTaskKeys(
+      contexts, 'dataset-1', new Map([[visible.protocol_id, visible], [hidden.protocol_id, hidden]]),
+    )).toEqual(['single_gene::unseen_perturbation'])
   })
 })
 
@@ -127,6 +186,7 @@ describe('exported public snapshot', () => {
   const papers = JSON.parse(readFileSync(resolve(dataRoot, 'papers.json'), 'utf8')) as Paper[]
   const protocols = JSON.parse(readFileSync(resolve(dataRoot, 'protocols.json'), 'utf8')) as Protocol[]
   const contexts = JSON.parse(readFileSync(resolve(dataRoot, 'contexts.json'), 'utf8')) as ProtocolContext[]
+  const datasets = JSON.parse(readFileSync(resolve(dataRoot, 'datasets.json'), 'utf8')) as Dataset[]
 
   it('contains the five challenge records in the audited v3 database', () => {
     expect(papers.filter((paper) => paper.publication_role === 'competition')).toHaveLength(5)
@@ -147,6 +207,16 @@ describe('exported public snapshot', () => {
       item.generalization_target === 'unseen_perturbation' &&
       item.reporting_tier === 'main',
     )).toBe(true)
+  })
+
+  it('offers only datasets backed by at least ten distinct papers with matrix protocols', () => {
+    const protocolsById = new Map(protocols.map((item) => [item.protocol_id, item]))
+    const options = eligibleDatasets(datasets, contexts, protocolsById)
+
+    expect(MIN_DATASET_PAPERS).toBe(10)
+    expect(options).toHaveLength(15)
+    expect(options.some((item) => item.id === 'ursu2020_tp53_kras_variants')).toBe(false)
+    expect(options.some((item) => item.id === 'replogle2022_k562_essential')).toBe(true)
   })
 
   it('contains no local filesystem provenance', () => {

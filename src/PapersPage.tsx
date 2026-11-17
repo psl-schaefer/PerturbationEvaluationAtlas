@@ -1,0 +1,82 @@
+import { useMemo, useState } from 'react'
+import { formatToken, ROLE_LABELS, taskKey, taskLabel } from './model'
+import type { AtlasData, Paper, ProtocolContext, PublicationRole } from './types'
+import { useAtlasData } from './useAtlasData'
+
+function paperContexts(data: AtlasData) {
+  const result = new Map<string, ProtocolContext[]>()
+  for (const context of data.contexts) {
+    const values = result.get(context.paper) ?? []
+    values.push(context)
+    result.set(context.paper, values)
+  }
+  return result
+}
+
+function PaperCard({ paper, contexts, datasetNames }: { paper: Paper; contexts: ProtocolContext[]; datasetNames: Map<string, string> }) {
+  const datasets = [...new Set(contexts.map((context) => context.dataset))]
+  const tasks = [...new Set(contexts.map(taskKey))]
+  return (
+    <article className="paper-card">
+      <div className="paper-card-meta"><span>{ROLE_LABELS[paper.publication_role].replace(/s$/, '')}</span><span>{paper.year ?? 'Undated'}</span></div>
+      <h2><a href={`#/papers/${encodeURIComponent(paper.paper)}`}>{paper.title}</a></h2>
+      <p className="paper-authors">{paper.authors_display || 'Authorship not recorded'}</p>
+      <dl><div><dt>Datasets</dt><dd>{datasets.length}</dd></div><div><dt>Tasks</dt><dd>{tasks.length}</dd></div></dl>
+      <div className="tag-list" aria-label="Datasets">{datasets.slice(0, 4).map((dataset) => <span key={dataset}>{datasetNames.get(dataset) ?? formatToken(dataset)}</span>)}{datasets.length > 4 ? <span>+{datasets.length - 4}</span> : null}</div>
+    </article>
+  )
+}
+
+export function PapersPage() {
+  const { data, error } = useAtlasData()
+  const [role, setRole] = useState<'all' | PublicationRole>('all')
+  const [dataset, setDataset] = useState('all')
+  const [task, setTask] = useState('all')
+  const [modality, setModality] = useState('all')
+  const [target, setTarget] = useState('all')
+  const [year, setYear] = useState('all')
+  const [query, setQuery] = useState('')
+  const contextsByPaper = useMemo(() => data ? paperContexts(data) : new Map<string, ProtocolContext[]>(), [data])
+  const datasetNames = useMemo(() => new Map(data?.datasets.map((item) => [item.id, item.name]) ?? []), [data])
+  const options = useMemo(() => {
+    const contexts = data?.contexts ?? []
+    return {
+      datasets: [...new Set(contexts.map((item) => item.dataset))].sort((a, b) => (datasetNames.get(a) ?? a).localeCompare(datasetNames.get(b) ?? b)),
+      tasks: [...new Set(contexts.map(taskKey))].sort((a, b) => taskLabel(a).localeCompare(taskLabel(b))),
+      modalities: [...new Set(contexts.map((item) => item.perturbation_modality))].sort(),
+      targets: [...new Set(contexts.map((item) => item.generalization_target))].sort(),
+      years: [...new Set((data?.papers ?? []).map((item) => item.year).filter(Boolean) as number[])].sort((a, b) => b - a),
+    }
+  }, [data, datasetNames])
+  const papers = useMemo(() => {
+    const term = query.trim().toLowerCase()
+    return (data?.papers ?? []).filter((paper) => {
+      const contexts = contextsByPaper.get(paper.paper) ?? []
+      return (role === 'all' || paper.publication_role === role)
+        && (dataset === 'all' || contexts.some((item) => item.dataset === dataset))
+        && (task === 'all' || contexts.some((item) => taskKey(item) === task))
+        && (modality === 'all' || contexts.some((item) => item.perturbation_modality === modality))
+        && (target === 'all' || contexts.some((item) => item.generalization_target === target))
+        && (year === 'all' || paper.year === Number(year))
+        && (!term || `${paper.title} ${paper.authors_display} ${paper.citekey}`.toLowerCase().includes(term))
+    }).sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || a.title.localeCompare(b.title))
+  }, [data, contextsByPaper, role, dataset, task, modality, target, year, query])
+  if (error) return <div className="state-message"><h1>Could not load papers</h1><p>{error}</p></div>
+  if (!data) return <div className="state-message"><p>Loading curated papers…</p></div>
+  return (
+    <div className="catalogue-page page-width">
+      <header className="page-hero compact"><p className="page-kicker">Papers</p><h1>Browse the evaluation literature</h1><p>Filter model papers, independent benchmarks, and competitions by their curated evaluation contexts.</p></header>
+      <section className="catalogue-filters" aria-label="Paper filters">
+        <label className="search-field wide"><span>Search papers</span><input type="search" placeholder="Title, author, or citekey…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+        <label><span>Publication role</span><select value={role} onChange={(event) => setRole(event.target.value as typeof role)}><option value="all">All roles</option><option value="model_paper">Model papers</option><option value="benchmark_paper">Independent benchmarks</option><option value="competition">Competitions</option></select></label>
+        <label><span>Dataset</span><select value={dataset} onChange={(event) => setDataset(event.target.value)}><option value="all">All datasets</option>{options.datasets.map((value) => <option key={value} value={value}>{datasetNames.get(value) ?? formatToken(value)}</option>)}</select></label>
+        <label><span>Prediction task</span><select value={task} onChange={(event) => setTask(event.target.value)}><option value="all">All tasks</option>{options.tasks.map((value) => <option key={value} value={value}>{taskLabel(value)}</option>)}</select></label>
+        <label><span>Perturbation</span><select value={modality} onChange={(event) => setModality(event.target.value)}><option value="all">All modalities</option>{options.modalities.map((value) => <option key={value} value={value}>{formatToken(value)}</option>)}</select></label>
+        <label><span>Generalization</span><select value={target} onChange={(event) => setTarget(event.target.value)}><option value="all">All targets</option>{options.targets.map((value) => <option key={value} value={value}>{formatToken(value)}</option>)}</select></label>
+        <label><span>Year</span><select value={year} onChange={(event) => setYear(event.target.value)}><option value="all">All years</option>{options.years.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+      </section>
+      <div className="catalogue-result-heading"><p><strong>{papers.length}</strong> of {data.papers.length} papers</p><button type="button" onClick={() => { setRole('all'); setDataset('all'); setTask('all'); setModality('all'); setTarget('all'); setYear('all'); setQuery('') }}>Clear filters</button></div>
+      <section className="paper-grid" aria-live="polite">{papers.map((paper) => <PaperCard key={paper.paper} paper={paper} contexts={contextsByPaper.get(paper.paper) ?? []} datasetNames={datasetNames} />)}</section>
+    </div>
+  )
+}

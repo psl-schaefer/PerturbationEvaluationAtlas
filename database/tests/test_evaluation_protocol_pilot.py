@@ -2,13 +2,18 @@
 
 import csv
 from pathlib import Path
+import re
+import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import yaml
 
 from database.build import (
+    context_dataset_identity,
     context_dataset_selection,
+    feature_k_bin,
     load_dataset_identifier_map,
     load_provisional_dataset_ids,
     matrix_column,
@@ -43,6 +48,72 @@ EVIDENCE_IDS = {"metric", "calibration", "summary"}
 
 
 class EvaluationProtocolPilotTests(unittest.TestCase):
+    def test_public_curator_prose_does_not_describe_the_atlas_as_a_pilot(self) -> None:
+        database_dir = Path(__file__).resolve().parents[1]
+        prose_keys = {
+            "additional_subset_details",
+            "coverage",
+            "details",
+            "interpretation",
+            "notes",
+            "reporting_tier_details",
+        }
+        offenders = []
+
+        def inspect(value: object, *, path: Path, key: str = "") -> None:
+            if isinstance(value, dict):
+                for child_key, child_value in value.items():
+                    inspect(child_value, path=path, key=str(child_key))
+            elif isinstance(value, list):
+                for child in value:
+                    inspect(child, path=path, key=key)
+            elif key in prose_keys and re.search(r"\bpilot(?:'s)?\b", str(value), re.I):
+                offenders.append(f"{path.name}:{key}: {value}")
+
+        for directory in (database_dir / "records", database_dir / "datasets"):
+            for path in sorted(directory.glob("*.yaml")):
+                inspect(yaml.safe_load(path.read_text()), path=path)
+
+        self.assertEqual(offenders, [])
+
+    def test_fullmer_forward_error_is_named_and_scoped_explicitly(self) -> None:
+        database_dir = Path(__file__).resolve().parents[1]
+        record = yaml.safe_load(
+            (database_dir / "records" / "fullmerAdditiveinputEncodingFails2026.yaml")
+            .read_text()
+        )
+        protocols = {item["id"]: item for item in record["protocols"]}
+        for protocol_id in ("normalized_frobenius_program", "normalized_frobenius_gene"):
+            protocol = protocols[protocol_id]
+            self.assertEqual(protocol["cross_perturbation_group"], "pooled_response")
+            self.assertIn("3,000", str(protocol["comparison_features"]["k"]))
+            self.assertIn("3,142", protocol["comparison_features"]["details"])
+            self.assertEqual(feature_k_bin(protocol), ">1000")
+
+        metrics, _ = v3_load_registries()
+        self.assertEqual(
+            metrics["normalized_frobenius_error"]["wide_display_families"],
+            ["squared-error"],
+        )
+
+    def test_each_ranking_equivalence_family_has_one_display_name(self) -> None:
+        metrics, _ = v3_load_registries()
+        displays: dict[str, set[str]] = {}
+        for metric in metrics.values():
+            equivalences = metric["allowed_ranking_equivalence_families"]
+            wide_families = metric["wide_display_families"]
+            resolved = (
+                wide_families * len(equivalences)
+                if len(wide_families) == 1
+                else wide_families
+            )
+            for equivalence, display in zip(equivalences, resolved, strict=True):
+                displays.setdefault(equivalence, set()).add(display)
+        self.assertEqual(
+            {key: sorted(value) for key, value in displays.items() if len(value) > 1},
+            {},
+        )
+
     def test_nested_feature_universe_is_structured_and_validated(self) -> None:
         features = {
             "feature_set": "DEG",
@@ -258,7 +329,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                         supported_code=supported_code,
                     )
                 )
-        self.assertEqual(len(reviewed), 1192)
+        self.assertEqual(len(reviewed), 1369)
         self.assertEqual(
             [row for row in reviewed if row["semantic_review_status"] != "pass"],
             [],
@@ -332,6 +403,170 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                     metric["allowed_ranking_equivalence_families"],
                     (path, protocol["id"]),
                 )
+
+    def test_wide_display_families_canonicalize_scientific_synonyms(self) -> None:
+        metrics, _ = v3_load_registries()
+
+        def displays(metric_id: str) -> set[str]:
+            return set(metrics[metric_id]["wide_display_families"])
+
+        expected = {
+            "auprc": {"area_under_precision_recall_curve"},
+            "auroc": {"auroc", "roc_auc"},
+            "cosine": {
+                "cosine_distance",
+                "cosine_similarity",
+                "deattenuated_cosine_similarity",
+            },
+            "direction-concordance": {
+                "direction_accuracy",
+                "direction_agreement",
+                "direction_error",
+                "opposite_direction_fraction",
+            },
+            "jaccard": {"jaccard", "jaccard_index"},
+            "mmd-rbf": {
+                "biased_multibandwidth_rbf_mmd",
+                "mean_marginal_mmd_rbf",
+                "mmd_gaussian",
+                "mmd_rbf",
+                "mmd_rbf_squared",
+            },
+            "pearson": {"pearson_correlation", "pearson_distance"},
+            "relative-error-within-5-percent": {
+                "fraction_within_relative_error",
+                "proportion_within_relative_error",
+            },
+            "wasserstein": {
+                "mean_marginal_wasserstein",
+                "wasserstein",
+                "wasserstein_distance",
+            },
+            "wasserstein-1": {
+                "earth_movers_distance",
+                "mean_gene_wise_wasserstein_1",
+                "mean_marginal_wasserstein_1",
+                "wasserstein_1",
+            },
+        }
+        for family, metric_ids in expected.items():
+            with self.subTest(family=family):
+                self.assertEqual(
+                    {metric_id: displays(metric_id) for metric_id in metric_ids},
+                    {metric_id: {family} for metric_id in metric_ids},
+                )
+
+        self.assertEqual(
+            displays("auprc"),
+            {"auprc", "deg-identification-auprc"},
+        )
+
+        pearson = metrics["pearson"]
+        pearson_index = pearson["allowed_ranking_equivalence_families"].index(
+            "pearson"
+        )
+        self.assertEqual(
+            pearson["wide_display_families"][pearson_index],
+            "pearson",
+        )
+
+        self.assertNotEqual(
+            displays("sinkhorn_distance"),
+            displays("sinkhorn_divergence"),
+        )
+        self.assertNotEqual(
+            metrics["direction_agreement"]["allowed_ranking_equivalence_families"],
+            metrics["opposite_direction_fraction"]["allowed_ranking_equivalence_families"],
+        )
+        self.assertNotEqual(displays("r2"), displays("r2_clipped_at_zero"))
+        self.assertNotEqual(displays("r2"), displays("explained_variance"))
+        self.assertEqual(metrics["r2"]["label"], "R²")
+        self.assertEqual(metrics["r2_clipped_at_zero"]["label"], "R² (clipped at 0)")
+        self.assertEqual(metrics["explained_variance"]["label"], "Explained variance")
+        self.assertEqual(metrics["topk_overlap"]["label"], "Top-K set overlap")
+        self.assertEqual(metrics["topk_precision"]["label"], "Precision@K")
+        self.assertEqual(metrics["recall_at_k"]["label"], "Recall@K")
+        self.assertEqual(
+            metrics["marginal_negative_log_likelihood"]["label"],
+            "Per-gene marginal NLL",
+        )
+        self.assertNotIn("topk_recall", metrics)
+
+    def test_equal_size_topk_precision_and_recall_use_overlap_family(self) -> None:
+        data_dir = Path(__file__).resolve().parents[1] / "records"
+        expected = {
+            ("hyperMap", "recall_top20_cross_context"),
+            ("hyperMap", "recall_top20_jointly_unseen"),
+            ("maoBenchmarkingVirtualCell2026", "de_precision_50"),
+            ("maoBenchmarkingVirtualCell2026", "de_recall_50"),
+            ("pallaTabularFoundationModels2026", "phenocopy_recall_at_10"),
+            ("perturbEnergy", "de_precision_top50_hvg"),
+            ("perturbEnergy", "de_recall_top50_hvg"),
+            ("perturbench", "deg_recall_top20"),
+            ("presage", "phenocopy_recall_at_10"),
+            ("primeflow", "pb_deg_recall_top50"),
+        }
+        observed = {}
+        for path in data_dir.glob("*.yaml"):
+            data = yaml.safe_load(path.read_text())
+            for protocol in data["protocols"]:
+                key = (data["paper"]["citekey"], protocol["id"])
+                if key in expected:
+                    observed[key] = (
+                        protocol["metric_canonical"],
+                        protocol["ranking_equivalence_family"],
+                    )
+        self.assertEqual(
+            observed,
+            {key: ("topk_overlap", "topk-overlap") for key in expected},
+        )
+
+    def test_hasanaj_final_paper_resolves_correlation_as_spearman(self) -> None:
+        path = (
+            Path(__file__).resolve().parents[1]
+            / "records"
+            / "hasanajMultimodalBenchmarkingFoundation2025.yaml"
+        )
+        data = yaml.safe_load(path.read_text())
+        protocol = next(
+            item
+            for item in data["protocols"]
+            if item["id"] == "correlation_all_genes_unspecified"
+        )
+        self.assertEqual(protocol["metric_reported"], "Spearman correlation")
+        self.assertEqual(protocol["metric_canonical"], "spearman")
+        self.assertEqual(protocol["ranking_equivalence_family"], "spearman")
+        self.assertIn("final_metric_panel", protocol["evidence"])
+        evidence = {item["id"]: item for item in data["evidence"]}
+        self.assertEqual(
+            evidence["final_metric_panel"]["source_url"],
+            "https://openreview.net/pdf?id=2ARDDBj08X",
+        )
+        self.assertIn("Spearman correlation", evidence["final_metric_panel"]["excerpt"])
+
+    def test_evidence_backed_rbf_mmd_is_not_left_generic(self) -> None:
+        data_dir = Path(__file__).resolve().parents[1] / "records"
+        expected = {
+            ("slim", "mmd_all"),
+            ("scCBGM", "relative_mmd"),
+            ("condMongeMap", "mmd_top50"),
+            ("lyuScBalFlowStagedFlow2026", "mmd_all"),
+            ("lyuScBalFlowStagedFlow2026", "mmd_top50_de"),
+        }
+        observed = {}
+        for path in data_dir.glob("*.yaml"):
+            data = yaml.safe_load(path.read_text())
+            for protocol in data["protocols"]:
+                key = (data["paper"]["citekey"], protocol["id"])
+                if key in expected:
+                    observed[key] = (
+                        protocol["metric_canonical"],
+                        protocol["ranking_equivalence_family"],
+                    )
+        self.assertEqual(
+            observed,
+            {key: ("mmd_rbf_squared", "mmd-rbf") for key in expected},
+        )
 
     def test_reference_basis_is_controlled_and_preserves_details(self) -> None:
         self.assertEqual(
@@ -437,6 +672,15 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             cellflow_energy["metric_canonical"], "squared_euclidean_between_means"
         )
         self.assertEqual(cellflow_energy["ranking_equivalence_family"], "squared-error")
+
+        cellflow_sinkhorn = protocol("cellflow.yaml", "sinkhorn_pca30")
+        self.assertEqual(
+            cellflow_sinkhorn["metric_canonical"], "sinkhorn_divergence"
+        )
+        self.assertEqual(
+            cellflow_sinkhorn["ranking_equivalence_family"],
+            "sinkhorn-divergence",
+        )
 
         pertdiff_energy = protocol(
             "songPertDiffBenchBenchmarkingDiffusion2026.yaml",
@@ -1028,7 +1272,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             "unregistered",
         )
 
-    def test_reconciled_dataset_schema_requires_evidence_and_year_consistency(self) -> None:
+    def test_reconciled_dataset_schema_requires_evidence_and_valid_year(self) -> None:
         record = {
             "schema_version": 2,
             "slug": "example2025_screen",
@@ -1064,9 +1308,13 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             }],
         }
         validate_dataset_record(record, path=Path("example.yaml"))
-        with self.assertRaisesRegex(ValueError, "must contain source_year"):
+        validate_dataset_record(
+            {**record, "slug": "stable_branded_resource"},
+            path=Path("example.yaml"),
+        )
+        with self.assertRaisesRegex(ValueError, "four-digit year"):
             validate_dataset_record(
-                {**record, "slug": "example_screen"}, path=Path("example.yaml")
+                {**record, "source_year": 1800}, path=Path("example.yaml")
             )
         broken = dict(record)
         broken["identifiers"] = [{
@@ -1092,6 +1340,179 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
         ]
         with self.assertRaisesRegex(ValueError, "must not contain cycles"):
             validate_dataset_record(cyclic_subsets, path=Path("example.yaml"))
+
+    def test_dataset_collection_schema_preserves_constituent_datasets(self) -> None:
+        collection = {
+            "schema_version": 2,
+            "record_kind": "collection",
+            "slug": "example_collection",
+            "short_name": "Example collection",
+            "name": "Example dataset collection",
+            "status": "canonical",
+            "source_year": None,
+            "organism_taxonomy_ids": [9606],
+            "perturbation_modalities": ["single_gene"],
+            "cell_system": "Several human cell lines",
+            "originating_papers": [],
+            "source_urls": ["https://example.org/collection"],
+            "constituent_dataset_ids": ["example2025_screen"],
+            "constituent_scope": "complete",
+            "collection_details": "A benchmark grouping registered screens.",
+        }
+        validate_dataset_record(collection, path=Path("collection.yaml"))
+        with self.assertRaisesRegex(ValueError, "must list its constituents"):
+            validate_dataset_record(
+                {**collection, "constituent_dataset_ids": []},
+                path=Path("collection.yaml"),
+            )
+        with self.assertRaisesRegex(ValueError, "constituent_scope"):
+            validate_dataset_record(
+                {**collection, "constituent_scope": "unknown"},
+                path=Path("collection.yaml"),
+            )
+        validate_dataset_record(
+            {
+                **collection,
+                "constituent_scope": "partial",
+                "constituent_dataset_ids": [],
+                "collection_details": (
+                    "External collection whose source members are not yet "
+                    "registered locally."
+                ),
+            },
+            path=Path("partial_collection.yaml"),
+        )
+
+        dataset_with_collection_fields = {
+            **collection,
+            "record_kind": "dataset",
+        }
+        with self.assertRaisesRegex(ValueError, "cannot declare collection fields"):
+            validate_dataset_record(
+                dataset_with_collection_fields,
+                path=Path("dataset.yaml"),
+            )
+
+        with self.assertRaisesRegex(ValueError, "cannot declare dataset-local"):
+            validate_dataset_record(
+                {
+                    **collection,
+                    "named_subsets": [{
+                        "subset_id": "member",
+                        "label": "Member",
+                        "details": "Invalid collection-local subset.",
+                        "evidence_urls": ["https://example.org/member"],
+                    }],
+                },
+                path=Path("collection.yaml"),
+            )
+
+    def test_dataset_catalog_rejects_duplicate_canonical_slugs(self) -> None:
+        record = {
+            "schema_version": 2,
+            "record_kind": "dataset",
+            "slug": "duplicate2025_screen",
+            "short_name": "Duplicate",
+            "name": "Duplicate screen",
+            "status": "canonical",
+            "source_year": 2025,
+            "organism_taxonomy_ids": [9606],
+            "perturbation_modalities": ["single_gene"],
+            "cell_system": "Example cells",
+            "originating_papers": [],
+            "source_urls": ["https://example.org/source"],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            dataset_dir = Path(directory)
+            for name in ("one.yaml", "two.yaml"):
+                (dataset_dir / name).write_text(yaml.safe_dump(record))
+            with patch("database.build.DATASET_DIR", dataset_dir):
+                with self.assertRaisesRegex(ValueError, "duplicate canonical"):
+                    load_dataset_identifier_map()
+
+    def test_dataset_catalog_rejects_unknown_and_nested_collection_members(self) -> None:
+        dataset = {
+            "schema_version": 2,
+            "record_kind": "dataset",
+            "slug": "example2025_screen",
+            "short_name": "Example",
+            "name": "Example screen",
+            "status": "canonical",
+            "source_year": 2025,
+            "organism_taxonomy_ids": [9606],
+            "perturbation_modalities": ["single_gene"],
+            "cell_system": "Example cells",
+            "originating_papers": [],
+            "source_urls": ["https://example.org/source"],
+        }
+        collection = {
+            **dataset,
+            "record_kind": "collection",
+            "slug": "example_collection",
+            "short_name": "Collection",
+            "name": "Example collection",
+            "source_year": None,
+            "constituent_dataset_ids": ["missing_screen"],
+            "constituent_scope": "complete",
+            "collection_details": "Example collection membership.",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            dataset_dir = Path(directory)
+            (dataset_dir / "dataset.yaml").write_text(yaml.safe_dump(dataset))
+            (dataset_dir / "collection.yaml").write_text(yaml.safe_dump(collection))
+            with patch("database.build.DATASET_DIR", dataset_dir):
+                with self.assertRaisesRegex(ValueError, "unknown constituent"):
+                    load_dataset_identifier_map()
+
+            nested = {
+                **collection,
+                "slug": "nested_collection",
+                "constituent_dataset_ids": ["example_collection"],
+            }
+            collection["constituent_dataset_ids"] = ["example2025_screen"]
+            (dataset_dir / "collection.yaml").write_text(yaml.safe_dump(collection))
+            (dataset_dir / "nested.yaml").write_text(yaml.safe_dump(nested))
+            with patch("database.build.DATASET_DIR", dataset_dir):
+                with self.assertRaisesRegex(ValueError, "constituents must be datasets"):
+                    load_dataset_identifier_map()
+
+    def test_dataset_catalog_has_no_legacy_schema_records(self) -> None:
+        dataset_dir = Path(__file__).resolve().parents[1] / "datasets"
+        legacy = []
+        for path in sorted(dataset_dir.glob("*.yaml")):
+            record = yaml.safe_load(path.read_text())
+            if record.get("schema_version") != 2:
+                legacy.append(path.name)
+        self.assertEqual(legacy, [])
+
+    def test_migrated_dataset_metadata_is_source_level_not_context_derived(self) -> None:
+        dataset_dir = Path(__file__).resolve().parents[1] / "datasets"
+
+        def record(slug: str) -> dict:
+            return yaml.safe_load((dataset_dir / f"{slug}.yaml").read_text())
+
+        self.assertEqual(
+            record("kang2018_pbmc_ifnb")["perturbation_modalities"],
+            ["cytokine"],
+        )
+        self.assertEqual(
+            record("tahoe100m")["perturbation_modalities"],
+            ["single_compound"],
+        )
+        self.assertEqual(record("tahoe100m")["source_year"], 2025)
+        self.assertEqual(record("schiebinger_reprogramming")["source_year"], 2019)
+        self.assertEqual(record("perttf_crispri_validation")["source_year"], 2026)
+        self.assertEqual(
+            record("cui2024_immune_dictionary")["organism_taxonomy_ids"],
+            [10090],
+        )
+        self.assertIn(
+            "prefrontal-cortex",
+            record("santinha2023_mouse_brain_aav_perturbseq")["cell_system"],
+        )
+        for slug in ("adamson2016", "kang2018_pbmc_ifnb", "tahoe100m"):
+            with self.subTest(slug=slug):
+                self.assertLessEqual(len(record(slug)["source_urls"]), 2)
 
     def test_agreed_dataset_subset_pilots_are_registered(self) -> None:
         identifier_map = load_dataset_identifier_map()
@@ -1229,6 +1650,28 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             ("selected", ["donor_d2"], "High-dose observations only."),
         )
 
+        collection_context = {
+            **context,
+            "datasets": ["canonical"],
+            "dataset_selections": {
+                "canonical": {
+                    "subset_scope": "selected",
+                    "reported_identifier": "source_member_label",
+                    "additional_subset_details": "One constituent only.",
+                }
+            },
+        }
+        validate_context(collection_context, path=Path("example.yaml"))
+        self.assertEqual(
+            context_dataset_identity(collection_context, [identities[0]]),
+            (
+                "source_member_label",
+                "contextual_label",
+                "Source-reported label for the selected constituent or subset; "
+                "it is not an alias of the enclosing collection.",
+            ),
+        )
+
         conflicting = {
             **context,
             "dataset_selections": {
@@ -1352,9 +1795,9 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             provisional,
             {
                 "otf",
-                "pbmc_zheng",
-                "replogle_k562_unspecified",
-                "replogle_unspecified",
+                "driessen2026_car_tcell",
+                "trailblazer2026_multicellular",
+                "grnpfn_combination_screens",
             },
         )
         identifier_map = load_dataset_identifier_map()
@@ -1364,6 +1807,26 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                     resolve_dataset_identifier(identifier, identifier_map)["relation"],
                     "provisional",
                 )
+
+    def test_reconciled_source_labels_remain_visible_in_generated_contexts(self) -> None:
+        contexts_path = Path(__file__).resolve().parents[2] / "data" / "protocol_contexts.csv"
+        with contexts_path.open(newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        expected = {
+            "scPerb__zheng_pbmc_ifnb_unseen_cell_type": ("pbmc_zheng", "alias_of"),
+            "cradleVAE__replogle_observed_single_gene": ("replogle_unspecified", "alias_of"),
+            "dcm__replogle_k562_conditional": (
+                "replogle_k562_unspecified",
+                "contextual_label",
+            ),
+        }
+        for context_id, identity in expected.items():
+            matching = [row for row in rows if row["context_id"] == context_id]
+            self.assertTrue(matching, context_id)
+            self.assertEqual(
+                {(row["dataset_reported"], row["dataset_identity_relation"]) for row in matching},
+                {identity},
+            )
 
     def test_generic_replogle_k562_labels_are_resolved_paper_by_paper(self) -> None:
         data_dir = (

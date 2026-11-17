@@ -1,0 +1,93 @@
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { basename, join } from 'node:path'
+
+const root = new URL('..', import.meta.url)
+const readJson = (path) => JSON.parse(readFileSync(new URL(path, root), 'utf8'))
+const fail = (message) => errors.push(message)
+const errors = []
+
+const ontology = readJson('content/ontology.json')
+const references = readJson('content/references.json')
+const software = readJson('content/software.json')
+const papers = readJson('public/data/papers.json')
+const pagesDir = new URL('content/pages/', root)
+const pageFiles = readdirSync(pagesDir).filter((name) => name.endsWith('.md'))
+const pageSlugs = new Set(pageFiles.map((name) => basename(name, '.md')))
+const nodeIds = new Set()
+const nodePages = new Set()
+
+for (const node of ontology.nodes ?? []) {
+  if (!node.id || !node.title || !node.category || !node.summary || !node.page) {
+    fail(`Ontology node is missing a required field: ${JSON.stringify(node)}`)
+  }
+  if (nodeIds.has(node.id)) fail(`Duplicate ontology node id: ${node.id}`)
+  if (nodePages.has(node.page)) fail(`Duplicate ontology page: ${node.page}`)
+  nodeIds.add(node.id)
+  nodePages.add(node.page)
+  if (!pageSlugs.has(node.page)) fail(`Ontology page does not exist: content/pages/${node.page}.md`)
+}
+for (const node of ontology.nodes ?? []) {
+  if (node.parent && !nodeIds.has(node.parent)) fail(`Unknown parent '${node.parent}' for ontology node '${node.id}'`)
+}
+
+const expectedPageSlugs = new Set(['home', ...nodePages])
+for (const slug of expectedPageSlugs) {
+  if (!pageSlugs.has(slug)) fail(`Required Markdown page does not exist: content/pages/${slug}.md`)
+}
+for (const slug of pageSlugs) {
+  if (!expectedPageSlugs.has(slug)) fail(`Markdown page is not registered as home or an ontology topic: content/pages/${slug}.md`)
+}
+
+const referenceKeys = new Set()
+for (const reference of references) {
+  if (!reference.citekey || !reference.title || !reference.url) fail(`Reference is missing a required field: ${JSON.stringify(reference)}`)
+  if (referenceKeys.has(reference.citekey)) fail(`Duplicate reference citekey: ${reference.citekey}`)
+  referenceKeys.add(reference.citekey)
+}
+
+for (const filename of pageFiles) {
+  const markdown = readFileSync(join(pagesDir.pathname, filename), 'utf8')
+  if (!markdown.startsWith('# ')) fail(`${filename}: page must start with a level-one heading`)
+  if (markdown.trim().length < 300) fail(`${filename}: page is too short to be substantive`)
+  for (const group of markdown.matchAll(/\[((?:@[A-Za-z0-9_:.-]+)(?:;\s*@[A-Za-z0-9_:.-]+)*)\]/g)) {
+    for (const match of group[1].matchAll(/@([A-Za-z0-9_:.-]+)/g)) {
+      if (!referenceKeys.has(match[1])) fail(`${filename}: unknown citekey @${match[1]}`)
+    }
+  }
+  for (const match of markdown.matchAll(/\]\(#\/framework\/([A-Za-z0-9_-]+)\)/g)) {
+    if (!nodePages.has(match[1])) fail(`${filename}: unknown framework link #/framework/${match[1]}`)
+  }
+  for (const match of markdown.matchAll(/!\[[^\]]*\]\((\/assets\/[^)]+)\)/g)) {
+    if (!existsSync(new URL(`public${match[1]}`, root))) fail(`${filename}: missing public asset ${match[1]}`)
+  }
+}
+
+const expectedSoftware = [
+  'scPertEval', 'cell-eval', 'GGE', 'pertpy', 'PertEval',
+  'PerturBench', 'Systema', 'scArchon', 'CellSimBench',
+]
+if (JSON.stringify(software.map((item) => item.name)) !== JSON.stringify(expectedSoftware)) {
+  fail(`Software registry must contain the agreed nine entries in order: ${expectedSoftware.join(', ')}`)
+}
+for (const item of software) {
+  if (!item.category || !item.summary || !item.repository || !item.citekey || !item.paper_url) fail(`Software entry is incomplete: ${item.name ?? JSON.stringify(item)}`)
+  if (!/^https:\/\/github\.com\//.test(item.repository)) fail(`Software repository is not a GitHub URL: ${item.name}`)
+  if (!/^https:\/\//.test(item.paper_url)) fail(`Software paper URL is invalid: ${item.name}`)
+  if (item.atlas_paper_id) {
+    const paper = papers.find((candidate) => candidate.paper === item.atlas_paper_id)
+    if (!paper) fail(`Software Atlas paper does not exist: ${item.name} -> ${item.atlas_paper_id}`)
+    else if (paper.citekey !== item.citekey) fail(`Software citekey does not match its Atlas paper: ${item.name}`)
+  }
+}
+
+const rootCitation = readFileSync(new URL('CITATION.cff', root), 'utf8')
+const publicCitation = readFileSync(new URL('public/CITATION.cff', root), 'utf8')
+if (rootCitation !== publicCitation) fail('CITATION.cff and public/CITATION.cff differ')
+
+if (errors.length) {
+  console.error(`Content validation failed with ${errors.length} error${errors.length === 1 ? '' : 's'}:`)
+  for (const error of errors) console.error(`- ${error}`)
+  process.exit(1)
+}
+
+console.log(`Content validation passed: ${ontology.nodes.length} ontology topics, ${pageFiles.length} Markdown pages, ${references.length} references, ${software.length} software entries.`)

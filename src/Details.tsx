@@ -1,4 +1,4 @@
-import { formatToken, paperLabel, ROLE_LABELS, splitIds, wideProtocolTitle } from './model'
+import { displayToken, formatToken, paperLabel, ROLE_LABELS, splitIds, wideProtocolTitle } from './model'
 import type { Evidence, MatrixCell, Paper, Protocol, ProtocolContext } from './types'
 import type { Hover } from './ui-types'
 
@@ -11,8 +11,42 @@ function parsed(value: string): JsonObject | null {
 
 function displayValue(value: unknown): string {
   if (value === null || value === undefined || value === '') return 'Not specified'
-  if (typeof value === 'object') return JSON.stringify(value)
-  return String(value)
+  if (Array.isArray(value)) return value.map(displayValue).join(', ')
+  if (typeof value === 'object') {
+    return Object.entries(value as JsonObject)
+      .map(([key, item]) => `${displayToken(key)}: ${displayValue(item)}`)
+      .join(' · ')
+  }
+  if (typeof value === 'number') return value.toLocaleString('en-US')
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  const text = String(value)
+  if (/^[A-Za-z0-9_-]+$/.test(text)) return displayToken(text)
+  return text
+}
+
+function representationFieldValue(key: string, value: unknown): string {
+  if (key === 'target' && value && typeof value === 'object' && !Array.isArray(value)) {
+    const target = value as JsonObject
+    if (target.strategy === 'fixed' && typeof target.value === 'number') {
+      return `Fixed at ${target.value.toLocaleString('en-US')} counts per cell`
+    }
+  }
+  if (key === 'base' && value === 'e') return 'Natural logarithm (e)'
+  return displayValue(value)
+}
+
+function representationDetails(value: unknown): string {
+  if (typeof value === 'string') {
+    const normalizedLog = value.match(/^library-size-(\d+)\s*\+\s*log1p(?:\s*\+\s*(\d+)\s+HVGs?)?$/i)
+    if (normalizedLog) {
+      const [, librarySize, hvgCount] = normalizedLog
+      const base = `Counts were normalized to ${Number(librarySize).toLocaleString('en-US')} per cell and transformed with log(1 + x)`
+      return hvgCount
+        ? `${base}; ${Number(hvgCount).toLocaleString('en-US')} highly variable genes were retained.`
+        : `${base}.`
+    }
+  }
+  return displayValue(value)
 }
 
 const CONFIDENCE_LABELS: Record<string, string> = {
@@ -87,7 +121,7 @@ export function CellDetails({
           .map((status) => <span key={status}>{confidenceLabel(status)}</span>)}
       </div>
       <section>
-        <h3>Atomic protocols ({protocols.length})</h3>
+        <h3>Exact implementations ({protocols.length})</h3>
         {protocols.map((protocol) => {
           const evidence = splitIds(protocol.evidence_ids)
             .map((id) => evidenceById.get(id)).filter(Boolean) as Evidence[]
@@ -100,17 +134,18 @@ export function CellDetails({
             <article className="atomic-protocol" key={protocol.protocol_id}>
               <h4>{protocol.metric_reported || protocol.metric_canonical}</h4>
               <dl className="compact-list">
-                <div><dt>Canonical metric</dt><dd>{protocol.metric_canonical}</dd></div>
+                <div><dt>Canonical metric</dt><dd>{displayToken(protocol.metric_canonical)}</dd></div>
                 <div><dt>Representation</dt><dd>{protocol.population}</dd></div>
-                <div><dt>Centering</dt><dd>{protocol.centering}</dd></div>
-                <div><dt>Reference</dt><dd>{protocol.reference_population || 'none'}</dd></div>
-                <div><dt>Features</dt><dd>{protocol.feature_set}{protocol.feature_k ? ` · K=${protocol.feature_k}` : ''}</dd></div>
-                <div><dt>Feature ranking</dt><dd>{protocol.feature_ranking_basis || 'none'}</dd></div>
+                <div><dt>Centering</dt><dd>{displayToken(protocol.centering)}</dd></div>
+                <div><dt>Reference</dt><dd>{protocol.reference_population ? displayToken(protocol.reference_population) : 'Not applicable'}</dd></div>
+                <div><dt>Features</dt><dd>{protocol.feature_set}{protocol.feature_k ? ` · ${protocol.feature_k}` : ''}</dd></div>
+                {protocol.feature_details ? <div><dt>Feature selection</dt><dd>{protocol.feature_details}</dd></div> : null}
+                <div><dt>Feature ranking</dt><dd>{protocol.feature_ranking_basis ? displayToken(protocol.feature_ranking_basis) : 'Not applicable'}</dd></div>
                 <div><dt>Space</dt><dd>{protocol.space}</dd></div>
-                <div><dt>Weighting</dt><dd>{protocol.weighting}{protocol.weight_source ? ` · ${protocol.weight_source}` : ''}</dd></div>
+                <div><dt>Weighting</dt><dd>{displayToken(protocol.weighting)}{protocol.weight_source ? ` · ${displayToken(protocol.weight_source)}` : ''}</dd></div>
                 <div><dt>Evaluated object</dt><dd>{formatToken(protocol.metric_family)}</dd></div>
-                <div><dt>Cross-perturbation</dt><dd>{protocol.cross_perturbation_group ? formatToken(protocol.cross_perturbation_group) : 'Per condition'}</dd></div>
-                <div><dt>Code review</dt><dd>{formatToken(protocol.code_review_outcome)}</dd></div>
+                <div><dt>Cross-perturbation</dt><dd>{protocol.cross_perturbation_group ? displayToken(protocol.cross_perturbation_group) : 'Per condition'}</dd></div>
+                <div><dt>Code review</dt><dd>{displayToken(protocol.code_review_outcome)}</dd></div>
               </dl>
               {protocol.details ? <p>{protocol.details}</p> : null}
               {sameRepresentation ? (
@@ -186,15 +221,21 @@ function RepresentationPipeline({
         const support = linkedEvidence(step.evidence)
         return (
           <li key={`${String(step.operation)}-${index}`}>
-            <strong>{formatToken(String(step.operation ?? `Step ${index + 1}`))}</strong>
-            <span>{Object.entries(step).filter(([key]) => !['operation', 'evidence'].includes(key)).map(([key, item]) => `${formatToken(key)}: ${displayValue(item)}`).join(' · ')}</span>
+            <strong>{displayToken(String(step.operation ?? `Step ${index + 1}`))}</strong>
+            <div className="pipeline-fields">
+              {Object.entries(step).filter(([key]) => !['operation', 'evidence'].includes(key)).map(([key, item]) => (
+                <div className="pipeline-field" key={key}>
+                  <span>{displayToken(key)}</span><span>{representationFieldValue(key, item)}</span>
+                </div>
+              ))}
+            </div>
             {support.length ? <div className="component-evidence">{support.map((item) => (
               <a key={item.evidence_id} href={item.permalink || item.source_url} target="_blank" rel="noreferrer">{evidencePresentation(item.source_type).label}</a>
             ))}</div> : null}
           </li>
         )
       })}</ol> : <p>No intermediate transformation was reported.</p>}
-      {value.details ? <p>{String(value.details)}</p> : null}
+      {value.details ? <p className="pipeline-note">{representationDetails(value.details)}</p> : null}
     </details>
   )
 }
@@ -255,7 +296,7 @@ export function HoverCard({
     <div className="hover-card" style={{ left: hover.x, top: hover.y }}>
       <p className="hover-kicker">{hover.protocol.metricFamily}</p>
       <h3>{protocols[0] ? wideProtocolTitle(protocols[0]) : formatToken(hover.cell.wideProtocolId)}</h3>
-      <p>{protocols.length} atomic protocol{protocols.length === 1 ? '' : 's'} · {sourceTypes.join(' + ') || 'evidence linked'}</p>
+      <p>{protocols.length} exact implementation{protocols.length === 1 ? '' : 's'} · {sourceTypes.join(' + ') || 'evidence linked'}</p>
       <footer>{confidence.join(', ') || 'confidence not recorded'} · click for evidence</footer>
     </div>
   )

@@ -14,17 +14,39 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-try:
-    from .audit_evidence import token_recall
-except ImportError:  # pragma: no cover - direct script execution
-    from audit_evidence import token_recall
-
-
 ROOT = Path(__file__).resolve().parent
-EVIDENCE_PATH = ROOT / "outputs" / "evidence.csv"
-OUTPUT_PATH = ROOT / "outputs" / "code_evidence_verification.csv"
+EVIDENCE_PATH = ROOT.parent / "data" / "evidence.csv"
+OUTPUT_PATH = ROOT / "code_evidence_verification.csv"
 REPORT_PATH = ROOT / "CODE_EVIDENCE_AUDIT.md"
 LINE_ANCHOR = re.compile(r"#L(?P<start>\d+)(?:-L(?P<end>\d+))?$")
+
+STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "between", "both", "by",
+    "each", "for", "from", "in", "into", "is", "it", "its", "of", "on",
+    "or", "our", "per", "than", "that", "the", "then", "this", "to",
+    "under", "use", "used", "using", "was", "we", "were", "with",
+}
+
+
+def lexical_tokens(value: str) -> list[str]:
+    """Return informative tokens for a conservative excerpt-anchor check."""
+    return [
+        token
+        for token in re.findall(r"[a-z0-9]+", value.lower())
+        if token not in STOPWORDS and len(token) > 1
+    ]
+
+
+def token_recall(excerpt: str, source: str) -> float:
+    """Return multiset token recall of an excerpt against its anchored source."""
+    excerpt_counts = Counter(lexical_tokens(excerpt))
+    if not excerpt_counts:
+        return 1.0
+    source_counts = Counter(lexical_tokens(source))
+    matches = sum(
+        min(count, source_counts[token]) for token, count in excerpt_counts.items()
+    )
+    return matches / sum(excerpt_counts.values())
 
 
 def raw_url(repo_url: str, commit: str, file_path: str) -> str:
@@ -110,7 +132,11 @@ def main() -> None:
     with ThreadPoolExecutor(max_workers=args.workers) as executor:
         results = list(executor.map(verify, rows))
 
-    fields = list(results[0])
+    fields = [
+        "evidence_id", "paper", "repo_url", "commit", "file_path", "permalink",
+        "raw_url", "file_sha256", "line_start", "line_end",
+        "anchor_token_recall", "status", "details",
+    ]
     with OUTPUT_PATH.open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fields, lineterminator="\n")
         writer.writeheader()

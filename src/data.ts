@@ -1,4 +1,4 @@
-import type { AtlasData } from './types'
+import type { AtlasData, Manifest } from './types'
 
 async function json<T>(path: string): Promise<T> {
   const response = await fetch(`${import.meta.env.BASE_URL}data/${path}`)
@@ -21,5 +21,13 @@ export async function loadAtlasData(): Promise<AtlasData> {
     throw new Error(`Unsupported atlas schema ${manifest.schema_version}; expected v3`)
   }
   return { papers, protocols, contexts, evidence, reportingPipelines, datasets, manifest }
+}
+
+export async function loadAtlasManifest(): Promise<Manifest> {
+  const manifest = await json<Manifest>('manifest.json')
+  if (manifest.schema_version !== 3) {
+    throw new Error(`Unsupported atlas schema ${manifest.schema_version}; expected v3`)
+  }
+  return manifest
 }
 

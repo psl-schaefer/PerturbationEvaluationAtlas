@@ -138,14 +138,18 @@ export interface ReportingPipeline {
 
 export interface Dataset {
   id: string
+  record_kind: 'dataset' | 'collection'
   short_name: string
   name: string
-  status: 'canonical' | 'legacy' | 'provisional'
+  status: 'canonical' | 'provisional'
   source_year: number | null
   organism_taxonomy_ids: number[]
   perturbation_modalities: string[]
   cell_system: string
   collection_id: string
+  constituent_dataset_ids: string[]
+  constituent_scope: '' | 'complete' | 'partial'
+  collection_details: string
   source_urls: string[]
   named_subsets: NamedSubset[]
 }

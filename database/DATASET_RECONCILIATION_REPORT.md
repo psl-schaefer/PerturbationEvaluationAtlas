@@ -17,8 +17,9 @@ details and one or more public evidence URLs.
   every source-reported dataset in a context.
 - `alias_of` is the only dataset-identity relation. Processing differences do
   not create a second identity relation.
-- Canonical slugs use the year of the first identifiable public release or
-  originating preprint.
+- Canonical slugs normally use the year of the first identifiable public
+  release or originating preprint; stable branded resource identifiers retain
+  their public name while still recording a known `source_year`.
 
 ## Pilot validation
 
@@ -66,7 +67,10 @@ Dataset record.
 | `parse2024_pbmc_cytokines` | `parse_1m_cd4_memory`, `parse_pbmc` |
 | `li2024_perturb_cmo_v1` | `perturb_cmo_v1` |
 | `li2024_perturb_khp` | `perturb_khp` |
+| `kang2018_pbmc_ifnb` | `pbmc_zheng` (scPerb-scoped) |
 | `replogle2020_cholesterol_dna_repair_combinations` | `replogle2020_combination_screen` |
+| `replogle_nadig_four_cell_lines` | DCM's `replogle_k562_unspecified` is preserved as a contextual label for the selected K562 arm, not registered as an alias of the collection. |
+| `replogle2022_k562_gwps` | `replogle_unspecified` (CRADLE-VAE/GPerturb filtered release) |
 | `schmidt2021_primary_tcell_crispra` | `schmidt`, `schmidt2022_crispra`, `schmidt_crispra` |
 | `weinreb2018_statefate_cytokine` | `statefate` |
 | `sunshine2022_sarscov2_crispri` | `sunshine2023` |
@@ -82,26 +86,29 @@ Dataset record.
 | `xu2024` | `xu_crispr` |
 | `yao2023_compressed_perturbseq` | `yao_unspecified` |
 
-Four labels remain explicitly provisional because public evidence does not
-establish one experimental identity: `otf`, `pbmc_zheng`,
-`replogle_k562_unspecified`, and `replogle_unspecified`. Their reasons are
-documented in `DATASET_IDENTITY_PILOT_UNCERTAINTIES.md`.
+One label remains explicitly provisional because public evidence does not
+establish one experimental identity: `otf`. The consolidated active and
+record-level uncertainties are documented in `UNCERTAINTIES.md`.
 
 ## Count effects
 
 - Pilot reconciliation: 5,394 → 5,378 generated protocol-context rows.
 - Full provisional-identifier pass: 5,378 → 5,364 rows.
-- Atomic Protocols remain 1,192; Evidence Records remain 1,448.
+- Atomic Protocols remain 1,192. Evidence counts are generated from the current
+  records; source-data inspection and the upstream SAMS-VAE preprocessing
+  notebook now support the nontrivial reconciliations directly.
 - Canonicalized paper counts in the common dataset–task strata are unchanged.
 
 The reductions reflect aliases of one experiment being grouped under one
 canonical context row. No Atomic Protocol or Evidence Record was removed.
 
-## Remaining catalog debt
+## Catalog debt resolution
 
-Thirty-seven older schema-v1 dataset records have not yet been enriched with
-the complete v2 metadata block. Their aliases nevertheless use the controlled
-`alias_of` relation and now all carry public evidence. Three existing entries
-represent benchmark collections or composites rather than one screen; these
-are listed in the uncertainty report and should receive a dedicated collection
-schema before being treated as ordinary common-dataset strata.
+The former catalog debt has been addressed. All registered datasets now use
+the v2 metadata schema. `replogle_nadig_four_cell_lines`,
+`strand_perturbqa_combined`, and `scdrugperturb_bench` explicitly declare
+`record_kind: collection`; complete collections list every registered member,
+whereas scDrugPerturb-Bench declares a partial constituent registry for its 93
+source studies. The unused `ifng_pbmc_single_cell` legacy entry was removed
+because its IFN-gamma label contradicted its Kang IFN-beta provenance and no
+AtomicProtocol context referenced it.

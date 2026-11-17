@@ -144,4 +144,60 @@ describe('CellDetails evidence hierarchy', () => {
     expect(html).toContain('Immutable code permalink')
     expect(html).toContain('https://github.com/example/project/blob/abc123/metrics.py#L10-L20')
   })
+
+  it('renders controlled protocol values as readable labels', () => {
+    const protocolA = protocol('protocol-a', 'rho_fwd (gene space)', '')
+    protocolA.metric_canonical = 'normalized_frobenius_error'
+    protocolA.feature_set = 'HVG'
+    protocolA.feature_k = '3,000 base HVGs + forced targets (3,018–3,142 total)'
+    protocolA.feature_ranking_basis = ''
+    protocolA.cross_perturbation_group = 'pooled_response'
+    protocolA.code_review_outcome = 'code_evidence_linked'
+
+    const html = renderToStaticMarkup(<CellDetails
+      cell={{ ...cell, protocolIds: ['protocol-a'], contextIds: ['context-a'] }}
+      protocolsById={new Map([[protocolA.protocol_id, protocolA]])}
+      contextsById={new Map([['context-a', context('context-a', 'protocol-a')]])}
+      evidenceById={new Map()}
+    />)
+
+    expect(html).toContain('Normalized Frobenius error')
+    expect(html).toContain('Not applicable')
+    expect(html).toContain('Pooled response')
+    expect(html).not.toContain('normalized_frobenius_error')
+  })
+
+  it('renders representation steps without raw identifiers or JSON fragments', () => {
+    const protocolA = protocol('protocol-a', 'Sinkhorn divergence', '')
+    const representation = JSON.stringify({
+      input_state: { population: 'SC', space: 'GEX', expression_scale: 'counts' },
+      steps: [
+        {
+          operation: 'normalize_counts', method: 'total_count',
+          target: { strategy: 'fixed', value: 10000 }, evidence: ['preprocessing'],
+        },
+        { operation: 'log_transform', base: 'e', pseudocount: 1, evidence: ['preprocessing'] },
+        { operation: 'embed', target_space: 'PCA', method: 'reference-fitted PCA, 50 components' },
+      ],
+      output: { population: 'SC', space: 'PCA' },
+      details: 'library-size-10000 + log1p + 8192 HVGs',
+    })
+    protocolA.observed_representation = representation
+    protocolA.predicted_representation = representation
+
+    const html = renderToStaticMarkup(<CellDetails
+      cell={{ ...cell, protocolIds: ['protocol-a'], contextIds: ['context-a'] }}
+      protocolsById={new Map([[protocolA.protocol_id, protocolA]])}
+      contextsById={new Map([['context-a', context('context-a', 'protocol-a')]])}
+      evidenceById={new Map()}
+    />)
+
+    expect(html).toContain('Method</span><span>Total count')
+    expect(html).toContain('Fixed at 10,000 counts per cell')
+    expect(html).toContain('Natural logarithm (e)')
+    expect(html).toContain('Counts were normalized to 10,000 per cell and transformed with log(1 + x); 8,192 highly variable genes were retained.')
+    expect(html).not.toContain('{&quot;strategy&quot;')
+    expect(html).not.toContain('total_count')
+    expect(html).not.toContain('library-size-10000 + log1p')
+  })
 })

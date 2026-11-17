@@ -18,28 +18,45 @@ and local LiteratureDB paths are deliberately excluded.
 - `public/data/`: generated JSON assets consumed by the website;
 - `src/`: static React interface.
 
-## Application scope
+## Website
 
-The static React application provides:
+The static React application is a living evaluation knowledge base for
+intervention-conditioned single-cell response prediction. It provides:
 
-- a dataset × task selector, defaulting to Replogle K562 essential × unseen
-  single-gene prediction;
-- reporting-tier, paper-role, date, and protocol filters (the combined tier
-  view also retains contexts whose tier has not been classified);
-- a v3 wide matrix separating evaluated object, metric, DE object, and
-  cross-perturbation construction;
-- compact hover previews and persistent paper/protocol evidence panels;
-- automatic removal of unused papers and columns from the selected view.
+- an editorial homepage explaining the project and its graphical abstract;
+- an interactive and accessible Evaluation Framework assembled from
+  structured ontology data and concise Markdown topic pages;
+- the original dense Evaluation Atlas heatmap and evidence panels;
+- a paper catalogue filterable by publication role, dataset, prediction task,
+  perturbation modality, generalization target, and publication year;
+- a deliberately curated software overview; and
+- citation, contributor, and contribution information.
 
 No runtime server or database is required. The production build is ordinary
-static HTML, CSS, JavaScript, and JSON and can later be hosted on GitHub Pages.
+static HTML, CSS, JavaScript, and JSON. A GitHub Actions workflow validates,
+tests, builds, and deploys the site to GitHub Pages from `main`.
+
+### Editing website content
+
+The homepage and framework explanations are ordinary Markdown files in
+`content/pages/`. Edit `content/pages/home.md` to change the homepage narrative
+without touching React code. Page images belong in `public/assets/` and can be
+inserted with Markdown such as `![Description](/assets/example.png)`.
+
+The visual framework and accessible hierarchy are generated from
+`content/ontology.json`. Every ontology node names its Markdown page. References
+live in `content/references.json`; cite them from Markdown with the same stable
+citekeys used elsewhere, for example `[@schaferTowardsPrincipledEvaluation2026]`.
+The build fails if a page, internal framework link, or citekey does not resolve.
+
+The small software catalogue is maintained in `content/software.json`, and team
+information is maintained in `content/team.json`.
 
 ## Local development
 
 ```bash
 npm install
-npm run build:database
-npm run build:data
+npm run validate:content
 npm test
 npm run dev
 ```
@@ -60,6 +77,7 @@ This command does not copy PDFs, extracted Markdown, or local artifact paths.
 
 ```bash
 python -m unittest discover -s database/tests -v
+npm run validate:content
 npm test
 npm run lint
 npm run build

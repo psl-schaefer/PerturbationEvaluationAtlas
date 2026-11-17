@@ -92,6 +92,12 @@ structured fields. If several reported aliases of one canonical dataset occur
 in a context, their explicit scopes must agree; subset IDs and details are then
 merged deterministically.
 
+A selected collection may additionally declare `reported_identifier`. This
+preserves a paper-local label for the selected constituent without falsely
+registering that constituent label as an alias of the enclosing collection.
+Generated rows mark this case as `contextual_label`; it is a provenance
+relation, not a dataset-identity relation.
+
 ## Dataset catalog
 
 Reconciled pilot datasets use dataset schema version 2:
@@ -125,6 +131,11 @@ Context rather than becoming datasets. Reusable biological donor, cell-type,
 condition, time-point, or tissue groupings may be registered as Named Subsets,
 while the context records which of those subsets were actually evaluated.
 Collections may group several screens without replacing their identities.
+Collection records set `record_kind: collection`, list known members in
+`constituent_dataset_ids`, and declare `constituent_scope: complete | partial`.
+`partial` is reserved for externally integrated resources whose complete source
+catalog has not yet been registered locally. Ordinary records default to
+`record_kind: dataset`.
 Named subsets are dataset-local, evidence-backed biological groupings such as
 cell lines or types, biological conditions, time points, or tissues. They are
 not benchmark splits, held-out perturbation panels, top-K selections, doses,
@@ -132,11 +143,14 @@ compound lists, or processing variants; those remain paper-specific
 `additional_subset_details`. Named subsets may overlap.
 `broader_subset_ids` records containment, not a mutually exclusive partition.
 
-Canonical slugs include the year of the first identifiable public release or
-originating preprint. A collection spanning sources from several years may use
-`source_year: null` and remain yearless. Organisms use positive NCBI Taxonomy
-identifiers. Dataset-level perturbation modalities reuse the controlled context
-vocabulary. `cell_system` remains curated free text in version 2.
+Canonical slugs normally include the year of the first identifiable public
+release or originating preprint. Stable branded resource identifiers may
+remain yearless to preserve public traceability, but their independently known
+`source_year` must still be recorded. A collection spanning sources from
+several years may use `source_year: null` and remain yearless. Organisms use
+positive NCBI Taxonomy identifiers. Dataset-level perturbation modalities reuse
+the controlled context vocabulary. `cell_system` remains curated free text in
+version 2.
 
 `alias_of` is the only identity relation in reconciled records. It means the
 identifier denotes the same underlying experiment; it does not assert identical
@@ -144,9 +158,10 @@ processing. Generic aliases may declare `source_work_ids`, in which case they
 resolve only for those scholarly records. Every canonical identity and alias
 must cite public source evidence. Unresolved labels remain in
 `provisional_datasets.yaml` until adjudicated rather than being guessed.
-Generated context rows distinguish `canonical`, `alias_of`, and `provisional`;
-`unregistered` is reserved for an identifier used outside the source scope of a
-registered alias and should not occur in a valid curated context.
+Generated context rows distinguish `canonical`, `alias_of`, `provisional`, and
+the collection-selection provenance relation `contextual_label`; `unregistered`
+is reserved for an identifier used outside the source scope of a registered
+alias and should not occur in a valid curated context.
 
 ## Atomic protocol
 
@@ -212,7 +227,10 @@ Population values are:
 - `PBULK`: one aggregated expression vector per condition;
 - `VAR`: one gene-wise dispersion vector per condition;
 - `DE`: differential-expression evidence, rankings, calls, or classes;
-- `COMP`: cell-state/type composition.
+- `COMP`: cell-state/type composition, whose values normally sum to one within a
+  condition. As a temporary schema approximation, U-Pert population-mass outputs
+  are also encoded as `COMP`; their record details explicitly state that these
+  values are unconstrained abundance rather than true composition.
 
 Spaces are `GEX`, `PCA`, `NLE`, `FM`, `BIO`, `OTHER`, and `NR`.
 
@@ -324,6 +342,10 @@ weighting is an orthogonal construction.
 - `differential_expression`
 - `composition`
 
+U-Pert's population-mass comparisons temporarily use `composition`. This is a
+documented schema approximation, not a claim that unconstrained abundance is
+mathematically compositional.
+
 `metric_reported` preserves author terminology. `metric_canonical` and
 `ranking_equivalence_family` are controlled keys defined in
 `metric_registry.yaml` and `ranking_equivalence_registry.yaml`.
@@ -333,6 +355,15 @@ is deliberately broader than the complete construction. Every AtomicProtocol
 still selects exactly one allowed family. The registry also maps that family to
 a readable `wide_display_family`. Equivalence means identical model rankings
 when all other ranking-relevant protocol fields are fixed.
+
+### Public prose style
+
+Public `details`, `interpretation`, and dataset `notes` must explain the
+evaluation directly rather than narrating an internal curation phase. Start
+with what is computed, state the comparison unit and direction when relevant,
+and describe uncertainty plainly. Avoid internal labels such as “pilot,” raw
+controlled identifiers, and phrases such as “operational reference” when a
+specific implementation or unavailable revision can be named directly.
 
 ### Reference population
 
