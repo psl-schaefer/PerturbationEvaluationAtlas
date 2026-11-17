@@ -5,12 +5,21 @@ import { useAtlasManifest } from './useAtlasData'
 export function HomePage() {
   const { manifest } = useAtlasManifest()
   const markdown = pageMarkdown('home') ?? '# Perturbation Evaluation Atlas'
+  const sectionStart = markdown.search(/^## /m)
+  const introduction = sectionStart === -1 ? markdown : markdown.slice(0, sectionStart)
+  const body = sectionStart === -1 ? '' : markdown.slice(sectionStart)
+  const image = introduction.match(/!\[[^\]]*\]\([^)]+\)/)?.[0] ?? ''
+  const heroCopy = introduction.replace(image, '').trim()
   return (
     <>
-      <PageContainer className="home-page">
-        <div className="home-status"><span>Living knowledge base</span><span>Evidence-backed curation</span><span>Open scientific discussion</span></div>
-        <MarkdownContent markdown={markdown} showReferences={false} />
-      </PageContainer>
+      <section className="home-hero page-width" aria-label="Introduction">
+        <div className="home-hero-copy">
+          <div className="home-status"><span>Living knowledge base</span><span>Evidence-backed curation</span><span>Open scientific discussion</span></div>
+          <MarkdownContent markdown={heroCopy} showReferences={false} />
+        </div>
+        {image ? <div className="home-hero-visual"><MarkdownContent markdown={image} showReferences={false} /></div> : null}
+      </section>
+      {body ? <PageContainer className="home-body"><MarkdownContent markdown={body} showReferences={false} /></PageContainer> : null}
       <section className="home-snapshot" aria-label="Atlas snapshot">
         <div className="page-width">
           <div><strong>{manifest?.counts.papers ?? '—'}</strong><span>curated papers</span></div>

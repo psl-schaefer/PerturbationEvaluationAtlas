@@ -4,9 +4,9 @@ Single-cell perturbation models are evaluated with many different datasets, repr
 
 The **Perturbation Evaluation Atlas** systematically organizes this design space. It provides a common vocabulary for describing evaluation protocols, maps how the literature combines their components, and records the evidence behind each curated implementation.
 
-[Read the preprint](https://doi.org/10.64898/2026.07.23.740433) · [Explore the Evaluation Framework](#/framework) · [Open the Evaluation Atlas](#/atlas)
+[Explore the Evaluation Framework](#/framework) [Open the Evaluation Atlas](#/atlas) [Read the preprint](https://doi.org/10.64898/2026.07.23.740433)
 
-![Graphical abstract showing perturbation experiments, virtual-cell models, the evaluation-protocol design space, and model selection.](/assets/graphical-abstract.png)
+![Graphical abstract showing perturbation experiments, virtual-cell models, the evaluation-protocol design space, and model selection.](/assets/graphical-abstract.svg)
 
 ## Why evaluation needs a shared language
 
