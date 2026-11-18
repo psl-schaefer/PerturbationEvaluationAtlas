@@ -162,9 +162,16 @@ describe('CellDetails evidence hierarchy', () => {
     />)
 
     expect(html).toContain('Normalized Frobenius error')
+    expect(html).toContain('Reported metric')
+    expect(html).toContain('rho_fwd (gene space)')
+    expect(html).toContain('Pseudobulk (PBULK)')
+    expect(html).toContain('Highly variable genes (HVGs)')
+    expect(html).toContain('Gene expression (GEX)')
+    expect(html).toContain('Cross-condition · Pooled response')
     expect(html).toContain('Not applicable')
-    expect(html).toContain('Pooled response')
     expect(html).not.toContain('normalized_frobenius_error')
+    expect(html).not.toContain('pooled_response')
+    expect(html).not.toContain('code_evidence_linked')
   })
 
   it('renders representation steps without raw identifiers or JSON fragments', () => {

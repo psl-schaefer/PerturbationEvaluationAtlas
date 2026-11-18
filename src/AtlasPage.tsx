@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { loadAtlasData } from './data'
 import { CellDetails, HoverCard, PaperDetails } from './Details'
 import { Matrix } from './Matrix'
+import { colorFor } from './palette'
 import {
   availableTaskKeys, buildCells, DEFAULT_REPORTING_TIER, eligibleDatasets, ROLE_LABELS,
   ROLE_ORDER, sortPapers, sortWideProtocols, taskKey, taskLabel, tierMatches, wideProtocol,
@@ -17,29 +18,39 @@ const DEFAULT_YEAR_TO = new Date().getFullYear()
 
 type ProtocolFilterKey =
   | 'metricFamily' | 'metric' | 'population' | 'referencePopulation'
-  | 'featureSet' | 'size' | 'space' | 'weighting' | 'deObject' | 'crossPerturbation'
+  | 'featureSet' | 'size' | 'space' | 'weighting' | 'deObject'
 type ProtocolFilters = Record<ProtocolFilterKey, Set<string>>
-type EvaluationScope = 'all' | 'per-condition' | 'cross-perturbation'
-type ColumnOrder = 'metric-first' | 'representation-first'
+type EvaluationScope = 'per-condition' | 'cross-condition'
 
 function emptyFilters(): ProtocolFilters {
   return {
     metricFamily: new Set(), metric: new Set(), population: new Set(),
     referencePopulation: new Set(), featureSet: new Set(), size: new Set(),
-    space: new Set(), weighting: new Set(), deObject: new Set(), crossPerturbation: new Set(),
+    space: new Set(), weighting: new Set(), deObject: new Set(),
   }
 }
 
 const FILTER_LABELS: Record<ProtocolFilterKey, string> = {
   metricFamily: 'Evaluated object', metric: 'Metric', population: 'Representation',
   referencePopulation: 'Reference population', featureSet: 'Feature set',
-  size: 'Size (K)', space: 'Space', weighting: 'Weighting',
-  deObject: 'DE object', crossPerturbation: 'Cross-perturbation',
+  size: 'Feature number', space: 'Feature space', weighting: 'Feature weighting',
+  deObject: 'DE object',
 }
 const PRIMARY_PROTOCOL_FILTERS: ProtocolFilterKey[] = ['metricFamily', 'metric', 'deObject']
 const SECONDARY_PROTOCOL_FILTERS: ProtocolFilterKey[] = [
   'population', 'referencePopulation', 'featureSet', 'size', 'space', 'weighting',
-  'crossPerturbation',
+]
+
+const GUIDE_PROTOCOL_ROWS = [
+  { label: 'Representation', first: 'PBULK', second: 'PBULK', colorKey: 'population', colorValue: 'PBULK' },
+  { label: 'Feature space', first: 'GEX', second: 'GEX', colorKey: 'space', colorValue: 'GEX' },
+  { label: 'Reference population', first: 'Control', second: 'Control', colorKey: 'referencePopulation', colorValue: 'controls' },
+  { label: 'Feature set', first: 'DEG', second: 'DEG', colorKey: 'featureSet', colorValue: 'DEG' },
+  { label: 'Feature number', first: '51–250', second: '51–250', colorKey: 'size', colorValue: '51-250', darkText: true },
+  { label: 'Feature weighting', first: 'Uniform', second: 'Uniform', colorKey: 'weighting', colorValue: 'uniform', darkText: true },
+  { label: 'Evaluated object', first: 'Expression centroid', second: 'Expression centroid', colorKey: 'metricGroup', colorValue: 'Expression centroid' },
+  { label: 'Metric', first: 'Pearson', second: 'Cosine', colorKey: 'metricGroup', colorValue: 'Expression centroid', changed: true },
+  { label: 'DE object', first: 'N/A', second: 'N/A', colorKey: 'deObject', colorValue: 'N/A', darkText: true },
 ]
 
 function MultiFilter({
@@ -78,13 +89,13 @@ export function AtlasPage() {
   const [task, setTask] = useState(DEFAULT_TASK)
   const [tier, setTier] = useState<ReportingTier>(DEFAULT_REPORTING_TIER)
   const [evaluationScope, setEvaluationScope] = useState<EvaluationScope>('per-condition')
-  const [columnOrder, setColumnOrder] = useState<ColumnOrder>('metric-first')
   const [roles, setRoles] = useState<Set<PublicationRole>>(new Set(ROLE_ORDER))
   const [yearFrom, setYearFrom] = useState(2019)
   const [yearTo, setYearTo] = useState(DEFAULT_YEAR_TO)
   const [protocolFilters, setProtocolFilters] = useState<ProtocolFilters>(emptyFilters)
   const [selection, setSelection] = useState<Selection>(null)
   const [hover, setHover] = useState<Hover>(null)
+  const [guideOpen, setGuideOpen] = useState(false)
 
   useEffect(() => {
     loadAtlasData().then(setData).catch((reason: unknown) => {
@@ -133,7 +144,7 @@ export function AtlasPage() {
       if (!protocol?.matrix_column) continue
       const wide = wideProtocol(protocol)
       if (evaluationScope === 'per-condition' && wide.crossPerturbation !== 'Per condition') continue
-      if (evaluationScope === 'cross-perturbation' && wide.crossPerturbation === 'Per condition') continue
+      if (evaluationScope === 'cross-condition' && wide.crossPerturbation === 'Per condition') continue
       values.set(wide.id, wide)
     }
     return [...values.values()]
@@ -187,8 +198,8 @@ export function AtlasPage() {
     }
     return sortWideProtocols([...prevalence].map(([id, papers]) => ({
       ...metadata.get(id)!, prevalence: papers.size,
-    })), columnOrder)
-  }, [allContextProtocols, cells, filteredProtocolIds, visiblePaperIds, columnOrder])
+    })))
+  }, [allContextProtocols, cells, filteredProtocolIds, visiblePaperIds])
   const visibleCountByPaper = useMemo(() => {
     const counts = new Map<string, number>()
     for (const cell of cells.values()) {
@@ -239,7 +250,7 @@ export function AtlasPage() {
 
       <section className="control-panel" aria-label="Matrix controls">
         <div className="primary-controls">
-          <label><span>Dataset or collection (10+ papers)</span><select value={dataset} onChange={(event) => selectDataset(event.target.value)}>
+          <label><span>Dataset</span><select value={dataset} onChange={(event) => selectDataset(event.target.value)}>
             <optgroup label="Experimental datasets">
               {canonicalDatasetOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </optgroup>
@@ -251,20 +262,30 @@ export function AtlasPage() {
             {taskOptions.map((value) => <option key={value} value={value}>{taskLabel(value)}</option>)}
           </select></label>
           <label><span>Reporting tier</span><select value={tier} onChange={(event) => setTier(event.target.value as ReportingTier)}>
-            <option value="main">Main</option>
-            <option value="main_and_supplementary">All reported (including unclassified)</option>
-            <option value="supplementary">Supplementary only</option>
+            <option value="main_and_supplementary">All reported</option>
+            <option value="main">Only main</option>
+            <option value="supplementary">Only supplementary</option>
           </select></label>
           <label><span>Evaluation scope</span><select value={evaluationScope} onChange={(event) => setEvaluationScope(event.target.value as EvaluationScope)}>
-            <option value="all">All</option>
             <option value="per-condition">Per-condition</option>
-            <option value="cross-perturbation">Cross-perturbation</option>
+            <option value="cross-condition">Cross-condition</option>
           </select></label>
-          <fieldset className="role-filter"><legend>Publication role</legend>
-            {ROLE_ORDER.map((role) => <label key={role} className={roles.has(role) ? 'active' : ''}>
-              <input type="checkbox" checked={roles.has(role)} onChange={() => toggleRole(role)} />{ROLE_LABELS[role]}
-            </label>)}
-          </fieldset>
+          <div className="primary-filter"><span>Publication role</span>
+            <details className="filter-menu primary-filter-menu">
+              <summary>{roles.size === ROLE_ORDER.length ? 'All roles' : roles.size ? `${roles.size} selected` : 'No roles'}</summary>
+              <div className="filter-popover">
+                {ROLE_ORDER.map((role) => <label key={role}>
+                  <input
+                    type="checkbox"
+                    aria-label={ROLE_LABELS[role]}
+                    checked={roles.has(role)}
+                    onChange={() => toggleRole(role)}
+                  />
+                  {ROLE_LABELS[role]}
+                </label>)}
+              </div>
+            </details>
+          </div>
           <div className="year-filter"><span>Publication year</span><div>
             <input type="number" min="2010" max="2030" value={yearFrom} onChange={(event) => setYearFrom(Number(event.target.value))} />
             <span>–</span>
@@ -277,11 +298,7 @@ export function AtlasPage() {
             ? ` Registered members (${selectedDataset.constituent_scope}): ${selectedDataset.constituent_dataset_ids.join(', ')}.`
             : ` Registered membership is ${selectedDataset.constituent_scope}; no local constituent records are listed yet.`}
         </p> : null}
-        <div className="protocol-controls"><span className="protocol-filter-label">Matrix view</span>
-          <label className="column-order"><span>Order</span><select value={columnOrder} onChange={(event) => setColumnOrder(event.target.value as ColumnOrder)}>
-            <option value="metric-first">Metric first</option>
-            <option value="representation-first">Representation first</option>
-          </select></label>
+        <div className="protocol-controls"><span className="protocol-filter-label">Protocol filters</span>
           {PRIMARY_PROTOCOL_FILTERS.map((key) => <MultiFilter
             key={key} filterKey={key} values={protocolFilterValues[key]}
             selected={protocolFilters[key]} onChange={toggleProtocolFilter}
@@ -300,13 +317,58 @@ export function AtlasPage() {
           {Object.values(protocolFilters).some((value) => value.size) ? <button
             className="clear-button" type="button" onClick={() => setProtocolFilters(emptyFilters())}
           >Clear protocol filters</button> : null}
+          <div className="matrix-intro">
+            <p><strong>{visiblePapers.length}</strong> papers · <strong>{visibleProtocols.length}</strong> protocols</p>
+            <p className="matrix-use-key"><span className="matrix-use-swatch" aria-hidden="true" /><span className="sr-only">Filled cell means </span>reported use</p>
+            <div className="matrix-intro-actions">
+              <p className="matrix-hint">Hover to preview · Click paper or cell for details</p>
+              <p className="matrix-touch-hint">Tap paper or cell for details</p>
+              <button
+                className="atlas-guide-toggle"
+                type="button"
+                aria-expanded={guideOpen}
+                aria-controls="atlas-reading-guide"
+                onClick={() => setGuideOpen((open) => !open)}
+              >? Guide</button>
+            </div>
+          </div>
         </div>
       </section>
 
-      <section className="matrix-intro">
-        <p><strong>{visiblePapers.length}</strong> papers · <strong>{visibleProtocols.length}</strong> visible protocols · dark cells indicate reported use</p>
-        <p className="matrix-hint">Hover to inspect · click a paper or filled cell to pin evidence</p>
-      </section>
+      {guideOpen ? <section className="atlas-guide" id="atlas-reading-guide" aria-label="How to read the evaluation matrix">
+        <div className="atlas-guide-introduction">
+          <div className="atlas-guide-facts">
+            <div><strong>Choose the comparison.</strong><span>Dataset and task define the view; the other controls narrow it.</span></div>
+            <div>
+              <strong>Read the protocol ribbon.</strong>
+              <span>Each column is one evaluation protocol configuration. Read its stacked bands from top to bottom: they describe how predictions and observations are represented (<a className="atlas-guide-inline-link" href="#/framework/representation">Representation</a>) and compared (<a className="atlas-guide-inline-link" href="#/framework/metrics">Metrics</a>). Colors distinguish categories.</span>
+            </div>
+            <div><strong>Read papers and cells.</strong><span>Each row is a paper. A filled cell means that the paper reported using that protocol in the selected context.</span></div>
+            <div><strong>Inspect the evidence.</strong><span>Hover for a preview and click to view details.</span></div>
+          </div>
+        </div>
+
+        <figure className="atlas-guide-example">
+          <figcaption>Changing one component creates a different evaluation protocol.</figcaption>
+          <div className="atlas-guide-grid" aria-label="Two example protocol columns that differ only in their metric">
+            <span className="atlas-guide-grid-corner">Protocol component</span>
+            <strong>Protocol A</strong>
+            <strong>Protocol B</strong>
+            {GUIDE_PROTOCOL_ROWS.map((row) => <div className="atlas-guide-grid-row" key={row.label}>
+              <span className="atlas-guide-component">{row.label}</span>
+              <span
+                className={`atlas-guide-value ${row.darkText ? 'dark-text' : ''}`}
+                style={{ backgroundColor: colorFor(row.colorKey, row.colorValue) }}
+              >{row.first}</span>
+              <span
+                className={`atlas-guide-value ${row.darkText ? 'dark-text' : ''} ${row.changed ? 'changed' : ''}`}
+                style={{ backgroundColor: colorFor(row.colorKey, row.colorValue) }}
+              >{row.second}</span>
+            </div>)}
+          </div>
+        </figure>
+
+      </section> : null}
 
       <div className={`workspace ${selection ? 'has-panel' : ''}`}>
         <section className="matrix-scroll" aria-label="Evaluation protocol matrix">

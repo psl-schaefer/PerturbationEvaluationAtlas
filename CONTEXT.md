@@ -56,6 +56,12 @@ A public excerpt or immutable code reference supporting a specific curated entit
 **Reported Metric Name**:
 The source's own wording for a score. It is retained for provenance and may be ambiguous, abbreviated, or historically inconsistent.
 
+**Compact Display Label**:
+The short reader-facing wording used inside the dense matrix. It preserves recognized scientific abbreviations such as PBULK, GEX, and DEG and never exposes a raw database identifier. Its Expanded Display Label remains available through hover text and accessible names.
+
+**Expanded Display Label**:
+The explanatory reader-facing wording used in protocol titles, details, tooltips, and accessible names. It expands a Compact Display Label while retaining the abbreviation in parentheses where useful, such as “Pseudobulk (PBULK).” Both labels denote the same controlled database value and never change protocol identity.
+
 **Canonical Metric**:
 The evidence-backed mathematical construction assigned to an Atomic Protocol. Scientific synonyms share one canonical name when the evidence resolves them; a generic name is retained when a defining choice such as kernel, estimator, or transport correction is unknown.
 
@@ -88,3 +94,9 @@ LiteratureDB papers, extracted Markdown, PDFs, and local artifact paths used dur
 
 **Public Work Registry**:
 The sanitized bibliographic metadata and immutable document identities needed to validate public Evidence Records.
+
+**Atlas Release**:
+A deliberately versioned public snapshot of the curated Atlas and its website. Atlas releases use `MAJOR.MINOR.PATCH` independently of the database schema version; the preview website may display the shortened `MAJOR.MINOR` form.
+
+**Database Schema Version**:
+The compatibility version of the Atlas data structures and exported file formats. A schema version does not identify an Atlas Release.

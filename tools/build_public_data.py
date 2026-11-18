@@ -262,8 +262,11 @@ def main() -> int:
         ["git", "status", "--porcelain"], cwd=ROOT, check=True,
         capture_output=True, text=True,
     ).stdout.strip())
+    release = json.loads((ROOT / "content" / "release.json").read_text(encoding="utf-8"))
     manifest = {
         "schema_version": 3,
+        "atlas_version": release["version"],
+        "release_status": release["status"],
         "generated_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
         "source_repository": "PerturbationEvaluationAtlas",
         "source_commit": commit,

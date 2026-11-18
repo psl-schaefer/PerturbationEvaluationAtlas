@@ -16,4 +16,4 @@ Normalized scores can answer whether a model improves over a simple alternative 
 
 ## Related evaluation components
 
-[Assessing evaluation protocols](#/framework/protocol-assessment), [aggregation and stratification](#/framework/aggregation-reporting), and [perturbation-effect isolation](#/framework/effect-isolation).
+[Guiding criteria](#/criteria), [aggregation and stratification](#/framework/aggregation-reporting), and [perturbation-effect isolation](#/framework/effect-isolation).

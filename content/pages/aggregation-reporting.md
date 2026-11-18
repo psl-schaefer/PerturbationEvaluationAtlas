@@ -18,4 +18,4 @@ Aggregation determines which observations dominate the final result. A pooled sc
 
 ## Related evaluation components
 
-[Score transformation and reporting](#/framework/reporting), [baseline normalization](#/framework/baseline-normalization), and [protocol assessment](#/framework/protocol-assessment).
+[Score transformation and reporting](#/framework/reporting), [baseline normalization](#/framework/baseline-normalization), and the [guiding criteria](#/criteria).

@@ -1,56 +1,58 @@
 import type { CSSProperties, MouseEvent } from 'react'
-import { bandValueDescription, bandValueLabel, cellKey, matrixPaperLabel } from './model'
+import {
+  bandValueDescription, bandValueExpandedLabel, bandValueLabel, cellKey, MATRIX_BAND_ORDER,
+  matrixPaperLabel, wideProtocolDisplayTitle,
+} from './model'
 import { colorFor } from './palette'
 import type { MatrixCell, Paper, WideProtocol } from './types'
 import type { Hover, Selection } from './ui-types'
 
-const BAND_FIELDS: Array<{
-  key: keyof WideProtocol
+type MatrixBandKey = (typeof MATRIX_BAND_ORDER)[number]
+
+const BAND_CONFIG: Record<MatrixBandKey, {
   label: string
   colorKey: string
   description: string
-}> = [
-  {
-    key: 'metricFamily', label: 'Evaluated object', colorKey: 'metricGroup',
-    description: 'Biological or statistical object compared by the metric.',
-  },
-  {
-    key: 'metric', label: 'Metric', colorKey: 'metricGroup',
-    description: 'Readable metric identity used for the matrix column.',
-  },
-  {
-    key: 'deObject', label: 'DE object', colorKey: 'deObject',
-    description: 'Differential-expression result evaluated by a DE protocol; not applicable otherwise.',
-  },
-  {
-    key: 'crossPerturbation', label: 'Cross-perturbation', colorKey: 'crossPerturbation',
-    description: 'Whether the construction is per condition or jointly relates multiple perturbations.',
-  },
-  {
-    key: 'population', label: 'Representation', colorKey: 'population',
+}> = {
+  population: {
+    label: 'Representation', colorKey: 'population',
     description: 'Population-level object presented to the metric.',
   },
-  {
-    key: 'referencePopulation', label: 'Reference population', colorKey: 'referencePopulation',
-    description: 'Population or background used to define the evaluated response.',
-  },
-  {
-    key: 'featureSet', label: 'Feature set', colorKey: 'featureSet',
-    description: 'Gene or feature subset on which the metric is evaluated.',
-  },
-  {
-    key: 'size', label: 'Size (K)', colorKey: 'size',
-    description: 'Readable range for the selected feature count.',
-  },
-  {
-    key: 'space', label: 'Space', colorKey: 'space',
+  space: {
+    label: 'Feature space', colorKey: 'space',
     description: 'Coordinate or embedding space in which comparison occurs.',
   },
-  {
-    key: 'weighting', label: 'Weighting', colorKey: 'weighting',
+  referencePopulation: {
+    label: 'Reference population', colorKey: 'referencePopulation',
+    description: 'Population or background used to define the evaluated response.',
+  },
+  featureSet: {
+    label: 'Feature set', colorKey: 'featureSet',
+    description: 'Gene or feature subset on which the metric is evaluated.',
+  },
+  size: {
+    label: 'Feature number', colorKey: 'size',
+    description: 'Readable range for the selected feature count.',
+  },
+  weighting: {
+    label: 'Feature weighting', colorKey: 'weighting',
     description: 'Whether features contribute uniformly or receive unequal weights.',
   },
-]
+  metricFamily: {
+    label: 'Evaluated object', colorKey: 'metricGroup',
+    description: 'Biological or statistical object compared by the metric.',
+  },
+  metric: {
+    label: 'Metric', colorKey: 'metricGroup',
+    description: 'Readable metric identity used for the matrix column.',
+  },
+  deObject: {
+    label: 'DE object', colorKey: 'deObject',
+    description: 'Differential-expression result evaluated by a DE protocol; not applicable otherwise.',
+  },
+}
+
+const BAND_FIELDS = MATRIX_BAND_ORDER.map((key) => ({ key, ...BAND_CONFIG[key] }))
 
 function runs(protocols: WideProtocol[], field: keyof WideProtocol) {
   const result: Array<{ value: string; length: number; metricFamily: string }> = []
@@ -109,6 +111,7 @@ export function Matrix({
                 ? colorFor('metricGroup', run.metricFamily)
                 : colorFor(band.colorKey, run.value)
               const displayValue = bandValueLabel(band.key, run.value)
+              const expandedValue = bandValueExpandedLabel(band.key, run.value)
               const minimum = Math.max(3, Math.ceil(displayValue.length / 3))
               return (
                 <th
@@ -116,9 +119,9 @@ export function Matrix({
                   colSpan={run.length}
                   className={`band-cell ${band.key === 'metricFamily' ? 'major-band' : ''}`}
                   style={{ top: bandIndex * 23, backgroundColor }}
-                  title={displayValue}
+                  title={expandedValue}
                   onMouseMove={(event) => onHover({
-                    type: 'band', label: band.label, value: displayValue,
+                    type: 'band', label: band.label, value: expandedValue,
                     description: bandValueDescription(band.key, run.value) || band.description,
                     columnCount: run.length, ...point(event),
                   })}
@@ -156,7 +159,7 @@ export function Matrix({
                     {cell ? (
                       <button
                         type="button"
-                        aria-label={`${paper.title}: ${protocol.id}`}
+                        aria-label={`${paper.title}: ${wideProtocolDisplayTitle(protocol)}`}
                         onMouseMove={(event) => onHover({ type: 'cell', cell, protocol, ...point(event) })}
                         onMouseLeave={() => onHover(null)}
                         onClick={() => onSelect({ type: 'cell', cell })}

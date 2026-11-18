@@ -1,4 +1,7 @@
-import { displayToken, formatToken, paperLabel, ROLE_LABELS, splitIds, wideProtocolTitle } from './model'
+import {
+  displayToken, formatToken, paperLabel, protocolValueLabel, ROLE_LABELS, splitIds,
+  wideProtocolTitle,
+} from './model'
 import type { Evidence, MatrixCell, Paper, Protocol, ProtocolContext } from './types'
 import type { Hover } from './ui-types'
 
@@ -132,20 +135,21 @@ export function CellDetails({
           const deDefinition = parsed(protocol.de_definition)
           return (
             <article className="atomic-protocol" key={protocol.protocol_id}>
-              <h4>{protocol.metric_reported || protocol.metric_canonical}</h4>
+              <p className="reported-metric-label">Reported metric</p>
+              <h4>{protocol.metric_reported || 'Not specified'}</h4>
               <dl className="compact-list">
                 <div><dt>Canonical metric</dt><dd>{displayToken(protocol.metric_canonical)}</dd></div>
-                <div><dt>Representation</dt><dd>{protocol.population}</dd></div>
-                <div><dt>Centering</dt><dd>{displayToken(protocol.centering)}</dd></div>
-                <div><dt>Reference</dt><dd>{protocol.reference_population ? displayToken(protocol.reference_population) : 'Not applicable'}</dd></div>
-                <div><dt>Features</dt><dd>{protocol.feature_set}{protocol.feature_k ? ` · ${protocol.feature_k}` : ''}</dd></div>
+                <div><dt>Representation</dt><dd>{protocolValueLabel('population', protocol.population)}</dd></div>
+                <div><dt>Centering</dt><dd>{protocolValueLabel('centering', protocol.centering)}</dd></div>
+                <div><dt>Reference population</dt><dd>{protocolValueLabel('referencePopulation', protocol.reference_population || 'none')}</dd></div>
+                <div><dt>Feature set</dt><dd>{protocolValueLabel('featureSet', protocol.feature_set)}{protocol.feature_k ? ` · ${protocol.feature_k}` : ''}</dd></div>
                 {protocol.feature_details ? <div><dt>Feature selection</dt><dd>{protocol.feature_details}</dd></div> : null}
-                <div><dt>Feature ranking</dt><dd>{protocol.feature_ranking_basis ? displayToken(protocol.feature_ranking_basis) : 'Not applicable'}</dd></div>
-                <div><dt>Space</dt><dd>{protocol.space}</dd></div>
-                <div><dt>Weighting</dt><dd>{displayToken(protocol.weighting)}{protocol.weight_source ? ` · ${displayToken(protocol.weight_source)}` : ''}</dd></div>
-                <div><dt>Evaluated object</dt><dd>{formatToken(protocol.metric_family)}</dd></div>
-                <div><dt>Cross-perturbation</dt><dd>{protocol.cross_perturbation_group ? displayToken(protocol.cross_perturbation_group) : 'Per condition'}</dd></div>
-                <div><dt>Code review</dt><dd>{displayToken(protocol.code_review_outcome)}</dd></div>
+                <div><dt>Feature ranking</dt><dd>{protocolValueLabel('featureRanking', protocol.feature_ranking_basis)}</dd></div>
+                <div><dt>Feature space</dt><dd>{protocolValueLabel('space', protocol.space)}</dd></div>
+                <div><dt>Feature weighting</dt><dd>{protocolValueLabel('weighting', protocol.weighting)}{protocol.weight_source ? ` · ${protocolValueLabel('weightSource', protocol.weight_source)}` : ''}</dd></div>
+                <div><dt>Evaluated object</dt><dd>{protocolValueLabel('metricFamily', protocol.metric_family)}</dd></div>
+                <div><dt>Evaluation scope</dt><dd>{protocolValueLabel('crossPerturbation', protocol.cross_perturbation_group)}</dd></div>
+                <div><dt>Code review</dt><dd>{protocolValueLabel('codeReview', protocol.code_review_outcome)}</dd></div>
               </dl>
               {protocol.details ? <p>{protocol.details}</p> : null}
               {sameRepresentation ? (
@@ -216,7 +220,7 @@ function RepresentationPipeline({
     .filter(Boolean) as Evidence[]
   return (
     <details className="representation-pipeline">
-      <summary>{title}: {displayValue(output.population)} · {displayValue(output.space)}</summary>
+      <summary>{title}: {protocolValueLabel('population', String(output.population ?? 'unknown'))} · {protocolValueLabel('space', String(output.space ?? 'unknown'))}</summary>
       {steps.length ? <ol>{steps.map((step, index) => {
         const support = linkedEvidence(step.evidence)
         return (
@@ -290,14 +294,17 @@ export function HoverCard({
   }
   const protocols = hover.cell.protocolIds.map((id) => protocolsById.get(id)).filter(Boolean) as Protocol[]
   const evidenceIds = new Set(protocols.flatMap((item) => splitIds(item.evidence_ids)))
-  const sourceTypes = [...new Set([...evidenceIds].map((id) => evidenceById.get(id)?.source_type).filter(Boolean))]
+  const sourceTypes = [...new Set([...evidenceIds]
+    .map((id) => evidenceById.get(id)?.source_type)
+    .filter(Boolean)
+    .map((value) => evidencePresentation(String(value)).label.toLowerCase()))]
   const confidence = [...new Set(protocols.map((item) => item.confidence).filter(Boolean))]
   return (
     <div className="hover-card" style={{ left: hover.x, top: hover.y }}>
       <p className="hover-kicker">{hover.protocol.metricFamily}</p>
       <h3>{protocols[0] ? wideProtocolTitle(protocols[0]) : formatToken(hover.cell.wideProtocolId)}</h3>
       <p>{protocols.length} exact implementation{protocols.length === 1 ? '' : 's'} · {sourceTypes.join(' + ') || 'evidence linked'}</p>
-      <footer>{confidence.join(', ') || 'confidence not recorded'} · click for evidence</footer>
+      <footer>{confidence.map((item) => confidenceLabel(item).replace(/^Evidence:\s*/, '')).join(', ') || 'Confidence not recorded'} · click for evidence</footer>
     </div>
   )
 }

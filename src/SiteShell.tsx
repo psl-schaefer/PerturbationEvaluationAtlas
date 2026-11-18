@@ -1,16 +1,22 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import release from '../content/release.json'
 import site from '../content/site.json'
 
 const NAVIGATION = [
   { href: '#/', label: 'Home', match: '/' },
-  { href: '#/framework', label: 'Evaluation Framework', match: '/framework' },
   { href: '#/atlas', label: 'Evaluation Atlas', match: '/atlas' },
+  { href: '#/framework', label: 'Evaluation Framework', match: '/framework' },
+  { href: '#/criteria', label: 'Guiding Criteria', match: '/criteria' },
   { href: '#/papers', label: 'Papers', match: '/papers' },
   { href: '#/software', label: 'Software', match: '/software' },
   { href: '#/about', label: 'About', match: '/about' },
 ]
 
 type Theme = 'light' | 'dark'
+
+function displayVersion(version: string): string {
+  return version.replace(/\.0$/, '')
+}
 
 function currentTheme(): Theme {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
@@ -20,7 +26,12 @@ export function SiteShell({ route, children }: { route: string; children: ReactN
   const [openRoute, setOpenRoute] = useState<string | null>(null)
   const [theme, setTheme] = useState<Theme>(currentTheme)
   const open = openRoute === route
-  const active = (match: string) => match === '/' ? route === '/' : route.startsWith(match)
+  const active = (match: string) => {
+    if (match === '/') return route === '/'
+    if (match === '/criteria') return route === '/criteria' || route === '/framework/protocol-assessment'
+    if (match === '/framework') return route.startsWith('/framework') && route !== '/framework/protocol-assessment'
+    return route.startsWith(match)
+  }
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     document.documentElement.style.colorScheme = theme
@@ -33,7 +44,14 @@ export function SiteShell({ route, children }: { route: string; children: ReactN
       <header className="global-header">
         <a className="brand" href="#/" aria-label={`${site.title} home`}>
           <span className="brand-mark" aria-hidden="true">PE</span>
-          <span><strong>Perturbation Evaluation</strong><small>Atlas</small></span>
+          <span className="brand-copy">
+            <strong>Perturbation Evaluation Atlas</strong>
+            <span className="preview-badge" aria-label={`${release.status}, Atlas version ${release.version}`}>
+              <span>{release.status}</span>
+              <span className="release-separator" aria-hidden="true">·</span>
+              <span className="preview-version">v{displayVersion(release.version)}</span>
+            </span>
+          </span>
         </a>
         <div className="header-actions">
           <nav id="site-navigation" className={open ? 'global-nav open' : 'global-nav'} aria-label="Primary navigation">

@@ -1,0 +1,41 @@
+# Guiding criteria for evaluation protocols
+
+No single evaluation protocol suits every biological context or prediction task. Choosing a protocol therefore involves more than selecting a metric: it also involves the benchmark design, representation, score transformation, and reporting strategy. We currently organize this choice around five complementary criteria [@schaferTowardsPrincipledEvaluation2026].
+
+## Benchmark validity
+
+> Does the benchmark withhold the information required by the intended generalization task?
+
+The train–test split, pretraining data, and evaluation procedure should match the generalization claim. Closely related training and test conditions, contaminated pretraining corpora, or representations fitted using held-out data can make performance appear stronger than the intended task warrants.
+
+## Task alignment & interpretability
+
+> Does the evaluation protocol measure the aspect of prediction quality that matters for the intended use case, and can its values be meaningfully interpreted?
+
+Different goals require different evidence. Experimental prioritization, realistic population generation, mechanistic interpretation, and uncertainty-aware screening do not necessarily favor the same protocols. Scores are most useful when their meaning and relevant reference points can be stated clearly.
+
+## Signal recovery
+
+> Is the evaluation protocol sensitive to the perturbation-response signal it is intended to measure?
+
+A protocol should detect perturbation-specific effects rather than primarily reflecting technical variation, shared reference noise, or performance achievable by trivial baselines. Useful checks include control separation, perturbation discrimination, and comparisons with positive and negative references.
+
+## Complementarity
+
+> Do the components of the evaluation protocol capture distinct aspects of prediction quality rather than redundant ones?
+
+Reporting several protocols is useful only when they add meaningfully different information. Highly correlated or mathematically similar components can create the appearance of broad evidence while repeatedly measuring the same behavior.
+
+## Scalability & estimation error
+
+> Can the evaluation protocol be computed efficiently across large datasets, and estimated reliably from finite, high-dimensional samples?
+
+Computational cost and statistical reliability both matter. A protocol may be conceptually well aligned yet remain impractical at atlas scale or unstable when evaluated with few cells and many features.
+
+## How to use these criteria
+
+These criteria are not ranked, do not define a universal recipe, and should not be collapsed into a single protocol-quality score. They provide a structure for discussing the trade-offs behind protocol choice. This problem-aware perspective is informed by related efforts such as *Metrics Reloaded*, while adapting the discussion to perturbation-response evaluation [@maier-heinMetricsReloadedRecommendations2024].
+
+## Join the discussion
+
+These criteria are deliberately open for discussion and revision. We welcome contributions that challenge the current framing, propose additional criteria, share relevant empirical evidence, or help translate these ideas into practical evaluation guidance. You can [open an evaluation-practice discussion on GitHub](https://github.com/psl-schaefer/PerturbationEvaluationAtlas/issues/new?template=evaluation-discussion.yml), explore the other [contribution options](#/about), or [contact us directly](mailto:philipp.schaefer@uni-heidelberg.de).

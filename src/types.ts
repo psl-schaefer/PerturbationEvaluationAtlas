@@ -164,6 +164,8 @@ export interface NamedSubset {
 
 export interface Manifest {
   schema_version: number
+  atlas_version: string
+  release_status: string
   generated_at: string
   source_repository: string
   source_commit: string

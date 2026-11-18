@@ -1,4 +1,4 @@
-import { formatToken, ROLE_LABELS, taskKey, taskLabel } from './model'
+import { formatToken, protocolValueLabel, ROLE_LABELS, taskKey, taskLabel } from './model'
 import { useAtlasData } from './useAtlasData'
 
 export function PaperDetailPage({ paperId }: { paperId: string }) {
@@ -35,7 +35,7 @@ export function PaperDetailPage({ paperId }: { paperId: string }) {
       </section>
       <div className="paper-detail-grid">
         <section><h2>Study scope</h2><dl className="detail-list"><div><dt>Publication role</dt><dd>{ROLE_LABELS[paper.publication_role].replace(/s$/, '')}</dd></div><div><dt>Published</dt><dd>{paper.date || paper.year || 'Not recorded'}</dd></div><div><dt>Venue</dt><dd>{paper.venue || formatToken(paper.item_type)}</dd></div><div><dt>Citekey</dt><dd><code>{paper.citekey}</code></dd></div></dl></section>
-        <section><h2>Evaluation components</h2><h3>Evaluated objects</h3><div className="tag-list">{metricFamilies.map((value) => <span key={value}>{formatToken(value)}</span>)}</div><h3>Representations</h3><div className="tag-list">{representations.map((value) => <span key={value}>{value}</span>)}</div></section>
+        <section><h2>Evaluation components</h2><h3>Evaluated objects</h3><div className="tag-list">{metricFamilies.map((value) => <span key={value}>{protocolValueLabel('metricFamily', value)}</span>)}</div><h3>Representations</h3><div className="tag-list">{representations.map((value) => <span key={value}>{protocolValueLabel('population', value)}</span>)}</div></section>
         <section><h2>Datasets</h2><ul className="plain-list">{datasets.map((value) => <li key={value}>{datasetNames.get(value) ?? formatToken(value)}</li>)}</ul></section>
         <section><h2>Prediction tasks</h2><ul className="plain-list">{tasks.map((value) => <li key={value}>{taskLabel(value)}</li>)}</ul></section>
       </div>

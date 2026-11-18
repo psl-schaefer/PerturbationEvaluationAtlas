@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import './App.css'
 import { AboutPage } from './AboutPage'
 import { FrameworkPage } from './FrameworkPage'
+import { GuidingCriteriaPage } from './GuidingCriteriaPage'
 import { HomePage } from './HomePage'
 import { NotFoundPage } from './NotFoundPage'
 import { SiteShell } from './SiteShell'
@@ -32,6 +33,7 @@ function useHashRoute() {
 function routePage(route: string) {
   if (route === '/') return <HomePage />
   if (route === '/framework') return <FrameworkPage />
+  if (route === '/criteria' || route === '/framework/protocol-assessment') return <GuidingCriteriaPage />
   if (route.startsWith('/framework/')) return <FrameworkPage slug={decodeURIComponent(route.slice('/framework/'.length))} />
   if (route === '/atlas') return <AtlasPage />
   if (route === '/papers') return <PapersPage />

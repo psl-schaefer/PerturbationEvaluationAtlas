@@ -18,6 +18,18 @@ export const METRIC_FAMILY_ORDER = [
   'Expression centroid', 'Marginal distribution', 'Joint distribution',
   'Differential expression', 'Cell composition', 'Other',
 ]
+export const REPRESENTATION_BAND_ORDER = [
+  'population', 'space', 'referencePopulation', 'featureSet', 'size', 'weighting',
+] as const satisfies ReadonlyArray<keyof WideProtocol>
+export const POPULATION_REPRESENTATION_ORDER = [
+  'PBULK', 'DE', 'SC', 'COMP', 'MASS', 'VAR',
+] as const
+export const METRIC_BAND_ORDER = [
+  'metricFamily', 'metric', 'deObject',
+] as const satisfies ReadonlyArray<keyof WideProtocol>
+export const MATRIX_BAND_ORDER = [
+  ...REPRESENTATION_BAND_ORDER, ...METRIC_BAND_ORDER,
+] as const
 
 export function splitIds(value: string): string[] {
   return value ? value.split(';').map((item) => item.trim()).filter(Boolean) : []
@@ -140,8 +152,190 @@ export function displayToken(value = ''): string {
     .join(' ')
 }
 
+export type DisplayLabelMode = 'compact' | 'expanded'
+
+export type ProtocolDisplayField =
+  | 'population'
+  | 'space'
+  | 'centering'
+  | 'referencePopulation'
+  | 'featureSet'
+  | 'featureRanking'
+  | 'weighting'
+  | 'metricFamily'
+  | 'crossPerturbation'
+  | 'codeReview'
+  | 'weightSource'
+  | 'deObject'
+  | 'size'
+
+type DisplayLabel = Readonly<{ compact: string; expanded: string }>
+type FieldLabels = Readonly<Record<string, DisplayLabel>>
+
+const label = (compact: string, expanded = compact): DisplayLabel => ({ compact, expanded })
+
+/**
+ * Reader-facing vocabulary for controlled protocol values. Database values are
+ * deliberately left untouched; field context determines the wording shown to
+ * readers (for example, `other` is not the same label in every field).
+ */
+export const PROTOCOL_DISPLAY_LABELS: Readonly<Record<ProtocolDisplayField, FieldLabels>> = {
+  population: {
+    PBULK: label('PBULK', 'Pseudobulk (PBULK)'),
+    SC: label('SC', 'Single-cell (SC)'),
+    DE: label('DE', 'Differential expression (DE)'),
+    COMP: label('COMP', 'Cell composition (COMP)'),
+    MASS: label('MASS', 'Population abundance (MASS)'),
+    VAR: label('VAR', 'Feature-wise variance (VAR)'),
+  },
+  space: {
+    GEX: label('GEX', 'Gene expression (GEX)'),
+    PCA: label('PCA', 'Principal-component space (PCA)'),
+    NLE: label('NLE', 'Nonlinear embedding (NLE)'),
+    FM: label('FM', 'Foundation-model embedding (FM)'),
+    BIO: label('BIO', 'Biologically derived features (BIO)'),
+    OTHER: label('Other', 'Other feature space'),
+    NR: label('N/A', 'Not applicable'),
+  },
+  centering: {
+    uncentered: label('Uncentered'),
+    'control-centered': label('Control-centered'),
+    'pert-centered': label('Perturbation-centered'),
+    other: label('Other', 'Other centering'),
+  },
+  referencePopulation: {
+    none: label('No reference'),
+    None: label('No reference'),
+    control: label('Control', 'Control population'),
+    Control: label('Control', 'Control population'),
+    training_perturbations: label('Training perturbations'),
+    'Training Perturbations': label('Training perturbations'),
+    component_perturbations: label('Component perturbations'),
+    'Component Perturbations': label('Component perturbations'),
+    other: label('Other', 'Other reference'),
+    Other: label('Other', 'Other reference'),
+  },
+  featureSet: {
+    All: label('All', 'All features'),
+    DEG: label('DEG', 'Differentially expressed genes (DEGs)'),
+    HVG: label('HVG', 'Highly variable genes (HVGs)'),
+    HEG: label('HEG', 'Highly expressed genes (HEGs)'),
+    Curated: label('Curated', 'Curated feature set'),
+    Other: label('Other', 'Other feature set'),
+  },
+  featureRanking: {
+    effect: label('Effect size'),
+    significance: label('Statistical significance'),
+    other: label('Other', 'Other feature ranking'),
+    '': label('N/A', 'Not applicable'),
+  },
+  weighting: {
+    uniform: label('Uniform'),
+    Uniform: label('Uniform'),
+    continuous: label('Weighted', 'Continuously weighted'),
+    weighted: label('Weighted'),
+    Weighted: label('Weighted'),
+  },
+  metricFamily: {
+    centroid: label('Expression centroid'),
+    'Expression centroid': label('Expression centroid'),
+    composition: label('Cell composition'),
+    'Cell composition': label('Cell composition'),
+    differential_expression: label('Differential expression'),
+    'Differential expression': label('Differential expression'),
+    joint_distribution: label('Joint distribution'),
+    'Joint distribution': label('Joint distribution'),
+    marginal_distribution: label('Marginal distribution'),
+    'Marginal distribution': label('Marginal distribution'),
+    abundance: label('Population abundance'),
+    'Population abundance': label('Population abundance'),
+    Other: label('Other evaluated object'),
+  },
+  crossPerturbation: {
+    '': label('Per-condition'),
+    'Per condition': label('Per-condition'),
+    effect_size: label('Effect-size agreement', 'Cross-condition · Effect-size agreement'),
+    'Effect Size': label('Effect-size agreement', 'Cross-condition · Effect-size agreement'),
+    hit_retrieval: label('Hit retrieval', 'Cross-condition · Hit retrieval'),
+    'Hit Retrieval': label('Hit retrieval', 'Cross-condition · Hit retrieval'),
+    identity_matching: label('Identity matching', 'Cross-condition · Identity matching'),
+    'Identity Matching': label('Identity matching', 'Cross-condition · Identity matching'),
+    pooled_response: label('Pooled response', 'Cross-condition · Pooled response'),
+    'Pooled Response': label('Pooled response', 'Cross-condition · Pooled response'),
+    relational_structure: label('Relational structure', 'Cross-condition · Relational structure'),
+    'Relational Structure': label('Relational structure', 'Cross-condition · Relational structure'),
+  },
+  codeReview: {
+    code_evidence_linked: label('Code evidence linked'),
+    code_unavailable: label('Code unavailable'),
+    implementation_not_found: label('Implementation not found'),
+    no_verifiable_code: label('No verifiable code'),
+    pending_review: label('Pending review'),
+  },
+  weightSource: {
+    DE_statistic: label('DE statistic', 'Differential-expression statistic'),
+    effect: label('Effect size'),
+    effect_size: label('Effect size'),
+    inverse_variance: label('Inverse variance'),
+    other: label('Other', 'Other weight source'),
+    significance: label('Statistical significance'),
+  },
+  deObject: {
+    'N/A': label('N/A', 'Not applicable'),
+    'DE score': label('DE score', 'Differential-expression score'),
+    'DE ranking': label('DE ranking', 'Differential-expression ranking'),
+    'DEG set': label('DEG set', 'Differentially expressed gene set'),
+    'DEG direction': label('DEG direction', 'Differential-expression direction'),
+    'Pending evidence review': label('Pending review', 'Pending evidence review'),
+  },
+  size: {
+    'N/A': label('N/A', 'Not applicable'),
+    '1-50': label('1–50'),
+    '51-250': label('51–250'),
+    '251-1000': label('251–1,000'),
+    '>1000': label('>1,000'),
+    'truth-set-sized': label('Truth-set size', 'Observed truth-set size'),
+    variable: label('Variable'),
+  },
+}
+
+export function hasProtocolDisplayLabel(field: ProtocolDisplayField, value: string): boolean {
+  return Object.hasOwn(PROTOCOL_DISPLAY_LABELS[field], value)
+}
+
+export function protocolValueLabel(
+  field: ProtocolDisplayField,
+  value: string,
+  mode: DisplayLabelMode = 'expanded',
+): string {
+  if (value === 'unknown') return 'Unknown'
+  if (value === 'not_specified') return 'Not specified'
+  const controlled = PROTOCOL_DISPLAY_LABELS[field][value]
+  if (controlled) return controlled[mode]
+  return displayToken(value)
+}
+
 export function bandValueLabel(field: keyof WideProtocol, value: string): string {
-  if (['population', 'space', 'featureSet', 'size'].includes(field)) return value
+  if (field === 'metric') return displayToken(value)
+  if (field === 'referencePopulation') return protocolValueLabel('referencePopulation', value, 'compact')
+  if (field === 'metricFamily') return protocolValueLabel('metricFamily', value, 'compact')
+  if (field === 'deObject') return protocolValueLabel('deObject', value, 'compact')
+  if (field === 'crossPerturbation') return protocolValueLabel('crossPerturbation', value, 'compact')
+  if (field === 'population' || field === 'space' || field === 'featureSet' || field === 'size' || field === 'weighting') {
+    return protocolValueLabel(field, value, 'compact')
+  }
+  return displayToken(value)
+}
+
+export function bandValueExpandedLabel(field: keyof WideProtocol, value: string): string {
+  if (field === 'metric') return displayToken(value)
+  if (field === 'referencePopulation') return protocolValueLabel('referencePopulation', value)
+  if (field === 'metricFamily') return protocolValueLabel('metricFamily', value)
+  if (field === 'deObject') return protocolValueLabel('deObject', value)
+  if (field === 'crossPerturbation') return protocolValueLabel('crossPerturbation', value)
+  if (field === 'population' || field === 'space' || field === 'featureSet' || field === 'size' || field === 'weighting') {
+    return protocolValueLabel(field, value)
+  }
   return displayToken(value)
 }
 
@@ -181,9 +375,9 @@ export function bandValueDescription(field: keyof WideProtocol, value: string): 
   if (field === 'size') return value === 'N/A'
     ? 'No top-K feature count defines this display bin.'
     : `Groups evaluations whose selected feature count falls in the ${value} range. Open a filled cell for the exact count and selection rule.`
-  if (field === 'referencePopulation') return `Uses ${bandValueLabel(field, value).toLowerCase()} as the response reference population.`
-  if (field === 'featureSet') return `Evaluates the ${bandValueLabel(field, value)} feature-set family. Open a filled cell for the exact selection rule.`
-  if (field === 'space') return `Compares responses in ${value} space.`
+  if (field === 'referencePopulation') return `Uses ${bandValueExpandedLabel(field, value).toLowerCase()} as the response reference population.`
+  if (field === 'featureSet') return `Evaluates the ${bandValueExpandedLabel(field, value)} feature-set family. Open a filled cell for the exact selection rule.`
+  if (field === 'space') return `Compares responses in ${bandValueExpandedLabel(field, value)}.`
   if (field === 'weighting') return value === 'uniform'
     ? 'Every evaluated feature contributes equally.'
     : 'Features receive unequal weights. Open a filled cell for the weight source and transformation.'
@@ -300,11 +494,26 @@ export function wideProtocol(protocol: Protocol): WideProtocol {
 export function wideProtocolTitle(protocol: Protocol): string {
   const wide = wideProtocol(protocol)
   const feature = wide.size === 'N/A'
-    ? wide.featureSet
-    : `${wide.featureSet} (${wide.size})`
+    ? protocolValueLabel('featureSet', wide.featureSet)
+    : `${protocolValueLabel('featureSet', wide.featureSet)} (${protocolValueLabel('size', wide.size)})`
   return [
-    displayToken(wide.metric), wide.population, formatToken(protocol.centering),
-    feature, wide.space,
+    displayToken(wide.metric),
+    protocolValueLabel('population', wide.population),
+    protocolValueLabel('centering', protocol.centering),
+    feature,
+    protocolValueLabel('space', wide.space),
+  ].filter(Boolean).join(' · ')
+}
+
+export function wideProtocolDisplayTitle(protocol: WideProtocol): string {
+  const feature = protocol.size === 'N/A'
+    ? protocolValueLabel('featureSet', protocol.featureSet)
+    : `${protocolValueLabel('featureSet', protocol.featureSet)} (${protocolValueLabel('size', protocol.size)})`
+  return [
+    displayToken(protocol.metric),
+    protocolValueLabel('population', protocol.population),
+    feature,
+    protocolValueLabel('space', protocol.space),
   ].filter(Boolean).join(' · ')
 }
 
@@ -342,26 +551,27 @@ export function sortPapers(papers: Paper[]): Paper[] {
   })
 }
 
-export function sortWideProtocols(
-  protocols: WideProtocol[], order: 'metric-first' | 'representation-first' = 'metric-first',
-): WideProtocol[] {
+export function sortWideProtocols(protocols: WideProtocol[]): WideProtocol[] {
   const groupIndex = new Map(METRIC_FAMILY_ORDER.map((group, index) => [group, index]))
+  const populationIndex = new Map<string, number>(
+    POPULATION_REPRESENTATION_ORDER.map((value, index) => [value, index]),
+  )
   return [...protocols].sort((left, right) => {
-    if (order === 'representation-first') {
-      for (const field of ['population', 'space', 'metricFamily', 'metric'] as const) {
-        const comparison = left[field].localeCompare(right[field])
-        if (comparison) return comparison
-      }
-    }
-    const group = (groupIndex.get(left.metricFamily) ?? 99) - (groupIndex.get(right.metricFamily) ?? 99)
-    if (group) return group
-    const metric = left.metric.localeCompare(right.metric)
-    if (metric) return metric
-    if (left.prevalence !== right.prevalence) return right.prevalence - left.prevalence
-    for (const field of ['population', 'referencePopulation', 'featureSet', 'size', 'space', 'weighting'] as const) {
+    const population = (populationIndex.get(left.population) ?? 99)
+      - (populationIndex.get(right.population) ?? 99)
+    if (population) return population
+    if (left.population !== right.population) return left.population.localeCompare(right.population)
+    for (const field of REPRESENTATION_BAND_ORDER.slice(1)) {
       const comparison = left[field].localeCompare(right[field])
       if (comparison) return comparison
     }
+    const group = (groupIndex.get(left.metricFamily) ?? 99) - (groupIndex.get(right.metricFamily) ?? 99)
+    if (group) return group
+    for (const field of METRIC_BAND_ORDER.slice(1)) {
+      const comparison = left[field].localeCompare(right[field])
+      if (comparison) return comparison
+    }
+    if (left.prevalence !== right.prevalence) return right.prevalence - left.prevalence
     return left.id.localeCompare(right.id)
   })
 }

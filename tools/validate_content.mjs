@@ -9,12 +9,24 @@ const errors = []
 const ontology = readJson('content/ontology.json')
 const references = readJson('content/references.json')
 const software = readJson('content/software.json')
+const release = readJson('content/release.json')
+const packageMetadata = readJson('package.json')
 const papers = readJson('public/data/papers.json')
 const pagesDir = new URL('content/pages/', root)
 const pageFiles = readdirSync(pagesDir).filter((name) => name.endsWith('.md'))
 const pageSlugs = new Set(pageFiles.map((name) => basename(name, '.md')))
 const nodeIds = new Set()
 const nodePages = new Set()
+
+if (!/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(release.version ?? '')) {
+  fail(`Atlas release version must use MAJOR.MINOR.PATCH: ${release.version ?? 'missing'}`)
+}
+if (!['preview', 'stable'].includes(release.status)) {
+  fail(`Atlas release status must be preview or stable: ${release.status ?? 'missing'}`)
+}
+if (packageMetadata.version !== release.version) {
+  fail(`package.json version ${packageMetadata.version} does not match Atlas release ${release.version}`)
+}
 
 for (const node of ontology.nodes ?? []) {
   if (!node.id || !node.title || !node.category || !node.summary || !node.page) {
@@ -30,12 +42,13 @@ for (const node of ontology.nodes ?? []) {
   if (node.parent && !nodeIds.has(node.parent)) fail(`Unknown parent '${node.parent}' for ontology node '${node.id}'`)
 }
 
-const expectedPageSlugs = new Set(['home', ...nodePages])
+const standalonePageSlugs = ['home', 'guiding-criteria']
+const expectedPageSlugs = new Set([...standalonePageSlugs, ...nodePages])
 for (const slug of expectedPageSlugs) {
   if (!pageSlugs.has(slug)) fail(`Required Markdown page does not exist: content/pages/${slug}.md`)
 }
 for (const slug of pageSlugs) {
-  if (!expectedPageSlugs.has(slug)) fail(`Markdown page is not registered as home or an ontology topic: content/pages/${slug}.md`)
+  if (!expectedPageSlugs.has(slug)) fail(`Markdown page is not registered as a standalone page or an ontology topic: content/pages/${slug}.md`)
 }
 
 const referenceKeys = new Set()

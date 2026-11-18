@@ -2,11 +2,13 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  availableTaskKeys, bandValueDescription, bandValueLabel, buildCells, DEFAULT_REPORTING_TIER,
-  eligibleDatasets, matrixPaperLabel, MIN_DATASET_PAPERS, sortPapers, taskLabel, tierMatches,
+  availableTaskKeys, bandValueDescription, bandValueExpandedLabel, bandValueLabel, buildCells,
+  DEFAULT_REPORTING_TIER, eligibleDatasets, hasProtocolDisplayLabel, MATRIX_BAND_ORDER,
+  matrixPaperLabel, MIN_DATASET_PAPERS, protocolValueLabel, sortPapers, sortWideProtocols,
+  taskLabel, tierMatches,
   visibleIdentity, wideProtocol, wideProtocolTitle,
 } from './model'
-import type { Dataset, Paper, Protocol, ProtocolContext } from './types'
+import type { Dataset, Paper, Protocol, ProtocolContext, WideProtocol } from './types'
 
 function protocol(overrides: Partial<Protocol> = {}): Protocol {
   return {
@@ -51,11 +53,55 @@ describe('wide protocol model', () => {
   })
 
   it('renders a readable display-bin title without exposing the internal matrix key', () => {
-    expect(wideProtocolTitle(protocol())).toBe('Pearson · PBULK · Control-Centered · DEG (1-50) · GEX')
+    expect(wideProtocolTitle(protocol())).toBe(
+      'Pearson · Pseudobulk (PBULK) · Control-centered · Differentially expressed genes (DEGs) (1–50) · Gene expression (GEX)',
+    )
     expect(wideProtocolTitle(protocol({
       wide_display_family: 'squared-error', feature_set: 'HVG',
       feature_k_bin: '>1000', space: 'PCA',
-    }))).toBe('Squared error · PBULK · Control-Centered · HVG (>1000) · PCA')
+    }))).toBe(
+      'Squared error · Pseudobulk (PBULK) · Control-centered · Highly variable genes (HVGs) (>1,000) · Principal-component space (PCA)',
+    )
+  })
+
+  it('uses compact matrix labels and expanded explanatory labels', () => {
+    expect(bandValueLabel('population', 'PBULK')).toBe('PBULK')
+    expect(bandValueExpandedLabel('population', 'PBULK')).toBe('Pseudobulk (PBULK)')
+    expect(bandValueLabel('space', 'OTHER')).toBe('Other')
+    expect(bandValueExpandedLabel('space', 'OTHER')).toBe('Other feature space')
+    expect(protocolValueLabel('referencePopulation', 'none')).toBe('No reference')
+    expect(protocolValueLabel('featureRanking', '')).toBe('Not applicable')
+    expect(protocolValueLabel('featureSet', 'All')).toBe('All features')
+  })
+
+  it('registers every controlled value in the public protocol snapshot', () => {
+    const liveProtocols = JSON.parse(
+      readFileSync(resolve('public/data/protocols.json'), 'utf8'),
+    ) as Protocol[]
+    const controlledFields = [
+      ['population', 'population'],
+      ['space', 'space'],
+      ['centering', 'centering'],
+      ['referencePopulation', 'reference_population'],
+      ['featureSet', 'feature_set'],
+      ['size', 'feature_k_bin'],
+      ['featureRanking', 'feature_ranking_basis'],
+      ['weighting', 'weighting'],
+      ['metricFamily', 'metric_family'],
+      ['crossPerturbation', 'cross_perturbation_group'],
+      ['codeReview', 'code_review_outcome'],
+      ['weightSource', 'weight_source'],
+    ] as const
+
+    for (const [displayField, protocolField] of controlledFields) {
+      for (const item of liveProtocols) {
+        if (!item[protocolField] && !['featureRanking', 'crossPerturbation'].includes(displayField)) continue
+        expect(
+          hasProtocolDisplayLabel(displayField, item[protocolField]),
+          `${displayField}: ${item[protocolField] || '(empty)'}`,
+        ).toBe(true)
+      }
+    }
   })
 
   it('renders matrix-band values as human-facing labels with inspectable definitions', () => {
@@ -140,6 +186,33 @@ describe('wide protocol model', () => {
     )
     expect(cells.size).toBe(1)
     expect([...cells.values()][0].protocolIds).toEqual(['protocol-1', 'protocol-2'])
+  })
+
+  it('orders matrix columns by representation before metric identity', () => {
+    const base: WideProtocol = {
+      id: '', population: 'PBULK', space: 'GEX', referencePopulation: 'Control',
+      featureSet: 'All', size: 'N/A', weighting: 'Uniform', metricFamily: 'Expression centroid',
+      metric: 'Pearson', deObject: 'N/A', crossPerturbation: 'Per condition', prevalence: 1,
+    }
+    const protocols = [
+      { ...base, id: 'metric-would-sort-first', population: 'SC', metric: 'Cosine' },
+      { ...base, id: 'representation-sorts-first', population: 'PBULK', metric: 'Pearson' },
+      { ...base, id: 'space-breaks-tie', population: 'PBULK', space: 'PCA', metric: 'Cosine' },
+      { ...base, id: 'de-follows-pbulk', population: 'DE', metric: 'Cosine' },
+      { ...base, id: 'composition-follows-sc', population: 'COMP', metric: 'Cosine' },
+    ]
+
+    expect(sortWideProtocols(protocols).map((item) => item.id)).toEqual([
+      'representation-sorts-first', 'space-breaks-tie', 'de-follows-pbulk',
+      'metric-would-sort-first', 'composition-follows-sc',
+    ])
+  })
+
+  it('uses one canonical representation-first hierarchy for matrix bands', () => {
+    expect(MATRIX_BAND_ORDER).toEqual([
+      'population', 'space', 'referencePopulation', 'featureSet', 'size', 'weighting',
+      'metricFamily', 'metric', 'deObject',
+    ])
   })
 
   it('offers only tasks backed by visible matrix protocols', () => {
