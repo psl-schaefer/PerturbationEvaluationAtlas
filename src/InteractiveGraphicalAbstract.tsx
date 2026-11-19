@@ -9,8 +9,8 @@ type FlowStage = {
 }
 
 const FLOW_STAGES: FlowStage[] = [
-  { id: 'application', label: 'Application', description: 'The intended scientific use determines which predictive capabilities an evaluation should test.' },
-  { id: 'criteria', label: 'Guiding criteria', description: 'The proposed criteria translate the application and prediction task into requirements for a complete evaluation protocol.', href: '#/criteria' },
+  { id: 'application', label: 'Application', description: 'The intended application determines which predictive capabilities an evaluation should test.' },
+  { id: 'criteria', label: 'Guiding criteria', description: 'Guiding criteria translate the application and prediction task into requirements for a complete evaluation protocol.', href: '#/criteria' },
   { id: 'protocol', label: 'Evaluation protocol', description: 'Representation defines what is compared, the metric defines how it is compared, and reporting determines how the resulting scores are summarized.', href: '#/framework' },
   { id: 'models-data', label: 'Models and data', description: 'The selected protocol compares candidate model predictions with observed cellular responses to perturbations.' },
   { id: 'ranking', label: 'Model ranking', description: 'Protocol scores produce a model ranking. Changing the protocol can change that ranking, including which model appears best.', href: '#/atlas' },
