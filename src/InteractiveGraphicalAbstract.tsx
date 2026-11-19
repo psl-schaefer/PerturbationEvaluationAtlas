@@ -73,18 +73,11 @@ export function InteractiveGraphicalAbstract() {
         </div>
       </div>
       <div className="ga-flow" aria-label="Application informs guiding criteria, evaluation protocol, model and data comparison, and model selection">
-        <svg className="ga-flow-connectors" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <defs>
-            <marker id="ga-arrowhead" viewBox="0 0 5 5" refX="4.6" refY="2.5" markerWidth="1.7" markerHeight="3" markerUnits="userSpaceOnUse" orient="auto">
-              <path d="M0 0 5 2.5 0 5Z" />
-            </marker>
-          </defs>
-          <path d="M62 20 72 31" />
-          <path d="M85 57 79 63" />
-          <path d="M56 82H44" />
-          <path d="M22 63 15 57" />
-          <path d="M27 31 38 20" />
-        </svg>
+        <span className="ga-flow-arrow ga-flow-arrow--application-criteria" aria-hidden="true" />
+        <span className="ga-flow-arrow ga-flow-arrow--criteria-protocol" aria-hidden="true" />
+        <span className="ga-flow-arrow ga-flow-arrow--protocol-models" aria-hidden="true" />
+        <span className="ga-flow-arrow ga-flow-arrow--models-selection" aria-hidden="true" />
+        <span className="ga-flow-arrow ga-flow-arrow--selection-application" aria-hidden="true" />
         {FLOW_STAGES.map((stage, index) => <FlowNode key={stage.id} stage={stage} active={index === activeIndex} onSelect={() => setActiveIndex(index)} />)}
       </div>
       <div className="ga-details" aria-live="polite">
