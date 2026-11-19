@@ -1,5 +1,6 @@
 import { MarkdownContent, PageContainer } from './content'
 import { pageMarkdown } from './contentData'
+import { InteractiveGraphicalAbstract } from './InteractiveGraphicalAbstract'
 import { useAtlasManifest } from './useAtlasData'
 
 export function HomePage() {
@@ -16,7 +17,7 @@ export function HomePage() {
         <div className="home-hero-copy">
           <MarkdownContent markdown={heroCopy} showReferences={false} />
         </div>
-        {image ? <div className="home-hero-visual"><MarkdownContent markdown={image} showReferences={false} /></div> : null}
+        {image ? <div className="home-hero-visual"><InteractiveGraphicalAbstract /></div> : null}
       </section>
       {body ? <PageContainer className="home-body"><MarkdownContent markdown={body} showReferences={false} /></PageContainer> : null}
       <section className="home-snapshot" aria-label="Atlas snapshot">
