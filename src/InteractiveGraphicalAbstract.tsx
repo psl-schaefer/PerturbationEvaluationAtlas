@@ -25,7 +25,7 @@ function FlowIcon({ stage }: { stage: FlowStage }) {
   )
   if (stage.id === 'criteria') return (
     <span className="ga-flow-icon" aria-hidden="true">
-      <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" /><path d="M24 6v4m0 28v4M6 24h4m28 0h4" /><path className="ga-icon-fill" d="m33 15-5.5 13-13 5.5 5.5-13L33 15Z" /><path className="ga-icon-solid" d="m33 15-5.5 13-7.5-7.5Z" /><circle cx="24" cy="24" r="2.4" /></svg>
+      <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" /><path d="M24 6v4m0 28v4M6 24h4m28 0h4" /><path className="ga-icon-fill" d="m30.5 17.5-4 9.5-9.5 4 4-9.5 9.5-4Z" /><path className="ga-icon-solid" d="m30.5 17.5-4 9.5-5.5-5.5Z" /><circle cx="24" cy="24" r="2.4" /></svg>
     </span>
   )
   if (stage.id === 'protocol') return (
