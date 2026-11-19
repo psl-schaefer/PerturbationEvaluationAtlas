@@ -25,7 +25,7 @@ function FlowIcon({ stage }: { stage: FlowStage }) {
   )
   if (stage.id === 'criteria') return (
     <span className="ga-flow-icon" aria-hidden="true">
-      <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" /><path className="ga-icon-fill" d="m31 13-5.5 13-13 5.5 5.5-13L31 13Z" /><circle cx="24" cy="24" r="2.5" /></svg>
+      <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" /><path d="M24 5v4m0 30v4M5 24h4m30 0h4" /><path className="ga-icon-fill" d="m24 10 4.5 9.5L38 24l-9.5 4.5L24 38l-4.5-9.5L10 24l9.5-4.5Z" /><path className="ga-icon-solid" d="m24 10 4.5 9.5L24 24Z" /><circle cx="24" cy="24" r="2.2" /></svg>
     </span>
   )
   if (stage.id === 'protocol') return (
@@ -34,8 +34,13 @@ function FlowIcon({ stage }: { stage: FlowStage }) {
     </span>
   )
   if (stage.id === 'models-data') return (
-    <span className="ga-flow-icon" aria-hidden="true">
-      <svg viewBox="0 0 48 48"><circle cx="10" cy="14" r="4" /><circle cx="10" cy="34" r="4" /><circle cx="38" cy="14" r="4" /><circle cx="38" cy="34" r="4" /><rect x="19" y="17" width="10" height="14" rx="2" /><path d="m14 14 5 5m-5 15 5-5m10-10 5-5m-5 15 5 5" /></svg>
+    <span className="ga-flow-icon ga-flow-icon--wide" aria-hidden="true">
+      <svg viewBox="0 0 64 48">
+        <path className="ga-icon-network" d="m9 15 7-5m-7 5 7 9M9 33l7-9m-7 9 7 5m6-28 7 14m-7 0h7m-7 14 7-14" />
+        <circle cx="6" cy="15" r="3" /><circle cx="6" cy="33" r="3" /><circle cx="19" cy="10" r="3" /><circle cx="19" cy="24" r="3" /><circle cx="19" cy="38" r="3" /><circle cx="32" cy="24" r="3" />
+        <path d="M39 20v8m-4-4h8" />
+        <ellipse cx="53" cy="11" rx="7" ry="3" /><path d="M46 11v25c0 2 3.1 3.5 7 3.5s7-1.5 7-3.5V11M46 20c0 2 3.1 3.5 7 3.5s7-1.5 7-3.5m-14 8c0 2 3.1 3.5 7 3.5s7-1.5 7-3.5" />
+      </svg>
     </span>
   )
   if (stage.id === 'ranking') return (
