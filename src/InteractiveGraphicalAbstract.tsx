@@ -24,7 +24,7 @@ function FlowIcon({ stage }: { stage: FlowStage }) {
   )
   if (stage.id === 'criteria') return (
     <span className="ga-flow-icon" aria-hidden="true">
-      <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" /><path d="M24 6v4m0 28v4M6 24h4m28 0h4" /><path className="ga-icon-fill" d="m30.5 17.5-4 9.5-9.5 4 4-9.5 9.5-4Z" /><path className="ga-icon-solid" d="m30.5 17.5-4 9.5-5.5-5.5Z" /><circle cx="24" cy="24" r="2.4" /></svg>
+      <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" /><path d="M24 6v4m0 28v4M6 24h4m28 0h4" /><path className="ga-icon-fill" d="m29 19-3 7-7 3 3-7 7-3Z" /><path className="ga-icon-solid" d="m29 19-3 7-4-4Z" /><circle cx="24" cy="24" r="1.8" /></svg>
     </span>
   )
   if (stage.id === 'protocol') return (
@@ -75,15 +75,15 @@ export function InteractiveGraphicalAbstract() {
       <div className="ga-flow" aria-label="Application informs guiding criteria, evaluation protocol, model and data comparison, and model selection">
         <svg className="ga-flow-connectors" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <defs>
-            <marker id="ga-arrowhead" viewBox="0 0 6 6" refX="5.2" refY="3" markerWidth="5" markerHeight="5" orient="auto">
-              <path d="M0 0 6 3 0 6Z" />
+            <marker id="ga-arrowhead" viewBox="0 0 5 5" refX="4.6" refY="2.5" markerWidth="1.7" markerHeight="3" markerUnits="userSpaceOnUse" orient="auto">
+              <path d="M0 0 5 2.5 0 5Z" />
             </marker>
           </defs>
-          <path d="M62 18C68 18 71 25 74 31" />
-          <path d="M87 56C87 62 82 67 79 70" />
-          <path d="M61 82C54 88 46 88 39 82" />
-          <path d="M21 65C17 62 14 59 13 56" />
-          <path d="M28 31C32 24 35 18 38 18" />
+          <path d="M62 20 72 31" />
+          <path d="M85 57 79 63" />
+          <path d="M56 82H44" />
+          <path d="M22 63 15 57" />
+          <path d="M27 31 38 20" />
         </svg>
         {FLOW_STAGES.map((stage, index) => <FlowNode key={stage.id} stage={stage} active={index === activeIndex} onSelect={() => setActiveIndex(index)} />)}
       </div>
