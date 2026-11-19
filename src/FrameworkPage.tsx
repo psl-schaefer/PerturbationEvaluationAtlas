@@ -1,30 +1,12 @@
 import { useMemo, useState } from 'react'
 import { MarkdownContent, PageContainer } from './content'
 import { ontologyNodes, pageMarkdown, type OntologyNode } from './contentData'
+import { EvaluationTaxonomy } from './EvaluationTaxonomy'
 
 const CATEGORY_ORDER = ['Representation', 'Metrics', 'Cross-perturbation', 'Reporting']
 
 function nodeHref(node: OntologyNode) {
   return `#/framework/${node.page}`
-}
-
-function OntologyMap() {
-  return (
-    <div className="ontology-map" aria-label="Interactive evaluation framework">
-      {CATEGORY_ORDER.map((category, categoryIndex) => {
-        const nodes = ontologyNodes.filter((node) => node.category === category && (!node.parent || ontologyNodes.find((parent) => parent.id === node.parent)?.category !== category))
-        return (
-          <section key={category} className={`ontology-stage stage-${categoryIndex + 1}`}>
-            <p>{String(categoryIndex + 1).padStart(2, '0')}</p>
-            <h2>{category}</h2>
-            <div>
-              {nodes.map((node) => <a key={node.id} href={nodeHref(node)}><strong>{node.title}</strong><span>{node.summary}</span></a>)}
-            </div>
-          </section>
-        )
-      })}
-    </div>
-  )
 }
 
 function FrameworkTree() {
@@ -70,8 +52,8 @@ export function FrameworkPage({ slug }: { slug?: string }) {
   }
   return (
     <PageContainer className="framework-page">
-      <header className="page-hero compact"><p className="page-kicker">Evaluation Framework</p><h1>Evaluation protocols are built from components</h1><p>Navigate the design choices that transform observed and predicted responses into reported benchmark results.</p></header>
-      <OntologyMap />
+      <header className="framework-taxonomy-header"><p className="page-kicker">Evaluation Framework</p><h1>Evaluation protocol taxonomy</h1><p>Representation choices produce different evaluation objects, which determine compatible metric families.</p></header>
+      <EvaluationTaxonomy />
       <FrameworkTree />
     </PageContainer>
   )
