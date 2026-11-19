@@ -13,8 +13,7 @@ const FLOW_STAGES: FlowStage[] = [
   { id: 'criteria', label: 'Guiding criteria', description: 'Guiding criteria translate the application and prediction task into requirements for a complete evaluation protocol.', href: '#/criteria' },
   { id: 'protocol', label: 'Evaluation protocol', description: 'Representation defines what is compared, the metric defines how it is compared, and reporting determines how the resulting scores are summarized.', href: '#/framework' },
   { id: 'models-data', label: 'Models and data', description: 'The selected protocol compares candidate model predictions with observed cellular responses to perturbations.' },
-  { id: 'ranking', label: 'Model ranking', description: 'Protocol scores produce a model ranking. Changing the protocol can change that ranking, including which model appears best.', href: '#/atlas' },
-  { id: 'selection', label: 'Model selection', description: 'The ranking informs which model is selected for the intended application, closing the evaluation loop.' },
+  { id: 'selection', label: 'Model selection', description: 'Applying the evaluation protocol to model predictions and ground-truth data produces the ranking used for model selection.' },
 ]
 
 function FlowIcon({ stage }: { stage: FlowStage }) {
@@ -40,11 +39,6 @@ function FlowIcon({ stage }: { stage: FlowStage }) {
         <circle cx="6" cy="14" r="3" /><circle cx="6" cy="34" r="3" /><circle cx="23" cy="9" r="3" /><circle cx="23" cy="24" r="3" /><circle cx="23" cy="39" r="3" /><circle cx="40" cy="24" r="3" />
         <ellipse cx="69" cy="10" rx="11" ry="3.5" /><path d="M58 10v26c0 2.3 4.9 4 11 4s11-1.7 11-4V10M58 19c0 2.3 4.9 4 11 4s11-1.7 11-4m-22 8.5c0 2.3 4.9 4 11 4s11-1.7 11-4" />
       </svg>
-    </span>
-  )
-  if (stage.id === 'ranking') return (
-    <span className="ga-flow-icon" aria-hidden="true">
-      <svg viewBox="0 0 48 48"><path className="ga-icon-fill" d="M6 28h11v14H6Zm13-12h11v26H19Zm13 7h10v19H32Z" /><path d="M6 42h36" /></svg>
     </span>
   )
   return (
@@ -78,14 +72,20 @@ export function InteractiveGraphicalAbstract() {
           <button type="button" aria-label="Next stage" onClick={() => move(1)}>→</button>
         </div>
       </div>
-      <div className="ga-flow" aria-label="Application informs guiding criteria, evaluation protocol, model and data comparison, model ranking, and model selection">
+      <div className="ga-flow" aria-label="Application informs guiding criteria, evaluation protocol, model and data comparison, and model selection">
+        <svg className="ga-flow-connectors" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <marker id="ga-arrowhead" viewBox="0 0 6 6" refX="5.2" refY="3" markerWidth="5" markerHeight="5" orient="auto">
+              <path d="M0 0 6 3 0 6Z" />
+            </marker>
+          </defs>
+          <path d="M62 18C68 18 71 25 74 31" />
+          <path d="M87 56C87 62 82 67 79 70" />
+          <path d="M61 82C54 88 46 88 39 82" />
+          <path d="M21 65C17 62 14 59 13 56" />
+          <path d="M28 31C32 24 35 18 38 18" />
+        </svg>
         {FLOW_STAGES.map((stage, index) => <FlowNode key={stage.id} stage={stage} active={index === activeIndex} onSelect={() => setActiveIndex(index)} />)}
-        <span className="ga-flow-arrow ga-flow-arrow--one" aria-hidden="true" />
-        <span className="ga-flow-arrow ga-flow-arrow--two" aria-hidden="true" />
-        <span className="ga-flow-arrow ga-flow-arrow--three" aria-hidden="true" />
-        <span className="ga-flow-arrow ga-flow-arrow--four" aria-hidden="true" />
-        <span className="ga-flow-arrow ga-flow-arrow--five" aria-hidden="true" />
-        <span className="ga-flow-loop" aria-hidden="true"><i /></span>
       </div>
       <div className="ga-details" aria-live="polite">
         <h3>{active.href ? <a href={active.href}>{active.label}</a> : active.label}</h3>
