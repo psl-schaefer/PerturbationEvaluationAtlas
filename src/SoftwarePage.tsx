@@ -5,7 +5,6 @@ export function SoftwarePage() {
   return (
     <div className="software-page page-width">
       <header className="page-hero compact"><p className="page-kicker">Software</p><h1>A curated evaluation ecosystem</h1><p>Reusable libraries and benchmark frameworks that support evaluation beyond a single paper-specific analysis.</p></header>
-      <p className="scope-note"><strong>Inclusion is deliberate.</strong> A model repository is not listed merely because it contains evaluation code. Entries provide reusable evaluation functionality or an extensible benchmark interface.</p>
       {categories.map((category) => (
         <section className="software-category" key={category}>
           <div className="section-heading-row"><div><p className="page-kicker">Catalogue</p><h2>{category}</h2></div></div>

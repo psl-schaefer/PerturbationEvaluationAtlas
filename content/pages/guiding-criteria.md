@@ -36,6 +36,14 @@ Computational cost and statistical reliability both matter. A protocol may be co
 
 These criteria are not ranked, do not define a universal recipe, and should not be collapsed into a single protocol-quality score. They provide a structure for discussing the trade-offs behind protocol choice. This problem-aware perspective is informed by related efforts such as *Metrics Reloaded*, while adapting the discussion to perturbation-response evaluation [@maier-heinMetricsReloadedRecommendations2024].
 
+## Open questions for discussion
+
+- Which predictive capabilities should a benchmark prioritize for a given scientific or experimental goal?
+- How should evaluation protocols account for finite cell numbers, measurement noise, and variation in perturbation strength?
+- Which complementary protocols can expose important model differences without obscuring them through aggregation?
+
+These questions are starting points rather than an exhaustive agenda. We expect this collection to change as the community identifies additional evaluation needs and supporting evidence.
+
 ## Join the discussion
 
-These criteria are deliberately open for discussion and revision. We welcome contributions that challenge the current framing, propose additional criteria, share relevant empirical evidence, or help translate these ideas into practical evaluation guidance. You can [open an evaluation-practice discussion on GitHub](https://github.com/psl-schaefer/PerturbationEvaluationAtlas/issues/new?template=evaluation-discussion.yml), explore the other [contribution options](#/about), or [contact us directly](mailto:philipp.schaefer@uni-heidelberg.de).
+These criteria are deliberately open for discussion and revision. We welcome contributions that challenge the current framing, propose additional criteria, share relevant empirical evidence, or help translate these ideas into practical evaluation guidance. You can [propose a revision to the Guiding Criteria](https://github.com/psl-schaefer/PerturbationEvaluationAtlas/issues/new?template=guiding-criteria.yml), explore the other [contribution options](#/contribute), or [contact us directly](mailto:philipp.schaefer@uni-heidelberg.de).

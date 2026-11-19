@@ -9,6 +9,7 @@ const NAVIGATION = [
   { href: '#/criteria', label: 'Guiding Criteria', match: '/criteria' },
   { href: '#/papers', label: 'Papers', match: '/papers' },
   { href: '#/software', label: 'Software', match: '/software' },
+  { href: '#/contribute', label: 'Contribute', match: '/contribute' },
   { href: '#/about', label: 'About', match: '/about' },
 ]
 

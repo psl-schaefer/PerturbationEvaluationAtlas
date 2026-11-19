@@ -21,10 +21,10 @@ export function HomePage() {
       {body ? <PageContainer className="home-body"><MarkdownContent markdown={body} showReferences={false} /></PageContainer> : null}
       <section className="home-snapshot" aria-label="Atlas snapshot">
         <div className="page-width">
-          <div><strong>{manifest?.counts.papers ?? '—'}</strong><span>curated papers</span></div>
+          <div><strong>{manifest?.counts.model_papers ?? '—'}</strong><span>model papers</span></div>
+          <div><strong>{manifest?.counts.benchmark_papers ?? '—'}</strong><span>benchmark papers</span></div>
+          <div><strong>{manifest?.counts.competitions ?? '—'}</strong><span>community challenges</span></div>
           <div><strong>{manifest?.counts.protocols.toLocaleString() ?? '—'}</strong><span>atomic protocols</span></div>
-          <div><strong>{manifest?.counts.contexts.toLocaleString() ?? '—'}</strong><span>evaluation contexts</span></div>
-          <div><strong>{manifest?.counts.datasets ?? '—'}</strong><span>registered datasets</span></div>
         </div>
       </section>
       <section className="home-about page-width" aria-labelledby="home-about-heading">
@@ -35,7 +35,7 @@ export function HomePage() {
         <div className="home-about-links">
           <a href="#/about"><strong>Cite the work</strong><span>Copy the preprint citation or BibTeX.</span></a>
           <a href="#/about"><strong>Meet the contributors</strong><span>See the authors, affiliations, roles, and ORCIDs.</span></a>
-          <a href="#/about"><strong>Contribute</strong><span>Suggest a resource, correction, or evaluation question.</span></a>
+          <a href="#/contribute"><strong>Contribute</strong><span>Suggest a resource, correction, or evaluation question.</span></a>
         </div>
       </section>
     </>

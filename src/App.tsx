@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import './App.css'
 import { AboutPage } from './AboutPage'
+import { ContributePage } from './ContributePage'
 import { FrameworkPage } from './FrameworkPage'
 import { GuidingCriteriaPage } from './GuidingCriteriaPage'
 import { HomePage } from './HomePage'
@@ -39,6 +40,7 @@ function routePage(route: string) {
   if (route === '/papers') return <PapersPage />
   if (route.startsWith('/papers/')) return <PaperDetailPage paperId={decodeURIComponent(route.slice('/papers/'.length))} />
   if (route === '/software') return <SoftwarePage />
+  if (route === '/contribute') return <ContributePage />
   if (route === '/about') return <AboutPage />
   return <NotFoundPage />
 }

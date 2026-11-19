@@ -279,6 +279,8 @@ def main() -> int:
             "contexts": len(contexts),
             "evidence": len(tables["evidence.csv"]),
             "reporting_pipelines": len(tables["reporting_pipelines.csv"]),
+            "model_papers": sum(paper["publication_role"] == "model_paper" for paper in papers),
+            "benchmark_papers": sum(paper["publication_role"] == "benchmark_paper" for paper in papers),
             "competitions": sum(paper["publication_role"] == "competition" for paper in papers),
         },
     }
