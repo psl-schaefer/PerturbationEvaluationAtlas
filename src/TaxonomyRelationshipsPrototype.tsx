@@ -5,7 +5,7 @@ import { COLORS } from './palette'
 import './TaxonomyRelationshipsPrototype.css'
 
 type RouteId = 'single-cell' | 'centroid' | 'composition' | 'delta' | 'de' | 'enrichment'
-type VariantId = 'preserving' | 'stacked' | 'typed' | 'grammar' | 'compatibility' | 'columns' | 'graph' | 'matrix' | 'stages'
+type VariantId = 'preserving-arrows' | 'preserving' | 'stacked' | 'typed' | 'grammar' | 'compatibility' | 'columns' | 'graph' | 'matrix' | 'stages'
 
 interface TaxonomyLink {
   id: string
@@ -24,6 +24,7 @@ interface RouteDefinition {
 }
 
 const variants: Array<{ id: VariantId; label: string }> = [
+  { id: 'preserving-arrows', label: 'Return-arrow grammar' },
   { id: 'preserving', label: 'Format-preserving operations' },
   { id: 'stacked', label: 'Stacked protocol grammar' },
   { id: 'typed', label: 'Typed transformation map' },
@@ -616,6 +617,48 @@ function FormatPreservingOperations() {
   )
 }
 
+function FormatReturnLane({ formats }: { formats: string[] }) {
+  return (
+    <div className="trp-format-return-lane" aria-label={`${formats.join(' and ')} retained`}>
+      <span>
+        <i aria-hidden="true">↩</i>
+        <span className="sr-only">Applicable formats retained</span>
+      </span>
+    </div>
+  )
+}
+
+function FormatPreservingArrowRows() {
+  const formats = ['Single-cell distribution', 'Pseudobulk']
+  return (
+    <section className="trp-arrow-preserving-operations" aria-labelledby="trp-arrow-preserving-title">
+      <h3 id="trp-arrow-preserving-title">Format-preserving operations</h3>
+      <div className="trp-typed-headings trp-arrow-preserving-headings" aria-hidden="true">
+        <span>Applicable formats</span>
+        <span>Atomic operation</span>
+        <span>Format retained</span>
+      </div>
+      <div className="trp-transformation-rows">
+        <section className="trp-transformation-group" aria-labelledby="trp-arrow-normalization-title">
+          <div className="trp-transformation-group-title">
+            <strong id="trp-arrow-normalization-title">Normalization</strong>
+          </div>
+          <article className="trp-transformation-row trp-preserving-arrow-row">
+            <div className="trp-transformation-source">{formats.map((format) => <span key={format}>{format}</span>)}</div>
+            <div className="trp-transformation-operations">{normalizationOperations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
+            <FormatReturnLane formats={formats} />
+          </article>
+        </section>
+        <article className="trp-transformation-row trp-preserving-arrow-row">
+          <div className="trp-transformation-source">{formats.map((format) => <span key={format}>{format}</span>)}</div>
+          <div className="trp-transformation-operations"><CoreOperationLink compact operation={coreOperations[3]} /></div>
+          <FormatReturnLane formats={formats} />
+        </article>
+      </div>
+    </section>
+  )
+}
+
 function FormatCompatibility({ format, compact = false }: { format: ComparisonFormat; compact?: boolean }) {
   return (
     <article className={`trp-format-compatibility${compact ? ' trp-format-compatibility-compact' : ''}`}>
@@ -809,6 +852,45 @@ function FormatPreservingVariant() {
   )
 }
 
+function FormatPreservingArrowVariant() {
+  return (
+    <section className="trp-variant trp-stacked trp-preserving-arrows" aria-labelledby="trp-preserving-arrows-title">
+      <h2 className="sr-only" id="trp-preserving-arrows-title">Return-arrow operation grammar</h2>
+      <div className="trp-stacked-column trp-stacked-operations-column">
+        <section className="trp-grammar-rule trp-stacked-rule" aria-label="Inputs and atomic operations">
+          <div><strong>Inputs</strong><span>Observed perturbed and control cells; model predictions</span></div>
+          <RouteArrow />
+          <div className="trp-grammar-operations"><strong>Atomic operations</strong><nav>{coreOperations.map((operation) => <a href={operation.href} key={operation.id}>{operation.shortLabel}</a>)}</nav></div>
+        </section>
+
+        <FormatPreservingArrowRows />
+
+        <section className="trp-stacked-transformations trp-changing-transformations" aria-labelledby="trp-arrow-changing-title">
+          <h3 id="trp-arrow-changing-title">Format-changing operations</h3>
+          <div className="trp-typed-headings" aria-hidden="true"><span>Starting format</span><span>Atomic operation</span><span>Resulting format or state</span></div>
+          <TransformationRows layout={formatChangingLayout} />
+        </section>
+      </div>
+
+      <div className="trp-stacked-continuation" aria-hidden="true"><RouteArrow /></div>
+
+      <div className="trp-stacked-column trp-stacked-comparison-column">
+        <section className="trp-stacked-comparison" aria-labelledby="trp-arrow-comparison-title">
+          <h3 className="sr-only" id="trp-arrow-comparison-title">Comparison formats and atomic metrics</h3>
+          <div className="trp-stacked-stage-header" aria-hidden="true">
+            <div><strong>Comparison format</strong><span>Matched observed and predicted forms</span></div>
+            <RouteArrow />
+            <div className="trp-stacked-metric-stage"><strong>Atomic metric</strong><span>Produces a score</span></div>
+          </div>
+          <div className="trp-stacked-format-grid">
+            {fundamentalComparisonFormats.map((format) => <FormatCompatibility format={format} key={format.id} />)}
+          </div>
+        </section>
+      </div>
+    </section>
+  )
+}
+
 function currentVariant(): VariantId {
   const value = new URLSearchParams(window.location.search).get('taxonomyVariant')
   return allVariants.some((variant) => variant.id === value) ? value as VariantId : 'typed'
@@ -851,6 +933,7 @@ function PrototypeSwitcher({ current, onChange }: { current: VariantId; onChange
 }
 
 function Variant({ current }: { current: VariantId }) {
+  if (current === 'preserving-arrows') return <FormatPreservingArrowVariant />
   if (current === 'preserving') return <FormatPreservingVariant />
   if (current === 'stacked') return <StackedProtocolVariant />
   if (current === 'typed') return <TypedTransformationVariant />
@@ -864,7 +947,7 @@ function Variant({ current }: { current: VariantId }) {
 
 export function TaxonomyRelationshipsPrototype() {
   const [variant, setVariant] = useState<VariantId>(currentVariant)
-  const isStacked = variant === 'stacked' || variant === 'preserving'
+  const isStacked = variant === 'stacked' || variant === 'preserving' || variant === 'preserving-arrows'
   const style = useMemo(() => ({
     '--trp-representation': COLORS.population.PBULK,
     '--trp-metric': COLORS.metricGroup['Expression centroid'],
