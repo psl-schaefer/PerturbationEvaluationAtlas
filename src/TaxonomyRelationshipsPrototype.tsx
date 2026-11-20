@@ -351,6 +351,14 @@ function StagesVariant() {
         <span>Compatible metric family</span>
       </div>
       <div className="trp-stage-routes">
+        <svg className="trp-stage-continuation" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <marker id="trp-stage-arrowhead" markerHeight="5" markerWidth="5" orient="auto" refX="4.5" refY="2.5">
+              <path d="M 0 0 L 5 2.5 L 0 5 Z" />
+            </marker>
+          </defs>
+          <path d="M 42 30 H 44 V 70 H 42" markerEnd="url(#trp-stage-arrowhead)" />
+        </svg>
         {stageRoutes.map((route) => (
           <article className="trp-stage-route" key={route.id}>
             <StageObject detail={route.sourceDetail}>{route.source}</StageObject>
