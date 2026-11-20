@@ -60,6 +60,17 @@ const coreOperations: CoreOperation[] = [
   { id: 'feature-transformation', label: 'Feature-space transformation', shortLabel: 'Transform feature space', description: 'Map genes to categorical, latent, or program-level features.', href: '#/framework/embedding' },
 ]
 
+const contrastingOperations: CoreOperation[] = [
+  { id: 'reference-centering', label: 'Reference centering', shortLabel: 'Center on reference', description: 'Express an aggregate response relative to a reference.', href: '#/framework/effect-isolation' },
+  { id: 'differential-expression-analysis', label: 'Differential expression analysis', shortLabel: 'Analyze differential expression', description: 'Test each feature against a reference population.', href: '#/framework/effect-isolation' },
+]
+
+const featureSpaceOperations: CoreOperation[] = [
+  { id: 'cell-group-assignment', label: 'Cell-group assignment', shortLabel: 'Assign cell groups', description: 'Map cells to mutually exclusive groups.', href: '#/framework/embedding' },
+  { id: 'embedding', label: 'Embedding', shortLabel: 'Embed', description: 'Map features to latent coordinates.', href: '#/framework/embedding' },
+  { id: 'enrichment-analysis', label: 'Enrichment analysis', shortLabel: 'Analyze enrichment', description: 'Map features to program or pathway scores.', href: '#/framework/enrichment-analysis' },
+]
+
 const preparation: TaxonomyLink[] = [
   { id: 'normalization', label: 'Normalization', href: '#/framework/normalization' },
   { id: 'feature-selection', label: 'Feature selection & weighting', href: '#/framework/feature-selection' },
@@ -111,16 +122,39 @@ const transformationRows = [
     outputs: ['Mean expression vector', 'Composition vector'],
   },
   {
-    id: 'contrasting',
-    sources: ['Cells or an aggregate vector + reference'],
-    operations: [coreOperations[2]],
-    outputs: ['Same format, control-relative', 'Differential-expression statistics'],
+    id: 'reference-centering',
+    operationGroup: 'Contrasting',
+    sources: ['Pseudobulk'],
+    operations: [contrastingOperations[0]],
+    outputs: ['Reference-centered pseudobulk'],
   },
   {
-    id: 'feature-transformation',
-    sources: ['Any feature-based representation'],
-    operations: [coreOperations[4]],
-    outputs: ['Cell-group assignments', 'Latent coordinates', 'Program / pathway scores'],
+    id: 'differential-expression-analysis',
+    operationGroup: 'Contrasting',
+    sources: ['Single-cell distribution'],
+    operations: [contrastingOperations[1]],
+    outputs: ['Differential-expression statistics'],
+  },
+  {
+    id: 'cell-group-assignment',
+    operationGroup: 'Feature-space transformation',
+    sources: ['Single-cell distribution'],
+    operations: [featureSpaceOperations[0]],
+    outputs: ['Cell-group assignments'],
+  },
+  {
+    id: 'embedding',
+    operationGroup: 'Feature-space transformation',
+    sources: ['Single-cell distribution', 'Pseudobulk'],
+    operations: [featureSpaceOperations[1]],
+    outputs: ['Latent coordinates'],
+  },
+  {
+    id: 'enrichment-analysis',
+    operationGroup: 'Feature-space transformation',
+    sources: ['Single-cell distribution', 'Pseudobulk'],
+    operations: [featureSpaceOperations[2]],
+    outputs: ['Program / pathway scores'],
   },
 ]
 
@@ -520,6 +554,7 @@ function TypedTransformationVariant() {
               {row.sources.map((source) => <span key={source}>{source}</span>)}
             </div>
             <div className="trp-transformation-operations">
+              {row.operationGroup ? <small className="trp-operation-group">{row.operationGroup}</small> : null}
               {row.operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}
             </div>
             <div className="trp-transformation-outputs">
@@ -639,6 +674,7 @@ function StackedProtocolVariant() {
                   {row.sources.map((source) => <span key={source}>{source}</span>)}
                 </div>
                 <div className="trp-transformation-operations">
+                  {row.operationGroup ? <small className="trp-operation-group">{row.operationGroup}</small> : null}
                   {row.operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}
                 </div>
                 <div className="trp-transformation-outputs">
