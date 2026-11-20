@@ -102,7 +102,15 @@ const comparisonFormats: ComparisonFormat[] = [
 
 const fundamentalComparisonFormats = comparisonFormats.slice(0, 4)
 
-const transformationRows = [
+interface TransformationRowDefinition {
+  id: string
+  operationGroup?: string
+  sources: string[]
+  operations: CoreOperation[]
+  outputs: string[]
+}
+
+const transformationRows: TransformationRowDefinition[] = [
   {
     id: 'normalization',
     sources: ['Single-cell distribution', 'Pseudobulk'],
@@ -157,6 +165,8 @@ const transformationRows = [
     outputs: ['Program / pathway scores'],
   },
 ]
+
+const transformationOperationGroups = ['Contrasting', 'Feature-space transformation']
 
 const routes: RouteDefinition[] = [
   {
@@ -521,6 +531,42 @@ function CoreOperationLink({ operation, compact = false }: { operation: CoreOper
   )
 }
 
+function TransformationRow({ row }: { row: TransformationRowDefinition }) {
+  return (
+    <article className={`trp-transformation-row${row.sources.length > 1 ? ' trp-transformation-row-stacked-formats' : ''}`}>
+      <div className="trp-transformation-source">
+        {row.sources.map((source) => <span key={source}>{source}</span>)}
+      </div>
+      <div className="trp-transformation-operations">
+        {row.operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}
+      </div>
+      <div className="trp-transformation-outputs">
+        {row.outputs.map((output) => <span key={output}>{output}</span>)}
+      </div>
+    </article>
+  )
+}
+
+function TransformationRows() {
+  const standaloneRows = transformationRows.filter((row) => !row.operationGroup)
+
+  return (
+    <div className="trp-transformation-rows">
+      {standaloneRows.map((row) => <TransformationRow key={row.id} row={row} />)}
+      {transformationOperationGroups.map((group) => (
+        <section className="trp-transformation-group" key={group} aria-labelledby={`trp-operation-group-${group.toLowerCase().replaceAll(' ', '-')}`}>
+          <div className="trp-transformation-group-title">
+            <strong id={`trp-operation-group-${group.toLowerCase().replaceAll(' ', '-')}`}>{group}</strong>
+          </div>
+          <div className="trp-transformation-group-rows">
+            {transformationRows.filter((row) => row.operationGroup === group).map((row) => <TransformationRow key={row.id} row={row} />)}
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}
+
 function FormatCompatibility({ format, compact = false }: { format: ComparisonFormat; compact?: boolean }) {
   return (
     <article className={`trp-format-compatibility${compact ? ' trp-format-compatibility-compact' : ''}`}>
@@ -547,22 +593,7 @@ function TypedTransformationVariant() {
         </nav>
       </section>
       <div className="trp-typed-headings" aria-hidden="true"><span>Starting format</span><span>Operation</span><span>Resulting format or state</span></div>
-      <div className="trp-transformation-rows">
-        {transformationRows.map((row) => (
-          <article className={`trp-transformation-row${row.sources.length > 1 ? ' trp-transformation-row-stacked-formats' : ''}`} key={row.id}>
-            <div className="trp-transformation-source">
-              {row.sources.map((source) => <span key={source}>{source}</span>)}
-            </div>
-            <div className="trp-transformation-operations">
-              {row.operationGroup ? <small className="trp-operation-group">{row.operationGroup}</small> : null}
-              {row.operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}
-            </div>
-            <div className="trp-transformation-outputs">
-              {row.outputs.map((output) => <span key={output}>{output}</span>)}
-            </div>
-          </article>
-        ))}
-      </div>
+      <TransformationRows />
       <section className="trp-typed-compatibility" aria-labelledby="trp-typed-compatibility-title">
         <div><strong id="trp-typed-compatibility-title">The comparison format determines compatible metrics</strong><span>Dashed links depend on whether the retained form is a vector, distribution, ranking, or set.</span></div>
         <div>{comparisonFormats.map((format) => <FormatCompatibility compact format={format} key={format.id} />)}</div>
@@ -667,22 +698,7 @@ function StackedProtocolVariant() {
         <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
           <h3 className="sr-only" id="trp-stacked-transformations-title">How operations transform representations</h3>
           <div className="trp-typed-headings" aria-hidden="true"><span>Starting format</span><span>Atomic operation</span><span>Resulting format or state</span></div>
-          <div className="trp-transformation-rows">
-            {transformationRows.map((row) => (
-              <article className={`trp-transformation-row${row.sources.length > 1 ? ' trp-transformation-row-stacked-formats' : ''}`} key={row.id}>
-                <div className="trp-transformation-source">
-                  {row.sources.map((source) => <span key={source}>{source}</span>)}
-                </div>
-                <div className="trp-transformation-operations">
-                  {row.operationGroup ? <small className="trp-operation-group">{row.operationGroup}</small> : null}
-                  {row.operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}
-                </div>
-                <div className="trp-transformation-outputs">
-                  {row.outputs.map((output) => <span key={output}>{output}</span>)}
-                </div>
-              </article>
-            ))}
-          </div>
+          <TransformationRows />
         </section>
       </div>
 
