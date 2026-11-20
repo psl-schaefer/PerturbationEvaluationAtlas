@@ -696,9 +696,9 @@ function StackedProtocolVariant() {
       <h2 className="sr-only" id="trp-stacked-title">Stacked protocol grammar</h2>
       <div className="trp-stacked-column trp-stacked-operations-column">
         <section className="trp-grammar-rule trp-stacked-rule" aria-label="Inputs and atomic operations">
-          <div><small>START</small><strong>Inputs</strong><span>Observed perturbed and control cells; model predictions</span></div>
+          <div><strong>Inputs</strong><span>Observed perturbed and control cells; model predictions</span></div>
           <RouteArrow />
-          <div className="trp-grammar-operations"><small>ZERO OR MORE</small><strong>Atomic operations</strong><nav>{coreOperations.map((operation) => <a href={operation.href} key={operation.id}>{operation.shortLabel}</a>)}</nav></div>
+          <div className="trp-grammar-operations"><strong>Atomic operations</strong><nav>{coreOperations.map((operation) => <a href={operation.href} key={operation.id}>{operation.shortLabel}</a>)}</nav></div>
         </section>
 
         <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
@@ -714,9 +714,9 @@ function StackedProtocolVariant() {
         <section className="trp-stacked-comparison" aria-labelledby="trp-stacked-comparison-title">
           <h3 className="sr-only" id="trp-stacked-comparison-title">Comparison formats and atomic metrics</h3>
           <div className="trp-stacked-stage-header" aria-hidden="true">
-            <div><small>PAIR</small><strong>Comparison format</strong><span>Matched observed and predicted forms</span></div>
+            <div><strong>Comparison format</strong><span>Matched observed and predicted forms</span></div>
             <RouteArrow />
-            <div className="trp-stacked-metric-stage"><small>COMPARE</small><strong>Atomic metric</strong><span>Produces a score</span></div>
+            <div className="trp-stacked-metric-stage"><strong>Atomic metric</strong><span>Produces a score</span></div>
           </div>
           <div className="trp-stacked-format-grid">
             {fundamentalComparisonFormats.map((format) => <FormatCompatibility format={format} key={format.id} />)}
