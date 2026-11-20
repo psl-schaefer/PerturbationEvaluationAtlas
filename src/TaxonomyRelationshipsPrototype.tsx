@@ -1,10 +1,11 @@
-// PROTOTYPE: four relationship layouts on the existing framework route, selected by ?taxonomyVariant=.
+// PROTOTYPE: three composable-taxonomy layouts on the existing framework route,
+// switchable via ?taxonomyVariant=. Earlier relationship experiments remain addressable.
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { COLORS } from './palette'
 import './TaxonomyRelationshipsPrototype.css'
 
 type RouteId = 'single-cell' | 'centroid' | 'composition' | 'delta' | 'de' | 'enrichment'
-type VariantId = 'columns' | 'graph' | 'matrix' | 'stages'
+type VariantId = 'typed' | 'grammar' | 'compatibility' | 'columns' | 'graph' | 'matrix' | 'stages'
 
 interface TaxonomyLink {
   id: string
@@ -23,10 +24,39 @@ interface RouteDefinition {
 }
 
 const variants: Array<{ id: VariantId; label: string }> = [
+  { id: 'typed', label: 'Typed transformation map' },
+  { id: 'grammar', label: 'Protocol grammar' },
+  { id: 'compatibility', label: 'Map + compatibility matrix' },
+]
+
+const previousVariants: Array<{ id: VariantId; label: string }> = [
   { id: 'columns', label: 'Aligned route columns' },
   { id: 'graph', label: 'Branching graph' },
   { id: 'stages', label: 'Two-stage representations' },
   { id: 'matrix', label: 'Relationship matrix' },
+]
+
+const allVariants = [...variants, ...previousVariants]
+
+interface CoreOperation extends TaxonomyLink {
+  shortLabel: string
+  description: string
+}
+
+interface ComparisonFormat {
+  id: string
+  label: string
+  source: string
+  metricIds: string[]
+  conditional?: boolean
+}
+
+const coreOperations: CoreOperation[] = [
+  { id: 'normalization', label: 'Normalization', shortLabel: 'Normalize', description: 'Change scale while retaining the format.', href: '#/framework/normalization' },
+  { id: 'aggregation', label: 'Aggregation', shortLabel: 'Aggregate', description: 'Summarize cells, features, or groups.', href: '#/framework/population-summarization' },
+  { id: 'contrasting', label: 'Contrasting', shortLabel: 'Contrast', description: 'Express a response relative to a reference.', href: '#/framework/effect-isolation' },
+  { id: 'feature-selection', label: 'Feature selection & weighting', shortLabel: 'Select / weight', description: 'Restrict or reweight the feature axis.', href: '#/framework/feature-selection' },
+  { id: 'feature-transformation', label: 'Feature-space transformation', shortLabel: 'Transform feature space', description: 'Map genes to categorical, latent, or program-level features.', href: '#/framework/embedding' },
 ]
 
 const preparation: TaxonomyLink[] = [
@@ -48,6 +78,42 @@ const metrics: Record<string, TaxonomyLink> = {
   composition: { id: 'composition-metric', label: 'Composition metrics', href: '#/framework/composition-metrics' },
   de: { id: 'de-metric', label: 'Differential-expression metrics', href: '#/framework/differential-expression-metrics' },
 }
+
+const comparisonFormats: ComparisonFormat[] = [
+  { id: 'single-cell-format', label: 'Single-cell distribution', source: 'Retain cells', metricIds: ['marginal', 'joint'] },
+  { id: 'mean-vector-format', label: 'Mean expression vector', source: 'Aggregate expression', metricIds: ['centroid'] },
+  { id: 'composition-format', label: 'Composition vector', source: 'Aggregate group proportions', metricIds: ['composition'] },
+  { id: 'de-format', label: 'Differential-expression statistics', source: 'Contrast and test', metricIds: ['de'] },
+  { id: 'embedded-format', label: 'Latent-coordinate representation', source: 'Dimensionality reduction / embedding', metricIds: ['centroid', 'marginal', 'joint'], conditional: true },
+  { id: 'program-format', label: 'Program / pathway scores', source: 'Enrichment analysis', metricIds: ['centroid', 'marginal', 'joint', 'de'], conditional: true },
+]
+
+const transformationRows = [
+  {
+    id: 'format-preserving',
+    source: 'Any compatible representation',
+    operations: [coreOperations[0], coreOperations[3]],
+    outputs: ['Same format, rescaled', 'Same format, selected / weighted'],
+  },
+  {
+    id: 'aggregation',
+    source: 'Single-cell distribution',
+    operations: [coreOperations[1]],
+    outputs: ['Mean expression vector', 'Composition vector'],
+  },
+  {
+    id: 'contrasting',
+    source: 'Cells or an aggregate vector + reference',
+    operations: [coreOperations[2]],
+    outputs: ['Same format, control-relative', 'Differential-expression statistics'],
+  },
+  {
+    id: 'feature-transformation',
+    source: 'Any feature-based representation',
+    operations: [coreOperations[4]],
+    outputs: ['Cell-group assignments', 'Latent coordinates', 'Program / pathway scores'],
+  },
+]
 
 const routes: RouteDefinition[] = [
   {
@@ -154,8 +220,8 @@ function InputStage() {
   return (
     <section className="trp-input" aria-label="Inputs">
       <p>Inputs</p>
-      <div><strong>Observed response</strong><span>Experimental single-cell perturbation data.</span></div>
-      <div><strong>Predicted response</strong><span>A model prediction in any supported form.</span></div>
+      <div><strong>Observed cells</strong><span>Perturbed and control cells.</span></div>
+      <div><strong>Model prediction</strong><span>Perturbed cells or another predicted representation.</span></div>
     </section>
   )
 }
@@ -403,9 +469,147 @@ function MatrixVariant() {
   )
 }
 
+function CoreOperationLink({ operation, compact = false }: { operation: CoreOperation; compact?: boolean }) {
+  return (
+    <a className={`trp-core-operation${compact ? ' trp-core-operation-compact' : ''}`} href={operation.href}>
+      <strong>{operation.label}</strong>
+      {compact ? null : <span>{operation.description}</span>}
+    </a>
+  )
+}
+
+function FormatCompatibility({ format, compact = false }: { format: ComparisonFormat; compact?: boolean }) {
+  return (
+    <article className={`trp-format-compatibility${compact ? ' trp-format-compatibility-compact' : ''}`}>
+      <div className="trp-format-label" role="note" tabIndex={0}>
+        <strong>{format.label}</strong>
+        <span>{format.source}</span>
+      </div>
+      <RouteArrow dependent={format.conditional} />
+      <div className="trp-format-metrics">
+        {format.metricIds.map((metricId) => <MetricNode compact dependent={format.conditional} key={metricId} metricId={metricId} />)}
+      </div>
+    </article>
+  )
+}
+
+function TypedTransformationVariant() {
+  return (
+    <section className="trp-variant trp-typed" aria-labelledby="trp-typed-title">
+      <h2 className="sr-only" id="trp-typed-title">Typed transformation map</h2>
+      <section className="trp-operation-bank" aria-labelledby="trp-operation-bank-title">
+        <div><strong id="trp-operation-bank-title">Composable operations</strong><span>Operations may be repeated and combined in different orders.</span></div>
+        <nav aria-label="Core representation operations">
+          {coreOperations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}
+        </nav>
+      </section>
+      <div className="trp-typed-headings" aria-hidden="true"><span>Starting format</span><span>Operation</span><span>Resulting format or state</span></div>
+      <div className="trp-transformation-rows">
+        {transformationRows.map((row) => (
+          <article className="trp-transformation-row" key={row.id}>
+            <div className="trp-transformation-source">{row.source}</div>
+            <div className="trp-transformation-operations">
+              {row.operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}
+            </div>
+            <div className="trp-transformation-outputs">
+              {row.outputs.map((output) => <span key={output}>{output}</span>)}
+            </div>
+          </article>
+        ))}
+      </div>
+      <section className="trp-typed-compatibility" aria-labelledby="trp-typed-compatibility-title">
+        <div><strong id="trp-typed-compatibility-title">The comparison format determines compatible metrics</strong><span>Dashed links depend on whether the retained form is a vector, distribution, ranking, or set.</span></div>
+        <div>{comparisonFormats.map((format) => <FormatCompatibility compact format={format} key={format.id} />)}</div>
+      </section>
+    </section>
+  )
+}
+
+const protocolExamples = [
+  { label: 'Normalize, then aggregate', steps: ['Cells', 'Normalization', 'Aggregation', 'Mean expression vector', 'Centroid metric'] },
+  { label: 'Aggregate, then normalize', steps: ['Cells', 'Aggregation', 'Normalization', 'Mean expression vector', 'Centroid metric'] },
+  { label: 'Contrast and test', steps: ['Perturbed + control cells', 'Contrasting', 'Differential-expression statistics', 'DE metric'] },
+]
+
+function ProtocolGrammarVariant() {
+  return (
+    <section className="trp-variant trp-grammar" aria-labelledby="trp-grammar-title">
+      <h2 className="sr-only" id="trp-grammar-title">Protocol grammar</h2>
+      <section className="trp-grammar-rule" aria-label="Evaluation protocol construction rule">
+        <div><small>START</small><strong>Inputs</strong><span>Observed and predicted</span></div>
+        <RouteArrow />
+        <div className="trp-grammar-operations"><small>ZERO OR MORE</small><strong>Operations</strong><nav>{coreOperations.map((operation) => <a href={operation.href} key={operation.id}>{operation.shortLabel}</a>)}</nav></div>
+        <RouteArrow />
+        <div><small>PAIR</small><strong>Comparison format</strong><span>Matched observed and predicted forms</span></div>
+        <RouteArrow />
+        <div><small>COMPARE</small><strong>Compatible metric</strong><span>Produces a score</span></div>
+      </section>
+      <section className="trp-grammar-examples" aria-labelledby="trp-grammar-examples-title">
+        <div><strong id="trp-grammar-examples-title">Example protocol sentences</strong><span>Examples illustrate valid orders; they are not prescribed routes.</span></div>
+        {protocolExamples.map((example) => (
+          <article key={example.label}>
+            <small>{example.label}</small>
+            <div>{example.steps.map((step, index) => <span key={`${example.label}-${step}`}>{step}{index < example.steps.length - 1 ? <i aria-hidden="true">→</i> : null}</span>)}</div>
+          </article>
+        ))}
+      </section>
+      <section className="trp-grammar-formats" aria-labelledby="trp-grammar-formats-title">
+        <strong id="trp-grammar-formats-title">Available comparison formats</strong>
+        <div>{comparisonFormats.map((format) => <FormatCompatibility compact format={format} key={format.id} />)}</div>
+      </section>
+    </section>
+  )
+}
+
+const metricColumnIds = ['centroid', 'marginal', 'joint', 'composition', 'de']
+
+function CompatibilityMatrixVariant() {
+  return (
+    <section className="trp-variant trp-compatibility" aria-labelledby="trp-compatibility-title">
+      <h2 className="sr-only" id="trp-compatibility-title">Transformation map and metric compatibility matrix</h2>
+      <section className="trp-compact-map" aria-labelledby="trp-compact-map-title">
+        <div><strong id="trp-compact-map-title">Operations transform representations</strong><span>Normalization and feature selection may modify any compatible representation.</span></div>
+        <div className="trp-compact-modifiers">
+          <CoreOperationLink compact operation={coreOperations[0]} />
+          <CoreOperationLink compact operation={coreOperations[3]} />
+        </div>
+        <div className="trp-compact-map-rows">
+          {transformationRows.slice(1).map((row) => (
+            <article key={row.id}>
+              <span>{row.source}</span>
+              <div>{row.operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
+              <strong>{row.outputs.join(' · ')}</strong>
+            </article>
+          ))}
+        </div>
+      </section>
+      <section className="trp-compatibility-matrix" aria-labelledby="trp-compatibility-matrix-title">
+        <div className="trp-compatibility-intro"><strong id="trp-compatibility-matrix-title">Format–metric compatibility</strong><span><b>●</b> direct <b>◐</b> depends on retained form</span></div>
+        <div className="trp-compatibility-table" role="table" aria-label="Compatibility between comparison formats and metric families">
+          <div className="trp-compatibility-header" role="row">
+            <span role="columnheader">Comparison format</span>
+            {metricColumnIds.map((metricId) => <a href={metrics[metricId].href} key={metricId} role="columnheader">{metrics[metricId].label.replace(' metrics', '').replace('Differential-expression', 'DE')}</a>)}
+          </div>
+          {comparisonFormats.map((format) => (
+            <div className="trp-compatibility-row" key={format.id} role="row">
+              <span role="rowheader">{format.label}</span>
+              {metricColumnIds.map((metricId) => {
+                const compatible = format.metricIds.includes(metricId)
+                const marker = compatible ? (format.conditional ? '◐' : '●') : ''
+                const label = compatible ? `${format.label}: ${format.conditional ? 'form-dependent compatibility with' : 'compatible with'} ${metrics[metricId].label}` : `${format.label}: not directly compatible with ${metrics[metricId].label}`
+                return <span aria-label={label} className={compatible ? (format.conditional ? 'is-conditional' : 'is-compatible') : ''} key={metricId} role="cell">{marker}</span>
+              })}
+            </div>
+          ))}
+        </div>
+      </section>
+    </section>
+  )
+}
+
 function currentVariant(): VariantId {
   const value = new URLSearchParams(window.location.search).get('taxonomyVariant')
-  return variants.some((variant) => variant.id === value) ? value as VariantId : 'columns'
+  return allVariants.some((variant) => variant.id === value) ? value as VariantId : 'typed'
 }
 
 function updateVariant(variant: VariantId) {
@@ -416,7 +620,13 @@ function updateVariant(variant: VariantId) {
 
 function PrototypeSwitcher({ current, onChange }: { current: VariantId; onChange: (variant: VariantId) => void }) {
   const index = variants.findIndex((variant) => variant.id === current)
-  const cycle = (direction: -1 | 1) => onChange(variants[(index + direction + variants.length) % variants.length].id)
+  const currentLabel = allVariants.find((variant) => variant.id === current)?.label ?? current
+  const cycle = (direction: -1 | 1) => {
+    const nextIndex = index < 0
+      ? (direction > 0 ? 0 : variants.length - 1)
+      : (index + direction + variants.length) % variants.length
+    onChange(variants[nextIndex].id)
+  }
 
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
@@ -432,13 +642,16 @@ function PrototypeSwitcher({ current, onChange }: { current: VariantId; onChange
   return (
     <div className="trp-switcher" role="group" aria-label="Taxonomy prototype variants">
       <button aria-label="Previous prototype variant" onClick={() => cycle(-1)} type="button">←</button>
-      <span><small>PROTOTYPE</small>{variants[index].label}</span>
+      <span><small>{index < 0 ? 'PREVIOUS PROTOTYPE' : 'PROTOTYPE'}</small>{currentLabel}</span>
       <button aria-label="Next prototype variant" onClick={() => cycle(1)} type="button">→</button>
     </div>
   )
 }
 
 function Variant({ current }: { current: VariantId }) {
+  if (current === 'typed') return <TypedTransformationVariant />
+  if (current === 'grammar') return <ProtocolGrammarVariant />
+  if (current === 'compatibility') return <CompatibilityMatrixVariant />
   if (current === 'graph') return <GraphVariant />
   if (current === 'stages') return <StagesVariant />
   if (current === 'matrix') return <MatrixVariant />
