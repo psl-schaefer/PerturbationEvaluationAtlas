@@ -564,10 +564,46 @@ function TransformationRow({ row }: { row: TransformationRowDefinition }) {
   )
 }
 
-function TransformationRows({ layout = transformationLayout }: { layout?: string[] }) {
+function ManyToManyConnectors({ markerId }: { markerId: string }) {
+  return (
+    <svg className="trp-normalization-connectors" viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <marker id={markerId} markerHeight="5" markerWidth="5" orient="auto" refX="4" refY="2.5">
+          <path d="M0,0 L5,2.5 L0,5 Z" />
+        </marker>
+      </defs>
+      <path d="M0 22 C13 22 27 22 40 22" markerEnd={`url(#${markerId})`} />
+      <path d="M0 28 C13 28 27 72 40 72" markerEnd={`url(#${markerId})`} />
+      <path d="M0 72 C13 72 27 28 40 28" markerEnd={`url(#${markerId})`} />
+      <path d="M0 78 C13 78 27 78 40 78" markerEnd={`url(#${markerId})`} />
+    </svg>
+  )
+}
+
+function NormalizationNetwork() {
+  const formats = ['Single-cell distribution', 'Pseudobulk']
+  return (
+    <section className="trp-transformation-group" aria-labelledby="trp-network-normalization-title">
+      <div className="trp-transformation-group-title">
+        <strong id="trp-network-normalization-title">Normalization</strong>
+      </div>
+      <article className="trp-normalization-network-row">
+        <div className="trp-transformation-source">{formats.map((format) => <span key={format}>{format}</span>)}</div>
+        <ManyToManyConnectors markerId="trp-normalization-arrow-left" />
+        <div className="trp-transformation-operations">{normalizationOperations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
+        <ManyToManyConnectors markerId="trp-normalization-arrow-right" />
+        <div className="trp-transformation-outputs">{formats.map((format) => <span key={format}>{format}</span>)}</div>
+      </article>
+    </section>
+  )
+}
+
+function TransformationRows({ layout = transformationLayout, normalizationNetwork = false }: { layout?: string[]; normalizationNetwork?: boolean }) {
   return (
     <div className="trp-transformation-rows">
       {layout.map((item) => {
+        if (item === 'Normalization' && normalizationNetwork) return <NormalizationNetwork key={item} />
+
         if (transformationOperationGroups.includes(item)) {
           const groupId = `trp-operation-group-${item.toLowerCase().replaceAll(' ', '-')}`
           return (
@@ -790,7 +826,7 @@ function StackedProtocolVariant() {
         <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
           <h3 className="sr-only" id="trp-stacked-transformations-title">How operations transform representations</h3>
           <div className="trp-typed-headings" aria-hidden="true"><span>Starting format</span><span>Atomic operation</span><span>Resulting format or state</span></div>
-          <TransformationRows />
+          <TransformationRows normalizationNetwork />
         </section>
       </div>
 
