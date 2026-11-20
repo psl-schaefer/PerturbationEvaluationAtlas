@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { MarkdownContent, PageContainer } from './content'
 import { ontologyNodes, pageMarkdown, type OntologyNode } from './contentData'
-import { EvaluationTaxonomy } from './EvaluationTaxonomy'
+import { TaxonomyRelationshipsPrototype } from './TaxonomyRelationshipsPrototype'
 
 const CATEGORY_ORDER = ['Representation', 'Metrics', 'Cross-perturbation', 'Reporting']
 
@@ -52,8 +52,8 @@ export function FrameworkPage({ slug }: { slug?: string }) {
   }
   return (
     <PageContainer className="framework-page">
-      <header className="framework-taxonomy-header"><p className="page-kicker">Evaluation Framework</p><h1>Evaluation protocol taxonomy</h1><p>Representation choices produce different evaluation objects, which determine compatible metric families.</p></header>
-      <EvaluationTaxonomy />
+      <header className="framework-taxonomy-header"><h1>Evaluation protocol taxonomy</h1></header>
+      <TaxonomyRelationshipsPrototype />
       <FrameworkTree />
     </PageContainer>
   )
