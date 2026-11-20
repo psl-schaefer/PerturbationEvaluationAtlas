@@ -280,15 +280,6 @@ const stageRoutes: StageRoute[] = [
     metricIds: ['centroid'],
   },
   {
-    id: 'composition-direct',
-    source: 'Single-cell distribution',
-    sourceDetail: 'Cell-level response',
-    transition: 'Population summarization',
-    transitionHref: '#/framework/population-summarization',
-    evaluated: 'Composition vector',
-    metricIds: ['composition'],
-  },
-  {
     id: 'reference-centered',
     source: 'Single-cell distribution or aggregate profile',
     sourceDetail: 'Either representation',
@@ -305,6 +296,15 @@ const stageRoutes: StageRoute[] = [
     transitionHref: '#/framework/effect-isolation',
     evaluated: 'Differential-expression summary',
     metricIds: ['de'],
+  },
+  {
+    id: 'composition-direct',
+    source: 'Single-cell distribution',
+    sourceDetail: 'Cell-level response',
+    transition: 'Population summarization',
+    transitionHref: '#/framework/population-summarization',
+    evaluated: 'Composition vector',
+    metricIds: ['composition'],
   },
 ]
 
@@ -357,7 +357,7 @@ function StagesVariant() {
               <path d="M 0 0 L 5 2.5 L 0 5 Z" />
             </marker>
           </defs>
-          <path d="M 42 30 H 44 V 70 H 42" markerEnd="url(#trp-stage-arrowhead)" />
+          <path d="M 42 30 H 44 V 50 H 42" markerEnd="url(#trp-stage-arrowhead)" />
         </svg>
         {stageRoutes.map((route) => (
           <article className="trp-stage-route" key={route.id}>
