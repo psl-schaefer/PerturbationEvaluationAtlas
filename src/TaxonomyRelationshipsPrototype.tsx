@@ -861,14 +861,15 @@ function StackedProtocolVariant({ groupTreatment = 'baseline' }: { groupTreatmen
       <h2 className="sr-only" id="trp-stacked-title">Stacked protocol grammar</h2>
       <div className="trp-stacked-column trp-stacked-operations-column">
         <section className="trp-grammar-rule trp-stacked-rule" aria-label="Inputs and atomic operations">
-          <div><strong>Inputs</strong><span>Observed perturbed and control cells; model predictions</span></div>
+          <div><strong>Input</strong><span>Observed perturbed and control cells; model predictions</span></div>
           <RouteArrow />
           <div className="trp-grammar-operations"><strong>Atomic operations</strong></div>
+          <RouteArrow />
+          <div><strong>Output</strong><span>Transformed observed and predicted forms</span></div>
         </section>
 
         <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
           <h3 className="sr-only" id="trp-stacked-transformations-title">How operations transform representations</h3>
-          <div className="trp-typed-headings trp-relationship-headings" aria-hidden="true"><span>Starting format</span><span>Atomic operation</span><span>Resulting format or state</span></div>
           <TransformationRows contrastingNetwork normalizationNetwork showArrows />
         </section>
       </div>
@@ -898,9 +899,11 @@ function FormatPreservingVariant() {
       <h2 className="sr-only" id="trp-preserving-title">Format-preserving operation grammar</h2>
       <div className="trp-stacked-column trp-stacked-operations-column">
         <section className="trp-grammar-rule trp-stacked-rule" aria-label="Inputs and atomic operations">
-          <div><strong>Inputs</strong><span>Observed perturbed and control cells; model predictions</span></div>
+          <div><strong>Input</strong><span>Observed perturbed and control cells; model predictions</span></div>
           <RouteArrow />
           <div className="trp-grammar-operations"><strong>Atomic operations</strong><nav>{coreOperations.map((operation) => <a href={operation.href} key={operation.id}>{operation.shortLabel}</a>)}</nav></div>
+          <RouteArrow />
+          <div><strong>Output</strong><span>Transformed observed and predicted forms</span></div>
         </section>
 
         <FormatPreservingOperations />
@@ -937,9 +940,11 @@ function FormatPreservingArrowVariant() {
       <h2 className="sr-only" id="trp-preserving-arrows-title">Return-arrow operation grammar</h2>
       <div className="trp-stacked-column trp-stacked-operations-column">
         <section className="trp-grammar-rule trp-stacked-rule" aria-label="Inputs and atomic operations">
-          <div><strong>Inputs</strong><span>Observed perturbed and control cells; model predictions</span></div>
+          <div><strong>Input</strong><span>Observed perturbed and control cells; model predictions</span></div>
           <RouteArrow />
           <div className="trp-grammar-operations"><strong>Atomic operations</strong><nav>{coreOperations.map((operation) => <a href={operation.href} key={operation.id}>{operation.shortLabel}</a>)}</nav></div>
+          <RouteArrow />
+          <div><strong>Output</strong><span>Transformed observed and predicted forms</span></div>
         </section>
 
         <FormatPreservingArrowRows />
