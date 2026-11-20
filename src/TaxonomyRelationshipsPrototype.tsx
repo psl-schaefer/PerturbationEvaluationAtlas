@@ -566,11 +566,12 @@ function TransformationRow({ row, showArrows = false }: { row: TransformationRow
   )
 }
 
-function RelationshipConnectors({ fromCount, markerId, toCount }: { fromCount: number; markerId: string; toCount: number }) {
+function RelationshipConnectors({ edges, fromCount, markerId, toCount }: { edges?: Array<[number, number]>; fromCount: number; markerId: string; toCount: number }) {
   const centers = (count: number) => Array.from({ length: count }, (_, index) => ((index + .5) / count) * 100)
   const fromCenters = centers(fromCount)
   const toCenters = centers(toCount)
   const height = Math.max(fromCount, toCount) > 1 ? 48 : 21
+  const relationships = edges ?? fromCenters.flatMap((_, fromIndex) => toCenters.map((__, toIndex) => [fromIndex, toIndex] as [number, number]))
 
   return (
     <svg className="trp-relationship-connectors" style={{ height }} viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true">
@@ -579,13 +580,15 @@ function RelationshipConnectors({ fromCount, markerId, toCount }: { fromCount: n
           <path d="M0,0 L8,4 L0,8 Z" />
         </marker>
       </defs>
-      {fromCenters.flatMap((fromCenter, fromIndex) => toCenters.map((toCenter, toIndex) => {
+      {relationships.map(([fromIndex, toIndex]) => {
+        const fromCenter = fromCenters[fromIndex]
+        const toCenter = toCenters[toIndex]
         const startOffset = toCount > 1 ? (toIndex - (toCount - 1) / 2) * 8 : 0
         const endOffset = fromCount > 1 ? (fromIndex - (fromCount - 1) / 2) * 8 : 0
         const start = fromCenter + startOffset
         const end = toCenter + endOffset
         return <path d={`M0 ${start} C13 ${start} 27 ${end} 40 ${end}`} key={`${fromIndex}-${toIndex}`} markerEnd={`url(#${markerId})`} />
-      }))}
+      })}
     </svg>
   )
 }
@@ -608,11 +611,31 @@ function NormalizationNetwork() {
   )
 }
 
-function TransformationRows({ layout = transformationLayout, normalizationNetwork = false, showArrows = false }: { layout?: string[]; normalizationNetwork?: boolean; showArrows?: boolean }) {
+function ContrastingNetwork() {
+  const sources = ['Single-cell distribution', 'Pseudobulk']
+  const outputs = ['Pseudobulk', 'Differential-expression statistics']
+  return (
+    <section className="trp-transformation-group" aria-labelledby="trp-network-contrasting-title">
+      <div className="trp-transformation-group-title">
+        <strong id="trp-network-contrasting-title">Contrasting</strong>
+      </div>
+      <article className="trp-normalization-network-row">
+        <div className="trp-transformation-source">{sources.map((source) => <span key={source}>{source}</span>)}</div>
+        <RelationshipConnectors edges={[[0, 0], [0, 1], [1, 0]]} fromCount={sources.length} markerId="trp-contrasting-arrow-left" toCount={contrastingOperations.length} />
+        <div className="trp-transformation-operations">{contrastingOperations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
+        <RelationshipConnectors edges={[[0, 0], [1, 1]]} fromCount={contrastingOperations.length} markerId="trp-contrasting-arrow-right" toCount={outputs.length} />
+        <div className="trp-transformation-outputs">{outputs.map((output) => <span key={output}>{output}</span>)}</div>
+      </article>
+    </section>
+  )
+}
+
+function TransformationRows({ contrastingNetwork = false, layout = transformationLayout, normalizationNetwork = false, showArrows = false }: { contrastingNetwork?: boolean; layout?: string[]; normalizationNetwork?: boolean; showArrows?: boolean }) {
   return (
     <div className="trp-transformation-rows">
       {layout.map((item) => {
         if (item === 'Normalization' && normalizationNetwork) return <NormalizationNetwork key={item} />
+        if (item === 'Contrasting' && contrastingNetwork) return <ContrastingNetwork key={item} />
 
         if (transformationOperationGroups.includes(item)) {
           const groupId = `trp-operation-group-${item.toLowerCase().replaceAll(' ', '-')}`
@@ -836,7 +859,7 @@ function StackedProtocolVariant() {
         <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
           <h3 className="sr-only" id="trp-stacked-transformations-title">How operations transform representations</h3>
           <div className="trp-typed-headings trp-relationship-headings" aria-hidden="true"><span>Starting format</span><span>Atomic operation</span><span>Resulting format or state</span></div>
-          <TransformationRows normalizationNetwork showArrows />
+          <TransformationRows contrastingNetwork normalizationNetwork showArrows />
         </section>
       </div>
 
