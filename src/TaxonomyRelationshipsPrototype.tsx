@@ -648,7 +648,7 @@ function StackedProtocolVariant() {
           <div className="trp-stacked-stage-header" aria-hidden="true">
             <div><small>PAIR</small><strong>Comparison format</strong><span>Matched observed and predicted forms</span></div>
             <RouteArrow />
-            <div><small>COMPARE</small><strong>Compatible metric</strong><span>Produces a score</span></div>
+            <div className="trp-stacked-metric-stage"><small>COMPARE</small><strong>Compatible metric</strong><span>Produces a score</span></div>
           </div>
           <div className="trp-stacked-format-grid">
             {fundamentalComparisonFormats.map((format) => <FormatCompatibility format={format} key={format.id} />)}
