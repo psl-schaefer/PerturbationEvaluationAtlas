@@ -640,6 +640,8 @@ function StackedProtocolVariant() {
         </section>
       </div>
 
+      <div className="trp-stacked-continuation" aria-hidden="true"><RouteArrow /></div>
+
       <div className="trp-stacked-column trp-stacked-comparison-column">
         <section className="trp-stacked-comparison" aria-labelledby="trp-stacked-comparison-title">
           <h3 className="sr-only" id="trp-stacked-comparison-title">Comparison formats and compatible metrics</h3>
