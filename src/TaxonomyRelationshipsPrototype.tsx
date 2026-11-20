@@ -548,15 +548,17 @@ function CoreOperationLink({ operation, compact = false }: { operation: CoreOper
   )
 }
 
-function TransformationRow({ row }: { row: TransformationRowDefinition }) {
+function TransformationRow({ row, showArrows = false }: { row: TransformationRowDefinition; showArrows?: boolean }) {
   return (
-    <article className={`trp-transformation-row${row.sources.length > 1 ? ' trp-transformation-row-stacked-formats' : ''}`}>
+    <article className={`trp-transformation-row${row.sources.length > 1 ? ' trp-transformation-row-stacked-formats' : ''}${showArrows ? ' trp-transformation-row-with-arrows' : ''}`}>
       <div className="trp-transformation-source">
         {row.sources.map((source) => <span key={source}>{source}</span>)}
       </div>
+      {showArrows ? <RelationshipConnectors fromCount={row.sources.length} markerId={`trp-${row.id}-source-arrows`} toCount={row.operations.length} /> : null}
       <div className="trp-transformation-operations">
         {row.operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}
       </div>
+      {showArrows ? <RelationshipConnectors fromCount={row.operations.length} markerId={`trp-${row.id}-output-arrows`} toCount={row.outputs.length} /> : null}
       <div className="trp-transformation-outputs">
         {row.outputs.map((output) => <span key={output}>{output}</span>)}
       </div>
@@ -564,18 +566,26 @@ function TransformationRow({ row }: { row: TransformationRowDefinition }) {
   )
 }
 
-function ManyToManyConnectors({ markerId }: { markerId: string }) {
+function RelationshipConnectors({ fromCount, markerId, toCount }: { fromCount: number; markerId: string; toCount: number }) {
+  const centers = (count: number) => Array.from({ length: count }, (_, index) => ((index + .5) / count) * 100)
+  const fromCenters = centers(fromCount)
+  const toCenters = centers(toCount)
+  const height = Math.max(fromCount, toCount) > 1 ? 58 : 23
+
   return (
-    <svg className="trp-normalization-connectors" viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true">
+    <svg className="trp-relationship-connectors" style={{ height }} viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true">
       <defs>
         <marker id={markerId} markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="8" orient="auto" refX="7.5" refY="4" viewBox="0 0 8 8">
           <path d="M0,0 L8,4 L0,8 Z" />
         </marker>
       </defs>
-      <path d="M0 18 C13 18 27 18 40 18" markerEnd={`url(#${markerId})`} />
-      <path d="M0 34 C13 34 27 66 40 66" markerEnd={`url(#${markerId})`} />
-      <path d="M0 66 C13 66 27 34 40 34" markerEnd={`url(#${markerId})`} />
-      <path d="M0 82 C13 82 27 82 40 82" markerEnd={`url(#${markerId})`} />
+      {fromCenters.flatMap((fromCenter, fromIndex) => toCenters.map((toCenter, toIndex) => {
+        const startOffset = toCount > 1 ? (toIndex - (toCount - 1) / 2) * 8 : 0
+        const endOffset = fromCount > 1 ? (fromIndex - (fromCount - 1) / 2) * 8 : 0
+        const start = fromCenter + startOffset
+        const end = toCenter + endOffset
+        return <path d={`M0 ${start} C13 ${start} 27 ${end} 40 ${end}`} key={`${fromIndex}-${toIndex}`} markerEnd={`url(#${markerId})`} />
+      }))}
     </svg>
   )
 }
@@ -589,16 +599,16 @@ function NormalizationNetwork() {
       </div>
       <article className="trp-normalization-network-row">
         <div className="trp-transformation-source">{formats.map((format) => <span key={format}>{format}</span>)}</div>
-        <ManyToManyConnectors markerId="trp-normalization-arrow-left" />
+        <RelationshipConnectors fromCount={formats.length} markerId="trp-normalization-arrow-left" toCount={normalizationOperations.length} />
         <div className="trp-transformation-operations">{normalizationOperations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
-        <ManyToManyConnectors markerId="trp-normalization-arrow-right" />
+        <RelationshipConnectors fromCount={normalizationOperations.length} markerId="trp-normalization-arrow-right" toCount={formats.length} />
         <div className="trp-transformation-outputs">{formats.map((format) => <span key={format}>{format}</span>)}</div>
       </article>
     </section>
   )
 }
 
-function TransformationRows({ layout = transformationLayout, normalizationNetwork = false }: { layout?: string[]; normalizationNetwork?: boolean }) {
+function TransformationRows({ layout = transformationLayout, normalizationNetwork = false, showArrows = false }: { layout?: string[]; normalizationNetwork?: boolean; showArrows?: boolean }) {
   return (
     <div className="trp-transformation-rows">
       {layout.map((item) => {
@@ -612,14 +622,14 @@ function TransformationRows({ layout = transformationLayout, normalizationNetwor
                 <strong id={groupId}>{item}</strong>
               </div>
               <div className="trp-transformation-group-rows">
-                {transformationRows.filter((row) => row.operationGroup === item).map((row) => <TransformationRow key={row.id} row={row} />)}
+                {transformationRows.filter((row) => row.operationGroup === item).map((row) => <TransformationRow key={row.id} row={row} showArrows={showArrows} />)}
               </div>
             </section>
           )
         }
 
         const row = transformationRows.find((candidate) => candidate.id === item)
-        return row ? <TransformationRow key={row.id} row={row} /> : null
+        return row ? <TransformationRow key={row.id} row={row} showArrows={showArrows} /> : null
       })}
     </div>
   )
@@ -825,8 +835,8 @@ function StackedProtocolVariant() {
 
         <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
           <h3 className="sr-only" id="trp-stacked-transformations-title">How operations transform representations</h3>
-          <div className="trp-typed-headings" aria-hidden="true"><span>Starting format</span><span>Atomic operation</span><span>Resulting format or state</span></div>
-          <TransformationRows normalizationNetwork />
+          <div className="trp-typed-headings trp-relationship-headings" aria-hidden="true"><span>Starting format</span><span>Atomic operation</span><span>Resulting format or state</span></div>
+          <TransformationRows normalizationNetwork showArrows />
         </section>
       </div>
 
