@@ -60,6 +60,11 @@ const coreOperations: CoreOperation[] = [
   { id: 'feature-transformation', label: 'Feature-space transformation', shortLabel: 'Transform feature space', description: 'Map genes to categorical, latent, or program-level features.', href: '#/framework/embedding' },
 ]
 
+const normalizationOperations: CoreOperation[] = [
+  { id: 'library-size-scaling', label: 'Library size scaling', shortLabel: 'Scale library size', description: 'Rescale profiles by their total library size.', href: '#/framework/normalization' },
+  { id: 'variance-stabilizing-transformation', label: 'Variance stabilizing transformation', shortLabel: 'Stabilize variance', description: 'Transform values to reduce mean-dependent variance.', href: '#/framework/normalization' },
+]
+
 const contrastingOperations: CoreOperation[] = [
   { id: 'reference-centering', label: 'Reference centering', shortLabel: 'Center on reference', description: 'Express an aggregate response relative to a reference.', href: '#/framework/effect-isolation' },
   { id: 'differential-expression-analysis', label: 'Differential expression analysis', shortLabel: 'Analyze differential expression', description: 'Test each feature against a reference population.', href: '#/framework/effect-isolation' },
@@ -112,9 +117,17 @@ interface TransformationRowDefinition {
 
 const transformationRows: TransformationRowDefinition[] = [
   {
-    id: 'normalization',
+    id: 'library-size-scaling',
+    operationGroup: 'Normalization',
     sources: ['Single-cell distribution', 'Pseudobulk'],
-    operations: [coreOperations[0]],
+    operations: [normalizationOperations[0]],
+    outputs: ['Single-cell distribution', 'Pseudobulk'],
+  },
+  {
+    id: 'variance-stabilizing-transformation',
+    operationGroup: 'Normalization',
+    sources: ['Single-cell distribution', 'Pseudobulk'],
+    operations: [normalizationOperations[1]],
     outputs: ['Single-cell distribution', 'Pseudobulk'],
   },
   {
@@ -166,7 +179,8 @@ const transformationRows: TransformationRowDefinition[] = [
   },
 ]
 
-const transformationOperationGroups = ['Contrasting', 'Feature-space transformation']
+const transformationOperationGroups = ['Normalization', 'Contrasting', 'Feature-space transformation']
+const transformationLayout = ['Normalization', 'selection-weighting', 'aggregation', 'Contrasting', 'Feature-space transformation']
 
 const routes: RouteDefinition[] = [
   {
@@ -531,44 +545,43 @@ function CoreOperationLink({ operation, compact = false }: { operation: CoreOper
   )
 }
 
-function representationBoxClass(label: string) {
-  return label === 'Single-cell distribution' || label === 'Pseudobulk'
-    ? 'trp-transformation-format-compact'
-    : undefined
-}
-
 function TransformationRow({ row }: { row: TransformationRowDefinition }) {
   return (
     <article className={`trp-transformation-row${row.sources.length > 1 ? ' trp-transformation-row-stacked-formats' : ''}`}>
       <div className="trp-transformation-source">
-        {row.sources.map((source) => <span className={representationBoxClass(source)} key={source}>{source}</span>)}
+        {row.sources.map((source) => <span key={source}>{source}</span>)}
       </div>
       <div className="trp-transformation-operations">
         {row.operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}
       </div>
       <div className="trp-transformation-outputs">
-        {row.outputs.map((output) => <span className={representationBoxClass(output)} key={output}>{output}</span>)}
+        {row.outputs.map((output) => <span key={output}>{output}</span>)}
       </div>
     </article>
   )
 }
 
 function TransformationRows() {
-  const standaloneRows = transformationRows.filter((row) => !row.operationGroup)
-
   return (
     <div className="trp-transformation-rows">
-      {standaloneRows.map((row) => <TransformationRow key={row.id} row={row} />)}
-      {transformationOperationGroups.map((group) => (
-        <section className="trp-transformation-group" key={group} aria-labelledby={`trp-operation-group-${group.toLowerCase().replaceAll(' ', '-')}`}>
-          <div className="trp-transformation-group-title">
-            <strong id={`trp-operation-group-${group.toLowerCase().replaceAll(' ', '-')}`}>{group}</strong>
-          </div>
-          <div className="trp-transformation-group-rows">
-            {transformationRows.filter((row) => row.operationGroup === group).map((row) => <TransformationRow key={row.id} row={row} />)}
-          </div>
-        </section>
-      ))}
+      {transformationLayout.map((item) => {
+        if (transformationOperationGroups.includes(item)) {
+          const groupId = `trp-operation-group-${item.toLowerCase().replaceAll(' ', '-')}`
+          return (
+            <section className="trp-transformation-group" key={item} aria-labelledby={groupId}>
+              <div className="trp-transformation-group-title">
+                <strong id={groupId}>{item}</strong>
+              </div>
+              <div className="trp-transformation-group-rows">
+                {transformationRows.filter((row) => row.operationGroup === item).map((row) => <TransformationRow key={row.id} row={row} />)}
+              </div>
+            </section>
+          )
+        }
+
+        const row = transformationRows.find((candidate) => candidate.id === item)
+        return row ? <TransformationRow key={row.id} row={row} /> : null
+      })}
     </div>
   )
 }
