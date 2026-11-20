@@ -93,10 +93,16 @@ const fundamentalComparisonFormats = comparisonFormats.slice(0, 4)
 
 const transformationRows = [
   {
-    id: 'format-preserving',
+    id: 'normalization',
     source: 'Any compatible representation',
-    operations: [coreOperations[0], coreOperations[3]],
-    outputs: ['Same format, rescaled', 'Same format, selected / weighted'],
+    operations: [coreOperations[0]],
+    outputs: ['Same format, rescaled'],
+  },
+  {
+    id: 'selection-weighting',
+    source: 'Any compatible representation',
+    operations: [coreOperations[3]],
+    outputs: ['Same format, selected / weighted'],
   },
   {
     id: 'aggregation',
