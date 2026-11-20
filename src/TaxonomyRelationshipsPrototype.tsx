@@ -857,7 +857,9 @@ function FormatCompatibility({ format, compact = false }: { format: ComparisonFo
         <strong>{format.label}</strong>
         <span>{format.source}</span>
       </div>
-      <RouteArrow dependent={format.conditional} />
+      {format.id === 'single-cell-format'
+        ? <RelationshipConnectors fromCount={1} markerId="trp-single-cell-metric-arrows" toCount={format.metricIds.length} />
+        : <RouteArrow dependent={format.conditional} />}
       <div className="trp-format-metrics">
         {format.metricIds.map((metricId) => <MetricNode compact dependent={format.conditional} key={metricId} metricId={metricId} />)}
       </div>
