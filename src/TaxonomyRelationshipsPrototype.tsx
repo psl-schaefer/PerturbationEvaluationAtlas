@@ -570,7 +570,7 @@ function RelationshipConnectors({ fromCount, markerId, toCount }: { fromCount: n
   const centers = (count: number) => Array.from({ length: count }, (_, index) => ((index + .5) / count) * 100)
   const fromCenters = centers(fromCount)
   const toCenters = centers(toCount)
-  const height = Math.max(fromCount, toCount) > 1 ? 58 : 23
+  const height = Math.max(fromCount, toCount) > 1 ? 48 : 21
 
   return (
     <svg className="trp-relationship-connectors" style={{ height }} viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true">
