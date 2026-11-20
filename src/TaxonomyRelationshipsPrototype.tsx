@@ -568,14 +568,14 @@ function ManyToManyConnectors({ markerId }: { markerId: string }) {
   return (
     <svg className="trp-normalization-connectors" viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true">
       <defs>
-        <marker id={markerId} markerHeight="5" markerWidth="5" orient="auto" refX="4" refY="2.5">
-          <path d="M0,0 L5,2.5 L0,5 Z" />
+        <marker id={markerId} markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="8" orient="auto" refX="7.5" refY="4" viewBox="0 0 8 8">
+          <path d="M0,0 L8,4 L0,8 Z" />
         </marker>
       </defs>
-      <path d="M0 22 C13 22 27 22 40 22" markerEnd={`url(#${markerId})`} />
-      <path d="M0 28 C13 28 27 72 40 72" markerEnd={`url(#${markerId})`} />
-      <path d="M0 72 C13 72 27 28 40 28" markerEnd={`url(#${markerId})`} />
-      <path d="M0 78 C13 78 27 78 40 78" markerEnd={`url(#${markerId})`} />
+      <path d="M0 18 C13 18 27 18 40 18" markerEnd={`url(#${markerId})`} />
+      <path d="M0 34 C13 34 27 66 40 66" markerEnd={`url(#${markerId})`} />
+      <path d="M0 66 C13 66 27 34 40 34" markerEnd={`url(#${markerId})`} />
+      <path d="M0 82 C13 82 27 82 40 82" markerEnd={`url(#${markerId})`} />
     </svg>
   )
 }
