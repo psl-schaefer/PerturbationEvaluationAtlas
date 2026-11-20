@@ -83,14 +83,14 @@ const contrastingOperations: CoreOperation[] = [
 
 const featureSpaceOperations: CoreOperation[] = [
   { id: 'cell-group-assignment', label: 'Cell-group assignment', shortLabel: 'Assign cell groups', description: 'Map cells to mutually exclusive groups.', href: '#/framework/embedding' },
-  { id: 'embedding', label: 'Embedding', shortLabel: 'Embed', description: 'Map features to latent coordinates.', href: '#/framework/embedding' },
+  { id: 'embedding', label: 'Feature embedding', shortLabel: 'Embed features', description: 'Map features to latent coordinates.', href: '#/framework/embedding' },
   { id: 'enrichment-analysis', label: 'Enrichment analysis', shortLabel: 'Analyze enrichment', description: 'Map features to program or pathway scores.', href: '#/framework/enrichment-analysis' },
 ]
 
 const preparation: TaxonomyLink[] = [
   { id: 'normalization', label: 'Normalization', href: '#/framework/normalization' },
   { id: 'feature-selection', label: 'Feature selection & weighting', href: '#/framework/feature-selection' },
-  { id: 'embedding', label: 'Embedding', href: '#/framework/embedding' },
+  { id: 'embedding', label: 'Feature embedding', href: '#/framework/embedding' },
 ]
 
 const enrichmentAnalysis: TaxonomyLink = {
@@ -112,7 +112,7 @@ const comparisonFormats: ComparisonFormat[] = [
   { id: 'mean-vector-format', label: 'Pseudobulk', source: 'Aggregate expression', metricIds: ['centroid'] },
   { id: 'composition-format', label: 'Composition vector', source: 'Aggregate group proportions', metricIds: ['composition'] },
   { id: 'de-format', label: 'Differential-expression statistics', source: 'Contrast and test', metricIds: ['de'] },
-  { id: 'embedded-format', label: 'Latent-coordinate representation', source: 'Dimensionality reduction / embedding', metricIds: ['centroid', 'marginal', 'joint'], conditional: true },
+  { id: 'embedded-format', label: 'Latent-coordinate representation', source: 'Dimensionality reduction / feature embedding', metricIds: ['centroid', 'marginal', 'joint'], conditional: true },
   { id: 'program-format', label: 'Program / pathway scores', source: 'Enrichment analysis', metricIds: ['centroid', 'marginal', 'joint', 'de'], conditional: true },
 ]
 
