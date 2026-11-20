@@ -531,17 +531,23 @@ function CoreOperationLink({ operation, compact = false }: { operation: CoreOper
   )
 }
 
+function representationBoxClass(label: string) {
+  return label === 'Single-cell distribution' || label === 'Pseudobulk'
+    ? 'trp-transformation-format-compact'
+    : undefined
+}
+
 function TransformationRow({ row }: { row: TransformationRowDefinition }) {
   return (
     <article className={`trp-transformation-row${row.sources.length > 1 ? ' trp-transformation-row-stacked-formats' : ''}`}>
       <div className="trp-transformation-source">
-        {row.sources.map((source) => <span key={source}>{source}</span>)}
+        {row.sources.map((source) => <span className={representationBoxClass(source)} key={source}>{source}</span>)}
       </div>
       <div className="trp-transformation-operations">
         {row.operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}
       </div>
       <div className="trp-transformation-outputs">
-        {row.outputs.map((output) => <span key={output}>{output}</span>)}
+        {row.outputs.map((output) => <span className={representationBoxClass(output)} key={output}>{output}</span>)}
       </div>
     </article>
   )
