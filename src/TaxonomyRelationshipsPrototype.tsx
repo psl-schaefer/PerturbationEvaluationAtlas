@@ -94,15 +94,15 @@ const fundamentalComparisonFormats = comparisonFormats.slice(0, 4)
 const transformationRows = [
   {
     id: 'normalization',
-    source: 'Any compatible representation',
+    source: 'Single-cell distribution / pseudobulk',
     operations: [coreOperations[0]],
-    outputs: ['Same format, rescaled'],
+    outputs: ['Single-cell distribution', 'Pseudobulk'],
   },
   {
     id: 'selection-weighting',
-    source: 'Any compatible representation',
+    source: 'Single-cell distribution / pseudobulk',
     operations: [coreOperations[3]],
-    outputs: ['Same format, selected / weighted'],
+    outputs: ['Single-cell distribution', 'Pseudobulk'],
   },
   {
     id: 'aggregation',
