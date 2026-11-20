@@ -83,7 +83,7 @@ const routes: RouteDefinition[] = [
   },
   {
     id: 'de',
-    operation: 'Differential-expression analysis',
+    operation: 'Differential expression testing',
     operationHref: '#/framework/effect-isolation',
     operationDetail: 'Perturbation-effect isolation',
     object: 'Differential-expression summary',
@@ -208,7 +208,7 @@ function ColumnsVariant() {
 const graphGroups: Array<{ operationRoute: RouteDefinition; routes: RouteDefinition[] }> = [
   { operationRoute: routes[0], routes: [routes[0]] },
   { operationRoute: { ...routes[1], operationDetail: 'Global, group, or composition summary' }, routes: [routes[1], routes[2]] },
-  { operationRoute: { ...routes[3], operation: 'Perturbation-effect isolation', operationDetail: 'Reference centering or DE analysis' }, routes: [routes[3], routes[4]] },
+  { operationRoute: { ...routes[3], operation: 'Perturbation-effect isolation', operationDetail: 'Reference centering or differential expression testing' }, routes: [routes[3], routes[4]] },
 ]
 
 function GraphVariant() {
@@ -301,7 +301,7 @@ const stageRoutes: StageRoute[] = [
     id: 'de-testing',
     source: 'Single-cell distribution or aggregate profile',
     sourceDetail: 'Cell-level or pseudobulk comparison',
-    transition: 'DE testing',
+    transition: 'Differential expression testing',
     transitionHref: '#/framework/effect-isolation',
     evaluated: 'Differential-expression summary',
     metricIds: ['de'],
