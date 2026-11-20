@@ -93,7 +93,7 @@ const metrics: Record<string, TaxonomyLink> = {
 
 const comparisonFormats: ComparisonFormat[] = [
   { id: 'single-cell-format', label: 'Single-cell distribution', source: 'Retain cells', metricIds: ['marginal', 'joint'] },
-  { id: 'mean-vector-format', label: 'Mean expression vector', source: 'Aggregate expression', metricIds: ['centroid'] },
+  { id: 'mean-vector-format', label: 'Pseudobulk', source: 'Aggregate expression', metricIds: ['centroid'] },
   { id: 'composition-format', label: 'Composition vector', source: 'Aggregate group proportions', metricIds: ['composition'] },
   { id: 'de-format', label: 'Differential-expression statistics', source: 'Contrast and test', metricIds: ['de'] },
   { id: 'embedded-format', label: 'Latent-coordinate representation', source: 'Dimensionality reduction / embedding', metricIds: ['centroid', 'marginal', 'joint'], conditional: true },
@@ -127,7 +127,7 @@ const transformationRows: TransformationRowDefinition[] = [
     id: 'aggregation',
     sources: ['Single-cell distribution'],
     operations: [coreOperations[1]],
-    outputs: ['Mean expression vector', 'Composition vector'],
+    outputs: ['Pseudobulk', 'Composition vector'],
   },
   {
     id: 'reference-centering',
@@ -148,21 +148,21 @@ const transformationRows: TransformationRowDefinition[] = [
     operationGroup: 'Feature-space transformation',
     sources: ['Single-cell distribution'],
     operations: [featureSpaceOperations[0]],
-    outputs: ['Cell-group assignments'],
+    outputs: ['Single-cell distribution'],
   },
   {
     id: 'embedding',
     operationGroup: 'Feature-space transformation',
     sources: ['Single-cell distribution', 'Pseudobulk'],
     operations: [featureSpaceOperations[1]],
-    outputs: ['Latent coordinates'],
+    outputs: ['Single-cell distribution', 'Pseudobulk'],
   },
   {
     id: 'enrichment-analysis',
     operationGroup: 'Feature-space transformation',
     sources: ['Single-cell distribution', 'Pseudobulk'],
     operations: [featureSpaceOperations[2]],
-    outputs: ['Program / pathway scores'],
+    outputs: ['Single-cell distribution', 'Pseudobulk'],
   },
 ]
 
@@ -181,7 +181,7 @@ const routes: RouteDefinition[] = [
     operation: 'Population summarization',
     operationHref: '#/framework/population-summarization',
     operationDetail: 'Global or group summary',
-    object: 'Mean expression vector',
+    object: 'Pseudobulk',
     metricIds: ['centroid'],
   },
   {
@@ -395,7 +395,7 @@ const stageRoutes: StageRoute[] = [
     sourceDetail: 'Cell-level response',
     transition: 'Population summarization',
     transitionHref: '#/framework/population-summarization',
-    evaluated: 'Mean expression vector',
+    evaluated: 'Pseudobulk',
     metricIds: ['centroid'],
   },
   {
@@ -609,8 +609,8 @@ function TypedTransformationVariant() {
 }
 
 const protocolExamples = [
-  { label: 'Normalize, then aggregate', steps: ['Cells', 'Normalization', 'Aggregation', 'Mean expression vector', 'Centroid metric'] },
-  { label: 'Aggregate, then normalize', steps: ['Cells', 'Aggregation', 'Normalization', 'Mean expression vector', 'Centroid metric'] },
+  { label: 'Normalize, then aggregate', steps: ['Cells', 'Normalization', 'Aggregation', 'Pseudobulk', 'Centroid metric'] },
+  { label: 'Aggregate, then normalize', steps: ['Cells', 'Aggregation', 'Normalization', 'Pseudobulk', 'Centroid metric'] },
   { label: 'Contrast and test', steps: ['Perturbed + control cells', 'Contrasting', 'Differential-expression statistics', 'DE metric'] },
 ]
 
