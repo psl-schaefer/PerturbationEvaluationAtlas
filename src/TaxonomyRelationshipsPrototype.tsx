@@ -71,6 +71,11 @@ const normalizationOperations: CoreOperation[] = [
   { id: 'variance-stabilizing-transformation', label: 'Variance stabilizing transformation', shortLabel: 'Stabilize variance', description: 'Transform values to reduce mean-dependent variance.', href: '#/framework/normalization' },
 ]
 
+const aggregationOperations: CoreOperation[] = [
+  { id: 'composition-summarization', label: 'Composition summarization', shortLabel: 'Summarize composition', description: 'Calculate cell-group proportions.', href: '#/framework/population-summarization' },
+  { id: 'expression-aggregation', label: 'Expression aggregation (sum / mean)', shortLabel: 'Aggregate expression', description: 'Sum or average expression across cells.', href: '#/framework/population-summarization' },
+]
+
 const contrastingOperations: CoreOperation[] = [
   { id: 'reference-centering', label: 'Reference centering', shortLabel: 'Center on reference', description: 'Express an aggregate response relative to a reference.', href: '#/framework/effect-isolation' },
   { id: 'differential-expression-analysis', label: 'Differential expression analysis', shortLabel: 'Analyze differential expression', description: 'Test each feature against a reference population.', href: '#/framework/effect-isolation' },
@@ -621,6 +626,24 @@ function NormalizationNetwork() {
   )
 }
 
+function AggregationNetwork() {
+  const outputs = ['Composition vector', 'Pseudobulk']
+  return (
+    <section className="trp-transformation-group" aria-labelledby="trp-network-aggregation-title">
+      <div className="trp-transformation-group-title">
+        <a href="#/framework/population-summarization" id="trp-network-aggregation-title">Aggregation</a>
+      </div>
+      <article className="trp-normalization-network-row">
+        <div className="trp-transformation-source"><span>Single-cell distribution</span></div>
+        <RelationshipConnectors fromCount={1} markerId="trp-aggregation-arrow-left" toCount={aggregationOperations.length} />
+        <div className="trp-transformation-operations">{aggregationOperations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
+        <RelationshipConnectors edges={[[0, 0], [1, 1]]} fromCount={aggregationOperations.length} markerId="trp-aggregation-arrow-right" toCount={outputs.length} />
+        <div className="trp-transformation-outputs">{outputs.map((output) => <span key={output}>{output}</span>)}</div>
+      </article>
+    </section>
+  )
+}
+
 function ContrastingNetwork() {
   const sources = ['Single-cell distribution', 'Pseudobulk']
   const operations = [contrastingOperations[1], contrastingOperations[0]]
@@ -641,6 +664,37 @@ function ContrastingNetwork() {
   )
 }
 
+function FeatureSpaceConnectors({ direction }: { direction: 'into-operations' | 'to-outputs' }) {
+  const markerId = `trp-feature-space-${direction}`
+  const paths = direction === 'into-operations'
+    ? [
+        'M0 20 C18 20 34 16.7 60 16.7',
+        'M0 30 C12 30 12 62 24 62',
+        'M0 75 C12 75 12 62 24 62',
+        'M24 62 C35 62 35 50 60 50',
+        'M24 62 C35 62 35 83.3 60 83.3',
+      ]
+    : [
+        'M0 16.7 C24 16.7 42 20 60 20',
+        'M0 50 C18 50 18 62 30 62',
+        'M0 83.3 C18 83.3 18 62 30 62',
+        'M30 62 C42 62 42 30 60 30',
+        'M30 62 C42 62 42 75 60 75',
+      ]
+  const arrowPaths = new Set([0, 3, 4])
+
+  return (
+    <svg className="trp-relationship-connectors" style={{ height: 83 }} viewBox="0 0 60 100" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <marker id={markerId} markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="8" orient="auto" refX="7.5" refY="4" viewBox="0 0 8 8">
+          <path d="M0,0 L8,4 L0,8 Z" />
+        </marker>
+      </defs>
+      {paths.map((path, index) => <path d={path} key={path} markerEnd={arrowPaths.has(index) ? `url(#${markerId})` : undefined} />)}
+    </svg>
+  )
+}
+
 function FeatureSpaceNetwork() {
   const formats = ['Single-cell distribution', 'Pseudobulk']
   return (
@@ -650,20 +704,21 @@ function FeatureSpaceNetwork() {
       </div>
       <article className="trp-normalization-network-row">
         <div className="trp-transformation-source">{formats.map((format) => <span key={format}>{format}</span>)}</div>
-        <RelationshipConnectors edges={[[0, 0], [0, 1], [0, 2], [1, 1], [1, 2]]} fromCount={formats.length} markerId="trp-feature-space-arrow-left" toCount={featureSpaceOperations.length} />
+        <FeatureSpaceConnectors direction="into-operations" />
         <div className="trp-transformation-operations">{featureSpaceOperations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
-        <RelationshipConnectors edges={[[0, 0], [1, 0], [1, 1], [2, 0], [2, 1]]} fromCount={featureSpaceOperations.length} markerId="trp-feature-space-arrow-right" toCount={formats.length} />
+        <FeatureSpaceConnectors direction="to-outputs" />
         <div className="trp-transformation-outputs">{formats.map((format) => <span key={format}>{format}</span>)}</div>
       </article>
     </section>
   )
 }
 
-function TransformationRows({ contrastingNetwork = false, featureSpaceNetwork = false, layout = transformationLayout, normalizationNetwork = false, showArrows = false }: { contrastingNetwork?: boolean; featureSpaceNetwork?: boolean; layout?: string[]; normalizationNetwork?: boolean; showArrows?: boolean }) {
+function TransformationRows({ aggregationNetwork = false, contrastingNetwork = false, featureSpaceNetwork = false, layout = transformationLayout, normalizationNetwork = false, showArrows = false }: { aggregationNetwork?: boolean; contrastingNetwork?: boolean; featureSpaceNetwork?: boolean; layout?: string[]; normalizationNetwork?: boolean; showArrows?: boolean }) {
   return (
     <div className="trp-transformation-rows">
       {layout.map((item) => {
         if (item === 'Normalization' && normalizationNetwork) return <NormalizationNetwork key={item} />
+        if (item === 'aggregation' && aggregationNetwork) return <AggregationNetwork key={item} />
         if (item === 'Contrasting' && contrastingNetwork) return <ContrastingNetwork key={item} />
         if (item === 'Feature-space transformation' && featureSpaceNetwork) return <FeatureSpaceNetwork key={item} />
 
@@ -890,7 +945,7 @@ function StackedProtocolVariant({ groupTreatment = 'baseline' }: { groupTreatmen
 
         <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
           <h3 className="sr-only" id="trp-stacked-transformations-title">How operations transform representations</h3>
-          <TransformationRows contrastingNetwork featureSpaceNetwork normalizationNetwork showArrows />
+          <TransformationRows aggregationNetwork contrastingNetwork featureSpaceNetwork normalizationNetwork showArrows />
         </section>
       </div>
 
