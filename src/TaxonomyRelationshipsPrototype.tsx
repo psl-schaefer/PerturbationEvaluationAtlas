@@ -152,9 +152,8 @@ function MetricNode({ metricId, dependent = false, compact = false }: { metricId
 
 function InputStage() {
   return (
-    <section className="trp-input" aria-labelledby="trp-input-heading">
+    <section className="trp-input" aria-label="Inputs">
       <p>Inputs</p>
-      <h2 id="trp-input-heading">Observed and predicted responses</h2>
       <div><strong>Observed response</strong><span>Experimental single-cell perturbation data.</span></div>
       <div><strong>Predicted response</strong><span>A model prediction in any supported form.</span></div>
     </section>
