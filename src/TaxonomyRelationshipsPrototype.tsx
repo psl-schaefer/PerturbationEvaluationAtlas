@@ -94,31 +94,31 @@ const fundamentalComparisonFormats = comparisonFormats.slice(0, 4)
 const transformationRows = [
   {
     id: 'normalization',
-    source: 'Single-cell distribution / pseudobulk',
+    sources: ['Single-cell distribution', 'Pseudobulk'],
     operations: [coreOperations[0]],
     outputs: ['Single-cell distribution', 'Pseudobulk'],
   },
   {
     id: 'selection-weighting',
-    source: 'Single-cell distribution / pseudobulk',
+    sources: ['Single-cell distribution', 'Pseudobulk'],
     operations: [coreOperations[3]],
     outputs: ['Single-cell distribution', 'Pseudobulk'],
   },
   {
     id: 'aggregation',
-    source: 'Single-cell distribution',
+    sources: ['Single-cell distribution'],
     operations: [coreOperations[1]],
     outputs: ['Mean expression vector', 'Composition vector'],
   },
   {
     id: 'contrasting',
-    source: 'Cells or an aggregate vector + reference',
+    sources: ['Cells or an aggregate vector + reference'],
     operations: [coreOperations[2]],
     outputs: ['Same format, control-relative', 'Differential-expression statistics'],
   },
   {
     id: 'feature-transformation',
-    source: 'Any feature-based representation',
+    sources: ['Any feature-based representation'],
     operations: [coreOperations[4]],
     outputs: ['Cell-group assignments', 'Latent coordinates', 'Program / pathway scores'],
   },
@@ -515,8 +515,10 @@ function TypedTransformationVariant() {
       <div className="trp-typed-headings" aria-hidden="true"><span>Starting format</span><span>Operation</span><span>Resulting format or state</span></div>
       <div className="trp-transformation-rows">
         {transformationRows.map((row) => (
-          <article className="trp-transformation-row" key={row.id}>
-            <div className="trp-transformation-source">{row.source}</div>
+          <article className={`trp-transformation-row${row.sources.length > 1 ? ' trp-transformation-row-stacked-formats' : ''}`} key={row.id}>
+            <div className="trp-transformation-source">
+              {row.sources.map((source) => <span key={source}>{source}</span>)}
+            </div>
             <div className="trp-transformation-operations">
               {row.operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}
             </div>
@@ -585,7 +587,7 @@ function CompatibilityMatrixVariant() {
         <div className="trp-compact-map-rows">
           {transformationRows.slice(1).map((row) => (
             <article key={row.id}>
-              <span>{row.source}</span>
+              <span>{row.sources.join(' · ')}</span>
               <div>{row.operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
               <strong>{row.outputs.join(' · ')}</strong>
             </article>
@@ -632,8 +634,10 @@ function StackedProtocolVariant() {
           <div className="trp-typed-headings" aria-hidden="true"><span>Starting format</span><span>Atomic operation</span><span>Resulting format or state</span></div>
           <div className="trp-transformation-rows">
             {transformationRows.map((row) => (
-              <article className="trp-transformation-row" key={row.id}>
-                <div className="trp-transformation-source">{row.source}</div>
+              <article className={`trp-transformation-row${row.sources.length > 1 ? ' trp-transformation-row-stacked-formats' : ''}`} key={row.id}>
+                <div className="trp-transformation-source">
+                  {row.sources.map((source) => <span key={source}>{source}</span>)}
+                </div>
                 <div className="trp-transformation-operations">
                   {row.operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}
                 </div>
