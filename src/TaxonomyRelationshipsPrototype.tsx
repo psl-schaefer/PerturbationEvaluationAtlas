@@ -1,10 +1,10 @@
-// PROTOTYPE: three relationship layouts on the existing framework route, selected by ?taxonomyVariant=.
+// PROTOTYPE: four relationship layouts on the existing framework route, selected by ?taxonomyVariant=.
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { COLORS } from './palette'
 import './TaxonomyRelationshipsPrototype.css'
 
 type RouteId = 'single-cell' | 'centroid' | 'composition' | 'delta' | 'de' | 'enrichment'
-type VariantId = 'columns' | 'graph' | 'matrix'
+type VariantId = 'columns' | 'graph' | 'matrix' | 'stages'
 
 interface TaxonomyLink {
   id: string
@@ -25,6 +25,7 @@ interface RouteDefinition {
 const variants: Array<{ id: VariantId; label: string }> = [
   { id: 'columns', label: 'Aligned route columns' },
   { id: 'graph', label: 'Branching graph' },
+  { id: 'stages', label: 'Two-stage representations' },
   { id: 'matrix', label: 'Relationship matrix' },
 ]
 
@@ -251,6 +252,122 @@ function GraphVariant() {
   )
 }
 
+interface StageRoute {
+  id: string
+  source: string
+  sourceDetail: string
+  transition: string
+  transitionHref?: string
+  evaluated: string
+  metricIds: string[]
+}
+
+const stageRoutes: StageRoute[] = [
+  {
+    id: 'single-cell-direct',
+    source: 'Single-cell distribution',
+    sourceDetail: 'Retain cells',
+    transition: 'Direct evaluation',
+    evaluated: 'Single-cell distribution',
+    metricIds: ['marginal', 'joint'],
+  },
+  {
+    id: 'aggregate-direct',
+    source: 'Aggregate expression profile / pseudobulk',
+    sourceDetail: 'Population summarization',
+    transition: 'Direct evaluation',
+    evaluated: 'Aggregate expression profile',
+    metricIds: ['centroid'],
+  },
+  {
+    id: 'composition-direct',
+    source: 'Composition vector',
+    sourceDetail: 'Population summarization',
+    transition: 'Direct evaluation',
+    evaluated: 'Composition vector',
+    metricIds: ['composition'],
+  },
+  {
+    id: 'reference-centered',
+    source: 'Single-cell distribution or aggregate profile',
+    sourceDetail: 'Either representation',
+    transition: 'Reference centering',
+    transitionHref: '#/framework/effect-isolation',
+    evaluated: 'Reference-centered vector',
+    metricIds: ['centroid'],
+  },
+  {
+    id: 'de-testing',
+    source: 'Single-cell distribution or aggregate profile',
+    sourceDetail: 'Cell-level or pseudobulk comparison',
+    transition: 'DE testing',
+    transitionHref: '#/framework/effect-isolation',
+    evaluated: 'Differential-expression summary',
+    metricIds: ['de'],
+  },
+]
+
+function StageObject({ children, detail }: { children: string; detail?: string }) {
+  return (
+    <div className="trp-stage-object" role="note" tabIndex={0}>
+      <strong>{children}</strong>
+      {detail ? <span>{detail}</span> : null}
+    </div>
+  )
+}
+
+function StageOperation({ href, children }: { href?: string; children: string }) {
+  return href
+    ? <a className="trp-stage-operation" href={href}>{children}</a>
+    : <div className="trp-stage-operation trp-stage-operation-direct">{children}</div>
+}
+
+function StagesVariant() {
+  const transformations = [...preparation, enrichmentAnalysis]
+  return (
+    <section className="trp-variant trp-stages" aria-labelledby="trp-stages-title">
+      <h2 className="sr-only" id="trp-stages-title">Two-stage representation flow</h2>
+      <section className="trp-stage-transformations" aria-label="Representation operations that may act at either stage">
+        <div>
+          <strong>Representation operations at either stage</strong>
+          <span>Each may modify or create a representation before or after population summarization.</span>
+        </div>
+        <nav aria-label="Multi-stage representation operations">
+          {transformations.map((item) => <a href={item.href} key={item.id}>{item.label}</a>)}
+        </nav>
+        <div className="trp-stage-scope" aria-hidden="true">
+          <span>Input → within-condition representation</span>
+          <span>Within-condition → evaluated representation</span>
+        </div>
+      </section>
+      <div className="trp-stage-headings" aria-hidden="true">
+        <span>Within-condition representation</span>
+        <span />
+        <span>Evaluation operation</span>
+        <span />
+        <span>Evaluated representation</span>
+        <span />
+        <span>Compatible metric family</span>
+      </div>
+      <div className="trp-stage-routes">
+        {stageRoutes.map((route) => (
+          <article className="trp-stage-route" key={route.id}>
+            <StageObject detail={route.sourceDetail}>{route.source}</StageObject>
+            <RouteArrow />
+            <StageOperation href={route.transitionHref}>{route.transition}</StageOperation>
+            <RouteArrow />
+            <StageObject>{route.evaluated}</StageObject>
+            <RouteArrow />
+            <div className="trp-stage-metrics">
+              {route.metricIds.map((metricId) => <MetricNode compact key={metricId} metricId={metricId} />)}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 function MatrixVariant() {
   return (
     <section className="trp-variant trp-matrix" aria-labelledby="trp-matrix-title">
@@ -314,6 +431,7 @@ function PrototypeSwitcher({ current, onChange }: { current: VariantId; onChange
 
 function Variant({ current }: { current: VariantId }) {
   if (current === 'graph') return <GraphVariant />
+  if (current === 'stages') return <StagesVariant />
   if (current === 'matrix') return <MatrixVariant />
   return <ColumnsVariant />
 }
