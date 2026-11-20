@@ -146,7 +146,7 @@ const transformationRows: TransformationRowDefinition[] = [
     id: 'aggregation',
     sources: ['Single-cell distribution'],
     operations: [coreOperations[1]],
-    outputs: ['Pseudobulk', 'Composition vector'],
+    outputs: ['Composition vector', 'Pseudobulk'],
   },
   {
     id: 'reference-centering',
