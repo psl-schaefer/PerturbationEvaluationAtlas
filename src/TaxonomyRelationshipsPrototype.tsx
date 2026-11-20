@@ -621,15 +621,15 @@ function StackedProtocolVariant() {
     <section className="trp-variant trp-stacked" aria-labelledby="trp-stacked-title">
       <h2 className="sr-only" id="trp-stacked-title">Stacked protocol grammar</h2>
       <div className="trp-stacked-column trp-stacked-operations-column">
-        <section className="trp-grammar-rule trp-stacked-rule" aria-label="Inputs and operations">
+        <section className="trp-grammar-rule trp-stacked-rule" aria-label="Inputs and atomic operations">
           <div><small>START</small><strong>Inputs</strong><span>Observed perturbed and control cells; model predictions</span></div>
           <RouteArrow />
-          <div className="trp-grammar-operations"><small>ZERO OR MORE</small><strong>Operations</strong><nav>{coreOperations.map((operation) => <a href={operation.href} key={operation.id}>{operation.shortLabel}</a>)}</nav></div>
+          <div className="trp-grammar-operations"><small>ZERO OR MORE</small><strong>Atomic operations</strong><nav>{coreOperations.map((operation) => <a href={operation.href} key={operation.id}>{operation.shortLabel}</a>)}</nav></div>
         </section>
 
         <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
           <h3 className="sr-only" id="trp-stacked-transformations-title">How operations transform representations</h3>
-          <div className="trp-typed-headings" aria-hidden="true"><span>Starting format</span><span>Operation</span><span>Resulting format or state</span></div>
+          <div className="trp-typed-headings" aria-hidden="true"><span>Starting format</span><span>Atomic operation</span><span>Resulting format or state</span></div>
           <div className="trp-transformation-rows">
             {transformationRows.map((row) => (
               <article className="trp-transformation-row" key={row.id}>
