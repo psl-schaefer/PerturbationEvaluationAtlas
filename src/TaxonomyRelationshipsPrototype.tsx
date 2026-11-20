@@ -182,6 +182,11 @@ const transformationRows: TransformationRowDefinition[] = [
 ]
 
 const transformationOperationGroups = ['Normalization', 'Contrasting', 'Feature-space transformation']
+const transformationGroupLinks: Record<string, string> = {
+  Normalization: '#/framework/normalization',
+  Contrasting: '#/framework/effect-isolation',
+  'Feature-space transformation': '#/framework/embedding',
+}
 const transformationLayout = ['Normalization', 'selection-weighting', 'aggregation', 'Contrasting', 'Feature-space transformation']
 const formatChangingLayout = ['aggregation', 'Contrasting', 'Feature-space transformation']
 
@@ -598,7 +603,7 @@ function NormalizationNetwork() {
   return (
     <section className="trp-transformation-group" aria-labelledby="trp-network-normalization-title">
       <div className="trp-transformation-group-title">
-        <strong id="trp-network-normalization-title">Normalization</strong>
+        <a href={transformationGroupLinks.Normalization} id="trp-network-normalization-title">Normalization</a>
       </div>
       <article className="trp-normalization-network-row">
         <div className="trp-transformation-source">{formats.map((format) => <span key={format}>{format}</span>)}</div>
@@ -618,7 +623,7 @@ function ContrastingNetwork() {
   return (
     <section className="trp-transformation-group" aria-labelledby="trp-network-contrasting-title">
       <div className="trp-transformation-group-title">
-        <strong id="trp-network-contrasting-title">Contrasting</strong>
+        <a href={transformationGroupLinks.Contrasting} id="trp-network-contrasting-title">Contrasting</a>
       </div>
       <article className="trp-normalization-network-row">
         <div className="trp-transformation-source">{sources.map((source) => <span key={source}>{source}</span>)}</div>
@@ -643,7 +648,7 @@ function TransformationRows({ contrastingNetwork = false, layout = transformatio
           return (
             <section className="trp-transformation-group" key={item} aria-labelledby={groupId}>
               <div className="trp-transformation-group-title">
-                <strong id={groupId}>{item}</strong>
+                <a href={transformationGroupLinks[item]} id={groupId}>{item}</a>
               </div>
               <div className="trp-transformation-group-rows">
                 {transformationRows.filter((row) => row.operationGroup === item).map((row) => <TransformationRow key={row.id} row={row} showArrows={showArrows} />)}
@@ -854,7 +859,7 @@ function StackedProtocolVariant() {
         <section className="trp-grammar-rule trp-stacked-rule" aria-label="Inputs and atomic operations">
           <div><strong>Inputs</strong><span>Observed perturbed and control cells; model predictions</span></div>
           <RouteArrow />
-          <div className="trp-grammar-operations"><strong>Atomic operations</strong><nav>{coreOperations.map((operation) => <a href={operation.href} key={operation.id}>{operation.shortLabel}</a>)}</nav></div>
+          <div className="trp-grammar-operations"><strong>Atomic operations</strong></div>
         </section>
 
         <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
