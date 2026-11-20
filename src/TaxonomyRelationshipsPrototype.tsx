@@ -618,10 +618,6 @@ function StackedProtocolVariant() {
         <div><small>START</small><strong>Inputs</strong><span>Observed perturbed and control cells; model predictions</span></div>
         <RouteArrow />
         <div className="trp-grammar-operations"><small>ZERO OR MORE</small><strong>Operations</strong><nav>{coreOperations.map((operation) => <a href={operation.href} key={operation.id}>{operation.shortLabel}</a>)}</nav></div>
-        <RouteArrow />
-        <div><small>PAIR</small><strong>Comparison format</strong><span>Matched observed and predicted forms</span></div>
-        <RouteArrow />
-        <div><small>COMPARE</small><strong>Compatible metric</strong><span>Produces a score</span></div>
       </section>
 
       <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
