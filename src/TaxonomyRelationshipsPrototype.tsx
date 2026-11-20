@@ -1,5 +1,5 @@
 // PROTOTYPE: three relationship layouts on the existing framework route, selected by ?taxonomyVariant=.
-import { useEffect, useMemo, useState, type CSSProperties, type FocusEvent, type MouseEvent } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { COLORS } from './palette'
 import './TaxonomyRelationshipsPrototype.css'
 
@@ -33,6 +33,12 @@ const preparation: TaxonomyLink[] = [
   { id: 'feature-selection', label: 'Feature selection & weighting', href: '#/framework/feature-selection' },
   { id: 'embedding', label: 'Embedding', href: '#/framework/embedding' },
 ]
+
+const enrichmentAnalysis: TaxonomyLink = {
+  id: 'enrichment-analysis',
+  label: 'Enrichment analysis',
+  href: '#/framework/enrichment-analysis',
+}
 
 const metrics: Record<string, TaxonomyLink> = {
   marginal: { id: 'marginal', label: 'Marginal distribution metrics', href: '#/framework/marginal-distribution-metrics' },
@@ -93,99 +99,50 @@ const routes: RouteDefinition[] = [
   },
 ]
 
-function routeIdsForMetric(metricId: string) {
-  return routes.filter((route) => route.metricIds.includes(metricId)).map((route) => route.id)
-}
-
-function idsEqual(left: RouteId[] | null, right: RouteId[]) {
-  return Boolean(left && left.length === right.length && left.every((id) => right.includes(id)))
-}
-
-function useRouteHighlight() {
-  const [hovered, setHovered] = useState<RouteId[] | null>(null)
-  const [pinned, setPinned] = useState<RouteId[] | null>(null)
-  const active = hovered ?? pinned
-
-  useEffect(() => {
-    const clear = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPinned(null)
-    }
-    window.addEventListener('keydown', clear)
-    return () => window.removeEventListener('keydown', clear)
-  }, [])
-
-  const bind = (routeIds: RouteId[]) => ({
-    onMouseEnter: (_event: MouseEvent) => setHovered(routeIds),
-    onMouseLeave: (_event: MouseEvent) => setHovered(null),
-    onFocus: (_event: FocusEvent) => setHovered(routeIds),
-    onBlur: (_event: FocusEvent) => setHovered(null),
-  })
-
-  return {
-    active,
-    bind,
-    isActive: (routeIds: RouteId[]) => Boolean(active?.some((id) => routeIds.includes(id))),
-    isMuted: (routeIds: RouteId[]) => Boolean(active && !active.some((id) => routeIds.includes(id))),
-    isPinned: (routeIds: RouteId[]) => idsEqual(pinned, routeIds),
-    toggle: (routeIds: RouteId[]) => setPinned((current) => idsEqual(current, routeIds) ? null : routeIds),
-  }
-}
-
-type Highlight = ReturnType<typeof useRouteHighlight>
-
-function highlightClass(highlight: Highlight, routeIds: RouteId[]) {
-  if (highlight.isMuted(routeIds)) return ' trp-muted'
-  if (highlight.isActive(routeIds)) return ' trp-active'
-  return ''
-}
-
-function PreparationBand() {
+function PreparationBand({ graph = false }: { graph?: boolean }) {
+  const items = graph ? [...preparation, enrichmentAnalysis] : preparation
   return (
-    <section className="trp-preparation" aria-label="Optional feature preparation">
+    <section className={`trp-preparation${graph ? ' trp-preparation-graph' : ''}`} aria-label={graph ? 'Cross-cutting representation operations' : 'Optional feature preparation'}>
       <div>
-        <strong>Optional feature preparation</strong>
-        <span>May precede any route; these choices do not determine the evaluated object.</span>
+        <strong>{graph ? 'Cross-cutting representation operations' : 'Optional feature preparation'}</strong>
+        <span>{graph ? 'Can be applied before or after population summarization; they do not define a single route.' : 'May precede any route; these choices do not determine the evaluated object.'}</span>
       </div>
-      <nav aria-label="Feature preparation choices">
-        {preparation.map((item) => <a href={item.href} key={item.id}>{item.label}</a>)}
+      <nav aria-label={graph ? 'Cross-cutting representation operations' : 'Feature preparation choices'}>
+        {items.map((item) => <a href={item.href} key={item.id}>{item.label}</a>)}
       </nav>
     </section>
   )
 }
 
-function OperationNode({ route, routeIds, highlight, compact = false }: { route: RouteDefinition; routeIds: RouteId[]; highlight: Highlight; compact?: boolean }) {
-  const className = `trp-operation${compact ? ' trp-node-compact' : ''}${highlightClass(highlight, routeIds)}`
+function OperationNode({ route, compact = false }: { route: RouteDefinition; compact?: boolean }) {
+  const className = `trp-operation${compact ? ' trp-node-compact' : ''}`
   const content = <><strong>{route.operation}</strong>{route.operationDetail ? <span>{route.operationDetail}</span> : null}</>
   return route.operationHref
-    ? <a className={className} href={route.operationHref} {...highlight.bind(routeIds)}>{content}</a>
-    : <div className={className} {...highlight.bind(routeIds)}>{content}</div>
+    ? <a className={className} href={route.operationHref}>{content}</a>
+    : <div className={className}>{content}</div>
 }
 
-function ObjectNode({ route, highlight, compact = false }: { route: RouteDefinition; highlight: Highlight; compact?: boolean }) {
-  const routeIds = [route.id]
+function ObjectNode({ route, compact = false }: { route: RouteDefinition; compact?: boolean }) {
   const metricLabels = route.metricIds.map((id) => metrics[id].label).join(', ')
   const label = `${route.object}. Produced through ${route.operation}. Compatible with ${metricLabels}${route.formDependent ? ', depending on retained form' : ''}.`
   return (
-    <button
+    <div
       aria-label={label}
-      aria-pressed={highlight.isPinned(routeIds)}
-      className={`trp-object${compact ? ' trp-node-compact' : ''}${highlightClass(highlight, routeIds)}`}
-      onClick={() => highlight.toggle(routeIds)}
-      type="button"
-      {...highlight.bind(routeIds)}
+      className={`trp-object${compact ? ' trp-node-compact' : ''}`}
+      role="note"
+      tabIndex={0}
     >
       {route.object}
-    </button>
+    </div>
   )
 }
 
-function MetricNode({ metricId, routeIds, highlight, dependent = false, compact = false }: { metricId: string; routeIds: RouteId[]; highlight: Highlight; dependent?: boolean; compact?: boolean }) {
+function MetricNode({ metricId, dependent = false, compact = false }: { metricId: string; dependent?: boolean; compact?: boolean }) {
   const metric = metrics[metricId]
   return (
     <a
-      className={`trp-metric${dependent ? ' trp-dependent' : ''}${compact ? ' trp-node-compact' : ''}${highlightClass(highlight, routeIds)}`}
+      className={`trp-metric${dependent ? ' trp-dependent' : ''}${compact ? ' trp-node-compact' : ''}`}
       href={metric.href}
-      {...highlight.bind(routeIds)}
     >
       {metric.label}
     </a>
@@ -195,7 +152,7 @@ function MetricNode({ metricId, routeIds, highlight, dependent = false, compact 
 function InputStage() {
   return (
     <section className="trp-input" aria-labelledby="trp-input-heading">
-      <p>Within one condition</p>
+      <p>Inputs</p>
       <h2 id="trp-input-heading">Observed and predicted responses</h2>
       <div><strong>Observed response</strong><span>Experimental single-cell perturbation data.</span></div>
       <div><strong>Predicted response</strong><span>A model prediction in any supported form.</span></div>
@@ -224,7 +181,7 @@ function RouteArrow({ dependent = false }: { dependent?: boolean }) {
   return <span className={`trp-arrow${dependent ? ' trp-arrow-dependent' : ''}`} aria-hidden="true" />
 }
 
-function ColumnsVariant({ highlight }: { highlight: Highlight }) {
+function ColumnsVariant() {
   return (
     <section className="trp-variant trp-columns" aria-labelledby="trp-columns-title">
       <h2 className="sr-only" id="trp-columns-title">Aligned route columns</h2>
@@ -232,13 +189,13 @@ function ColumnsVariant({ highlight }: { highlight: Highlight }) {
       <div className="trp-column-headings" aria-hidden="true"><span>Object-defining operation</span><span>Evaluated object</span><span>Compatible metric family</span></div>
       <div className="trp-route-columns">
         {routes.map((route) => (
-          <article className={`trp-route-card${highlightClass(highlight, [route.id])}`} key={route.id} {...highlight.bind([route.id])}>
-            <OperationNode route={route} routeIds={[route.id]} highlight={highlight} compact />
+          <article className="trp-route-card" key={route.id}>
+            <OperationNode route={route} compact />
             <RouteArrow />
-            <ObjectNode route={route} highlight={highlight} compact />
+            <ObjectNode route={route} compact />
             <RouteArrow dependent={route.formDependent} />
             <div className="trp-route-metrics">
-              {route.metricIds.map((metricId) => <MetricNode compact dependent={route.formDependent} highlight={highlight} key={metricId} metricId={metricId} routeIds={routeIdsForMetric(metricId)} />)}
+              {route.metricIds.map((metricId) => <MetricNode compact dependent={route.formDependent} key={metricId} metricId={metricId} />)}
               {route.formDependent ? <small>Depends on retained form</small> : null}
             </div>
           </article>
@@ -248,35 +205,40 @@ function ColumnsVariant({ highlight }: { highlight: Highlight }) {
   )
 }
 
-const graphGroups: Array<{ operationRoute: RouteDefinition; routeIds: RouteId[]; routes: RouteDefinition[] }> = [
-  { operationRoute: routes[0], routeIds: ['single-cell'], routes: [routes[0]] },
-  { operationRoute: { ...routes[1], operationDetail: 'Global, group, or composition summary' }, routeIds: ['centroid', 'composition'], routes: [routes[1], routes[2]] },
-  { operationRoute: { ...routes[3], operation: 'Perturbation-effect isolation', operationDetail: 'Reference centering or DE analysis' }, routeIds: ['delta', 'de'], routes: [routes[3], routes[4]] },
-  { operationRoute: routes[5], routeIds: ['enrichment'], routes: [routes[5]] },
+const graphGroups: Array<{ operationRoute: RouteDefinition; routes: RouteDefinition[] }> = [
+  { operationRoute: routes[0], routes: [routes[0]] },
+  { operationRoute: { ...routes[1], operationDetail: 'Global, group, or composition summary' }, routes: [routes[1], routes[2]] },
+  { operationRoute: { ...routes[3], operation: 'Perturbation-effect isolation', operationDetail: 'Reference centering or DE analysis' }, routes: [routes[3], routes[4]] },
 ]
 
-function GraphVariant({ highlight }: { highlight: Highlight }) {
+function GraphVariant() {
   return (
     <section className="trp-variant trp-graph" aria-labelledby="trp-graph-title">
-      <h2 className="sr-only" id="trp-graph-title">Interactive branching graph</h2>
-      <PreparationBand />
+      <h2 className="sr-only" id="trp-graph-title">Branching graph</h2>
+      <PreparationBand graph />
+      <div className="trp-graph-stage-labels" aria-hidden="true">
+        <span>Representation</span>
+        <span>Metric</span>
+      </div>
       <div className="trp-graph-headings" aria-hidden="true">
         <span>Route-defining operation</span>
         <span />
-        <span><i>Evaluated object</i><i>Compatible metric family</i></span>
+        <span>Evaluated object</span>
+        <span />
+        <span>Compatible metric family</span>
       </div>
       <div className="trp-graph-groups">
         {graphGroups.map((group) => (
-          <section className={`trp-graph-group${highlightClass(highlight, group.routeIds)}`} key={group.operationRoute.operation}>
-            <OperationNode route={group.operationRoute} routeIds={group.routeIds} highlight={highlight} />
+          <section className="trp-graph-group" key={group.operationRoute.operation}>
+            <OperationNode route={group.operationRoute} />
             <div className="trp-branch" aria-hidden="true" />
             <div className="trp-graph-routes">
               {group.routes.map((route) => (
-                <div className={`trp-graph-route${highlightClass(highlight, [route.id])}`} key={route.id} {...highlight.bind([route.id])}>
-                  <ObjectNode route={route} highlight={highlight} compact />
+                <div className="trp-graph-route" key={route.id}>
+                  <ObjectNode route={route} compact />
                   <RouteArrow dependent={route.formDependent} />
                   <div className="trp-graph-metrics">
-                    {route.metricIds.map((metricId) => <MetricNode compact dependent={route.formDependent} highlight={highlight} key={metricId} metricId={metricId} routeIds={routeIdsForMetric(metricId)} />)}
+                    {route.metricIds.map((metricId) => <MetricNode compact dependent={route.formDependent} key={metricId} metricId={metricId} />)}
                     {route.formDependent ? <small>Form-dependent</small> : null}
                   </div>
                 </div>
@@ -289,7 +251,7 @@ function GraphVariant({ highlight }: { highlight: Highlight }) {
   )
 }
 
-function MatrixVariant({ highlight }: { highlight: Highlight }) {
+function MatrixVariant() {
   return (
     <section className="trp-variant trp-matrix" aria-labelledby="trp-matrix-title">
       <h2 className="sr-only" id="trp-matrix-title">Compact relationship matrix</h2>
@@ -301,11 +263,11 @@ function MatrixVariant({ highlight }: { highlight: Highlight }) {
           <span role="columnheader">Compatible metric family</span>
         </div>
         {routes.map((route) => (
-          <div className={`trp-matrix-row${highlightClass(highlight, [route.id])}`} key={route.id} role="row" {...highlight.bind([route.id])}>
-            <div role="cell"><OperationNode compact route={route} routeIds={[route.id]} highlight={highlight} /></div>
-            <div role="cell"><ObjectNode compact route={route} highlight={highlight} /></div>
+          <div className="trp-matrix-row" key={route.id} role="row">
+            <div role="cell"><OperationNode compact route={route} /></div>
+            <div role="cell"><ObjectNode compact route={route} /></div>
             <div className="trp-matrix-metrics" role="cell">
-              {route.metricIds.map((metricId) => <MetricNode compact dependent={route.formDependent} highlight={highlight} key={metricId} metricId={metricId} routeIds={routeIdsForMetric(metricId)} />)}
+              {route.metricIds.map((metricId) => <MetricNode compact dependent={route.formDependent} key={metricId} metricId={metricId} />)}
               {route.formDependent ? <small>Choice depends on retained form</small> : null}
             </div>
           </div>
@@ -350,15 +312,14 @@ function PrototypeSwitcher({ current, onChange }: { current: VariantId; onChange
   )
 }
 
-function Variant({ current, highlight }: { current: VariantId; highlight: Highlight }) {
-  if (current === 'graph') return <GraphVariant highlight={highlight} />
-  if (current === 'matrix') return <MatrixVariant highlight={highlight} />
-  return <ColumnsVariant highlight={highlight} />
+function Variant({ current }: { current: VariantId }) {
+  if (current === 'graph') return <GraphVariant />
+  if (current === 'matrix') return <MatrixVariant />
+  return <ColumnsVariant />
 }
 
 export function TaxonomyRelationshipsPrototype() {
   const [variant, setVariant] = useState<VariantId>(currentVariant)
-  const highlight = useRouteHighlight()
   const style = useMemo(() => ({
     '--trp-representation': COLORS.population.PBULK,
     '--trp-metric': COLORS.metricGroup['Expression centroid'],
@@ -373,7 +334,7 @@ export function TaxonomyRelationshipsPrototype() {
     <>
       <section className="trp-shell" style={style} aria-label="Evaluation protocol taxonomy prototype">
         <InputStage />
-        <Variant current={variant} highlight={highlight} />
+        <Variant current={variant} />
         <DownstreamStages />
       </section>
       {import.meta.env.DEV ? <PrototypeSwitcher current={variant} onChange={changeVariant} /> : null}
