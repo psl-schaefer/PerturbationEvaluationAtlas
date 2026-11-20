@@ -5,7 +5,8 @@ import { COLORS } from './palette'
 import './TaxonomyRelationshipsPrototype.css'
 
 type RouteId = 'single-cell' | 'centroid' | 'composition' | 'delta' | 'de' | 'enrichment'
-type VariantId = 'preserving-arrows' | 'preserving' | 'stacked' | 'typed' | 'grammar' | 'compatibility' | 'columns' | 'graph' | 'matrix' | 'stages'
+type VariantId = 'stacked-box' | 'stacked-rail' | 'stacked-band' | 'preserving-arrows' | 'preserving' | 'stacked' | 'typed' | 'grammar' | 'compatibility' | 'columns' | 'graph' | 'matrix' | 'stages'
+type GroupTreatment = 'box' | 'rail' | 'band' | 'baseline'
 
 interface TaxonomyLink {
   id: string
@@ -24,6 +25,9 @@ interface RouteDefinition {
 }
 
 const variants: Array<{ id: VariantId; label: string }> = [
+  { id: 'stacked-box', label: 'Light group enclosure' },
+  { id: 'stacked-rail', label: 'Group rail' },
+  { id: 'stacked-band', label: 'Shared group band' },
   { id: 'preserving-arrows', label: 'Return-arrow grammar' },
   { id: 'preserving', label: 'Format-preserving operations' },
   { id: 'stacked', label: 'Stacked protocol grammar' },
@@ -851,9 +855,9 @@ function CompatibilityMatrixVariant() {
   )
 }
 
-function StackedProtocolVariant() {
+function StackedProtocolVariant({ groupTreatment = 'baseline' }: { groupTreatment?: GroupTreatment }) {
   return (
-    <section className="trp-variant trp-stacked" aria-labelledby="trp-stacked-title">
+    <section className={`trp-variant trp-stacked trp-group-${groupTreatment}`} aria-labelledby="trp-stacked-title">
       <h2 className="sr-only" id="trp-stacked-title">Stacked protocol grammar</h2>
       <div className="trp-stacked-column trp-stacked-operations-column">
         <section className="trp-grammar-rule trp-stacked-rule" aria-label="Inputs and atomic operations">
@@ -1008,6 +1012,9 @@ function PrototypeSwitcher({ current, onChange }: { current: VariantId; onChange
 }
 
 function Variant({ current }: { current: VariantId }) {
+  if (current === 'stacked-box') return <StackedProtocolVariant groupTreatment="box" />
+  if (current === 'stacked-rail') return <StackedProtocolVariant groupTreatment="rail" />
+  if (current === 'stacked-band') return <StackedProtocolVariant groupTreatment="band" />
   if (current === 'preserving-arrows') return <FormatPreservingArrowVariant />
   if (current === 'preserving') return <FormatPreservingVariant />
   if (current === 'stacked') return <StackedProtocolVariant />
@@ -1022,7 +1029,7 @@ function Variant({ current }: { current: VariantId }) {
 
 export function TaxonomyRelationshipsPrototype() {
   const [variant, setVariant] = useState<VariantId>(currentVariant)
-  const isStacked = variant === 'stacked' || variant === 'preserving' || variant === 'preserving-arrows'
+  const isStacked = variant.startsWith('stacked') || variant === 'preserving' || variant === 'preserving-arrows'
   const style = useMemo(() => ({
     '--trp-representation': COLORS.population.PBULK,
     '--trp-metric': COLORS.metricGroup['Expression centroid'],
