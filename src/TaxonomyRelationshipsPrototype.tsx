@@ -310,19 +310,52 @@ function InputStage() {
   )
 }
 
+function CrossPerturbationStage() {
+  return (
+    <section style={{ '--trp-color': COLORS.crossPerturbation['Relational Structure'] } as CSSProperties}>
+      <p>Across perturbations</p>
+      <h2><a href="#/framework/cross-perturbation">Cross-perturbation evaluation</a></h2>
+      <div><a href="#/framework/retrieval-based-evaluation">Retrieval-based</a><a href="#/framework/effect-size-evaluation">Effect-size</a></div>
+    </section>
+  )
+}
+
+function ReportingStage() {
+  return (
+    <section style={{ '--trp-color': COLORS.featureSet.Curated } as CSSProperties}>
+      <p>From scores to results</p>
+      <h2><a href="#/framework/reporting">Score transformation & reporting</a></h2>
+      <div><a href="#/framework/baseline-normalization">Baseline normalization</a><a href="#/framework/aggregation-reporting">Aggregation & stratification</a></div>
+    </section>
+  )
+}
+
 function DownstreamStages() {
   return (
     <div className="trp-downstream">
-      <section style={{ '--trp-color': COLORS.crossPerturbation['Relational Structure'] } as CSSProperties}>
-        <p>Across perturbations</p>
-        <h2><a href="#/framework/cross-perturbation">Cross-perturbation evaluation</a></h2>
-        <div><a href="#/framework/retrieval-based-evaluation">Retrieval-based</a><a href="#/framework/effect-size-evaluation">Effect-size</a></div>
-      </section>
-      <section style={{ '--trp-color': COLORS.featureSet.Curated } as CSSProperties}>
-        <p>From scores to results</p>
-        <h2><a href="#/framework/reporting">Score transformation & reporting</a></h2>
-        <div><a href="#/framework/baseline-normalization">Baseline normalization</a><a href="#/framework/aggregation-reporting">Aggregation & stratification</a></div>
-      </section>
+      <CrossPerturbationStage />
+      <ReportingStage />
+    </div>
+  )
+}
+
+function StackedDownstreamStages() {
+  return (
+    <div className="trp-stacked-downstream-flow">
+      <svg className="trp-stacked-downstream-fork" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <marker id="trp-downstream-fork-arrow" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="8" orient="auto" refX="7.5" refY="4" viewBox="0 0 8 8">
+            <path d="M0,0 L8,4 L0,8 Z" />
+          </marker>
+        </defs>
+        <path d="M50 0 C50 12 25 9 25 28" markerEnd="url(#trp-downstream-fork-arrow)" />
+        <path d="M50 0 C50 12 75 9 75 28" markerEnd="url(#trp-downstream-fork-arrow)" />
+      </svg>
+      <div className="trp-downstream trp-stacked-downstream-row">
+        <CrossPerturbationStage />
+        <RouteArrow />
+        <ReportingStage />
+      </div>
     </div>
   )
 }
@@ -950,7 +983,7 @@ function StackedProtocolVariant({ groupTreatment = 'baseline' }: { groupTreatmen
         </section>
       </div>
 
-      <div className="trp-stacked-continuation" aria-hidden="true"><RouteArrow /></div>
+      <div className="trp-stacked-continuation" aria-hidden="true"><RouteArrow /><RouteArrow /></div>
 
       <div className="trp-stacked-column trp-stacked-comparison-column">
         <span className="trp-stacked-domain-label">Metric</span>
@@ -965,6 +998,7 @@ function StackedProtocolVariant({ groupTreatment = 'baseline' }: { groupTreatmen
             {fundamentalComparisonFormats.map((format) => <FormatCompatibility format={format} key={format.id} />)}
           </div>
         </section>
+        <StackedDownstreamStages />
       </div>
     </section>
   )
@@ -1112,6 +1146,7 @@ function Variant({ current }: { current: VariantId }) {
 export function TaxonomyRelationshipsPrototype() {
   const [variant, setVariant] = useState<VariantId>(currentVariant)
   const isStacked = variant.startsWith('stacked') || variant === 'preserving' || variant === 'preserving-arrows'
+  const hasEmbeddedDownstream = variant.startsWith('stacked')
   const style = useMemo(() => ({
     '--trp-representation': COLORS.population.PBULK,
     '--trp-metric': COLORS.metricGroup['Expression centroid'],
@@ -1127,7 +1162,7 @@ export function TaxonomyRelationshipsPrototype() {
       <section className={`trp-shell${isStacked ? ' trp-shell-stacked' : ''}`} style={style} aria-label="Evaluation protocol taxonomy prototype">
         {isStacked ? null : <InputStage />}
         <Variant current={variant} />
-        <DownstreamStages />
+        {hasEmbeddedDownstream ? null : <DownstreamStages />}
       </section>
       {import.meta.env.DEV ? <PrototypeSwitcher current={variant} onChange={changeVariant} /> : null}
     </>
