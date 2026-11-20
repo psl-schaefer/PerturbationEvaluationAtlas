@@ -62,7 +62,7 @@ const routes: RouteDefinition[] = [
     operation: 'Population summarization',
     operationHref: '#/framework/population-summarization',
     operationDetail: 'Global or group summary',
-    object: 'Expression centroid / pseudobulk',
+    object: 'Mean expression vector',
     metricIds: ['centroid'],
   },
   {
@@ -86,7 +86,7 @@ const routes: RouteDefinition[] = [
     operation: 'Differential expression testing',
     operationHref: '#/framework/effect-isolation',
     operationDetail: 'Perturbation-effect isolation',
-    object: 'Differential-expression summary',
+    object: 'Differential-expression statistics',
     metricIds: ['de'],
   },
   {
@@ -276,7 +276,7 @@ const stageRoutes: StageRoute[] = [
     sourceDetail: 'Cell-level response',
     transition: 'Population summarization',
     transitionHref: '#/framework/population-summarization',
-    evaluated: 'Aggregate expression profile / pseudobulk',
+    evaluated: 'Mean expression vector',
     metricIds: ['centroid'],
   },
   {
@@ -294,7 +294,7 @@ const stageRoutes: StageRoute[] = [
     sourceDetail: 'Cell-level or pseudobulk comparison',
     transition: 'Differential expression testing',
     transitionHref: '#/framework/effect-isolation',
-    evaluated: 'Differential-expression summary',
+    evaluated: 'Differential-expression statistics',
     metricIds: ['de'],
   },
   {
