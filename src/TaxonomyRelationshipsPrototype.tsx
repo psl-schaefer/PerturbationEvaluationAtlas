@@ -134,7 +134,7 @@ const transformationRows: TransformationRowDefinition[] = [
     operationGroup: 'Contrasting',
     sources: ['Pseudobulk'],
     operations: [contrastingOperations[0]],
-    outputs: ['Reference-centered pseudobulk'],
+    outputs: ['Pseudobulk'],
   },
   {
     id: 'differential-expression-analysis',
