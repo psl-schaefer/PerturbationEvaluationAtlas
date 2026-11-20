@@ -61,7 +61,7 @@ interface ComparisonFormat {
 const coreOperations: CoreOperation[] = [
   { id: 'normalization', label: 'Normalization', shortLabel: 'Normalize', description: 'Change scale while retaining the format.', href: '#/framework/normalization' },
   { id: 'aggregation', label: 'Aggregation', shortLabel: 'Aggregate', description: 'Summarize cells, features, or groups.', href: '#/framework/population-summarization' },
-  { id: 'contrasting', label: 'Contrasting', shortLabel: 'Contrast', description: 'Express a response relative to a reference.', href: '#/framework/effect-isolation' },
+  { id: 'contrasting', label: 'Perturbation effect isolation', shortLabel: 'Isolate perturbation effect', description: 'Express a response relative to a reference.', href: '#/framework/effect-isolation' },
   { id: 'feature-selection', label: 'Feature selection & weighting', shortLabel: 'Select / weight', description: 'Restrict or reweight the feature axis.', href: '#/framework/feature-selection' },
   { id: 'feature-transformation', label: 'Feature-space transformation', shortLabel: 'Transform feature space', description: 'Map genes to categorical, latent, or program-level features.', href: '#/framework/embedding' },
 ]
@@ -155,14 +155,14 @@ const transformationRows: TransformationRowDefinition[] = [
   },
   {
     id: 'reference-centering',
-    operationGroup: 'Contrasting',
+    operationGroup: 'Perturbation effect isolation',
     sources: ['Pseudobulk'],
     operations: [contrastingOperations[0]],
     outputs: ['Pseudobulk'],
   },
   {
     id: 'differential-expression-analysis',
-    operationGroup: 'Contrasting',
+    operationGroup: 'Perturbation effect isolation',
     sources: ['Single-cell distribution'],
     operations: [contrastingOperations[1]],
     outputs: ['Differential-expression statistics'],
@@ -190,14 +190,14 @@ const transformationRows: TransformationRowDefinition[] = [
   },
 ]
 
-const transformationOperationGroups = ['Normalization', 'Contrasting', 'Feature-space transformation']
+const transformationOperationGroups = ['Normalization', 'Perturbation effect isolation', 'Feature-space transformation']
 const transformationGroupLinks: Record<string, string> = {
   Normalization: '#/framework/normalization',
-  Contrasting: '#/framework/effect-isolation',
+  'Perturbation effect isolation': '#/framework/effect-isolation',
   'Feature-space transformation': '#/framework/embedding',
 }
-const transformationLayout = ['Normalization', 'selection-weighting', 'aggregation', 'Contrasting', 'Feature-space transformation']
-const formatChangingLayout = ['aggregation', 'Contrasting', 'Feature-space transformation']
+const transformationLayout = ['Normalization', 'selection-weighting', 'aggregation', 'Perturbation effect isolation', 'Feature-space transformation']
+const formatChangingLayout = ['aggregation', 'Perturbation effect isolation', 'Feature-space transformation']
 
 const routes: RouteDefinition[] = [
   {
@@ -651,7 +651,7 @@ function ContrastingNetwork() {
   return (
     <section className="trp-transformation-group" aria-labelledby="trp-network-contrasting-title">
       <div className="trp-transformation-group-title">
-        <a href={transformationGroupLinks.Contrasting} id="trp-network-contrasting-title">Contrasting</a>
+        <a href={transformationGroupLinks['Perturbation effect isolation']} id="trp-network-contrasting-title">Perturbation effect isolation</a>
       </div>
       <article className="trp-normalization-network-row">
         <div className="trp-transformation-source">{sources.map((source) => <span key={source}>{source}</span>)}</div>
@@ -719,7 +719,7 @@ function TransformationRows({ aggregationNetwork = false, contrastingNetwork = f
       {layout.map((item) => {
         if (item === 'Normalization' && normalizationNetwork) return <NormalizationNetwork key={item} />
         if (item === 'aggregation' && aggregationNetwork) return <AggregationNetwork key={item} />
-        if (item === 'Contrasting' && contrastingNetwork) return <ContrastingNetwork key={item} />
+        if (item === 'Perturbation effect isolation' && contrastingNetwork) return <ContrastingNetwork key={item} />
         if (item === 'Feature-space transformation' && featureSpaceNetwork) return <FeatureSpaceNetwork key={item} />
 
         if (transformationOperationGroups.includes(item)) {
@@ -851,7 +851,7 @@ function TypedTransformationVariant() {
 const protocolExamples = [
   { label: 'Normalize, then aggregate', steps: ['Cells', 'Normalization', 'Aggregation', 'Pseudobulk', 'Centroid metric'] },
   { label: 'Aggregate, then normalize', steps: ['Cells', 'Aggregation', 'Normalization', 'Pseudobulk', 'Centroid metric'] },
-  { label: 'Contrast and test', steps: ['Perturbed + control cells', 'Contrasting', 'Differential-expression statistics', 'DE metric'] },
+  { label: 'Contrast and test', steps: ['Perturbed + control cells', 'Perturbation effect isolation', 'Differential-expression statistics', 'DE metric'] },
 ]
 
 function ProtocolGrammarVariant() {
