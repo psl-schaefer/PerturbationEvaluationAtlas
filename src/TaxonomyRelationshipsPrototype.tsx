@@ -613,7 +613,8 @@ function NormalizationNetwork() {
 
 function ContrastingNetwork() {
   const sources = ['Single-cell distribution', 'Pseudobulk']
-  const outputs = ['Pseudobulk', 'Differential-expression statistics']
+  const operations = [contrastingOperations[1], contrastingOperations[0]]
+  const outputs = ['Differential-expression statistics', 'Pseudobulk']
   return (
     <section className="trp-transformation-group" aria-labelledby="trp-network-contrasting-title">
       <div className="trp-transformation-group-title">
@@ -621,9 +622,9 @@ function ContrastingNetwork() {
       </div>
       <article className="trp-normalization-network-row">
         <div className="trp-transformation-source">{sources.map((source) => <span key={source}>{source}</span>)}</div>
-        <RelationshipConnectors edges={[[0, 0], [0, 1], [1, 0]]} fromCount={sources.length} markerId="trp-contrasting-arrow-left" toCount={contrastingOperations.length} />
-        <div className="trp-transformation-operations">{contrastingOperations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
-        <RelationshipConnectors edges={[[0, 0], [1, 1]]} fromCount={contrastingOperations.length} markerId="trp-contrasting-arrow-right" toCount={outputs.length} />
+        <RelationshipConnectors edges={[[0, 0], [0, 1], [1, 1]]} fromCount={sources.length} markerId="trp-contrasting-arrow-left" toCount={operations.length} />
+        <div className="trp-transformation-operations">{operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
+        <RelationshipConnectors edges={[[0, 0], [1, 1]]} fromCount={operations.length} markerId="trp-contrasting-arrow-right" toCount={outputs.length} />
         <div className="trp-transformation-outputs">{outputs.map((output) => <span key={output}>{output}</span>)}</div>
       </article>
     </section>
