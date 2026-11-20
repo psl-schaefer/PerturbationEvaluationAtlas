@@ -73,7 +73,7 @@ const normalizationOperations: CoreOperation[] = [
 
 const aggregationOperations: CoreOperation[] = [
   { id: 'composition-summarization', label: 'Composition summarization', shortLabel: 'Summarize composition', description: 'Calculate cell-group proportions.', href: '#/framework/population-summarization' },
-  { id: 'expression-aggregation', label: 'Expression aggregation (sum / mean)', shortLabel: 'Aggregate expression', description: 'Sum or average expression across cells.', href: '#/framework/population-summarization' },
+  { id: 'expression-aggregation', label: 'Expression aggregation', shortLabel: 'Aggregate expression', description: 'Sum or average expression across cells.', href: '#/framework/population-summarization' },
 ]
 
 const contrastingOperations: CoreOperation[] = [
