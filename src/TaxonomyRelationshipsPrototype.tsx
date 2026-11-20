@@ -5,7 +5,7 @@ import { COLORS } from './palette'
 import './TaxonomyRelationshipsPrototype.css'
 
 type RouteId = 'single-cell' | 'centroid' | 'composition' | 'delta' | 'de' | 'enrichment'
-type VariantId = 'typed' | 'grammar' | 'compatibility' | 'columns' | 'graph' | 'matrix' | 'stages'
+type VariantId = 'stacked' | 'typed' | 'grammar' | 'compatibility' | 'columns' | 'graph' | 'matrix' | 'stages'
 
 interface TaxonomyLink {
   id: string
@@ -24,6 +24,7 @@ interface RouteDefinition {
 }
 
 const variants: Array<{ id: VariantId; label: string }> = [
+  { id: 'stacked', label: 'Stacked protocol grammar' },
   { id: 'typed', label: 'Typed transformation map' },
   { id: 'grammar', label: 'Protocol grammar' },
   { id: 'compatibility', label: 'Map + compatibility matrix' },
@@ -87,6 +88,8 @@ const comparisonFormats: ComparisonFormat[] = [
   { id: 'embedded-format', label: 'Latent-coordinate representation', source: 'Dimensionality reduction / embedding', metricIds: ['centroid', 'marginal', 'joint'], conditional: true },
   { id: 'program-format', label: 'Program / pathway scores', source: 'Enrichment analysis', metricIds: ['centroid', 'marginal', 'joint', 'de'], conditional: true },
 ]
+
+const fundamentalComparisonFormats = comparisonFormats.slice(0, 4)
 
 const transformationRows = [
   {
@@ -607,6 +610,53 @@ function CompatibilityMatrixVariant() {
   )
 }
 
+function StackedProtocolVariant() {
+  return (
+    <section className="trp-variant trp-stacked" aria-labelledby="trp-stacked-title">
+      <h2 className="sr-only" id="trp-stacked-title">Stacked protocol grammar</h2>
+      <section className="trp-grammar-rule trp-stacked-rule" aria-label="Evaluation protocol construction rule">
+        <div><small>START</small><strong>Inputs</strong><span>Observed perturbed and control cells; model predictions</span></div>
+        <RouteArrow />
+        <div className="trp-grammar-operations"><small>ZERO OR MORE</small><strong>Operations</strong><nav>{coreOperations.map((operation) => <a href={operation.href} key={operation.id}>{operation.shortLabel}</a>)}</nav></div>
+        <RouteArrow />
+        <div><small>PAIR</small><strong>Comparison format</strong><span>Matched observed and predicted forms</span></div>
+        <RouteArrow />
+        <div><small>COMPARE</small><strong>Compatible metric</strong><span>Produces a score</span></div>
+      </section>
+
+      <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
+        <h3 className="sr-only" id="trp-stacked-transformations-title">How operations transform representations</h3>
+        <div className="trp-typed-headings" aria-hidden="true"><span>Starting format</span><span>Operation</span><span>Resulting format or state</span></div>
+        <div className="trp-transformation-rows">
+          {transformationRows.map((row) => (
+            <article className="trp-transformation-row" key={row.id}>
+              <div className="trp-transformation-source">{row.source}</div>
+              <div className="trp-transformation-operations">
+                {row.operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}
+              </div>
+              <div className="trp-transformation-outputs">
+                {row.outputs.map((output) => <span key={output}>{output}</span>)}
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="trp-stacked-comparison" aria-labelledby="trp-stacked-comparison-title">
+        <h3 className="sr-only" id="trp-stacked-comparison-title">Comparison formats and compatible metrics</h3>
+        <div className="trp-stacked-stage-header" aria-hidden="true">
+          <div><small>PAIR</small><strong>Comparison format</strong><span>Matched observed and predicted forms</span></div>
+          <RouteArrow />
+          <div><small>COMPARE</small><strong>Compatible metric</strong><span>Produces a score</span></div>
+        </div>
+        <div className="trp-stacked-format-grid">
+          {fundamentalComparisonFormats.map((format) => <FormatCompatibility format={format} key={format.id} />)}
+        </div>
+      </section>
+    </section>
+  )
+}
+
 function currentVariant(): VariantId {
   const value = new URLSearchParams(window.location.search).get('taxonomyVariant')
   return allVariants.some((variant) => variant.id === value) ? value as VariantId : 'typed'
@@ -649,6 +699,7 @@ function PrototypeSwitcher({ current, onChange }: { current: VariantId; onChange
 }
 
 function Variant({ current }: { current: VariantId }) {
+  if (current === 'stacked') return <StackedProtocolVariant />
   if (current === 'typed') return <TypedTransformationVariant />
   if (current === 'grammar') return <ProtocolGrammarVariant />
   if (current === 'compatibility') return <CompatibilityMatrixVariant />
@@ -660,6 +711,7 @@ function Variant({ current }: { current: VariantId }) {
 
 export function TaxonomyRelationshipsPrototype() {
   const [variant, setVariant] = useState<VariantId>(currentVariant)
+  const isStacked = variant === 'stacked'
   const style = useMemo(() => ({
     '--trp-representation': COLORS.population.PBULK,
     '--trp-metric': COLORS.metricGroup['Expression centroid'],
@@ -672,8 +724,8 @@ export function TaxonomyRelationshipsPrototype() {
 
   return (
     <>
-      <section className="trp-shell" style={style} aria-label="Evaluation protocol taxonomy prototype">
-        <InputStage />
+      <section className={`trp-shell${isStacked ? ' trp-shell-stacked' : ''}`} style={style} aria-label="Evaluation protocol taxonomy prototype">
+        {isStacked ? null : <InputStage />}
         <Variant current={variant} />
         <DownstreamStages />
       </section>
