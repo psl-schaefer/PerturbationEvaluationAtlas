@@ -691,7 +691,11 @@ function ContrastingNetwork() {
         <RelationshipConnectors edges={[[0, 0], [0, 1], [1, 1]]} fromCount={sources.length} markerId="trp-contrasting-arrow-left" toCount={operations.length} />
         <div className="trp-transformation-operations">{operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
         <RelationshipConnectors edges={[[0, 0], [1, 1]]} fromCount={operations.length} markerId="trp-contrasting-arrow-right" toCount={outputs.length} />
-        <div className="trp-transformation-outputs">{outputs.map((output) => <span key={output}>{output}</span>)}</div>
+        <div className="trp-transformation-outputs">
+          {outputs.map((output) => output === 'Differential-expression statistics'
+            ? <span className="trp-de-statistics-output" key={output}>Differential-expression<br />statistics</span>
+            : <span key={output}>{output}</span>)}
+        </div>
       </article>
     </section>
   )
