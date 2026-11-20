@@ -579,7 +579,8 @@ function RelationshipConnectors({ edges, fromCount, markerId, toCount }: { edges
   const centers = (count: number) => Array.from({ length: count }, (_, index) => ((index + .5) / count) * 100)
   const fromCenters = centers(fromCount)
   const toCenters = centers(toCount)
-  const height = Math.max(fromCount, toCount) > 1 ? 48 : 21
+  const largestColumn = Math.max(fromCount, toCount)
+  const height = largestColumn > 2 ? 83 : largestColumn > 1 ? 48 : 21
   const relationships = edges ?? fromCenters.flatMap((_, fromIndex) => toCenters.map((__, toIndex) => [fromIndex, toIndex] as [number, number]))
 
   return (
@@ -640,12 +641,31 @@ function ContrastingNetwork() {
   )
 }
 
-function TransformationRows({ contrastingNetwork = false, layout = transformationLayout, normalizationNetwork = false, showArrows = false }: { contrastingNetwork?: boolean; layout?: string[]; normalizationNetwork?: boolean; showArrows?: boolean }) {
+function FeatureSpaceNetwork() {
+  const formats = ['Single-cell distribution', 'Pseudobulk']
+  return (
+    <section className="trp-transformation-group" aria-labelledby="trp-network-feature-space-title">
+      <div className="trp-transformation-group-title">
+        <a href={transformationGroupLinks['Feature-space transformation']} id="trp-network-feature-space-title">Feature-space transformation</a>
+      </div>
+      <article className="trp-normalization-network-row">
+        <div className="trp-transformation-source">{formats.map((format) => <span key={format}>{format}</span>)}</div>
+        <RelationshipConnectors edges={[[0, 0], [0, 1], [0, 2], [1, 1], [1, 2]]} fromCount={formats.length} markerId="trp-feature-space-arrow-left" toCount={featureSpaceOperations.length} />
+        <div className="trp-transformation-operations">{featureSpaceOperations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
+        <RelationshipConnectors edges={[[0, 0], [1, 0], [1, 1], [2, 0], [2, 1]]} fromCount={featureSpaceOperations.length} markerId="trp-feature-space-arrow-right" toCount={formats.length} />
+        <div className="trp-transformation-outputs">{formats.map((format) => <span key={format}>{format}</span>)}</div>
+      </article>
+    </section>
+  )
+}
+
+function TransformationRows({ contrastingNetwork = false, featureSpaceNetwork = false, layout = transformationLayout, normalizationNetwork = false, showArrows = false }: { contrastingNetwork?: boolean; featureSpaceNetwork?: boolean; layout?: string[]; normalizationNetwork?: boolean; showArrows?: boolean }) {
   return (
     <div className="trp-transformation-rows">
       {layout.map((item) => {
         if (item === 'Normalization' && normalizationNetwork) return <NormalizationNetwork key={item} />
         if (item === 'Contrasting' && contrastingNetwork) return <ContrastingNetwork key={item} />
+        if (item === 'Feature-space transformation' && featureSpaceNetwork) return <FeatureSpaceNetwork key={item} />
 
         if (transformationOperationGroups.includes(item)) {
           const groupId = `trp-operation-group-${item.toLowerCase().replaceAll(' ', '-')}`
@@ -870,7 +890,7 @@ function StackedProtocolVariant({ groupTreatment = 'baseline' }: { groupTreatmen
 
         <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
           <h3 className="sr-only" id="trp-stacked-transformations-title">How operations transform representations</h3>
-          <TransformationRows contrastingNetwork normalizationNetwork showArrows />
+          <TransformationRows contrastingNetwork featureSpaceNetwork normalizationNetwork showArrows />
         </section>
       </div>
 
