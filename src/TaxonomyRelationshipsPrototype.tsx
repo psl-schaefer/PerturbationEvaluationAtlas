@@ -1,6 +1,5 @@
-// PROTOTYPE: three composable-taxonomy layouts on the existing framework route,
-// switchable via ?taxonomyVariant=. Earlier relationship experiments remain addressable.
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+// Selected evaluation-taxonomy layout on the existing framework route.
+import { useMemo, type CSSProperties } from 'react'
 import { COLORS } from './palette'
 import './TaxonomyRelationshipsPrototype.css'
 
@@ -23,27 +22,6 @@ interface RouteDefinition {
   metricIds: string[]
   formDependent?: boolean
 }
-
-const variants: Array<{ id: VariantId; label: string }> = [
-  { id: 'stacked-box', label: 'Light group enclosure' },
-  { id: 'stacked-rail', label: 'Group rail' },
-  { id: 'stacked-band', label: 'Shared group band' },
-  { id: 'preserving-arrows', label: 'Return-arrow grammar' },
-  { id: 'preserving', label: 'Format-preserving operations' },
-  { id: 'stacked', label: 'Stacked protocol grammar' },
-  { id: 'typed', label: 'Typed transformation map' },
-  { id: 'grammar', label: 'Protocol grammar' },
-  { id: 'compatibility', label: 'Map + compatibility matrix' },
-]
-
-const previousVariants: Array<{ id: VariantId; label: string }> = [
-  { id: 'columns', label: 'Aligned route columns' },
-  { id: 'graph', label: 'Branching graph' },
-  { id: 'stages', label: 'Two-stage representations' },
-  { id: 'matrix', label: 'Relationship matrix' },
-]
-
-const allVariants = [...variants, ...previousVariants]
 
 interface CoreOperation extends TaxonomyLink {
   shortLabel: string
@@ -300,16 +278,6 @@ function MetricNode({ metricId, dependent = false, compact = false }: { metricId
   )
 }
 
-function InputStage() {
-  return (
-    <section className="trp-input" aria-label="Inputs">
-      <p>Inputs</p>
-      <div><strong>Observed cells</strong><span>Perturbed and control cells.</span></div>
-      <div><strong>Model prediction</strong><span>Perturbed cells or another predicted representation.</span></div>
-    </section>
-  )
-}
-
 function CrossPerturbationStage() {
   return (
     <section style={{ '--trp-color': COLORS.crossPerturbation['Relational Structure'] } as CSSProperties}>
@@ -327,15 +295,6 @@ function ReportingStage() {
       <h2><a href="#/framework/reporting">Score transformation & reporting</a></h2>
       <div><a href="#/framework/baseline-normalization">Baseline normalization</a><a href="#/framework/aggregation-reporting">Aggregation & stratification</a></div>
     </section>
-  )
-}
-
-function DownstreamStages() {
-  return (
-    <div className="trp-downstream">
-      <CrossPerturbationStage />
-      <ReportingStage />
-    </div>
   )
 }
 
@@ -1095,47 +1054,6 @@ function FormatPreservingArrowVariant() {
   )
 }
 
-function currentVariant(): VariantId {
-  const value = new URLSearchParams(window.location.search).get('taxonomyVariant')
-  return allVariants.some((variant) => variant.id === value) ? value as VariantId : 'typed'
-}
-
-function updateVariant(variant: VariantId) {
-  const url = new URL(window.location.href)
-  url.searchParams.set('taxonomyVariant', variant)
-  window.history.replaceState(null, '', url)
-}
-
-function PrototypeSwitcher({ current, onChange }: { current: VariantId; onChange: (variant: VariantId) => void }) {
-  const index = variants.findIndex((variant) => variant.id === current)
-  const currentLabel = allVariants.find((variant) => variant.id === current)?.label ?? current
-  const cycle = (direction: -1 | 1) => {
-    const nextIndex = index < 0
-      ? (direction > 0 ? 0 : variants.length - 1)
-      : (index + direction + variants.length) % variants.length
-    onChange(variants[nextIndex].id)
-  }
-
-  useEffect(() => {
-    const handle = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null
-      if (target?.matches('input, textarea, [contenteditable="true"]')) return
-      if (event.key === 'ArrowLeft') cycle(-1)
-      if (event.key === 'ArrowRight') cycle(1)
-    }
-    window.addEventListener('keydown', handle)
-    return () => window.removeEventListener('keydown', handle)
-  })
-
-  return (
-    <div className="trp-switcher" role="group" aria-label="Taxonomy prototype variants">
-      <button aria-label="Previous prototype variant" onClick={() => cycle(-1)} type="button">←</button>
-      <span><small>{index < 0 ? 'PREVIOUS PROTOTYPE' : 'PROTOTYPE'}</small>{currentLabel}</span>
-      <button aria-label="Next prototype variant" onClick={() => cycle(1)} type="button">→</button>
-    </div>
-  )
-}
-
 function Variant({ current }: { current: VariantId }) {
   if (current === 'stacked-box') return <StackedProtocolVariant groupTreatment="box" />
   if (current === 'stacked-rail') return <StackedProtocolVariant groupTreatment="rail" />
@@ -1153,27 +1071,14 @@ function Variant({ current }: { current: VariantId }) {
 }
 
 export function TaxonomyRelationshipsPrototype() {
-  const [variant, setVariant] = useState<VariantId>(currentVariant)
-  const isStacked = variant.startsWith('stacked') || variant === 'preserving' || variant === 'preserving-arrows'
-  const hasEmbeddedDownstream = variant.startsWith('stacked')
   const style = useMemo(() => ({
     '--trp-representation': COLORS.population.PBULK,
     '--trp-metric': COLORS.metricGroup['Expression centroid'],
   }) as CSSProperties, [])
 
-  const changeVariant = (next: VariantId) => {
-    updateVariant(next)
-    setVariant(next)
-  }
-
   return (
-    <>
-      <section className={`trp-shell${isStacked ? ' trp-shell-stacked' : ''}`} style={style} aria-label="Evaluation protocol taxonomy prototype">
-        {isStacked ? null : <InputStage />}
-        <Variant current={variant} />
-        {hasEmbeddedDownstream ? null : <DownstreamStages />}
-      </section>
-      {import.meta.env.DEV ? <PrototypeSwitcher current={variant} onChange={changeVariant} /> : null}
-    </>
+    <section className="trp-shell trp-shell-stacked" style={style} aria-label="Evaluation protocol taxonomy">
+      <Variant current="stacked-box" />
+    </section>
   )
 }
