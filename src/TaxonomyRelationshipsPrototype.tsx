@@ -632,17 +632,17 @@ function AggregationNetwork() {
       <div className="trp-transformation-group-title">
         <a href="#/framework/population-summarization" id="trp-network-aggregation-title">Aggregation</a>
       </div>
+      <article className="trp-normalization-network-row trp-aggregation-annotation-row">
+        <div className="trp-transformation-source"><span>Single-cell distribution</span></div>
+        <RelationshipConnectors fromCount={1} markerId="trp-cell-annotation-arrow-left" toCount={1} />
+        <div className="trp-transformation-operations"><CoreOperationLink compact operation={cellAnnotationOperation} /></div>
+        <RelationshipConnectors fromCount={1} markerId="trp-cell-annotation-arrow-right" toCount={1} />
+        <div className="trp-transformation-outputs"><span>Single-cell distribution</span></div>
+      </article>
       <article className="trp-normalization-network-row">
         <div className="trp-transformation-source"><span>Single-cell distribution</span></div>
         <RelationshipConnectors fromCount={1} markerId="trp-aggregation-arrow-left" toCount={aggregationOperations.length} />
-        <div className="trp-transformation-operations">
-          <div className="trp-aggregation-operation-path">
-            <CoreOperationLink compact operation={cellAnnotationOperation} />
-            <span aria-hidden="true">→</span>
-            <CoreOperationLink compact operation={aggregationOperations[0]} />
-          </div>
-          <CoreOperationLink compact operation={aggregationOperations[1]} />
-        </div>
+        <div className="trp-transformation-operations">{aggregationOperations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
         <RelationshipConnectors edges={[[0, 0], [1, 1]]} fromCount={aggregationOperations.length} markerId="trp-aggregation-arrow-right" toCount={outputs.length} />
         <div className="trp-transformation-outputs">{outputs.map((output) => <span key={output}>{output}</span>)}</div>
       </article>
