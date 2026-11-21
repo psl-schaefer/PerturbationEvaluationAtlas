@@ -919,12 +919,15 @@ function StackedProtocolVariant({ groupTreatment = 'baseline' }: { groupTreatmen
       <h2 className="sr-only" id="trp-stacked-title">Stacked protocol grammar</h2>
       <div className="trp-stacked-column trp-stacked-operations-column">
         <span className="trp-stacked-domain-label">Representation</span>
-        <section className="trp-grammar-rule trp-stacked-rule" aria-label="Inputs and atomic operations">
-          <div><strong>Input</strong><span>Observed perturbed and control cells; model predictions</span></div>
+        <section className="trp-grammar-rule trp-stacked-rule" aria-label="Input representation transformed by a sequence of atomic operations into an output representation">
+          <div><strong>Input representation</strong><span>Observed or predicted form</span></div>
           <RouteArrow />
-          <div className="trp-grammar-operations"><strong>Atomic operations</strong></div>
+          <div className="trp-grammar-operations">
+            <div className="trp-grammar-operation-title"><strong>Atomic operations</strong><span>× N</span></div>
+            <span>Composed sequentially</span>
+          </div>
           <RouteArrow />
-          <div><strong>Output</strong><span>Transformed observed and predicted forms</span></div>
+          <div><strong>Output representation</strong><span>Can feed the next operation</span></div>
         </section>
 
         <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
