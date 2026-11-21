@@ -49,6 +49,10 @@ const normalizationOperations: CoreOperation[] = [
   { id: 'variance-stabilizing-transformation', label: 'Variance stabilizing transformation', shortLabel: 'Stabilize variance', description: 'Transform values to reduce mean-dependent variance.', href: '#/framework/normalization' },
 ]
 
+const featureSelectionOperations: CoreOperation[] = [
+  { id: 'feature-selection', label: 'Feature selection', shortLabel: 'Select features', description: 'Restrict the feature axis.', href: '#/framework/feature-selection' },
+]
+
 const aggregationOperations: CoreOperation[] = [
   { id: 'composition-summarization', label: 'Composition summarization', shortLabel: 'Summarize composition', description: 'Calculate cell-group proportions.', href: '#/framework/population-summarization' },
   { id: 'expression-aggregation', label: 'Expression aggregation', shortLabel: 'Aggregate expression', description: 'Sum or average expression across cells.', href: '#/framework/population-summarization' },
@@ -121,8 +125,9 @@ const transformationRows: TransformationRowDefinition[] = [
   },
   {
     id: 'selection-weighting',
+    operationGroup: 'Feature selection and weighting',
     sources: ['Single-cell distribution', 'Pseudobulk'],
-    operations: [coreOperations[3]],
+    operations: featureSelectionOperations,
     outputs: ['Single-cell distribution', 'Pseudobulk'],
   },
   {
@@ -168,13 +173,14 @@ const transformationRows: TransformationRowDefinition[] = [
   },
 ]
 
-const transformationOperationGroups = ['Normalization', 'Perturbation effect isolation', 'Feature-space transformation']
+const transformationOperationGroups = ['Normalization', 'Feature selection and weighting', 'Perturbation effect isolation', 'Feature-space transformation']
 const transformationGroupLinks: Record<string, string> = {
   Normalization: '#/framework/normalization',
+  'Feature selection and weighting': '#/framework/feature-selection',
   'Perturbation effect isolation': '#/framework/effect-isolation',
   'Feature-space transformation': '#/framework/embedding',
 }
-const transformationLayout = ['Normalization', 'selection-weighting', 'aggregation', 'Perturbation effect isolation', 'Feature-space transformation']
+const transformationLayout = ['Normalization', 'Feature selection and weighting', 'aggregation', 'Perturbation effect isolation', 'Feature-space transformation']
 const formatChangingLayout = ['aggregation', 'Perturbation effect isolation', 'Feature-space transformation']
 
 const routes: RouteDefinition[] = [
