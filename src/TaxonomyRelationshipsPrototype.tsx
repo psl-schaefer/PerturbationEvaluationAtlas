@@ -64,7 +64,6 @@ const contrastingOperations: CoreOperation[] = [
 ]
 
 const featureSpaceOperations: CoreOperation[] = [
-  { id: 'cell-group-assignment', label: 'Cell-group assignment', shortLabel: 'Assign cell groups', description: 'Map cells to mutually exclusive groups.', href: '#/framework/embedding' },
   { id: 'embedding', label: 'Feature embedding', shortLabel: 'Embed features', description: 'Map features to latent coordinates.', href: '#/framework/embedding' },
   { id: 'enrichment-analysis', label: 'Enrichment analysis', shortLabel: 'Analyze enrichment', description: 'Map features to program or pathway scores.', href: '#/framework/enrichment-analysis' },
 ]
@@ -151,24 +150,17 @@ const transformationRows: TransformationRowDefinition[] = [
     outputs: ['Differential-expression statistics'],
   },
   {
-    id: 'cell-group-assignment',
-    operationGroup: 'Feature-space transformation',
-    sources: ['Single-cell distribution'],
-    operations: [featureSpaceOperations[0]],
-    outputs: ['Single-cell distribution'],
-  },
-  {
     id: 'embedding',
     operationGroup: 'Feature-space transformation',
     sources: ['Single-cell distribution', 'Pseudobulk'],
-    operations: [featureSpaceOperations[1]],
+    operations: [featureSpaceOperations[0]],
     outputs: ['Single-cell distribution', 'Pseudobulk'],
   },
   {
     id: 'enrichment-analysis',
     operationGroup: 'Feature-space transformation',
     sources: ['Single-cell distribution', 'Pseudobulk'],
-    operations: [featureSpaceOperations[2]],
+    operations: [featureSpaceOperations[1]],
     outputs: ['Single-cell distribution', 'Pseudobulk'],
   },
 ]
@@ -667,37 +659,6 @@ function ContrastingNetwork() {
   )
 }
 
-function FeatureSpaceConnectors({ direction }: { direction: 'into-operations' | 'to-outputs' }) {
-  const markerId = `trp-feature-space-${direction}`
-  const paths = direction === 'into-operations'
-    ? [
-        'M0 20 C18 20 34 16.7 60 16.7',
-        'M0 30 C12 30 12 62 24 62',
-        'M0 75 C12 75 12 62 24 62',
-        'M24 62 C35 62 35 50 60 50',
-        'M24 62 C35 62 35 83.3 60 83.3',
-      ]
-    : [
-        'M0 16.7 C24 16.7 42 20 60 20',
-        'M0 50 C18 50 18 62 30 62',
-        'M0 83.3 C18 83.3 18 62 30 62',
-        'M30 62 C42 62 42 30 60 30',
-        'M30 62 C42 62 42 75 60 75',
-      ]
-  const arrowPaths = new Set([0, 3, 4])
-
-  return (
-    <svg className="trp-relationship-connectors" style={{ height: 83 }} viewBox="0 0 60 100" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <marker id={markerId} markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="8" orient="auto" refX="7.5" refY="4" viewBox="0 0 8 8">
-          <path d="M0,0 L8,4 L0,8 Z" />
-        </marker>
-      </defs>
-      {paths.map((path, index) => <path d={path} key={path} markerEnd={arrowPaths.has(index) ? `url(#${markerId})` : undefined} />)}
-    </svg>
-  )
-}
-
 function FeatureSpaceNetwork() {
   const formats = ['Single-cell distribution', 'Pseudobulk']
   return (
@@ -707,9 +668,9 @@ function FeatureSpaceNetwork() {
       </div>
       <article className="trp-normalization-network-row">
         <div className="trp-transformation-source">{formats.map((format) => <span key={format}>{format}</span>)}</div>
-        <FeatureSpaceConnectors direction="into-operations" />
+        <RelationshipConnectors fromCount={formats.length} markerId="trp-feature-space-arrow-left" toCount={featureSpaceOperations.length} />
         <div className="trp-transformation-operations">{featureSpaceOperations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
-        <FeatureSpaceConnectors direction="to-outputs" />
+        <RelationshipConnectors fromCount={featureSpaceOperations.length} markerId="trp-feature-space-arrow-right" toCount={formats.length} />
         <div className="trp-transformation-outputs">{formats.map((format) => <span key={format}>{format}</span>)}</div>
       </article>
     </section>
