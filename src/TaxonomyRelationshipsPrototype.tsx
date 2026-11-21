@@ -991,19 +991,21 @@ function StackedProtocolVariant({ groupTreatment = 'baseline' }: { groupTreatmen
 
       <div className="trp-stacked-continuation" aria-hidden="true"><RouteArrow /><RouteArrow /></div>
 
-      <div className="trp-stacked-column trp-stacked-comparison-column">
-        <span className="trp-stacked-domain-label">Metric</span>
-        <section className="trp-stacked-comparison" aria-labelledby="trp-stacked-comparison-title">
-          <h3 className="sr-only" id="trp-stacked-comparison-title">Comparison formats and atomic metrics</h3>
-          <div className="trp-stacked-stage-header" aria-hidden="true">
-            <div><strong>Comparison format</strong><span>Matched observed and predicted forms</span></div>
-            <RouteArrow />
-            <div className="trp-stacked-metric-stage"><strong>Atomic metric</strong><span>Produces a score</span></div>
-          </div>
-          <div className="trp-stacked-format-grid">
-            {fundamentalComparisonFormats.map((format) => <FormatCompatibility format={format} key={format.id} />)}
-          </div>
-        </section>
+      <div className="trp-stacked-metric-column">
+        <div className="trp-stacked-column trp-stacked-comparison-column">
+          <span className="trp-stacked-domain-label">Metric</span>
+          <section className="trp-stacked-comparison" aria-labelledby="trp-stacked-comparison-title">
+            <h3 className="sr-only" id="trp-stacked-comparison-title">Comparison formats and atomic metrics</h3>
+            <div className="trp-stacked-stage-header" aria-hidden="true">
+              <div><strong>Comparison format</strong><span>Matched observed and predicted forms</span></div>
+              <RouteArrow />
+              <div className="trp-stacked-metric-stage"><strong>Atomic metric</strong><span>Produces a score</span></div>
+            </div>
+            <div className="trp-stacked-format-grid">
+              {fundamentalComparisonFormats.map((format) => <FormatCompatibility format={format} key={format.id} />)}
+            </div>
+          </section>
+        </div>
         <StackedDownstreamStages />
       </div>
     </section>
