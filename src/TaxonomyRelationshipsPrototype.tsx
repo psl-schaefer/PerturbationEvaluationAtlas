@@ -342,14 +342,15 @@ function DownstreamStages() {
 function StackedDownstreamStages() {
   return (
     <div className="trp-stacked-downstream-flow">
-      <svg className="trp-stacked-downstream-fork" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true">
+      <svg className="trp-stacked-downstream-fork" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <defs>
-          <marker id="trp-downstream-fork-arrow" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="8" orient="auto" refX="7.5" refY="4" viewBox="0 0 8 8">
-            <path d="M0,0 L8,4 L0,8 Z" />
+          <marker id="trp-downstream-fork-arrow" markerHeight="6" markerUnits="userSpaceOnUse" markerWidth="6" orient="auto" refX="5.5" refY="3" viewBox="0 0 6 6">
+            <path d="M0,0 L6,3 L0,6 Z" />
           </marker>
         </defs>
-        <path d="M50 0 C50 12 25 9 25 28" markerEnd="url(#trp-downstream-fork-arrow)" />
-        <path d="M50 0 C50 12 75 9 75 28" markerEnd="url(#trp-downstream-fork-arrow)" />
+        <path d="M50 0 V38" />
+        <path d="M50 38 H25 V100" markerEnd="url(#trp-downstream-fork-arrow)" />
+        <path d="M50 38 H75 V100" markerEnd="url(#trp-downstream-fork-arrow)" />
       </svg>
       <div className="trp-downstream trp-stacked-downstream-row">
         <CrossPerturbationStage />
