@@ -289,7 +289,7 @@ function CrossPerturbationStage() {
     <section style={{ '--trp-color': COLORS.crossPerturbation['Relational Structure'] } as CSSProperties}>
       <p>Across perturbations</p>
       <h2><a href="#/framework/cross-perturbation">Cross-perturbation evaluation</a></h2>
-      <div><a href="#/framework/retrieval-based-evaluation">Retrieval-based</a><a href="#/framework/effect-size-evaluation">Effect-size</a></div>
+      <div className="trp-downstream-links-stacked"><a href="#/framework/retrieval-based-evaluation">Retrieval-based</a><a href="#/framework/effect-size-evaluation">Effect-size</a></div>
     </section>
   )
 }
