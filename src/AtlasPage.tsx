@@ -157,9 +157,9 @@ export function AtlasPage() {
     if (selected.size === 0) targetContextDataOptions.forEach((value) => selected.add(value))
     return selected
   }, [selectedTargetContexts, targetContextDataOptions])
-  const selectedCollections = datasetOptions.filter((item) =>
-    item.record_kind === 'collection' && selectedDatasetIds.has(item.id),
-  )
+  const selectedCollection = selectedDatasetIds.size === 1
+    ? datasetOptions.find((item) => item.record_kind === 'collection' && selectedDatasetIds.has(item.id))
+    : undefined
 
   const contextRows = useMemo(() => {
     if (!data) return []
@@ -323,12 +323,12 @@ export function AtlasPage() {
           selectedTargetContexts={effectiveTargetContexts}
           onToggleTargetContext={toggleTargetContext}
         />
-        {selectedCollections.map((selectedDataset) => <p className="collection-notice" key={selectedDataset.id}>
-          <strong>Dataset collection.</strong> {selectedDataset.collection_details}
-          {selectedDataset.constituent_dataset_ids.length
-            ? ` Registered members (${selectedDataset.constituent_scope}): ${selectedDataset.constituent_dataset_ids.join(', ')}.`
-            : ` Registered membership is ${selectedDataset.constituent_scope}; no local constituent records are listed yet.`}
-        </p>)}
+        {selectedCollection ? <p className="collection-notice">
+          <strong>Dataset collection.</strong> {selectedCollection.collection_details}
+          {selectedCollection.constituent_dataset_ids.length
+            ? ` Registered members (${selectedCollection.constituent_scope}): ${selectedCollection.constituent_dataset_ids.join(', ')}.`
+            : ` Registered membership is ${selectedCollection.constituent_scope}; no local constituent records are listed yet.`}
+        </p> : null}
         <div className="protocol-controls"><span className="protocol-filter-label">Protocol filters</span>
           {PRIMARY_PROTOCOL_FILTERS.map((key) => <MultiFilter
             key={key} filterKey={key} values={protocolFilterValues[key]}
