@@ -287,7 +287,7 @@ function MetricNode({ metricId, dependent = false, compact = false }: { metricId
 function CrossPerturbationStage() {
   return (
     <section style={{ '--trp-color': COLORS.crossPerturbation['Relational Structure'] } as CSSProperties}>
-      <a className="trp-downstream-domain-label" href="#/framework/cross-perturbation">Cross-perturbation evaluation</a>
+      <a className="trp-downstream-domain-label" href="#/framework/cross-perturbation"><span>Cross-perturbation</span><span>evaluation</span></a>
       <div className="trp-downstream-links-stacked"><a href="#/framework/retrieval-based-evaluation">Retrieval-based</a><a href="#/framework/effect-size-evaluation">Effect-size</a></div>
     </section>
   )
@@ -296,7 +296,7 @@ function CrossPerturbationStage() {
 function ReportingStage() {
   return (
     <section style={{ '--trp-color': COLORS.featureSet.Curated } as CSSProperties}>
-      <a className="trp-downstream-domain-label" href="#/framework/reporting">Score transformation & reporting</a>
+      <a className="trp-downstream-domain-label" href="#/framework/reporting"><span>Score transformation</span><span>&amp; reporting</span></a>
       <div><a href="#/framework/baseline-normalization">Baseline normalization</a><a href="#/framework/aggregation-reporting">Aggregation & stratification</a></div>
     </section>
   )
@@ -305,17 +305,15 @@ function ReportingStage() {
 function StackedDownstreamStages() {
   return (
     <div className="trp-stacked-downstream-flow">
-      <svg className="trp-stacked-downstream-fork" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <defs>
-          <marker id="trp-downstream-fork-arrow" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="8" orient="auto" refX="7" refY="4" viewBox="0 0 8 8">
-            <path d="M1 1 L7 4 L1 7" />
-          </marker>
-        </defs>
-        <path d="M50 0 V38" />
-        <path d="M50 38 H25 V100" markerEnd="url(#trp-downstream-fork-arrow)" />
-        <path d="M50 38 H75 V100" markerEnd="url(#trp-downstream-fork-arrow)" />
-        <path className="trp-downstream-mobile-line" d="M50 0 V100" markerEnd="url(#trp-downstream-fork-arrow)" />
-      </svg>
+      <div className="trp-stacked-downstream-fork-wrap" aria-hidden="true">
+        <svg className="trp-stacked-downstream-fork" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <path d="M50 0 V38" />
+          <path d="M50 38 H25 V84" />
+          <path d="M50 38 H75 V84" />
+        </svg>
+        <span className="trp-downstream-fork-head trp-downstream-fork-head-left" />
+        <span className="trp-downstream-fork-head trp-downstream-fork-head-right" />
+      </div>
       <div className="trp-downstream trp-stacked-downstream-row">
         <span className="trp-arrow trp-downstream-incoming-arrow" aria-hidden="true" />
         <CrossPerturbationStage />
@@ -586,24 +584,21 @@ function RelationshipConnectors({ edges, fromCount, markerId, toCount }: { edges
   const largestColumn = Math.max(fromCount, toCount)
   const height = largestColumn > 2 ? 83 : largestColumn > 1 ? 48 : 21
   const relationships = edges ?? fromCenters.flatMap((_, fromIndex) => toCenters.map((__, toIndex) => [fromIndex, toIndex] as [number, number]))
+  const connectorPaths = relationships.map(([fromIndex, toIndex]) => {
+    const fromCenter = fromCenters[fromIndex]
+    const toCenter = toCenters[toIndex]
+    return { end: toCenter, fromIndex, start: fromCenter, toIndex }
+  })
+  const arrowHalfHeight = (3 / height) * 100
 
   return (
     <svg className="trp-relationship-connectors" style={{ height }} viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <marker id={markerId} markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="8" orient="auto" refX="7" refY="4" viewBox="0 0 8 8">
-          <path d="M1 1 L7 4 L1 7" />
-        </marker>
-      </defs>
-      {relationships.map(([fromIndex, toIndex]) => {
-        const fromCenter = fromCenters[fromIndex]
-        const toCenter = toCenters[toIndex]
-        const startOffset = toCount > 1 ? (toIndex - (toCount - 1) / 2) * 8 : 0
-        const endOffset = fromCount > 1 ? (fromIndex - (fromCount - 1) / 2) * 8 : 0
-        const start = fromCenter + startOffset
-        const end = toCenter + endOffset
-        return <path d={`M0 ${start} C13 ${start} 27 ${end} 40 ${end}`} key={`${fromIndex}-${toIndex}`} markerEnd={`url(#${markerId})`} />
-      })}
-      <path className="trp-relationship-mobile-line" d="M20 0 V100" markerEnd={`url(#${markerId})`} />
+      {connectorPaths.map(({ end, fromIndex, start, toIndex }) => <path d={`M0 ${start} C13 ${start} 27 ${end} 40 ${end}`} key={`${markerId}-${fromIndex}-${toIndex}`} />)}
+      {connectorPaths.map(({ end, toIndex }, relationshipIndex) => connectorPaths.findLastIndex((path) => path.toIndex === toIndex) === relationshipIndex
+        ? <path className="trp-relationship-arrowhead" d={`M31 ${end - arrowHalfHeight} L40 ${end} L31 ${end + arrowHalfHeight}`} key={`${markerId}-head-${toIndex}`} />
+        : null)}
+      <path className="trp-relationship-mobile-line" d="M20 0 V100" />
+      <path className="trp-relationship-mobile-line trp-relationship-arrowhead" d="M10 78 L20 100 L30 78" />
     </svg>
   )
 }
@@ -928,12 +923,8 @@ function StackedProtocolVariant({ groupTreatment = 'baseline' }: { groupTreatmen
           <RouteArrow />
           <div><strong>Output representation</strong><span>Can feed the next operation</span></div>
           <svg className="trp-composition-loop" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true">
-            <defs>
-              <marker id="trp-composition-loop-arrow" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="8" orient="auto" refX="7" refY="4" viewBox="0 0 8 8">
-                <path d="M1 1 L7 4 L1 7" />
-              </marker>
-            </defs>
-            <path d="M88 0 V10 H12 V0" markerEnd="url(#trp-composition-loop-arrow)" />
+            <path d="M88 0 V10 H12" />
+            <path className="trp-composition-loop-head" d="M13.3 6 L12 10 L13.3 14" />
           </svg>
         </section>
 
