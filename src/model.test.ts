@@ -230,7 +230,7 @@ describe('wide protocol model', () => {
   it('uses one canonical representation-first hierarchy for matrix bands', () => {
     expect(MATRIX_BAND_ORDER).toEqual([
       'population', 'space', 'referencePopulation', 'featureSet', 'size', 'targetPolicy', 'weighting',
-      'metricFamily', 'metric', 'deObject',
+      'metricFamily', 'deObject', 'metric',
     ])
   })
 

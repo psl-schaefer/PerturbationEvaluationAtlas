@@ -40,7 +40,7 @@ const FILTER_LABELS: Record<ProtocolFilterKey, string> = {
   size: 'Feature number', targetPolicy: 'Target-gene policy', space: 'Feature space', weighting: 'Feature weighting',
   deObject: 'DE object',
 }
-const PRIMARY_PROTOCOL_FILTERS: ProtocolFilterKey[] = ['metricFamily', 'metric', 'deObject']
+const PRIMARY_PROTOCOL_FILTERS: ProtocolFilterKey[] = ['metricFamily', 'deObject', 'metric']
 const SECONDARY_PROTOCOL_FILTERS: ProtocolFilterKey[] = [
   'population', 'referencePopulation', 'featureSet', 'size', 'targetPolicy', 'space', 'weighting',
 ]
@@ -54,8 +54,8 @@ const GUIDE_PROTOCOL_ROWS = [
   { label: 'Target-gene policy', first: 'Ordinary', second: 'Own target excluded', colorKey: 'targetPolicy', colorValue: 'ordinary', changed: true },
   { label: 'Feature weighting', first: 'Uniform', second: 'Uniform', colorKey: 'weighting', colorValue: 'uniform', darkText: true },
   { label: 'Evaluated object', first: 'Expression centroid', second: 'Expression centroid', colorKey: 'metricGroup', colorValue: 'Expression centroid' },
-  { label: 'Metric', first: 'Pearson', second: 'Cosine', colorKey: 'metricGroup', colorValue: 'Expression centroid', changed: true },
   { label: 'DE object', first: 'N/A', second: 'N/A', colorKey: 'deObject', colorValue: 'N/A', darkText: true },
+  { label: 'Metric', first: 'Pearson', second: 'Cosine', colorKey: 'metricGroup', colorValue: 'Expression centroid', changed: true },
 ]
 
 function MultiFilter({

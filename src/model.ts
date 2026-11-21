@@ -26,7 +26,7 @@ export const POPULATION_REPRESENTATION_ORDER = [
   'PBULK', 'DE', 'SC', 'COMP', 'MASS', 'VAR',
 ] as const
 export const METRIC_BAND_ORDER = [
-  'metricFamily', 'metric', 'deObject',
+  'metricFamily', 'deObject', 'metric',
 ] as const satisfies ReadonlyArray<keyof WideProtocol>
 export const MATRIX_BAND_ORDER = [
   ...REPRESENTATION_BAND_ORDER, ...METRIC_BAND_ORDER,
