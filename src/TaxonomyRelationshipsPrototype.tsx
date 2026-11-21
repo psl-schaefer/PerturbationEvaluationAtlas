@@ -309,13 +309,14 @@ function StackedDownstreamStages() {
     <div className="trp-stacked-downstream-flow">
       <svg className="trp-stacked-downstream-fork" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <defs>
-          <marker id="trp-downstream-fork-arrow" markerHeight="6" markerUnits="userSpaceOnUse" markerWidth="6" orient="auto" refX="5.5" refY="3" viewBox="0 0 6 6">
-            <path d="M0,0 L6,3 L0,6 Z" />
+          <marker id="trp-downstream-fork-arrow" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="8" orient="auto" refX="7" refY="4" viewBox="0 0 8 8">
+            <path d="M1 1 L7 4 L1 7" />
           </marker>
         </defs>
         <path d="M50 0 V38" />
         <path d="M50 38 H25 V100" markerEnd="url(#trp-downstream-fork-arrow)" />
         <path d="M50 38 H75 V100" markerEnd="url(#trp-downstream-fork-arrow)" />
+        <path className="trp-downstream-mobile-line" d="M50 0 V100" markerEnd="url(#trp-downstream-fork-arrow)" />
       </svg>
       <div className="trp-downstream trp-stacked-downstream-row">
         <CrossPerturbationStage />
@@ -502,8 +503,8 @@ function StagesVariant() {
       <div className="trp-stage-routes">
         <svg className="trp-stage-continuation" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <defs>
-            <marker id="trp-stage-arrowhead" markerHeight="5" markerWidth="5" orient="auto" refX="4.5" refY="2.5">
-              <path d="M 0 0 L 5 2.5 L 0 5 Z" />
+            <marker id="trp-stage-arrowhead" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="8" orient="auto" refX="7" refY="4" viewBox="0 0 8 8">
+              <path d="M1 1 L7 4 L1 7" />
             </marker>
           </defs>
           <path d="M 42 30 H 44 V 50 H 42" markerEnd="url(#trp-stage-arrowhead)" />
@@ -590,8 +591,8 @@ function RelationshipConnectors({ edges, fromCount, markerId, toCount }: { edges
   return (
     <svg className="trp-relationship-connectors" style={{ height }} viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true">
       <defs>
-        <marker id={markerId} markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="8" orient="auto" refX="7.5" refY="4" viewBox="0 0 8 8">
-          <path d="M0,0 L8,4 L0,8 Z" />
+        <marker id={markerId} markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="8" orient="auto" refX="7" refY="4" viewBox="0 0 8 8">
+          <path d="M1 1 L7 4 L1 7" />
         </marker>
       </defs>
       {relationships.map(([fromIndex, toIndex]) => {
@@ -603,6 +604,7 @@ function RelationshipConnectors({ edges, fromCount, markerId, toCount }: { edges
         const end = toCenter + endOffset
         return <path d={`M0 ${start} C13 ${start} 27 ${end} 40 ${end}`} key={`${fromIndex}-${toIndex}`} markerEnd={`url(#${markerId})`} />
       })}
+      <path className="trp-relationship-mobile-line" d="M20 0 V100" markerEnd={`url(#${markerId})`} />
     </svg>
   )
 }
