@@ -8,6 +8,7 @@ export interface OntologyNode {
   parent?: string
   summary: string
   page: string
+  draft?: boolean
 }
 
 export interface Reference {

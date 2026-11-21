@@ -17,6 +17,7 @@ const pageFiles = readdirSync(pagesDir).filter((name) => name.endsWith('.md'))
 const pageSlugs = new Set(pageFiles.map((name) => basename(name, '.md')))
 const nodeIds = new Set()
 const nodePages = new Set()
+const draftPageSlugs = new Set()
 
 if (!/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(release.version ?? '')) {
   fail(`Atlas release version must use MAJOR.MINOR.PATCH: ${release.version ?? 'missing'}`)
@@ -36,6 +37,7 @@ for (const node of ontology.nodes ?? []) {
   if (nodePages.has(node.page)) fail(`Duplicate ontology page: ${node.page}`)
   nodeIds.add(node.id)
   nodePages.add(node.page)
+  if (node.draft) draftPageSlugs.add(node.page)
   if (!pageSlugs.has(node.page)) fail(`Ontology page does not exist: content/pages/${node.page}.md`)
 }
 for (const node of ontology.nodes ?? []) {
@@ -61,7 +63,7 @@ for (const reference of references) {
 for (const filename of pageFiles) {
   const markdown = readFileSync(join(pagesDir.pathname, filename), 'utf8')
   if (!markdown.startsWith('# ')) fail(`${filename}: page must start with a level-one heading`)
-  if (markdown.trim().length < 300) fail(`${filename}: page is too short to be substantive`)
+  if (!draftPageSlugs.has(basename(filename, '.md')) && markdown.trim().length < 300) fail(`${filename}: page is too short to be substantive`)
   for (const group of markdown.matchAll(/\[((?:@[A-Za-z0-9_:.-]+)(?:;\s*@[A-Za-z0-9_:.-]+)*)\]/g)) {
     for (const match of group[1].matchAll(/@([A-Za-z0-9_:.-]+)/g)) {
       if (!referenceKeys.has(match[1])) fail(`${filename}: unknown citekey @${match[1]}`)

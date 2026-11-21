@@ -58,6 +58,14 @@ const aggregationOperations: CoreOperation[] = [
   { id: 'expression-aggregation', label: 'Expression aggregation', shortLabel: 'Aggregate expression', description: 'Sum or average expression across cells.', href: '#/framework/population-summarization' },
 ]
 
+const cellAnnotationOperation: CoreOperation = {
+  id: 'cell-annotation',
+  label: 'Cell annotation',
+  shortLabel: 'Annotate cells',
+  description: 'Assign cells to types or states before composition summarization.',
+  href: '#/framework/cell-annotation',
+}
+
 const contrastingOperations: CoreOperation[] = [
   { id: 'reference-centering', label: 'Reference centering', shortLabel: 'Center on reference', description: 'Express an aggregate response relative to a reference.', href: '#/framework/effect-isolation' },
   { id: 'differential-expression-analysis', label: 'Differential expression analysis', shortLabel: 'Analyze differential expression', description: 'Test each feature against a reference population.', href: '#/framework/effect-isolation' },
@@ -627,7 +635,14 @@ function AggregationNetwork() {
       <article className="trp-normalization-network-row">
         <div className="trp-transformation-source"><span>Single-cell distribution</span></div>
         <RelationshipConnectors fromCount={1} markerId="trp-aggregation-arrow-left" toCount={aggregationOperations.length} />
-        <div className="trp-transformation-operations">{aggregationOperations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
+        <div className="trp-transformation-operations">
+          <div className="trp-aggregation-operation-path">
+            <CoreOperationLink compact operation={cellAnnotationOperation} />
+            <span aria-hidden="true">→</span>
+            <CoreOperationLink compact operation={aggregationOperations[0]} />
+          </div>
+          <CoreOperationLink compact operation={aggregationOperations[1]} />
+        </div>
         <RelationshipConnectors edges={[[0, 0], [1, 1]]} fromCount={aggregationOperations.length} markerId="trp-aggregation-arrow-right" toCount={outputs.length} />
         <div className="trp-transformation-outputs">{outputs.map((output) => <span key={output}>{output}</span>)}</div>
       </article>
