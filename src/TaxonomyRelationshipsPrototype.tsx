@@ -317,6 +317,7 @@ function StackedDownstreamStages() {
         <path className="trp-downstream-mobile-line" d="M50 0 V100" markerEnd="url(#trp-downstream-fork-arrow)" />
       </svg>
       <div className="trp-downstream trp-stacked-downstream-row">
+        <span className="trp-arrow trp-downstream-incoming-arrow" aria-hidden="true" />
         <CrossPerturbationStage />
         <RouteArrow />
         <ReportingStage />
@@ -942,7 +943,7 @@ function StackedProtocolVariant({ groupTreatment = 'baseline' }: { groupTreatmen
         </section>
       </div>
 
-      <div className="trp-stacked-continuation" aria-hidden="true"><RouteArrow /><RouteArrow /></div>
+      <div className="trp-stacked-continuation" aria-hidden="true"><RouteArrow /></div>
 
       <div className="trp-stacked-metric-column">
         <div className="trp-stacked-column trp-stacked-comparison-column">
