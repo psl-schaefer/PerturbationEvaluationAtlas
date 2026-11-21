@@ -298,7 +298,9 @@ def migrate_record(
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     pilot_paper = pilot.get("papers", {}).get(record_name, {})
     plan_exclusions = plan.get("exclude_contexts", {})
+    plan_admissions = plan.get("admit_contexts", {})
     plan_replacements = plan.get("replace_contexts", {})
+    plan_protocol_exclusions = plan.get("exclude_protocols", {})
     new_contexts: list[dict[str, Any]] = []
     context_map: dict[str, list[str]] = {}
     ledger: list[dict[str, Any]] = []
@@ -311,8 +313,18 @@ def migrate_record(
 
         pilot_exclusion = pilot_paper.get("exclude", {}).get(source_id)
         plan_exclusion = plan_exclusions.get(key)
+        plan_admission = plan_admissions.get(key)
+        pilot_replacement = pilot_paper.get("replace", {}).get(source_id)
+        plan_replacement = plan_replacements.get(key)
+        if pilot_replacement and plan_replacement:
+            raise ValueError(f"{key}: replacement configured in both pilot and production plan")
+        replacement = pilot_replacement or plan_replacement
+        if (pilot_exclusion or plan_exclusion) and (plan_admission or replacement):
+            raise ValueError(f"{key}: context cannot be both excluded and explicitly admitted")
+
         unclear = any(phrase in str(source.get("details") or "") for phrase in UNCLEAR_SPLIT_PHRASES)
-        if pilot_exclusion or plan_exclusion or unclear:
+        explicitly_resolved = bool(plan_admission or replacement)
+        if pilot_exclusion or plan_exclusion or (unclear and not explicitly_resolved):
             disposition = "exclude" if pilot_exclusion else (plan_exclusion or {}).get("disposition", "review")
             reason = pilot_exclusion or (plan_exclusion or {}).get("reason") or "Condition-disjointness is not established by the currently curated evidence."
             context_map[source_id] = []
@@ -327,11 +339,6 @@ def migrate_record(
             })
             continue
 
-        pilot_replacement = pilot_paper.get("replace", {}).get(source_id)
-        plan_replacement = plan_replacements.get(key)
-        if pilot_replacement and plan_replacement:
-            raise ValueError(f"{key}: replacement configured in both pilot and production plan")
-        replacement = pilot_replacement or plan_replacement
         if replacement:
             targets: list[str] = []
             for item in replacement["contexts"]:
@@ -373,7 +380,11 @@ def migrate_record(
             "legacy_generalization_target": legacy_target,
             "action": "retain",
             "target_context_ids": [transformed["id"]],
-            "rationale": "Translated into the production task taxonomy.",
+            "rationale": (
+                plan_admission["rationale"]
+                if isinstance(plan_admission, dict)
+                else plan_admission
+            ) if plan_admission else "Translated into the production task taxonomy.",
         })
 
     ids = [item["id"] for item in new_contexts]
@@ -385,6 +396,10 @@ def migrate_record(
     kept_protocols: list[dict[str, Any]] = []
     removed_protocol_ids: set[str] = set()
     for protocol in migrated.get("protocols", []):
+        protocol_key = f"{record_name}/{protocol['id']}"
+        if protocol_key in plan_protocol_exclusions:
+            removed_protocol_ids.add(protocol["id"])
+            continue
         mapped: list[str] = []
         for old_id in protocol["contexts"]:
             mapped.extend(context_map.get(old_id, [old_id]))

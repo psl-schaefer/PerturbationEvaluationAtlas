@@ -41,6 +41,7 @@ reported unchanged, its evidence remains directly on the AtomicProtocol.
 paper:
   work_id: lit_...
   citekey: example2026
+  display_name: Example Challenge  # optional concise public name
   record_type: paper        # paper | challenge | model_release
   role: model_paper         # model_paper | model_release | independent_benchmark
 coverage: complete_reported_protocols
@@ -52,7 +53,8 @@ have no contexts or protocols; it does not contribute matrix cells until exact
 evaluation evidence is curated. A challenge remains an independent benchmark;
 challenge is not a third paper role. One challenge should have one canonical
 record even when its evidence comes from several specifications, webpages, or
-reports.
+reports. `display_name` is an optional Atlas-curated name for named entities
+such as challenges; bibliographic titles and creator names remain unchanged.
 
 A Model Release also carries the reviewed software identity and the trigger for
 revisiting its curation:

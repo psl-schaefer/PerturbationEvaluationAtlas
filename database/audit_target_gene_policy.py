@@ -46,6 +46,34 @@ def evidence_summary(citekey: str, item: dict[str, Any]) -> str:
     return f"{citekey}__{item['id']}|{item['source_type']}|{revision}|{locator}{lines}"
 
 
+def context_modalities(context: dict[str, Any]) -> set[str]:
+    """Return intervention modalities from either task-taxonomy schema."""
+    if "intervention_compositions" in context:
+        return {
+            modality
+            for composition in context["intervention_compositions"]
+            for modality in composition
+        }
+    return {context["perturbation_modality"]}
+
+
+def context_tasks(context: dict[str, Any]) -> set[str]:
+    """Return stable task labels from either task-taxonomy schema."""
+    if "intervention_compositions" not in context:
+        return {
+            f"{context['perturbation_modality']}::{context['generalization_target']}"
+        }
+
+    target_data = context["target_context_data"]
+    return {
+        "+".join(
+            f"{modality}:{count}"
+            for modality, count in sorted(composition.items())
+        ) + f"::{target_data}"
+        for composition in context["intervention_compositions"]
+    }
+
+
 def main() -> None:
     metrics, _ = v3_load_registries()
     rows: list[dict[str, str]] = []
@@ -62,11 +90,8 @@ def main() -> None:
         evidence = {item["id"]: item for item in document["evidence"]}
         for protocol in document["protocols"]:
             selected_contexts = [contexts[item] for item in protocol["contexts"]]
-            modalities = {item["perturbation_modality"] for item in selected_contexts}
-            tasks = {
-                f"{item['perturbation_modality']}::{item['generalization_target']}"
-                for item in selected_contexts
-            }
+            modalities = set().union(*map(context_modalities, selected_contexts))
+            tasks = set().union(*map(context_tasks, selected_contexts))
             features = protocol["comparison_features"]
             metric = metrics[protocol["metric_canonical"]]
             sampling = {

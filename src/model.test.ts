@@ -153,7 +153,7 @@ describe('wide protocol model', () => {
 
   it('uses compact role-specific matrix row labels', () => {
     const base: Paper = {
-      work_id: '', paper: 'benchmark', citekey: '', title: 'A benchmark',
+      work_id: '', paper: 'benchmark', citekey: '', display_name: '', title: 'A benchmark',
       authors: ['Ada Lovelace'], authors_display: 'Ada Lovelace', date: '',
       date_precision: '', sort_date: '', year: 2025, publication_role: 'benchmark_paper',
       item_type: '', venue: '', doi: '', url: '', notes: [], citation_count: null,
@@ -172,11 +172,13 @@ describe('wide protocol model', () => {
     })).toBe('TabPFN/TabICL (2025)')
     expect(matrixPaperLabel({
       ...base, paper: 'broad_obesity_ml_competition_2025',
+      display_name: 'Broad Obesity Challenge',
       title: 'Obesity Machine Learning Competition: Tackling Metabolic Diseases',
       publication_role: 'competition',
     })).toBe('Broad Obesity Challenge (2025)')
     expect(matrixPaperLabel({
       ...base, paper: 'zhangCommunityMachineLearning2026',
+      display_name: 'Broad T-cell Challenge',
       title: 'A community machine learning challenge to predict T-cell differentiation',
       publication_role: 'competition',
     })).toBe('Broad T-cell Challenge (2025)')
@@ -257,7 +259,7 @@ describe('paper and task semantics', () => {
 
   it('sorts role blocks before exact chronology', () => {
     const base = {
-      work_id: '', citekey: '', authors: ['A Example'], authors_display: 'A Example',
+      work_id: '', citekey: '', display_name: '', authors: ['A Example'], authors_display: 'A Example',
       date: '', date_precision: 'day', year: 2025, item_type: '', venue: '', doi: '',
       url: '', notes: [], citation_count: null, citation_source: '', citation_retrieved_at: '',
     }
@@ -313,7 +315,7 @@ describe('exported public snapshot', () => {
     const options = eligibleDatasets(datasets, contexts, protocolsById)
 
     expect(MIN_DATASET_PAPERS).toBe(10)
-    expect(options).toHaveLength(14)
+    expect(options).toHaveLength(16)
     expect(options.some((item) => item.id === 'ursu2020_tp53_kras_variants')).toBe(false)
     expect(options.some((item) => item.id === 'replogle2022_k562_essential')).toBe(true)
     expect(options.some((item) => item.id === 'lotfollahi2023_sciplex_combo')).toBe(true)
