@@ -83,6 +83,8 @@ export function Matrix({
   visibleCountByPaper,
   onHover,
   onSelect,
+  emptyTitle = 'No classified protocols match this view',
+  emptyMessage = 'Try another role, reporting tier, year range, or protocol filter.',
 }: {
   papers: Paper[]
   protocols: WideProtocol[]
@@ -90,12 +92,14 @@ export function Matrix({
   visibleCountByPaper: Map<string, number>
   onHover: (value: Hover) => void
   onSelect: (value: Selection) => void
+  emptyTitle?: string
+  emptyMessage?: string
 }) {
   if (!papers.length || !protocols.length) {
     return (
       <div className="empty-state">
-        <h3>No classified protocols match this view</h3>
-        <p>Try another role, reporting tier, year range, or protocol filter.</p>
+        <h3>{emptyTitle}</h3>
+        <p>{emptyMessage}</p>
       </div>
     )
   }

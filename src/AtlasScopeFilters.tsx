@@ -9,13 +9,35 @@ interface AtlasScopeFiltersProps {
   interventionOptions: string[]
   selectedInterventions: Set<string>
   onToggleIntervention: (value: string) => void
+  onSelectAllInterventions: () => void
+  onSelectNoneInterventions: () => void
   datasets: Dataset[]
   selectedDatasetIds: Set<string>
   onToggleDataset: (value: string) => void
   onSelectAllDatasets: () => void
+  onSelectNoneDatasets: () => void
   targetContextOptions: string[]
   selectedTargetContexts: Set<string>
   onToggleTargetContext: (value: string) => void
+  onSelectAllTargetContexts: () => void
+  onSelectNoneTargetContexts: () => void
+}
+
+function SelectionActions({
+  selectedCount, totalCount, onSelectAll, onSelectNone,
+}: {
+  selectedCount: number
+  totalCount: number
+  onSelectAll: () => void
+  onSelectNone: () => void
+}) {
+  return <div className="asf-selection-actions">
+    <span>{selectedCount} of {totalCount} selected</span>
+    <div className="asf-selection-buttons">
+      <button type="button" disabled={totalCount === 0 || selectedCount === totalCount} onClick={onSelectAll}>Select all</button>
+      <button type="button" disabled={selectedCount === 0} onClick={onSelectNone}>Select none</button>
+    </div>
+  </div>
 }
 
 function CheckOption({
@@ -64,8 +86,10 @@ function FilterMenu({
 
 export function AtlasScopeFilters({
   interventionOptions, selectedInterventions, onToggleIntervention,
-  datasets, selectedDatasetIds, onToggleDataset, onSelectAllDatasets,
+  onSelectAllInterventions, onSelectNoneInterventions,
+  datasets, selectedDatasetIds, onToggleDataset, onSelectAllDatasets, onSelectNoneDatasets,
   targetContextOptions, selectedTargetContexts, onToggleTargetContext,
+  onSelectAllTargetContexts, onSelectNoneTargetContexts,
 }: AtlasScopeFiltersProps) {
   const rootRef = useRef<HTMLElement>(null)
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null)
@@ -83,15 +107,25 @@ export function AtlasScopeFilters({
   const selectedInterventionLabels = interventionOptions
     .filter((value) => selectedInterventions.has(value))
     .map(interventionLabel)
-  const interventionSummary = selectedInterventionLabels.length === 1
-    ? selectedInterventionLabels[0]
-    : `${selectedInterventionLabels.length} intervention types`
-  const datasetSummary = `${selectedDatasetIds.size} of ${datasets.length} datasets`
-  const targetSummary = selectedTargets.length === targetContextOptions.length
-    ? 'All settings'
-    : selectedTargets.length === 1
-      ? targetContextDataLabel(selectedTargets[0])
-      : `${selectedTargets.length} settings`
+  const interventionSummary = selectedInterventionLabels.length === 0
+    ? 'None selected'
+    : selectedInterventionLabels.length === interventionOptions.length && interventionOptions.length > 1
+      ? 'All interventions'
+      : selectedInterventionLabels.length === 1
+        ? selectedInterventionLabels[0]
+        : `${selectedInterventionLabels.length} intervention types`
+  const datasetSummary = datasets.length === 0
+    ? '0 datasets'
+    : `${selectedDatasetIds.size} of ${datasets.length} datasets`
+  const targetSummary = targetContextOptions.length === 0
+    ? 'None available'
+    : selectedTargets.length === 0
+      ? 'None selected'
+      : selectedTargets.length === targetContextOptions.length
+        ? 'All settings'
+        : selectedTargets.length === 1
+          ? targetContextDataLabel(selectedTargets[0])
+          : `${selectedTargets.length} settings`
 
   useEffect(() => {
     const closeOnOutsideClick = (event: PointerEvent) => {
@@ -117,13 +151,18 @@ export function AtlasScopeFilters({
       <div className="asf-bar-heading"><span>Evaluation</span><strong>Scope</strong></div>
       <FilterMenu
         id="interventions" label="Interventions" value={interventionSummary}
-        description="Include one or more intervention compositions"
+        description="Filter by intervention composition"
         open={openMenu === 'interventions'} onToggle={() => toggleMenu('interventions')}
         onClose={() => setOpenMenu(null)}
       >
+        <SelectionActions
+          selectedCount={selectedInterventionLabels.length}
+          totalCount={interventionOptions.length}
+          onSelectAll={onSelectAllInterventions}
+          onSelectNone={onSelectNoneInterventions}
+        />
         <div className="asf-option-list">{interventionOptions.map((value) => <CheckOption
           key={value} checked={selectedInterventions.has(value)}
-          disabled={selectedInterventions.has(value) && selectedInterventions.size === 1}
           onChange={() => onToggleIntervention(value)}
         >{interventionLabel(value)}</CheckOption>)}</div>
       </FilterMenu>
@@ -133,22 +172,25 @@ export function AtlasScopeFilters({
         open={openMenu === 'datasets'} onToggle={() => toggleMenu('datasets')}
         onClose={() => setOpenMenu(null)}
       >
-        <div className="asf-dataset-actions">
-          <span>{selectedDatasetIds.size} selected</span>
-          <button type="button" onClick={onSelectAllDatasets}>Select all matching</button>
-        </div>
+        <SelectionActions
+          selectedCount={selectedDatasetIds.size}
+          totalCount={datasets.length}
+          onSelectAll={onSelectAllDatasets}
+          onSelectNone={onSelectNoneDatasets}
+        />
         <input
           className="asf-search" aria-label="Search matching datasets"
           placeholder="Search matching datasets" value={datasetSearch}
           onChange={(event) => setDatasetSearch(event.target.value)}
         />
-        <div className="asf-dataset-options">{filteredDatasets.map((item) => <CheckOption
-          key={item.id} checked={selectedDatasetIds.has(item.id)}
-          disabled={selectedDatasetIds.has(item.id) && selectedDatasetIds.size === 1}
-          onChange={() => onToggleDataset(item.id)}
-        >
-          <strong>{item.short_name}</strong><small>{item.cell_system || item.name}</small>
-        </CheckOption>)}</div>
+        <div className="asf-dataset-options">{filteredDatasets.length
+          ? filteredDatasets.map((item) => <CheckOption
+            key={item.id} checked={selectedDatasetIds.has(item.id)}
+            onChange={() => onToggleDataset(item.id)}
+          >
+            <strong>{item.short_name}</strong><small>{item.cell_system || item.name}</small>
+          </CheckOption>)
+          : <p className="asf-empty-options">{datasets.length ? 'No datasets match this search.' : 'Select at least one intervention to see matching datasets.'}</p>}</div>
       </FilterMenu>
       <FilterMenu
         id="target-context" label="Target-context data" value={targetSummary}
@@ -156,11 +198,18 @@ export function AtlasScopeFilters({
         open={openMenu === 'target-context'} onToggle={() => toggleMenu('target-context')}
         onClose={() => setOpenMenu(null)}
       >
-        <div className="asf-option-list">{targetContextOptions.map((value) => <CheckOption
-          key={value} checked={selectedTargetContexts.has(value)}
-          disabled={selectedTargetContexts.has(value) && selectedTargets.length === 1}
-          onChange={() => onToggleTargetContext(value)}
-        >{targetContextDataLabel(value)}</CheckOption>)}</div>
+        <SelectionActions
+          selectedCount={selectedTargets.length}
+          totalCount={targetContextOptions.length}
+          onSelectAll={onSelectAllTargetContexts}
+          onSelectNone={onSelectNoneTargetContexts}
+        />
+        <div className="asf-option-list">{targetContextOptions.length
+          ? targetContextOptions.map((value) => <CheckOption
+            key={value} checked={selectedTargetContexts.has(value)}
+            onChange={() => onToggleTargetContext(value)}
+          >{targetContextDataLabel(value)}</CheckOption>)
+          : <p className="asf-empty-options">Select at least one intervention and dataset to see available settings.</p>}</div>
       </FilterMenu>
     </div>
   </section>

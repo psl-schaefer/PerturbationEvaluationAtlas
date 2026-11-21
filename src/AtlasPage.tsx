@@ -136,13 +136,11 @@ export function AtlasPage() {
       data.datasets, data.contexts, protocolsById, selectedInterventions,
     )
   }, [data, protocolsById, selectedInterventions])
-  const selectedDatasetIds = useMemo(() => {
-    const selected = new Set(datasetOptions
+  const selectedDatasetIds = useMemo(() => new Set(
+    datasetOptions
       .filter((item) => !excludedDatasetIds.has(item.id))
-      .map((item) => item.id))
-    if (selected.size === 0 && datasetOptions[0]) selected.add(datasetOptions[0].id)
-    return selected
-  }, [datasetOptions, excludedDatasetIds])
+      .map((item) => item.id),
+  ), [datasetOptions, excludedDatasetIds])
   const targetContextDataOptions = useMemo(() => {
     if (!data) return []
     return [...new Set(data.contexts
@@ -152,11 +150,10 @@ export function AtlasPage() {
       .map((context) => context.target_context_data))]
       .sort((left, right) => TARGET_CONTEXT_ORDER.indexOf(left) - TARGET_CONTEXT_ORDER.indexOf(right))
   }, [data, selectedDatasetIds, selectedInterventions, protocolsById])
-  const effectiveTargetContexts = useMemo(() => {
-    const selected = new Set(targetContextDataOptions.filter((value) => selectedTargetContexts.has(value)))
-    if (selected.size === 0) targetContextDataOptions.forEach((value) => selected.add(value))
-    return selected
-  }, [selectedTargetContexts, targetContextDataOptions])
+  const effectiveTargetContexts = useMemo(
+    () => new Set(targetContextDataOptions.filter((value) => selectedTargetContexts.has(value))),
+    [selectedTargetContexts, targetContextDataOptions],
+  )
   const selectedCollection = selectedDatasetIds.size === 1
     ? datasetOptions.find((item) => item.record_kind === 'collection' && selectedDatasetIds.has(item.id))
     : undefined
@@ -257,7 +254,6 @@ export function AtlasPage() {
   }
   function toggleIntervention(value: string) {
     setSelectedInterventions((current) => {
-      if (current.has(value) && current.size === 1) return current
       const next = new Set(current)
       if (next.has(value)) next.delete(value)
       else next.add(value)
@@ -265,8 +261,15 @@ export function AtlasPage() {
     })
     resetScopeDependentView()
   }
+  function selectAllInterventions() {
+    setSelectedInterventions(new Set(interventionOptions))
+    resetScopeDependentView()
+  }
+  function selectNoneInterventions() {
+    setSelectedInterventions(new Set())
+    resetScopeDependentView()
+  }
   function toggleDataset(value: string) {
-    if (selectedDatasetIds.has(value) && selectedDatasetIds.size === 1) return
     setExcludedDatasetIds((current) => {
       const next = new Set(current)
       if (next.has(value)) next.delete(value)
@@ -280,14 +283,26 @@ export function AtlasPage() {
     setExcludedDatasetIds((current) => new Set([...current].filter((id) => !matching.has(id))))
     resetScopeDependentView()
   }
+  function selectNoneDatasets() {
+    setExcludedDatasetIds((current) => new Set([...current, ...datasetOptions.map((item) => item.id)]))
+    resetScopeDependentView()
+  }
   function toggleTargetContext(value: string) {
-    if (effectiveTargetContexts.has(value) && effectiveTargetContexts.size === 1) return
     setSelectedTargetContexts((current) => {
       const next = new Set(current)
       if (next.has(value)) next.delete(value)
       else next.add(value)
       return next
     })
+    resetScopeDependentView()
+  }
+  function selectAllTargetContexts() {
+    setSelectedTargetContexts((current) => new Set([...current, ...targetContextDataOptions]))
+    resetScopeDependentView()
+  }
+  function selectNoneTargetContexts() {
+    const available = new Set(targetContextDataOptions)
+    setSelectedTargetContexts((current) => new Set([...current].filter((value) => !available.has(value))))
     resetScopeDependentView()
   }
   function toggleProtocolFilter(key: ProtocolFilterKey, value: string) {
@@ -315,13 +330,18 @@ export function AtlasPage() {
           interventionOptions={interventionOptions}
           selectedInterventions={selectedInterventions}
           onToggleIntervention={toggleIntervention}
+          onSelectAllInterventions={selectAllInterventions}
+          onSelectNoneInterventions={selectNoneInterventions}
           datasets={datasetOptions}
           selectedDatasetIds={selectedDatasetIds}
           onToggleDataset={toggleDataset}
           onSelectAllDatasets={selectAllDatasets}
+          onSelectNoneDatasets={selectNoneDatasets}
           targetContextOptions={targetContextDataOptions}
           selectedTargetContexts={effectiveTargetContexts}
           onToggleTargetContext={toggleTargetContext}
+          onSelectAllTargetContexts={selectAllTargetContexts}
+          onSelectNoneTargetContexts={selectNoneTargetContexts}
         />
         {selectedCollection ? <p className="collection-notice">
           <strong>Dataset collection.</strong> {selectedCollection.collection_details}
@@ -429,6 +449,12 @@ export function AtlasPage() {
           <Matrix
             papers={visiblePapers} protocols={visibleProtocols} cells={cells}
             visibleCountByPaper={visibleCountByPaper} onHover={setHover} onSelect={setSelection}
+            emptyTitle={selectedInterventions.size === 0 || selectedDatasetIds.size === 0 || effectiveTargetContexts.size === 0
+              ? 'No evaluation scope selected'
+              : undefined}
+            emptyMessage={selectedInterventions.size === 0 || selectedDatasetIds.size === 0 || effectiveTargetContexts.size === 0
+              ? 'Select at least one intervention, dataset, and target-context setting above to display matching protocols.'
+              : undefined}
           />
         </section>
         {selection ? <aside className="detail-panel">
