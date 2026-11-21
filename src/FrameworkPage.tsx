@@ -52,7 +52,7 @@ export function FrameworkPage({ slug }: { slug?: string }) {
   }
   return (
     <PageContainer className="framework-page">
-      <header className="framework-taxonomy-header"><p className="page-kicker">Evaluation Framework</p><h1>Evaluation protocol taxonomy</h1><p>Representation choices produce different evaluation objects, which determine compatible metric families.</p></header>
+      <header className="framework-taxonomy-header"><h1>Evaluation protocol taxonomy</h1></header>
       <EvaluationTaxonomy />
       <FrameworkTree />
     </PageContainer>

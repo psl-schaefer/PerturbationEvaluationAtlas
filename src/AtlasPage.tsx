@@ -318,7 +318,7 @@ export function AtlasPage() {
             className="clear-button" type="button" onClick={() => setProtocolFilters(emptyFilters())}
           >Clear protocol filters</button> : null}
           <div className="matrix-intro">
-            <p><strong>{visiblePapers.length}</strong> papers · <strong>{visibleProtocols.length}</strong> protocols</p>
+            <p><strong>{visiblePapers.length}</strong> sources · <strong>{visibleProtocols.length}</strong> protocols</p>
             <p className="matrix-use-key"><span className="matrix-use-swatch" aria-hidden="true" /><span className="sr-only">Filled cell means </span>reported use</p>
             <div className="matrix-intro-actions">
               <p className="matrix-hint">Hover to preview · Click paper or cell for details</p>
@@ -343,7 +343,7 @@ export function AtlasPage() {
               <strong>Read the protocol ribbon.</strong>
               <span>Each column is one evaluation protocol configuration. Read its stacked bands from top to bottom: they describe how predictions and observations are represented (<a className="atlas-guide-inline-link" href="#/framework/representation">Representation</a>) and compared (<a className="atlas-guide-inline-link" href="#/framework/metrics">Metrics</a>). Colors distinguish categories.</span>
             </div>
-            <div><strong>Read papers and cells.</strong><span>Each row is a paper. A filled cell means that the paper reported using that protocol in the selected context.</span></div>
+            <div><strong>Read sources and cells.</strong><span>Each row is an evidence-backed source. A filled cell means that the source reported using that protocol in the selected context.</span></div>
             <div><strong>Inspect the evidence.</strong><span>Hover for a preview and click to view details.</span></div>
           </div>
         </div>

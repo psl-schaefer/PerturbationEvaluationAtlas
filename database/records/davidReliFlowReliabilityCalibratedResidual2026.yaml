@@ -1,0 +1,360 @@
+paper:
+  work_id: lit_01M7SZGZPD3454YFWH67QXHV0E
+  citekey: davidReliFlowReliabilityCalibratedResidual2026
+  role: model_paper
+  record_type: paper
+coverage: complete_direct_response_panel_excluding_ablations_runtime_support_stratification_and_biological_interpretation
+contexts:
+- id: norman_seen_single_combinations
+  datasets: [norman2019]
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      additional_subset_details: Twenty test double-perturbation conditions whose 105 constituent single-gene effects are represented in training; 91 training and 20 validation doubles are condition-disjoint.
+  perturbation_modality: gene_combination
+  generalization_target: unseen_combination
+  evidence: [dataset_splits, metric_panel]
+  details: The seen-single Norman partition evaluates unseen CRISPRa combinations while retaining the constituent singles in training; 68,000/10,000/13,000 cells are assigned to training, validation, and test and results use three random seeds.
+- id: norman_excluded_interventions
+  datasets: [norman2019]
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      additional_subset_details: Twelve single-gene perturbations and 32 double perturbations containing excluded genes form the test set; excluded genes occur in no training single, training double, or validation condition.
+  perturbation_modality: mixed
+  generalization_target: unseen_perturbation
+  evidence: [dataset_splits, metric_panel]
+  details: The excluded-single Norman partition evaluates both withheld singles and combinations containing them; training contains 93 singles and 79 doubles, validation contains 20 doubles, and results use three random seeds.
+- id: combosciplex_heldout_drug_pairs
+  datasets: [lotfollahi2023_sciplex_combo]
+  dataset_selections:
+    lotfollahi2023_sciplex_combo:
+      subset_scope: selected
+      additional_subset_details: Five A549 drug pairs are held out for testing after training on all seven measured single drugs and 15 of 25 double-drug conditions; five further pairs are used for validation.
+  perturbation_modality: compound_combination
+  generalization_target: unseen_combination
+  evidence: [dataset_splits, metric_panel]
+  details: The A549 ComboSciPlex split is condition-disjoint, contains 43,000/9,000/11,378 training/validation/test cells, and is evaluated over three random seeds.
+evidence:
+- id: dataset_splits
+  source_type: paper
+  source_url: https://arxiv.org/abs/2611.23999
+  document_sha256: 3f7275f94aaa5ee5a717c5858a629a453bef5889d709970cf65412b771895eb0
+  external_only_reason: Canonical Mathpix Markdown for this newly admitted PDF is pending; the evidence is temporarily pinned by exact PDF hash and page/table locator.
+  locator: Section 5.1 and Tables 1-2, pages 5-6
+  excerpt: We split perturbation conditions, rather than individual cells, before fitting predictors or selecting hyperparameters.
+  interpretation: Establishes the Norman seen-single and excluded-single partitions, the A549 ComboSciPlex held-out-pair split, exact condition and cell counts, and three-seed evaluation.
+- id: preprocessing
+  source_type: paper
+  source_url: https://arxiv.org/abs/2611.23999
+  document_sha256: 3f7275f94aaa5ee5a717c5858a629a453bef5889d709970cf65412b771895eb0
+  external_only_reason: Canonical Mathpix Markdown for this newly admitted PDF is pending; the evidence is temporarily pinned by exact PDF hash and page/table locator.
+  locator: Section 5.1 and Appendix D, pages 5 and 9
+  excerpt: Expression was normalized by counts per 10,000 followed by log(1 + x). The 5,000 highly variable genes were selected using training cells only.
+  interpretation: Defines training-only 5,000-HVG selection and CP10K plus log1p preprocessing shared across the reported evaluations.
+- id: metric_panel
+  source_type: paper
+  source_url: https://arxiv.org/abs/2611.23999
+  document_sha256: 3f7275f94aaa5ee5a717c5858a629a453bef5889d709970cf65412b771895eb0
+  external_only_reason: Canonical Mathpix Markdown for this newly admitted PDF is pending; the evidence is temporarily pinned by exact PDF hash and page/table locator.
+  locator: Sections 5.2 and 6.1-6.3; Tables 3-5, pages 5-7
+  excerpt: Mean absolute error (MAE) and mean squared error (MSE) measure expression reconstruction; differential-expression Spearman correlation measures gene-rank agreement; effect Pearson correlation measures perturbation-effect recovery.
+  interpretation: Establishes the MAE, MSE, DE-Spearman, effect Pearson, discrimination-score, MMD, residual Pearson, residual MAE, and top-k interaction-gene F1 panels and their applicable datasets.
+- id: scdfm_discrimination_definition
+  source_work_id: lit_01M5Y5BQYZW676R4HF9EDTSESQ
+  source_type: supplement
+  source_url: https://openreview.net/forum?id=QSGanMEcUV
+  document_sha256: 6fca98c921ecbc9f0aa285b4e559df8b5f7fb7de3e7bc6361e3481c4e59098d2
+  line_start: 526
+  line_end: 597
+  locator: scDFM Appendix A.4.4, metric definitions
+  excerpt: PDS uses the L1 distance between a predicted pseudobulk and all ground-truth pseudobulks and converts the matching rank to a discrimination score.
+  interpretation: Resolves the scDFM Discrimination Score reused by name in ReliFlow as a predicted-query Manhattan retrieval rank; ReliFlow does not restate the exact formula or targeted-gene exclusion.
+protocols:
+- id: cell_mae
+  contexts: [norman_seen_single_combinations, norman_excluded_interventions, combosciplex_heldout_drug_pairs]
+  observed_representation: &cell_response
+    input_state: {population: SC, space: GEX, expression_scale: counts}
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target: {strategy: fixed, value: 10000}
+      evidence: [preprocessing]
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: [preprocessing]
+    output: {population: SC, space: GEX}
+    pipeline_completeness: partial
+    evidence: [preprocessing, metric_panel]
+    details: Evaluation uses 5,000 training-selected HVGs in CP10K log1p expression; the paper does not define how generated and observed cell rows are paired for elementwise error.
+  predicted_representation: *cell_response
+  comparison_features: &hvg5000
+    feature_set: HVG
+    k: 5000
+    details: Highly variable genes selected using training cells only; the exact variance implementation is not reported.
+  feature_weighting: &uniform
+    weighting: uniform
+  metric_family: joint_distribution
+  metric_reported: MAE
+  metric_canonical: mae
+  ranking_equivalence_family: absolute-error
+  reference_population: none
+  code_review: &no_code
+    outcome: no_verifiable_code
+    details: The manuscript and official arXiv record were inspected, but no public evaluator pinned to an immutable revision and exact source range was recoverable.
+  evidence: [preprocessing, metric_panel]
+  confidence: uncertain
+  details: Elementwise expression reconstruction error is reported without the cell-pairing rule required by MAE on two unpaired single-cell populations.
+- id: cell_mse
+  contexts: [norman_seen_single_combinations, norman_excluded_interventions]
+  observed_representation: *cell_response
+  predicted_representation: *cell_response
+  comparison_features: *hvg5000
+  feature_weighting: *uniform
+  metric_family: joint_distribution
+  metric_reported: MSE
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  reference_population: none
+  code_review: *no_code
+  evidence: [preprocessing, metric_panel]
+  confidence: uncertain
+  details: Elementwise expression reconstruction error is reported without the cell-pairing rule required by MSE on two unpaired single-cell populations.
+- id: de_spearman
+  contexts: [norman_seen_single_combinations, norman_excluded_interventions, combosciplex_heldout_drug_pairs]
+  observed_representation: &de_response
+    input_state: {population: SC, space: GEX, expression_scale: counts}
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target: {strategy: fixed, value: 10000}
+      evidence: [preprocessing]
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: [preprocessing]
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output: {population: DE, space: GEX}
+    pipeline_completeness: partial
+    evidence: [preprocessing, metric_panel]
+    details: The paper identifies differential-expression gene-rank agreement but does not report the DE test, threshold, ranking quantity, or reduction order.
+  predicted_representation: *de_response
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: other
+    feature_universe_set: HVG
+    feature_universe_k: 5000
+    feature_universe_ranking: unknown
+    details: The metric is restricted to an unspecified differential-expression ranking inside the training-selected 5,000-HVG universe.
+    de_definition: &unknown_de_ranking
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: continuous_evidence
+      thresholds: []
+      applies_to: both
+      ranking_basis: unknown
+      details: The paper does not state the differential-expression test, evidence quantity, or threshold.
+  feature_weighting: *uniform
+  metric_family: differential_expression
+  metric_reported: DE-Spearman
+  metric_canonical: spearman
+  ranking_equivalence_family: spearman
+  reference_population: control
+  reference_details: Matched untreated controls are implied by differential-expression evaluation, but the exact construction is not reported.
+  code_review: *no_code
+  evidence: [preprocessing, metric_panel]
+  confidence: uncertain
+  de_definition: *unknown_de_ranking
+  details: Spearman gene-rank agreement is reported for differential-expression effects; all unreported DE and aggregation choices remain explicit uncertainty.
+- id: effect_pearson
+  contexts: [norman_seen_single_combinations, norman_excluded_interventions]
+  observed_representation: &control_centered_mean
+    input_state: {population: SC, space: GEX, expression_scale: counts}
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target: {strategy: fixed, value: 10000}
+      evidence: [preprocessing]
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: [preprocessing]
+    - operation: mean_expression_across_cells
+      group_by: [context, perturbation]
+    - operation: subtract_reference
+      reference_population: control
+      reference_scope: matched_context
+    output: {population: PBULK, space: GEX}
+    pipeline_completeness: partial
+    evidence: [preprocessing, metric_panel]
+    details: Population-average response is represented as a perturbation effect relative to matched controls; the paper does not state correlation and aggregation axes.
+  predicted_representation: *control_centered_mean
+  comparison_features: *hvg5000
+  feature_weighting: *uniform
+  metric_family: centroid
+  metric_reported: Effect Pearson
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review: *no_code
+  evidence: [preprocessing, metric_panel]
+  confidence: uncertain
+  details: Pearson agreement of perturbation effects is explicit, while the precise effect, correlation, and reduction axes are not reported.
+- id: discrimination_score
+  contexts: [norman_seen_single_combinations, norman_excluded_interventions, combosciplex_heldout_drug_pairs]
+  observed_representation: &uncentered_mean
+    input_state: {population: SC, space: GEX, expression_scale: counts}
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target: {strategy: fixed, value: 10000}
+      evidence: [preprocessing]
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: [preprocessing]
+    - operation: mean_expression_across_cells
+      group_by: [context, perturbation]
+    output: {population: PBULK, space: GEX}
+    pipeline_completeness: partial
+    evidence: [preprocessing, metric_panel, scdfm_discrimination_definition]
+    details: Uncentered predicted and observed pseudobulk responses are used for perturbation-identity retrieval; ReliFlow does not restate the exact scDFM implementation.
+  predicted_representation: *uncentered_mean
+  comparison_features: *hvg5000
+  feature_weighting: *uniform
+  metric_family: centroid
+  metric_reported: DS
+  metric_canonical: transposed_retrieval_rank_manhattan
+  ranking_equivalence_family: transposed-retrieval-rank-MAE
+  reference_population: none
+  cross_perturbation_group: identity_matching
+  cross_perturbation_method: predicted_query_rank
+  code_review: *no_code
+  evidence: [metric_panel, preprocessing, scdfm_discrimination_definition]
+  confidence: inferred
+  details: The canonical assignment follows the scDFM Discrimination Score reused by name; ReliFlow confirms only that one shared implementation is used within each comparison table.
+- id: mmd
+  contexts: [combosciplex_heldout_drug_pairs]
+  observed_representation: *cell_response
+  predicted_representation: *cell_response
+  comparison_features: *hvg5000
+  feature_weighting: *uniform
+  metric_family: joint_distribution
+  metric_reported: MMD
+  metric_canonical: mmd
+  ranking_equivalence_family: mmd
+  reference_population: none
+  code_review: *no_code
+  evidence: [preprocessing, metric_panel]
+  confidence: uncertain
+  details: Maximum mean discrepancy compares generated and observed A549 cell populations; the evaluation kernel, estimator, and aggregation order are not reported.
+- id: residual_pearson
+  contexts: [norman_seen_single_combinations]
+  observed_representation: &interaction_residual
+    input_state: {population: SC, space: GEX, expression_scale: counts}
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target: {strategy: fixed, value: 10000}
+      evidence: [preprocessing]
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: [preprocessing]
+    - operation: mean_expression_across_cells
+      group_by: [context, perturbation]
+    - operation: subtract_reference
+      reference_population: component_perturbations
+      details: For pair a,b, subtract the additive population-mean reference xa + xb - c from the observed or generated double response.
+    output: {population: PBULK, space: GEX}
+    pipeline_completeness: partial
+    evidence: [preprocessing, metric_panel]
+    details: Population-level non-additive residuals are defined relative to separately measured constituent singles and matched control; the paper does not report the correlation reduction order.
+  predicted_representation: *interaction_residual
+  comparison_features: *hvg5000
+  feature_weighting: *uniform
+  metric_family: centroid
+  metric_reported: Resid. r
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: component_perturbations
+  reference_details: Additive reference xa + xb - c from independently measured constituent single perturbations and matched control.
+  code_review: *no_code
+  evidence: [preprocessing, metric_panel]
+  confidence: explicit
+  details: Pearson correlation compares predicted and observed non-additive mean residual effects for held-out Norman pairs with observed constituent singles.
+- id: residual_mae
+  contexts: [norman_seen_single_combinations]
+  observed_representation: *interaction_residual
+  predicted_representation: *interaction_residual
+  comparison_features: *hvg5000
+  feature_weighting: *uniform
+  metric_family: centroid
+  metric_reported: Resid. MAE
+  metric_canonical: mae
+  ranking_equivalence_family: absolute-error
+  reference_population: component_perturbations
+  reference_details: Additive reference xa + xb - c from independently measured constituent single perturbations and matched control.
+  code_review: *no_code
+  evidence: [preprocessing, metric_panel]
+  confidence: explicit
+  details: MAE compares predicted and observed non-additive population-mean residual effects for held-out Norman pairs with observed constituent singles.
+- id: residual_topk_f1
+  contexts: [norman_seen_single_combinations]
+  observed_representation: &interaction_gene_set
+    input_state: {population: SC, space: GEX, expression_scale: counts}
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target: {strategy: fixed, value: 10000}
+      evidence: [preprocessing]
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: [preprocessing]
+    - operation: mean_expression_across_cells
+      group_by: [context, perturbation]
+    - operation: subtract_reference
+      reference_population: component_perturbations
+      details: For pair a,b, subtract the additive population-mean reference xa + xb - c.
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output: {population: DE, space: GEX}
+    pipeline_completeness: partial
+    evidence: [preprocessing, metric_panel]
+    details: Interaction-associated genes are ranked from the non-additive residual; the paper does not report K, sign handling, or the exact ranking statistic.
+  predicted_representation: *interaction_gene_set
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    feature_universe_set: HVG
+    feature_universe_k: 5000
+    feature_universe_ranking: unknown
+    details: Source-defined top-k interaction-associated genes inside the training-selected 5,000-HVG universe; K is not reported.
+    de_definition: &interaction_topk
+      method: unknown
+      reference_population: component_perturbations
+      multiple_testing: none
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: both
+      ranking_basis: effect
+      top_k_rule: other
+      details: Genes are ranked by an unspecified non-additive residual effect and truncated at an unreported K.
+  feature_weighting: *uniform
+  metric_family: differential_expression
+  metric_reported: Top-k F1
+  metric_canonical: f1
+  ranking_equivalence_family: f1
+  reference_population: component_perturbations
+  reference_details: Additive reference xa + xb - c from independently measured constituent single perturbations and matched control.
+  code_review: *no_code
+  evidence: [preprocessing, metric_panel]
+  confidence: uncertain
+  de_definition: *interaction_topk
+  details: F1 compares predicted and observed top-k interaction-associated gene sets, but K and the residual-ranking implementation are not reported.

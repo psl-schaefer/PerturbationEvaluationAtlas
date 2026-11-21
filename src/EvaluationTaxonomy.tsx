@@ -78,7 +78,7 @@ function StageHeading({ eyebrow, id, children }: { eyebrow: string; id: string; 
 function InputStage() {
   return (
     <section className="evaluation-taxonomy-stage evaluation-taxonomy-input" aria-labelledby="taxonomy-input-heading">
-      <StageHeading eyebrow="Input" id="taxonomy-input-heading">Observed and predicted responses</StageHeading>
+      <StageHeading eyebrow="Within one condition" id="taxonomy-input-heading">Observed and predicted responses</StageHeading>
       <div className="evaluation-taxonomy-input-node" style={colorStyle(COLORS.population.SC)}>
         <strong>Observed response</strong>
         <span>Experimental single-cell perturbation data.</span>
@@ -110,7 +110,6 @@ function RepresentationStage() {
         {evaluatedObjects.map((item) => (
           <div className="evaluation-taxonomy-object-row" key={item.id}>
             <div className="evaluation-taxonomy-node evaluation-taxonomy-object" style={colorStyle(representationColor)}>{item.label}</div>
-            {item.id === 'enrichment' ? <span className="evaluation-taxonomy-badges" aria-label="Enrichment can use single-cell, pseudobulk, or differential-expression inputs"><i>SC</i><i>PBULK</i><i>DE</i></span> : null}
           </div>
         ))}
       </div>

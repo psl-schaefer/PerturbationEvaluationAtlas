@@ -3,7 +3,7 @@ import site from '../content/site.json'
 const contributionRoutes = [
   {
     title: 'Suggest a paper or software resource',
-    description: 'Add a relevant model paper, independent benchmark, community challenge, or reusable evaluation tool.',
+    description: 'Add a relevant model paper, public model release, independent benchmark, community challenge, or reusable evaluation tool.',
     template: 'missing-resource.yml',
   },
   {

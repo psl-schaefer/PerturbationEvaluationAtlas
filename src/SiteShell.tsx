@@ -7,7 +7,7 @@ const NAVIGATION = [
   { href: '#/atlas', label: 'Evaluation Atlas', match: '/atlas' },
   { href: '#/framework', label: 'Evaluation Framework', match: '/framework' },
   { href: '#/criteria', label: 'Guiding Criteria', match: '/criteria' },
-  { href: '#/papers', label: 'Papers', match: '/papers' },
+  { href: '#/papers', label: 'Sources', match: '/papers' },
   { href: '#/software', label: 'Software', match: '/software' },
   { href: '#/contribute', label: 'Contribute', match: '/contribute' },
   { href: '#/about', label: 'About', match: '/about' },

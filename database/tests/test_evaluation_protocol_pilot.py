@@ -329,7 +329,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                         supported_code=supported_code,
                     )
                 )
-        self.assertEqual(len(reviewed), 1369)
+        self.assertEqual(len(reviewed), 1382)
         self.assertEqual(
             [row for row in reviewed if row["semantic_review_status"] != "pass"],
             [],
@@ -355,7 +355,10 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
         }
         for path in data_dir.glob("*.yaml"):
             data = yaml.safe_load(path.read_text())
-            self.assertIn(data["paper"]["record_type"], {"paper", "challenge"})
+            self.assertIn(
+                data["paper"]["record_type"],
+                {"paper", "challenge", "model_release"},
+            )
             self.assertNotIn("normalization", data)
             self.assertNotIn("summaries", data)
             local_protocol_ids = {item["id"] for item in data["protocols"]}

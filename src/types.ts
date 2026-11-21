@@ -1,4 +1,4 @@
-export type PublicationRole = 'benchmark_paper' | 'model_paper' | 'competition'
+export type PublicationRole = 'benchmark_paper' | 'model_paper' | 'model_release' | 'competition'
 export type ReportingTier = 'main' | 'main_and_supplementary' | 'supplementary'
 
 export interface Paper {
@@ -21,6 +21,14 @@ export interface Paper {
   citation_count: number | null
   citation_source: string
   citation_retrieved_at: string
+  repository_url: string
+  software_version: string
+  source_commit: string
+  software_license: string
+  curation_status: string
+  reviewed_at: string
+  review_trigger: string
+  availability_note: string
 }
 
 export interface Protocol {

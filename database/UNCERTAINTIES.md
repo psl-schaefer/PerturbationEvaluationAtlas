@@ -45,9 +45,9 @@ The public challenge page establishes the adipocyte CRISPR resource but does not
 
 ## Record-level uncertainty index
 
-Generated from **49 records** containing **263 flagged objects**:
+Generated from **50 records** containing **269 flagged objects**:
 
-- `confidence=uncertain`: 172
+- `confidence=uncertain`: 178
 - `status=not_publicly_documented`: 32
 - `status=unresolved`: 88
 
@@ -96,6 +96,15 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `reporting_pipelines[0]` — **status=not_publicly_documented** — Mean across six RBF-kernel MMD estimates with gamma values 2, 1, 0.5, 0.1, 0.01, and 0.005. The public helper includes kernel diagonals; the paper instead calls the estimate unbiased. The final condition/split and replicate reduction is not publicly documented.
 - `reporting_pipelines[1]` — **status=not_publicly_documented** — Paper formula uses squared-Euclidean ground cost and epsilon=0.1. The released helper calls GeomLoss SamplesLoss(loss='sinkhorn', p=2, blur=0.1), whose default debiasing is not reconciled with the paper formula. The final condition/split and replicate reduction is not publicly documented.
 - `reporting_pipelines[2]` — **status=not_publicly_documented** — Euclidean distance between observed and predicted control-centered condition means. Because the identical control mean cancels, this equals Euclidean distance between the two uncentered condition means. The final dose and replicate reduction is not publicly documented.
+
+### [davidReliFlowReliabilityCalibratedResidual2026.yaml](records/davidReliFlowReliabilityCalibratedResidual2026.yaml)
+
+- `protocols[0]` — **confidence=uncertain** — Elementwise expression reconstruction error is reported without the cell-pairing rule required by MAE on two unpaired single-cell populations.
+- `protocols[1]` — **confidence=uncertain** — Elementwise expression reconstruction error is reported without the cell-pairing rule required by MSE on two unpaired single-cell populations.
+- `protocols[2]` — **confidence=uncertain** — Spearman gene-rank agreement is reported for differential-expression effects; all unreported DE and aggregation choices remain explicit uncertainty.
+- `protocols[3]` — **confidence=uncertain** — Pearson agreement of perturbation effects is explicit, while the precise effect, correlation, and reduction axes are not reported.
+- `protocols[5]` — **confidence=uncertain** — Maximum mean discrepancy compares generated and observed A549 cell populations; the evaluation kernel, estimator, and aggregation order are not reported.
+- `protocols[8]` — **confidence=uncertain** — F1 compares predicted and observed top-k interaction-associated gene sets, but K and the residual-ranking implementation are not reported.
 
 ### [dcm.yaml](records/dcm.yaml)
 

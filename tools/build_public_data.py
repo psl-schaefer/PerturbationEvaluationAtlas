@@ -100,6 +100,8 @@ def normalized_date(value: str | None) -> tuple[str, str, str, int | None]:
 def publication_role(record: dict[str, Any]) -> str:
     if record["paper"]["record_type"] == "challenge":
         return "competition"
+    if record["paper"]["record_type"] == "model_release":
+        return "model_release"
     if record["paper"]["role"] == "independent_benchmark":
         return "benchmark_paper"
     return "model_paper"
@@ -147,6 +149,7 @@ def main() -> int:
     papers: list[dict[str, Any]] = []
     for work_id, record in sorted(record_by_work.items()):
         work = works[work_id]
+        release = record.get("model_release") or {}
         names = authors(work.get("creators") or [])
         date, precision, sort_date, year = normalized_date(work.get("date"))
         if year is None:
@@ -183,6 +186,14 @@ def main() -> int:
             "citation_count": None,
             "citation_source": "",
             "citation_retrieved_at": "",
+            "repository_url": release.get("repository_url") or "",
+            "software_version": release.get("version") or "",
+            "source_commit": release.get("source_commit") or "",
+            "software_license": release.get("license") or "",
+            "curation_status": release.get("curation_status") or "",
+            "reviewed_at": str(release.get("reviewed_at") or ""),
+            "review_trigger": release.get("review_trigger") or "",
+            "availability_note": release.get("availability_note") or "",
         })
 
     datasets: list[dict[str, Any]] = []
@@ -280,6 +291,7 @@ def main() -> int:
             "evidence": len(tables["evidence.csv"]),
             "reporting_pipelines": len(tables["reporting_pipelines.csv"]),
             "model_papers": sum(paper["publication_role"] == "model_paper" for paper in papers),
+            "model_releases": sum(paper["publication_role"] == "model_release" for paper in papers),
             "benchmark_papers": sum(paper["publication_role"] == "benchmark_paper" for paper in papers),
             "competitions": sum(paper["publication_role"] == "competition" for paper in papers),
         },

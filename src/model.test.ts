@@ -266,6 +266,14 @@ describe('exported public snapshot', () => {
     expect(papers.filter((paper) => paper.publication_role === 'competition').every((paper) => paper.year)).toBe(true)
   })
 
+  it('keeps CellularAI searchable without inventing protocol rows', () => {
+    expect(papers.find((paper) => paper.citekey === 'cellularAI')).toMatchObject({
+      publication_role: 'model_release', item_type: 'webpage', year: 2026,
+    })
+    expect(protocols.some((protocol) => protocol.paper === 'cellularAI')).toBe(false)
+    expect(contexts.some((context) => context.paper === 'cellularAI')).toBe(false)
+  })
+
   it('uses Ni et al.\'s online-publication date for chronology', () => {
     const paper = papers.find((item) => item.citekey === 'niBenchmarkingBiologicalKnowledgegraph2027')
     expect(paper).toMatchObject({ date: '2026-10-09', year: 2026, sort_date: '2026-10-09' })
@@ -287,9 +295,10 @@ describe('exported public snapshot', () => {
     const options = eligibleDatasets(datasets, contexts, protocolsById)
 
     expect(MIN_DATASET_PAPERS).toBe(10)
-    expect(options).toHaveLength(15)
+    expect(options).toHaveLength(16)
     expect(options.some((item) => item.id === 'ursu2020_tp53_kras_variants')).toBe(false)
     expect(options.some((item) => item.id === 'replogle2022_k562_essential')).toBe(true)
+    expect(options.some((item) => item.id === 'lotfollahi2023_sciplex_combo')).toBe(true)
   })
 
   it('contains no local filesystem provenance', () => {

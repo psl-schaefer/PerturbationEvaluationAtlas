@@ -87,7 +87,15 @@ Mean negative log predictive density when each expression feature is modeled as 
 The Frobenius norm of a pooled prediction-error matrix divided by the Frobenius norm of the observed response matrix. It is a cross-perturbation score: zero is perfect, one matches predicting no response, and values above one are worse than predicting no response. On a fixed evaluation set it belongs to the Squared Error Ranking-Equivalence Family and therefore appears under the matrix heading “Squared error”; its exact name and formula remain visible in the implementation drawer.
 
 **Publication Role**:
-The mutually exclusive public role `benchmark_paper`, `model_paper`, or `competition`.
+The mutually exclusive public role `benchmark_paper`, `model_paper`,
+`model_release`, or `competition`.
+
+**Model Release**:
+A public, first-party model source backed by versioned software or documentation
+but not yet by a scholarly paper with curatable evaluation protocols. It is
+searchable in the source catalogue but contributes no Evaluation Atlas matrix
+cells until protocol evidence is available.
+_Avoid_: Model paper, empty paper
 
 **Private Source Library**:
 LiteratureDB papers, extracted Markdown, PDFs, and local artifact paths used during curation but never published by the Atlas.

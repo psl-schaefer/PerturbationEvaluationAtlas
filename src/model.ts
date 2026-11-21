@@ -9,10 +9,11 @@ export const DEFAULT_REPORTING_TIER: ReportingTier = 'main_and_supplementary'
 export const ROLE_LABELS: Record<PublicationRole, string> = {
   benchmark_paper: 'Benchmark Papers',
   model_paper: 'Model Papers',
+  model_release: 'Model Releases',
   competition: 'Competitions',
 }
 export const ROLE_ORDER: PublicationRole[] = [
-  'benchmark_paper', 'model_paper', 'competition',
+  'benchmark_paper', 'model_paper', 'model_release', 'competition',
 ]
 export const METRIC_FAMILY_ORDER = [
   'Expression centroid', 'Marginal distribution', 'Joint distribution',
@@ -625,7 +626,7 @@ function modelName(paper: Paper): string {
 export function matrixPaperLabel(paper: Paper): string {
   let label: string
   if (paper.publication_role === 'benchmark_paper') label = firstAuthorSurname(paper)
-  else if (paper.publication_role === 'model_paper') label = modelName(paper)
+  else if (paper.publication_role === 'model_paper' || paper.publication_role === 'model_release') label = modelName(paper)
   else label = /\d{4}/.test(paper.paper) ? firstAuthorSurname(paper) : displayToken(paper.paper)
   return `${label} (${paper.year ?? 'n.d.'})`
 }

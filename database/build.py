@@ -2130,8 +2130,8 @@ def legacy_main() -> None:
     )
 
 
-V3_RECORD_TYPES = {"paper", "challenge"}
-V3_ROLES = {"model_paper", "independent_benchmark"}
+V3_RECORD_TYPES = {"paper", "challenge", "model_release"}
+V3_ROLES = {"model_paper", "model_release", "independent_benchmark"}
 V3_EXPRESSION_SCALES = {
     "counts", "linear_normalized_expression", "log_expression",
     "standardized_expression", "other", "unknown",
@@ -2595,6 +2595,35 @@ def main() -> None:
         citekey = paper["citekey"]
         if paper.get("record_type") not in V3_RECORD_TYPES or paper.get("role") not in V3_ROLES:
             fail(f"{path}: invalid record_type or role")
+        is_model_release = paper.get("record_type") == "model_release"
+        if is_model_release != (paper.get("role") == "model_release"):
+            fail(f"{path}: model_release record_type and role must be used together")
+        if is_model_release and any(
+            data.get(field) for field in ("contexts", "protocols", "reporting_pipelines")
+        ):
+            fail(
+                f"{path}: model_release records are catalogue-only until promoted "
+                "to an evidence-backed model_paper"
+            )
+        release = data.get("model_release")
+        if is_model_release:
+            required_release_fields = {
+                "repository_url", "version", "source_commit", "license",
+                "curation_status", "reviewed_at", "review_trigger",
+                "availability_note",
+            }
+            missing_release_fields = sorted(
+                field for field in required_release_fields
+                if not release or not release.get(field)
+            )
+            if missing_release_fields:
+                fail(f"{path}: model_release missing {missing_release_fields}")
+            if release["curation_status"] != "awaiting_evaluation_evidence":
+                fail(f"{path}: unsupported model_release curation_status")
+            if not re.fullmatch(r"[0-9a-f]{40}", str(release["source_commit"])):
+                fail(f"{path}: model_release source_commit must be a full SHA")
+        elif release is not None:
+            fail(f"{path}: model_release metadata requires model_release record_type")
         contexts = {item["id"]: item for item in data["contexts"]}
         if len(contexts) != len(data["contexts"]):
             fail(f"{path}: duplicate context id")

@@ -35,15 +35,37 @@ reported unchanged, its evidence remains directly on the AtomicProtocol.
 paper:
   work_id: lit_...
   citekey: example2026
-  record_type: paper        # paper | challenge
-  role: model_paper         # model_paper | independent_benchmark
+  record_type: paper        # paper | challenge | model_release
+  role: model_paper         # model_paper | model_release | independent_benchmark
 coverage: complete_reported_protocols
 ```
 
 `record_type` says what the row represents. `role` says what contribution it
-makes. A challenge remains an independent benchmark; challenge is not a third
-paper role. One challenge should have one canonical record even when its
-evidence comes from several specifications, webpages, or reports.
+makes. A `model_release` is a searchable, pre-publication source record and may
+have no contexts or protocols; it does not contribute matrix cells until exact
+evaluation evidence is curated. A challenge remains an independent benchmark;
+challenge is not a third paper role. One challenge should have one canonical
+record even when its evidence comes from several specifications, webpages, or
+reports.
+
+A Model Release also carries the reviewed software identity and the trigger for
+revisiting its curation:
+
+```yaml
+model_release:
+  repository_url: https://github.com/example/model
+  version: 0.1.0
+  source_commit: 0123456789abcdef0123456789abcdef01234567
+  license: Apache-2.0
+  curation_status: awaiting_evaluation_evidence
+  reviewed_at: 2026-11-20
+  review_trigger: First public manuscript or official model score artifact.
+  availability_note: Public execution limitations or required private inputs.
+```
+
+The bibliographic source and release metadata make the model searchable. The
+ordinary `evidence` list stays empty until evidence can be linked to an Atomic
+Protocol, Evaluation Context, or Reporting Pipeline.
 
 ## Evaluation context
 
