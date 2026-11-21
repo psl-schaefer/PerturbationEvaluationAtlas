@@ -1,5 +1,5 @@
 // Selected evaluation-taxonomy layout on the existing framework route.
-import { useMemo, type CSSProperties } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { COLORS } from './palette'
 import './TaxonomyRelationshipsPrototype.css'
 
@@ -284,48 +284,265 @@ function MetricNode({ metricId, dependent = false, compact = false }: { metricId
   )
 }
 
-function CrossPerturbationStage() {
+const ARROW_HEAD_LEN = 4.5
+const ARROW_HEAD_HALF = 3.5
+
+function chevronPath(x: number, y: number, direction: 'right' | 'down' | 'up' = 'right'): string {
+  if (direction === 'up') {
+    return `M${x - ARROW_HEAD_HALF} ${y + ARROW_HEAD_LEN} L${x} ${y} L${x + ARROW_HEAD_HALF} ${y + ARROW_HEAD_LEN}`
+  }
+  if (direction === 'down') {
+    return `M${x - ARROW_HEAD_HALF} ${y - ARROW_HEAD_LEN} L${x} ${y} L${x + ARROW_HEAD_HALF} ${y - ARROW_HEAD_LEN}`
+  }
+  return `M${x - ARROW_HEAD_LEN} ${y - ARROW_HEAD_HALF} L${x} ${y} L${x - ARROW_HEAD_LEN} ${y + ARROW_HEAD_HALF}`
+}
+
+function measureSlotCenters(container: Element | null, count: number, svgTop: number, fallbackHeight: number): number[] {
+  if (container) {
+    if (count === 1) {
+      const rect = container.getBoundingClientRect()
+      if (rect.height > 0) return [rect.top + rect.height / 2 - svgTop]
+    }
+    const children = Array.from(container.children)
+    if (children.length === count) {
+      const centers = children.map((child) => {
+        const rect = child.getBoundingClientRect()
+        return rect.top + rect.height / 2 - svgTop
+      })
+      if (centers.every((y) => Number.isFinite(y) && y > 0)) return centers
+    }
+  }
+  return Array.from({ length: count }, (_, index) => ((index + 0.5) / count) * fallbackHeight)
+}
+
+function CrossPerturbationStage({ cardRef, labelRef }: { cardRef?: RefObject<HTMLElement | null>; labelRef?: RefObject<HTMLAnchorElement | null> }) {
   return (
-    <section style={{ '--trp-color': COLORS.crossPerturbation['Relational Structure'] } as CSSProperties}>
-      <a className="trp-downstream-domain-label" href="#/framework/cross-perturbation"><span>Cross-perturbation</span><span>evaluation</span></a>
-      <div className="trp-downstream-links-stacked"><a href="#/framework/retrieval-based-evaluation">Retrieval-based</a><a href="#/framework/effect-size-evaluation">Effect-size</a></div>
+    <section className="trp-downstream-cross" ref={cardRef} style={{ '--trp-color': COLORS.crossPerturbation['Relational Structure'] } as CSSProperties}>
+      <a className="trp-downstream-domain-label" href="#/framework/cross-perturbation" ref={labelRef}><span>Cross-perturbation</span><span>evaluation</span></a>
+      <div className="trp-downstream-links-stacked"><a href="#/framework/retrieval-based-evaluation">Retrieval-based evaluation</a><a href="#/framework/effect-size-evaluation">Effect-size evaluation</a></div>
     </section>
   )
 }
 
-function ReportingStage() {
+function ReportingStage({ cardRef, labelRef }: { cardRef?: RefObject<HTMLElement | null>; labelRef?: RefObject<HTMLAnchorElement | null> }) {
   return (
-    <section style={{ '--trp-color': COLORS.featureSet.Curated } as CSSProperties}>
-      <a className="trp-downstream-domain-label" href="#/framework/reporting"><span>Score transformation</span><span>&amp; reporting</span></a>
-      <div><a href="#/framework/baseline-normalization">Baseline normalization</a><a href="#/framework/aggregation-reporting">Aggregation & stratification</a></div>
+    <section className="trp-downstream-reporting" ref={cardRef} style={{ '--trp-color': COLORS.featureSet.Curated } as CSSProperties}>
+      <a className="trp-downstream-domain-label" href="#/framework/reporting" ref={labelRef}><span>Score transformation</span><span>&amp; reporting</span></a>
+      <div className="trp-downstream-links-stacked">
+        <a href="#/framework/baseline-normalization">Baseline normalization</a>
+        <a href="#/framework/aggregation-reporting">Score aggregation</a>
+        <a href="#/framework/aggregation-reporting">Result stratification</a>
+      </div>
     </section>
+  )
+}
+
+interface ForkGeometry {
+  width: number
+  height: number
+  xMid: number
+  xLeft: number
+  xRight: number
+  yEndLeft: number
+  yEndRight: number
+}
+
+function StackedDownstreamFork({
+  leftCardRef,
+  leftLabelRef,
+  rightCardRef,
+  rightLabelRef,
+}: {
+  leftCardRef: RefObject<HTMLElement | null>
+  leftLabelRef: RefObject<HTMLAnchorElement | null>
+  rightCardRef: RefObject<HTMLElement | null>
+  rightLabelRef: RefObject<HTMLAnchorElement | null>
+}) {
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [geom, setGeom] = useState<ForkGeometry>({
+    width: 522,
+    height: 54,
+    xMid: 261,
+    xLeft: 123,
+    xRight: 399,
+    yEndLeft: 34,
+    yEndRight: 34,
+  })
+
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current
+    if (!wrap) return
+    let active = true
+
+    const measure = () => {
+      if (!active || !wrapRef.current) return
+      const wrapRect = wrapRef.current.getBoundingClientRect()
+      if (wrapRect.width <= 0 || wrapRect.height <= 0) return
+
+      const leftCard = leftCardRef.current?.getBoundingClientRect()
+      const rightCard = rightCardRef.current?.getBoundingClientRect()
+      const leftLabel = leftLabelRef.current?.getBoundingClientRect()
+      const rightLabel = rightLabelRef.current?.getBoundingClientRect()
+
+      const width = wrapRect.width
+      const height = wrapRect.height
+      const xMid = width / 2
+      const xLeft = leftCard && leftCard.width > 0 ? leftCard.left + leftCard.width / 2 - wrapRect.left : width * 0.24
+      const xRight = rightCard && rightCard.width > 0 ? rightCard.left + rightCard.width / 2 - wrapRect.left : width * 0.76
+      const yEndLeft = leftLabel && leftLabel.height > 0 ? Math.max(22, leftLabel.top - wrapRect.top - 3) : height - 20
+      const yEndRight = rightLabel && rightLabel.height > 0 ? Math.max(22, rightLabel.top - wrapRect.top - 3) : height - 20
+
+      setGeom((prev) => (
+        Math.abs(prev.width - width) < 0.5 &&
+        Math.abs(prev.height - height) < 0.5 &&
+        Math.abs(prev.xLeft - xLeft) < 0.5 &&
+        Math.abs(prev.xRight - xRight) < 0.5 &&
+        Math.abs(prev.yEndLeft - yEndLeft) < 0.5 &&
+        Math.abs(prev.yEndRight - yEndRight) < 0.5
+          ? prev
+          : { width, height, xMid, xLeft, xRight, yEndLeft, yEndRight }
+      ))
+    }
+
+    measure()
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    if (observer) {
+      observer.observe(wrap)
+      if (leftCardRef.current) observer.observe(leftCardRef.current)
+      if (rightCardRef.current) observer.observe(rightCardRef.current)
+      if (leftLabelRef.current) observer.observe(leftLabelRef.current)
+      if (rightLabelRef.current) observer.observe(rightLabelRef.current)
+    }
+    window.addEventListener('resize', measure)
+    document.fonts?.ready.then(measure)
+
+    return () => {
+      active = false
+      observer?.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [leftCardRef, leftLabelRef, rightCardRef, rightLabelRef])
+
+  const r = 5
+  const yBranch = Math.max(10, Math.min(16, Math.round(Math.min(geom.yEndLeft, geom.yEndRight) * 0.45)))
+
+  return (
+    <div className="trp-stacked-downstream-fork-wrap" ref={wrapRef} aria-hidden="true">
+      <svg className="trp-stacked-downstream-fork" viewBox={`0 0 ${geom.width} ${geom.height}`}>
+        <path d={`M${geom.xMid} 0 V${yBranch}`} />
+        <path d={`M${geom.xMid} ${yBranch} H${geom.xLeft + r} Q${geom.xLeft} ${yBranch} ${geom.xLeft} ${yBranch + r} V${geom.yEndLeft}`} />
+        <path d={`M${geom.xMid} ${yBranch} H${geom.xRight - r} Q${geom.xRight} ${yBranch} ${geom.xRight} ${yBranch + r} V${geom.yEndRight}`} />
+        <path className="trp-svg-arrowhead" d={chevronPath(geom.xLeft, geom.yEndLeft, 'down')} />
+        <path className="trp-svg-arrowhead" d={chevronPath(geom.xRight, geom.yEndRight, 'down')} />
+      </svg>
+      <RouteArrow className="trp-downstream-mobile-arrow" />
+    </div>
   )
 }
 
 function StackedDownstreamStages() {
+  const leftCardRef = useRef<HTMLElement>(null)
+  const leftLabelRef = useRef<HTMLAnchorElement>(null)
+  const rightCardRef = useRef<HTMLElement>(null)
+  const rightLabelRef = useRef<HTMLAnchorElement>(null)
+
   return (
     <div className="trp-stacked-downstream-flow">
-      <div className="trp-stacked-downstream-fork-wrap" aria-hidden="true">
-        <svg className="trp-stacked-downstream-fork" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <path d="M50 0 V38" />
-          <path d="M50 38 H25 V84" />
-          <path d="M50 38 H75 V84" />
-        </svg>
-        <span className="trp-downstream-fork-head trp-downstream-fork-head-left" />
-        <span className="trp-downstream-fork-head trp-downstream-fork-head-right" />
-      </div>
+      <StackedDownstreamFork
+        leftCardRef={leftCardRef}
+        leftLabelRef={leftLabelRef}
+        rightCardRef={rightCardRef}
+        rightLabelRef={rightLabelRef}
+      />
       <div className="trp-downstream trp-stacked-downstream-row">
-        <span className="trp-arrow trp-downstream-incoming-arrow" aria-hidden="true" />
-        <CrossPerturbationStage />
-        <RouteArrow />
-        <ReportingStage />
+        <RouteArrow className="trp-downstream-incoming-arrow" />
+        <CrossPerturbationStage cardRef={leftCardRef} labelRef={leftLabelRef} />
+        <RouteArrow className="trp-downstream-between-arrow" />
+        <ReportingStage cardRef={rightCardRef} labelRef={rightLabelRef} />
       </div>
     </div>
   )
 }
 
-function RouteArrow({ dependent = false }: { dependent?: boolean }) {
-  return <span className={`trp-arrow${dependent ? ' trp-arrow-dependent' : ''}`} aria-hidden="true" />
+function RouteArrow({ className = '', dependent = false }: { className?: string; dependent?: boolean }) {
+  return (
+    <span className={`trp-arrow${dependent ? ' trp-arrow-dependent' : ''}${className ? ` ${className}` : ''}`} aria-hidden="true">
+      <span className="trp-arrow-stem" />
+      <svg className="trp-arrow-head trp-arrow-head-right" viewBox="0 0 8 10" width="8" height="10">
+        <path d="M1.5 1.5 L6 5 L1.5 8.5" />
+      </svg>
+      <svg className="trp-arrow-head trp-arrow-head-down" viewBox="0 0 10 8" width="10" height="8">
+        <path d="M1.5 1.5 L5 6 L8.5 1.5" />
+      </svg>
+    </span>
+  )
+}
+
+function CompositionLoop({
+  inputRef,
+  outputRef,
+}: {
+  inputRef: RefObject<HTMLDivElement | null>
+  outputRef: RefObject<HTMLDivElement | null>
+}) {
+  const svgRef = useRef<SVGSVGElement>(null)
+  const [geom, setGeom] = useState({ width: 608, height: 22, xIn: 79, xOut: 529 })
+
+  useLayoutEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    let active = true
+
+    const measure = () => {
+      if (!active || !svgRef.current) return
+      const svgRect = svgRef.current.getBoundingClientRect()
+      if (svgRect.width <= 0 || svgRect.height <= 0) return
+
+      const inputRect = inputRef.current?.getBoundingClientRect()
+      const outputRect = outputRef.current?.getBoundingClientRect()
+      const width = svgRect.width
+      const height = svgRect.height
+      const xIn = inputRect && inputRect.width > 0 ? inputRect.left + inputRect.width / 2 - svgRect.left : width * 0.13
+      const xOut = outputRect && outputRect.width > 0 ? outputRect.left + outputRect.width / 2 - svgRect.left : width * 0.87
+
+      setGeom((prev) => (
+        Math.abs(prev.width - width) < 0.5 &&
+        Math.abs(prev.height - height) < 0.5 &&
+        Math.abs(prev.xIn - xIn) < 0.5 &&
+        Math.abs(prev.xOut - xOut) < 0.5
+          ? prev
+          : { width, height, xIn, xOut }
+      ))
+    }
+
+    measure()
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    if (observer) {
+      observer.observe(svg)
+      if (inputRef.current) observer.observe(inputRef.current)
+      if (outputRef.current) observer.observe(outputRef.current)
+    }
+    window.addEventListener('resize', measure)
+    document.fonts?.ready.then(measure)
+
+    return () => {
+      active = false
+      observer?.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [inputRef, outputRef])
+
+  const r = 5
+  const yStart = 2
+  const yBottom = Math.max(12, geom.height - 5)
+  const yEnd = 3
+
+  return (
+    <svg className="trp-composition-loop" ref={svgRef} viewBox={`0 0 ${geom.width} ${geom.height}`} aria-hidden="true">
+      <path d={`M${geom.xOut} ${yStart} V${yBottom - r} Q${geom.xOut} ${yBottom} ${geom.xOut - r} ${yBottom} H${geom.xIn + r} Q${geom.xIn} ${yBottom} ${geom.xIn} ${yBottom - r} V${yEnd}`} />
+      <path className="trp-composition-loop-head" d={chevronPath(geom.xIn, yEnd, 'up')} />
+    </svg>
+  )
 }
 
 function ColumnsVariant() {
@@ -578,28 +795,85 @@ function TransformationRow({ row, showArrows = false }: { row: TransformationRow
 }
 
 function RelationshipConnectors({ edges, fromCount, markerId, toCount }: { edges?: Array<[number, number]>; fromCount: number; markerId: string; toCount: number }) {
-  const centers = (count: number) => Array.from({ length: count }, (_, index) => ((index + .5) / count) * 100)
-  const fromCenters = centers(fromCount)
-  const toCenters = centers(toCount)
+  const wrapRef = useRef<HTMLDivElement>(null)
   const largestColumn = Math.max(fromCount, toCount)
-  const height = largestColumn > 2 ? 83 : largestColumn > 1 ? 48 : 21
-  const relationships = edges ?? fromCenters.flatMap((_, fromIndex) => toCenters.map((__, toIndex) => [fromIndex, toIndex] as [number, number]))
+  const fallbackHeight = largestColumn > 2 ? 83 : largestColumn > 1 ? 48 : 22
+
+  const [geom, setGeom] = useState(() => ({
+    width: 27,
+    height: fallbackHeight,
+    fromCenters: measureSlotCenters(null, fromCount, 0, fallbackHeight),
+    toCenters: measureSlotCenters(null, toCount, 0, fallbackHeight),
+  }))
+
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current
+    if (!wrap) return
+    let active = true
+
+    const measure = () => {
+      if (!active || !wrapRef.current) return
+      const rect = wrapRef.current.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) return
+      const prev = wrapRef.current.previousElementSibling
+      const next = wrapRef.current.nextElementSibling
+      const fromCenters = measureSlotCenters(prev, fromCount, rect.top, rect.height)
+      const toCenters = measureSlotCenters(next, toCount, rect.top, rect.height)
+      const width = rect.width
+      const height = rect.height
+
+      setGeom((current) => {
+        const sameDims = Math.abs(current.width - width) < 0.5 && Math.abs(current.height - height) < 0.5
+        const sameFrom = current.fromCenters.length === fromCenters.length && current.fromCenters.every((v, i) => Math.abs(v - fromCenters[i]) < 0.5)
+        const sameTo = current.toCenters.length === toCenters.length && current.toCenters.every((v, i) => Math.abs(v - toCenters[i]) < 0.5)
+        return sameDims && sameFrom && sameTo ? current : { width, height, fromCenters, toCenters }
+      })
+    }
+
+    measure()
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    if (observer) {
+      observer.observe(wrap)
+      if (wrap.parentElement) observer.observe(wrap.parentElement)
+      if (wrap.previousElementSibling) observer.observe(wrap.previousElementSibling)
+      if (wrap.nextElementSibling) observer.observe(wrap.nextElementSibling)
+    }
+    window.addEventListener('resize', measure)
+    document.fonts?.ready.then(measure)
+
+    return () => {
+      active = false
+      observer?.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [fromCount, toCount])
+
+  const relationships = edges ?? geom.fromCenters.flatMap((_, fromIndex) => geom.toCenters.map((__, toIndex) => [fromIndex, toIndex] as [number, number]))
+  const xStart = 2
+  const xEnd = Math.max(xStart + 8, geom.width - 2)
+  const xLand = Math.max(xStart + 4, xEnd - 4.5)
+  const cx1 = xStart + (xLand - xStart) * 0.45
+  const cx2 = xStart + (xLand - xStart) * 0.55
+
   const connectorPaths = relationships.map(([fromIndex, toIndex]) => {
-    const fromCenter = fromCenters[fromIndex]
-    const toCenter = toCenters[toIndex]
-    return { end: toCenter, fromIndex, start: fromCenter, toIndex }
+    const start = geom.fromCenters[fromIndex] ?? geom.height / 2
+    const end = geom.toCenters[toIndex] ?? geom.height / 2
+    const d = Math.abs(start - end) < 0.75
+      ? `M${xStart} ${end} L${xEnd} ${end}`
+      : `M${xStart} ${start} C${cx1} ${start} ${cx2} ${end} ${xLand} ${end} L${xEnd} ${end}`
+    return { d, end, fromIndex, toIndex }
   })
-  const arrowHalfHeight = (3 / height) * 100
 
   return (
-    <svg className="trp-relationship-connectors" style={{ height }} viewBox="0 0 40 100" preserveAspectRatio="none" aria-hidden="true">
-      {connectorPaths.map(({ end, fromIndex, start, toIndex }) => <path d={`M0 ${start} C13 ${start} 27 ${end} 40 ${end}`} key={`${markerId}-${fromIndex}-${toIndex}`} />)}
-      {connectorPaths.map(({ end, toIndex }, relationshipIndex) => connectorPaths.findLastIndex((path) => path.toIndex === toIndex) === relationshipIndex
-        ? <path className="trp-relationship-arrowhead" d={`M31 ${end - arrowHalfHeight} L40 ${end} L31 ${end + arrowHalfHeight}`} key={`${markerId}-head-${toIndex}`} />
-        : null)}
-      <path className="trp-relationship-mobile-line" d="M20 0 V100" />
-      <path className="trp-relationship-mobile-line trp-relationship-arrowhead" d="M10 78 L20 100 L30 78" />
-    </svg>
+    <div className="trp-relationship-connectors-wrap" ref={wrapRef} aria-hidden="true">
+      <svg className="trp-relationship-connectors" viewBox={`0 0 ${geom.width} ${geom.height}`}>
+        {connectorPaths.map(({ d, fromIndex, toIndex }) => <path d={d} key={`${markerId}-${fromIndex}-${toIndex}`} />)}
+        {connectorPaths.map(({ end, toIndex }, relationshipIndex) => connectorPaths.findLastIndex((path) => path.toIndex === toIndex) === relationshipIndex
+          ? <path className="trp-relationship-arrowhead" d={chevronPath(xEnd, end, 'right')} key={`${markerId}-head-${toIndex}`} />
+          : null)}
+      </svg>
+      <RouteArrow className="trp-relationship-mobile-arrow" />
+    </div>
   )
 }
 
@@ -655,7 +929,7 @@ function ContrastingNetwork() {
       <div className="trp-transformation-group-title">
         <a href={transformationGroupLinks['Perturbation effect isolation']} id="trp-network-contrasting-title">Perturbation effect isolation</a>
       </div>
-      <article className="trp-normalization-network-row">
+      <article className="trp-normalization-network-row trp-contrasting-row">
         <div className="trp-transformation-source">{sources.map((source) => <span key={source}>{source}</span>)}</div>
         <RelationshipConnectors edges={[[0, 0], [0, 1], [1, 1]]} fromCount={sources.length} markerId="trp-contrasting-arrow-left" toCount={operations.length} />
         <div className="trp-transformation-operations">{operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
@@ -788,12 +1062,12 @@ function FormatPreservingArrowRows() {
   )
 }
 
-function FormatCompatibility({ format, compact = false }: { format: ComparisonFormat; compact?: boolean }) {
+function FormatCompatibility({ format, compact = false, showSource = true }: { format: ComparisonFormat; compact?: boolean; showSource?: boolean }) {
   return (
     <article className={`trp-format-compatibility${compact ? ' trp-format-compatibility-compact' : ''}`}>
       <div className="trp-format-label" role="note" tabIndex={0}>
         <strong>{format.label}</strong>
-        <span>{format.source}</span>
+        {showSource ? <span>{format.source}</span> : null}
       </div>
       {format.id === 'single-cell-format'
         ? <RelationshipConnectors fromCount={1} markerId="trp-single-cell-metric-arrows" toCount={format.metricIds.length} />
@@ -908,24 +1182,24 @@ function CompatibilityMatrixVariant() {
 }
 
 function StackedProtocolVariant({ groupTreatment = 'baseline' }: { groupTreatment?: GroupTreatment }) {
+  const inputRef = useRef<HTMLDivElement>(null)
+  const outputRef = useRef<HTMLDivElement>(null)
+
   return (
     <section className={`trp-variant trp-stacked trp-group-${groupTreatment}`} aria-labelledby="trp-stacked-title">
       <h2 className="sr-only" id="trp-stacked-title">Stacked protocol grammar</h2>
       <div className="trp-stacked-column trp-stacked-operations-column">
         <a className="trp-stacked-domain-label" href="#/framework/representation">Representation</a>
         <section className="trp-grammar-rule trp-stacked-rule" aria-label="Input representation transformed by a sequence of atomic operations into an output representation">
-          <div><strong>Input representation</strong><span>Observed or predicted form</span></div>
+          <div ref={inputRef}><strong>Input representation</strong><span>Observed or predicted form</span></div>
           <RouteArrow />
           <div className="trp-grammar-operations">
             <div className="trp-grammar-operation-title"><strong>Atomic operations</strong><span>× N</span></div>
             <span>Composed sequentially</span>
           </div>
           <RouteArrow />
-          <div><strong>Output representation</strong><span>Can feed the next operation</span></div>
-          <svg className="trp-composition-loop" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M88 0 V10 H12" />
-            <path className="trp-composition-loop-head" d="M13.3 6 L12 10 L13.3 14" />
-          </svg>
+          <div ref={outputRef}><strong>Output representation</strong><span>Can feed the next operation</span></div>
+          <CompositionLoop inputRef={inputRef} outputRef={outputRef} />
         </section>
 
         <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
@@ -947,7 +1221,7 @@ function StackedProtocolVariant({ groupTreatment = 'baseline' }: { groupTreatmen
               <div className="trp-stacked-metric-stage"><strong>Atomic metrics</strong><span>Produce scores</span></div>
             </div>
             <div className="trp-stacked-format-grid">
-              {fundamentalComparisonFormats.map((format) => <FormatCompatibility format={format} key={format.id} />)}
+              {fundamentalComparisonFormats.map((format) => <FormatCompatibility format={format} key={format.id} showSource={false} />)}
             </div>
           </section>
         </div>
