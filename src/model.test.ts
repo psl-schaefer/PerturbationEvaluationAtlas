@@ -66,7 +66,7 @@ describe('wide protocol model', () => {
       wide_display_family: 'squared-error', feature_set: 'HVG',
       feature_k_bin: '>1000', space: 'PCA',
     }))).toBe(
-      'Squared error · Pseudobulk (PBULK) · Control-centered · Highly variable genes (HVGs) (>1,000) · Principal-component space (PCA)',
+      'MSE · Pseudobulk (PBULK) · Control-centered · Highly variable genes (HVGs) (>1,000) · Principal-component space (PCA)',
     )
   })
 
@@ -119,7 +119,7 @@ describe('wide protocol model', () => {
     expect(bandValueLabel('metric', 'clipped-r2')).toBe('R² (clipped at 0)')
     expect(bandValueLabel('metric', 'explained-variance')).toBe('Explained variance')
     expect(bandValueLabel('metric', 'marginal-nll')).toBe('Per-gene marginal NLL')
-    expect(bandValueLabel('metric', 'squared-error')).toBe('Squared error')
+    expect(bandValueLabel('metric', 'squared-error')).toBe('MSE')
     expect(bandValueLabel('metric', 'topk-overlap')).toBe('Top-K set overlap')
     expect(bandValueLabel('metric', 'topk-precision')).toBe('Precision@K')
     expect(bandValueLabel('metric', 'recall-at-k')).toBe('Recall@K')

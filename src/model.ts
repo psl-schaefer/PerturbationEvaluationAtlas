@@ -95,7 +95,7 @@ const DISPLAY_LABELS: Record<string, string> = {
   'sliced-wasserstein-1': 'Sliced Wasserstein-1',
   'source-cell-retrieval-rank-MSE': 'Source-cell retrieval rank (MSE)',
   'squared-pearson': 'Squared Pearson correlation',
-  'squared-error': 'Squared error',
+  'squared-error': 'MSE',
   'symmetric-gaussian-kl': 'Symmetric Gaussian KL',
   't-test-distance': 't-test distance',
   'three-class-accuracy': 'Three-class accuracy',
