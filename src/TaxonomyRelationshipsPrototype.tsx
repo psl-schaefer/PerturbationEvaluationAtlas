@@ -916,7 +916,7 @@ function StackedProtocolVariant({ groupTreatment = 'baseline' }: { groupTreatmen
     <section className={`trp-variant trp-stacked trp-group-${groupTreatment}`} aria-labelledby="trp-stacked-title">
       <h2 className="sr-only" id="trp-stacked-title">Stacked protocol grammar</h2>
       <div className="trp-stacked-column trp-stacked-operations-column">
-        <span className="trp-stacked-domain-label">Representation</span>
+        <a className="trp-stacked-domain-label" href="#/framework/representation">Representation</a>
         <section className="trp-grammar-rule trp-stacked-rule" aria-label="Input representation transformed by a sequence of atomic operations into an output representation">
           <div><strong>Input representation</strong><span>Observed or predicted form</span></div>
           <RouteArrow />
@@ -938,7 +938,7 @@ function StackedProtocolVariant({ groupTreatment = 'baseline' }: { groupTreatmen
 
       <div className="trp-stacked-metric-column">
         <div className="trp-stacked-column trp-stacked-comparison-column">
-          <span className="trp-stacked-domain-label">Metric</span>
+          <a className="trp-stacked-domain-label" href="#/framework/metrics">Metric</a>
           <section className="trp-stacked-comparison" aria-labelledby="trp-stacked-comparison-title">
             <h3 className="sr-only" id="trp-stacked-comparison-title">Comparison formats and atomic metrics</h3>
             <div className="trp-stacked-stage-header" aria-hidden="true">
