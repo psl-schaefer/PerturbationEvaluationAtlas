@@ -5,6 +5,7 @@ export interface Paper {
   work_id: string
   paper: string
   citekey: string
+  display_name: string
   title: string
   authors: string[]
   authors_display: string

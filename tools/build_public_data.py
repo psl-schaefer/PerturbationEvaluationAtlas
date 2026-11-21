@@ -170,6 +170,7 @@ def main() -> int:
             "work_id": work_id,
             "paper": record["paper"]["citekey"],
             "citekey": work.get("citekey") or record["paper"]["citekey"],
+            "display_name": record["paper"].get("display_name") or "",
             "title": work.get("title") or record["paper"]["citekey"],
             "authors": names,
             "authors_display": "; ".join(names),
@@ -251,7 +252,7 @@ def main() -> int:
     if obsolete.exists():
         obsolete.unlink()
     paper_fields = [
-        "work_id", "paper", "citekey", "title", "authors", "date",
+        "work_id", "paper", "citekey", "display_name", "title", "authors", "date",
         "date_precision", "sort_date", "year", "publication_role", "item_type",
         "venue", "doi", "url", "notes", "citation_count", "citation_source",
         "citation_retrieved_at",

@@ -690,14 +690,10 @@ const MODEL_NAME_OVERRIDES: Record<string, string> = {
   'x-pert': 'X-Pert',
 }
 
-const CHALLENGE_NAME_OVERRIDES: Record<string, string> = {
-  broad_obesity_ml_competition_2025: 'Broad Obesity Challenge',
-  zhangCommunityMachineLearning2026: 'Broad T-cell Challenge',
-}
-
 function challengeName(paper: Paper): string {
-  return CHALLENGE_NAME_OVERRIDES[paper.paper]
-    ?? (paper.title.split(':', 1)[0].trim() || firstAuthorSurname(paper))
+  return paper.display_name
+    || paper.title.split(':', 1)[0].trim()
+    || firstAuthorSurname(paper)
 }
 
 function modelName(paper: Paper): string {
