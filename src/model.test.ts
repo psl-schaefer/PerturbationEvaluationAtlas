@@ -170,6 +170,16 @@ describe('wide protocol model', () => {
       ...base, paper: 'pallaTabularFoundationModels2026',
       title: 'Tabular Foundation Models Are Competitive', publication_role: 'model_paper',
     })).toBe('TabPFN/TabICL (2025)')
+    expect(matrixPaperLabel({
+      ...base, paper: 'broad_obesity_ml_competition_2025',
+      title: 'Obesity Machine Learning Competition: Tackling Metabolic Diseases',
+      publication_role: 'competition',
+    })).toBe('Broad Obesity Challenge (2025)')
+    expect(matrixPaperLabel({
+      ...base, paper: 'zhangCommunityMachineLearning2026',
+      title: 'A community machine learning challenge to predict T-cell differentiation',
+      publication_role: 'competition',
+    })).toBe('Broad T-cell Challenge (2025)')
   })
 
   it('keeps main and supplementary tier semantics distinct', () => {

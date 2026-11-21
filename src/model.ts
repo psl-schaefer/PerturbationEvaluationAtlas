@@ -662,6 +662,9 @@ export function sortWideProtocols(protocols: WideProtocol[]): WideProtocol[] {
 }
 
 export function paperLabel(paper: Paper): string {
+  if (paper.publication_role === 'competition') {
+    return `${challengeName(paper)} (${paper.year ?? 'n.d.'})`
+  }
   const firstAuthor = paper.authors[0]?.split(' ').at(-1) || paper.paper
   return `${firstAuthor} et al. (${paper.year ?? 'n.d.'})`
 }
@@ -685,6 +688,16 @@ const MODEL_NAME_OVERRIDES: Record<string, string> = {
   tanBioDSNN2025: 'BioDSNN',
   perturbGraph: 'PerturbGraph',
   'x-pert': 'X-Pert',
+}
+
+const CHALLENGE_NAME_OVERRIDES: Record<string, string> = {
+  broad_obesity_ml_competition_2025: 'Broad Obesity Challenge',
+  zhangCommunityMachineLearning2026: 'Broad T-cell Challenge',
+}
+
+function challengeName(paper: Paper): string {
+  return CHALLENGE_NAME_OVERRIDES[paper.paper]
+    ?? (paper.title.split(':', 1)[0].trim() || firstAuthorSurname(paper))
 }
 
 function modelName(paper: Paper): string {
@@ -711,6 +724,7 @@ export function matrixPaperLabel(paper: Paper): string {
   let label: string
   if (paper.publication_role === 'benchmark_paper') label = firstAuthorSurname(paper)
   else if (paper.publication_role === 'model_paper' || paper.publication_role === 'model_release') label = modelName(paper)
+  else if (paper.publication_role === 'competition') label = challengeName(paper)
   else label = /\d{4}/.test(paper.paper) ? firstAuthorSurname(paper) : displayToken(paper.paper)
   return `${label} (${paper.year ?? 'n.d.'})`
 }
