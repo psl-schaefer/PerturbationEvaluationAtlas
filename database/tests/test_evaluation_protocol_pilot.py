@@ -392,7 +392,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                         supported_code=supported_code,
                     )
                 )
-        self.assertEqual(len(reviewed), 1322)
+        self.assertEqual(len(reviewed), 1384)
         self.assertEqual(
             [row for row in reviewed if row["semantic_review_status"] != "pass"],
             [],
@@ -1861,9 +1861,8 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             provisional,
             {
                 "otf",
-                "driessen2026_car_tcell",
-                "trailblazer2026_multicellular",
                 "grnpfn_combination_screens",
+                "wfr_mfm_synthetic_perturbations",
             },
         )
         identifier_map = load_dataset_identifier_map()

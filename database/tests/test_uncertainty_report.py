@@ -19,9 +19,8 @@ class UncertaintyReportTests(unittest.TestCase):
         self.assertEqual(
             item_ids,
             {
-                "driessen2026_car_tcell_identity",
-                "trailblazer2026_multicellular_identity",
                 "grnpfn_combination_screens_identity",
+                "wfr_mfm_synthetic_perturbations_identity",
                 "otf_identity",
                 "xatlas_provenance",
                 "sciplex_gxe_work_link",

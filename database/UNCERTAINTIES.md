@@ -9,17 +9,13 @@ Resolved history is kept in `database/DATASET_RECONCILIATION_REPORT.md`.
 
 ## Active dataset-identity uncertainty
 
-### Driessen 2026 CAR T-cell experiment
-
-The primary manuscript establishes a distinct CAR-variant response experiment, but this pass did not recover sufficient accession-level provenance to register a stable canonical dataset identity.
-
-### TRAILBLAZER multicellular perturbation resource
-
-The manuscript reports a multicellular perturbation evaluation, but the exact originating experiment and accession were not resolved deeply enough for a canonical dataset entry.
-
 ### GrnPFN combination-screen panel
 
 GrnPFN evaluates several genetic, drug-combination, and drug-gene screens. Their constituent identities must be reconciled individually before replacing this paper-local provisional collection.
+
+### WFR-MFM synthetic perturbation benchmark
+
+The WFR-MFM paper establishes a synthetic benchmark with 5,100 parameter-triplet conditions, but it does not define a biological organism or a separately archived dataset identity suitable for the canonical dataset schema.
 
 ### `otf` (AlphaCell)
 

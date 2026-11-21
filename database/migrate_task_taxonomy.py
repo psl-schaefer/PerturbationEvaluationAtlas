@@ -177,6 +177,15 @@ def merge_override(context: dict[str, Any], override: dict[str, Any]) -> None:
         context[field] = deepcopy(value)
 
 
+def merge_nested_override(target: dict[str, Any], override: dict[str, Any]) -> None:
+    """Merge a source-correction override without replacing unaffected nested fields."""
+    for field, value in override.items():
+        if isinstance(value, dict) and isinstance(target.get(field), dict):
+            merge_nested_override(target[field], value)
+        else:
+            target[field] = deepcopy(value)
+
+
 def validate_new_context(context: dict[str, Any], *, key: str) -> None:
     legacy = {"perturbation_modality", "generalization_target"} & context.keys()
     if legacy:
@@ -301,6 +310,7 @@ def migrate_record(
     plan_admissions = plan.get("admit_contexts", {})
     plan_replacements = plan.get("replace_contexts", {})
     plan_protocol_exclusions = plan.get("exclude_protocols", {})
+    plan_protocol_overrides = plan.get("protocol_overrides", {})
     new_contexts: list[dict[str, Any]] = []
     context_map: dict[str, list[str]] = {}
     ledger: list[dict[str, Any]] = []
@@ -400,6 +410,8 @@ def migrate_record(
         if protocol_key in plan_protocol_exclusions:
             removed_protocol_ids.add(protocol["id"])
             continue
+        if protocol_key in plan_protocol_overrides:
+            merge_nested_override(protocol, plan_protocol_overrides[protocol_key])
         mapped: list[str] = []
         for old_id in protocol["contexts"]:
             mapped.extend(context_map.get(old_id, [old_id]))

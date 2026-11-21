@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 
 from database.migrate_task_taxonomy import migrate_record
+from database.resolve_task_taxonomy_reviews import resolution_keys
 
 
 def legacy_record() -> dict:
@@ -118,6 +119,49 @@ class TaskTaxonomyResolutionTests(unittest.TestCase):
         )
 
         self.assertEqual(migrated["protocols"], [])
+
+    def test_resolver_detects_all_explicit_review_dispositions(self):
+        plan = {
+            "admit_contexts": {"paper/admit": {}},
+            "exclude_contexts": {"paper/exclude": {}},
+            "replace_contexts": {"paper/replace": {}},
+        }
+
+        self.assertEqual(
+            resolution_keys(plan),
+            {"paper/admit", "paper/exclude", "paper/replace"},
+        )
+
+    def test_protocol_override_preserves_unaffected_nested_fields(self):
+        source = legacy_record()
+        source["protocols"][0]["comparison_features"] = {
+            "feature_set": "All",
+            "target_gene_policy": "unspecified",
+        }
+        migrated, _ = migrate_record(
+            "example",
+            source,
+            dataset_modalities={"example_screen": ["single_gene"]},
+            pilot={},
+            plan={
+                "admit_contexts": {
+                    "example/reported_response_panel": {
+                        "rationale": "The primary source establishes a condition-disjoint split."
+                    }
+                },
+                "protocol_overrides": {
+                    "example/pearson": {
+                        "comparison_features": {"feature_set": "DEG"}
+                    }
+                },
+            },
+            externally_referenced_evidence=set(),
+        )
+
+        self.assertEqual(
+            migrated["protocols"][0]["comparison_features"],
+            {"feature_set": "DEG", "target_gene_policy": "unspecified"},
+        )
 
 
 if __name__ == "__main__":

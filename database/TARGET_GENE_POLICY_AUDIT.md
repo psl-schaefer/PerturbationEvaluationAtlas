@@ -13,7 +13,7 @@ handling unless the source establishes that the same matrix is scored.
 | `force_include_target` | 39 | 11 |
 | `not_applicable` | 294 | 58 |
 | `ordinary` | 58 | 7 |
-| `unspecified` | 842 | 131 |
+| `unspecified` | 904 | 148 |
 
 ## Global family replication
 
@@ -23,14 +23,14 @@ target policy; the ‘after’ identity includes it.
 
 | Distinct-work threshold | Families before | Families after | Change |
 | ---: | ---: | ---: | ---: |
-| 1 | 527 | 663 | +136 |
-| 2 | 151 | 151 | +0 |
-| 3 | 88 | 79 | -9 |
-| 5 | 43 | 32 | -11 |
+| 1 | 535 | 671 | +136 |
+| 2 | 152 | 152 | +0 |
+| 3 | 89 | 82 | -7 |
+| 5 | 45 | 34 | -11 |
 
 For the current global-eligibility threshold of two independent works,
-the eligible-family count changes from **151**
-to **151**.
+the eligible-family count changes from **152**
+to **152**.
 
 ## Families split by target policy
 
@@ -39,7 +39,7 @@ The complete mapping is in `audit_outputs/target_gene_policy_family_splits.csv`.
 
 ## Unresolved cases
 
-**842 protocols across 131 works** remain unresolved.
+**904 protocols across 148 works** remain unresolved.
 They are retained as `unspecified`, never silently treated as ordinary.
 The machine-readable audit contains the evidence reviewed and the reason for
 each unresolved row. Work-level counts are:
@@ -54,6 +54,7 @@ each unresolved row. Work-level counts are:
 - `arcVirtualCellChallengeWrapUp2025`: 8
 - `attentionPert`: 3
 - `baekGPOVAE2025`: 3
+- `baiPertAdaptUnlockingSinglecell2026`: 2
 - `bendidiOCCAMImprovedSingleCell2026`: 3
 - `biolord`: 1
 - `broad_obesity_ml_competition_2025`: 3
@@ -76,8 +77,11 @@ each unresolved row. Work-level counts are:
 - `depatures`: 9
 - `descope`: 5
 - `devarakondaScDEFTDeepLearning2026`: 2
+- `difrancescoDifferentiableRetrievalAugmentedGeneration2026`: 5
 - `doFormer`: 14
+- `doPredictingSinglecellResponses2026`: 4
 - `doloris`: 9
+- `driessenModelingChimericAntigen2026`: 2
 - `dynamo`: 3
 - `eVAE`: 8
 - `elPerturb`: 1
@@ -97,11 +101,15 @@ each unresolved row. Work-level counts are:
 - `langPert`: 3
 - `lcd`: 3
 - `liBenchmarkingAIModels2025`: 12
+- `liControlAnchoredResidualFlow2026`: 5
+- `liGeneralizableFrameworkMultiCondition2026`: 3
 - `liSystematicComparisonSingleCell2025`: 49
 - `lingshuCell`: 6
 - `liuPerturbBridgeConditionalLatent2026`: 8
+- `liuScRGPPredictionSinglecell2025`: 2
 - `luanCenteredCrosscontextPerturbation2026`: 2
 - `luoDirectionConstrained2025`: 3
+- `luoForecastingCellState2026`: 5
 - `maoBenchmarkingVirtualCell2026`: 13
 - `mapPFN`: 5
 - `martensEnhancingGenerativePerturbation2024a`: 4
@@ -112,11 +120,13 @@ each unresolved row. Work-level counts are:
 - `millerDeepLearningPerturbation2026`: 20
 - `molina2026`: 1
 - `morph`: 8
+- `nenerTRAILBLAZERGenerativeMulticellular2026`: 1
 - `niBenchmarkingBiologicalKnowledgegraph2027`: 12
 - `ouScCADESuperiorTool2024`: 2
 - `pallaTabularFoundationModels2026`: 4
 - `panGlobalCellstateGeneprogram2026`: 1
 - `pengScVDMDiffusionModel2026`: 3
+- `pengUnbalancedPerturbationDynamics2026`: 13
 - `pertTF`: 5
 - `perturbDiff`: 14
 - `perturbEnergy`: 31
@@ -162,16 +172,23 @@ each unresolved row. Work-level counts are:
 - `txpert`: 3
 - `unlasting`: 6
 - `vci`: 2
+- `vermaSpectralAdaptiveRepositioning2026`: 7
 - `wangScOTMDeepLearning2025`: 2
+- `wangWFRMFMOneStepInference2026`: 1
 - `weiBenchmarkingAlgorithmsGeneralizable2025`: 8
 - `weiCAPRAPredictsSinglecell2026`: 25
 - `weiHowMuchCan2026`: 12
 - `wentelerPertEvalscFMBenchmarkingSingleCell2024`: 3
+- `wuCoupleVAECoupledVariational2025`: 1
 - `x-pert`: 4
 - `xcell`: 6
 - `yanCellRFTReinforcementFineTuning2026`: 13
+- `yangMRFlowMechanismStructuredResidual2026`: 6
+- `youCorrelationalLagrangianSchrodinger2024`: 1
 - `yuInDyVAEInteractionDependencyaware2027`: 10
 - `yuPerturbLDMConditionalLatent2026`: 7
+- `zengBaiZeMultiViewDynamic2026`: 3
 - `zhangCommunityMachineLearning2026`: 6
 - `zhangDELPHAIPredictsHeterogeneous2026`: 7
 - `zhangDeepGenerativeFramework2026`: 6
+- `zhangPredictingTranscriptionalInteractions2026`: 1

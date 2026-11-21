@@ -47,7 +47,11 @@ def load_record_at_revision(record_name: str, revision: str) -> dict[str, Any]:
 
 
 def resolution_keys(plan: dict[str, Any]) -> set[str]:
-    return set(plan.get("admit_contexts", {})) | set(plan.get("replace_contexts", {}))
+    return (
+        set(plan.get("admit_contexts", {}))
+        | set(plan.get("exclude_contexts", {}))
+        | set(plan.get("replace_contexts", {}))
+    )
 
 
 def main() -> int:
