@@ -287,7 +287,6 @@ function MetricNode({ metricId, dependent = false, compact = false }: { metricId
 function CrossPerturbationStage() {
   return (
     <section style={{ '--trp-color': COLORS.crossPerturbation['Relational Structure'] } as CSSProperties}>
-      <p>Across perturbations</p>
       <h2><a href="#/framework/cross-perturbation">Cross-perturbation evaluation</a></h2>
       <div className="trp-downstream-links-stacked"><a href="#/framework/retrieval-based-evaluation">Retrieval-based</a><a href="#/framework/effect-size-evaluation">Effect-size</a></div>
     </section>
@@ -297,7 +296,6 @@ function CrossPerturbationStage() {
 function ReportingStage() {
   return (
     <section style={{ '--trp-color': COLORS.featureSet.Curated } as CSSProperties}>
-      <p>From scores to results</p>
       <h2><a href="#/framework/reporting">Score transformation & reporting</a></h2>
       <div><a href="#/framework/baseline-normalization">Baseline normalization</a><a href="#/framework/aggregation-reporting">Aggregation & stratification</a></div>
     </section>
