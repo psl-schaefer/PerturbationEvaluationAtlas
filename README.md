@@ -14,6 +14,8 @@ and local LiteratureDB paths are deliberately excluded.
   ReportingPipeline, and Evidence records;
 - `database/datasets/`: controlled public dataset identities and aliases;
 - `database/SCHEMA.md`: v3 ontology and controlled vocabularies;
+- `database/TARGET_GENE_POLICY_AUDIT.md`: corpus-wide target-handling counts, family splits, replication thresholds, and unresolved work-level cases;
+- `database/audit_outputs/target_gene_policy_review.csv`: machine-readable protocol-level target-policy audit;
 - `data/`: generated research-ready CSV tables;
 - `public/data/`: generated JSON assets consumed by the website;
 - `src/`: static React interface.
@@ -77,6 +79,8 @@ This command does not copy PDFs, extracted Markdown, or local artifact paths.
 
 ```bash
 python -m unittest discover -s database/tests -v
+python database/audit_v3_semantics.py
+python database/audit_target_gene_policy.py
 npm run validate:content
 npm test
 npm run lint

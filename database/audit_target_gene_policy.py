@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Build the corpus-wide target-gene-policy audit and replication report."""
+
+from __future__ import annotations
+
+import csv
+import json
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parent))
+
+from database.build import v3_load_registries, v3_matrix_column
+
+
+RECORDS = ROOT / "records"
+OUTPUT = ROOT / "audit_outputs" / "target_gene_policy_review.csv"
+SPLITS_OUTPUT = ROOT / "audit_outputs" / "target_gene_policy_family_splits.csv"
+REPORT = ROOT / "TARGET_GENE_POLICY_AUDIT.md"
+THRESHOLDS = (1, 2, 3, 5)
+
+FIELDS = [
+    "protocol_id", "work_id", "paper", "perturbation_modalities", "tasks",
+    "previous_feature_construction", "target_gene_policy", "target_policy_details",
+    "target_policy_evidence_ids", "target_policy_evidence_summary",
+    "target_policy_confidence", "unresolved_reason", "matrix_family_before_policy",
+    "matrix_family_after_policy",
+]
+
+
+def joined(values: list[str] | set[str]) -> str:
+    return ";".join(sorted(values))
+
+
+def evidence_summary(citekey: str, item: dict[str, Any]) -> str:
+    locator = item.get("file_path") or item.get("locator") or item.get("source_url", "")
+    revision = item.get("commit") or item.get("document_sha256", "")
+    lines = ""
+    if item.get("line_start"):
+        lines = f"#L{item['line_start']}-L{item.get('line_end', item['line_start'])}"
+    return f"{citekey}__{item['id']}|{item['source_type']}|{revision}|{locator}{lines}"
+
+
+def main() -> None:
+    metrics, _ = v3_load_registries()
+    rows: list[dict[str, str]] = []
+    before_works: dict[str, set[str]] = defaultdict(set)
+    after_works: dict[str, set[str]] = defaultdict(set)
+    before_policies: dict[str, set[str]] = defaultdict(set)
+    before_after: dict[str, set[str]] = defaultdict(set)
+
+    for path in sorted(RECORDS.glob("*.yaml")):
+        document = yaml.safe_load(path.read_text())
+        citekey = document["paper"]["citekey"]
+        work_id = document["paper"]["work_id"]
+        contexts = {item["id"]: item for item in document["contexts"]}
+        evidence = {item["id"]: item for item in document["evidence"]}
+        for protocol in document["protocols"]:
+            selected_contexts = [contexts[item] for item in protocol["contexts"]]
+            modalities = {item["perturbation_modality"] for item in selected_contexts}
+            tasks = {
+                f"{item['perturbation_modality']}::{item['generalization_target']}"
+                for item in selected_contexts
+            }
+            features = protocol["comparison_features"]
+            metric = metrics[protocol["metric_canonical"]]
+            sampling = {
+                item["evaluation_sampling"] for item in selected_contexts
+                if item.get("evaluation_sampling")
+            }
+            after = v3_matrix_column(protocol, metric, next(iter(sampling), ""))
+            before = "__".join(
+                item for item in after.split("__") if not item.startswith("target-")
+            )
+            policy = features["target_gene_policy"]
+            previous = {
+                key: value for key, value in features.items()
+                if not key.startswith("target_")
+            }
+            policy_evidence = features["target_policy_evidence"]
+            global_evidence = [f"{citekey}__{item}" for item in policy_evidence]
+            rows.append({
+                "protocol_id": f"{citekey}__{protocol['id']}",
+                "work_id": work_id,
+                "paper": citekey,
+                "perturbation_modalities": joined(modalities),
+                "tasks": joined(tasks),
+                "previous_feature_construction": json.dumps(previous, ensure_ascii=False, sort_keys=True),
+                "target_gene_policy": policy,
+                "target_policy_details": features["target_policy_details"],
+                "target_policy_evidence_ids": joined(global_evidence),
+                "target_policy_evidence_summary": joined([
+                    evidence_summary(citekey, evidence[item]) for item in policy_evidence
+                ]),
+                "target_policy_confidence": features["target_policy_confidence"],
+                "unresolved_reason": features.get("target_policy_unresolved_reason", ""),
+                "matrix_family_before_policy": before,
+                "matrix_family_after_policy": after,
+            })
+            before_works[before].add(work_id)
+            after_works[after].add(work_id)
+            before_policies[before].add(policy)
+            before_after[before].add(after)
+
+    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    with OUTPUT.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=FIELDS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+    split_rows = []
+    for family in sorted(before_policies):
+        if len(before_policies[family]) < 2:
+            continue
+        split_rows.append({
+            "matrix_family_before_policy": family,
+            "target_gene_policies": joined(before_policies[family]),
+            "families_after_policy": len(before_after[family]),
+            "works_before_policy": len(before_works[family]),
+        })
+    with SPLITS_OUTPUT.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(split_rows[0]) if split_rows else [
+            "matrix_family_before_policy", "target_gene_policies", "families_after_policy",
+            "works_before_policy",
+        ], lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(split_rows)
+
+    policies = Counter(row["target_gene_policy"] for row in rows)
+    policy_works: dict[str, set[str]] = defaultdict(set)
+    unresolved_works = Counter()
+    for row in rows:
+        policy_works[row["target_gene_policy"]].add(row["work_id"])
+        if row["target_gene_policy"] == "unspecified":
+            unresolved_works[row["paper"]] += 1
+
+    report = [
+        "# Target-gene-policy audit",
+        "",
+        "This audit reviews target handling in the final comparison-feature panel.",
+        "A model-input gene vocabulary is not treated as evidence for evaluation-feature",
+        "handling unless the source establishes that the same matrix is scored.",
+        "",
+        "## Policy counts",
+        "",
+        "| Policy | Protocols | Distinct works |",
+        "| --- | ---: | ---: |",
+    ]
+    for policy in sorted(policies):
+        report.append(f"| `{policy}` | {policies[policy]} | {len(policy_works[policy])} |")
+    report.extend([
+        "",
+        "## Global family replication",
+        "",
+        "A family is globally replicated at threshold *n* when at least *n* distinct",
+        "works use that semantic matrix identity. The ‘before’ identity omits only",
+        "target policy; the ‘after’ identity includes it.",
+        "",
+        "| Distinct-work threshold | Families before | Families after | Change |",
+        "| ---: | ---: | ---: | ---: |",
+    ])
+    for threshold in THRESHOLDS:
+        before_count = sum(len(works) >= threshold for works in before_works.values())
+        after_count = sum(len(works) >= threshold for works in after_works.values())
+        report.append(
+            f"| {threshold} | {before_count} | {after_count} | {after_count - before_count:+d} |"
+        )
+    report.extend([
+        "",
+        "For the current global-eligibility threshold of two independent works,",
+        f"the eligible-family count changes from **{sum(len(x) >= 2 for x in before_works.values())}**",
+        f"to **{sum(len(x) >= 2 for x in after_works.values())}**.",
+        "",
+        "## Families split by target policy",
+        "",
+        f"**{len(split_rows)}** pre-policy families split into multiple target-policy families.",
+        "The complete mapping is in `audit_outputs/target_gene_policy_family_splits.csv`.",
+        "",
+        "## Unresolved cases",
+        "",
+        f"**{policies['unspecified']} protocols across {len(policy_works['unspecified'])} works** remain unresolved.",
+        "They are retained as `unspecified`, never silently treated as ordinary.",
+        "The machine-readable audit contains the evidence reviewed and the reason for",
+        "each unresolved row. Work-level counts are:",
+        "",
+    ])
+    report.extend(
+        f"- `{paper}`: {count}" for paper, count in sorted(unresolved_works.items())
+    )
+    REPORT.write_text("\n".join(report) + "\n")
+    print(
+        f"Audited {len(rows)} target-gene policies; "
+        f"{policies['unspecified']} unresolved; {len(split_rows)} families split"
+    )
+
+
+if __name__ == "__main__":
+    main()

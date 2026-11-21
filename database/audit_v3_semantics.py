@@ -357,7 +357,7 @@ def main() -> None:
         "",
         "This audit complements the mechanical migration audit. It reviews every",
         "AtomicProtocol for evidence coverage, observed/predicted representation",
-        "coherence, feature and DE semantics, metric registry compatibility,",
+        "coherence, feature, target-gene-policy and DE semantics, metric registry compatibility,",
         "cross-perturbation construction, mandatory code-review disposition, and",
         "ReportingPipeline linkage.",
         "",
