@@ -946,7 +946,7 @@ function StackedProtocolVariant({ groupTreatment = 'baseline' }: { groupTreatmen
             <div className="trp-stacked-stage-header" aria-hidden="true">
               <div><strong>Comparison format</strong><span>Matched observed and predicted forms</span></div>
               <RouteArrow />
-              <div className="trp-stacked-metric-stage"><strong>Atomic metric</strong><span>Produces a score</span></div>
+              <div className="trp-stacked-metric-stage"><strong>Atomic metrics</strong><span>Produce scores</span></div>
             </div>
             <div className="trp-stacked-format-grid">
               {fundamentalComparisonFormats.map((format) => <FormatCompatibility format={format} key={format.id} />)}
@@ -989,7 +989,7 @@ function FormatPreservingVariant() {
           <div className="trp-stacked-stage-header" aria-hidden="true">
             <div><strong>Comparison format</strong><span>Matched observed and predicted forms</span></div>
             <RouteArrow />
-            <div className="trp-stacked-metric-stage"><strong>Atomic metric</strong><span>Produces a score</span></div>
+            <div className="trp-stacked-metric-stage"><strong>Atomic metrics</strong><span>Produce scores</span></div>
           </div>
           <div className="trp-stacked-format-grid">
             {fundamentalComparisonFormats.map((format) => <FormatCompatibility format={format} key={format.id} />)}
@@ -1030,7 +1030,7 @@ function FormatPreservingArrowVariant() {
           <div className="trp-stacked-stage-header" aria-hidden="true">
             <div><strong>Comparison format</strong><span>Matched observed and predicted forms</span></div>
             <RouteArrow />
-            <div className="trp-stacked-metric-stage"><strong>Atomic metric</strong><span>Produces a score</span></div>
+            <div className="trp-stacked-metric-stage"><strong>Atomic metrics</strong><span>Produce scores</span></div>
           </div>
           <div className="trp-stacked-format-grid">
             {fundamentalComparisonFormats.map((format) => <FormatCompatibility format={format} key={format.id} />)}
