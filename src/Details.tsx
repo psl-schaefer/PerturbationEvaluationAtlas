@@ -144,6 +144,9 @@ export function CellDetails({
                 <div><dt>Reference population</dt><dd>{protocolValueLabel('referencePopulation', protocol.reference_population || 'none')}</dd></div>
                 <div><dt>Feature set</dt><dd>{protocolValueLabel('featureSet', protocol.feature_set)}{protocol.feature_k ? ` · ${protocol.feature_k}` : ''}</dd></div>
                 {protocol.feature_details ? <div><dt>Feature selection</dt><dd>{protocol.feature_details}</dd></div> : null}
+                <div><dt>Target-gene policy</dt><dd>{protocolValueLabel('targetPolicy', protocol.target_gene_policy)} · {protocol.target_policy_confidence}</dd></div>
+                <div><dt>Target-policy details</dt><dd>{protocol.target_policy_details}</dd></div>
+                {protocol.target_policy_unresolved_reason ? <div><dt>Unresolved target handling</dt><dd>{protocol.target_policy_unresolved_reason}</dd></div> : null}
                 <div><dt>Feature ranking</dt><dd>{protocolValueLabel('featureRanking', protocol.feature_ranking_basis)}</dd></div>
                 <div><dt>Feature space</dt><dd>{protocolValueLabel('space', protocol.space)}</dd></div>
                 <div><dt>Feature weighting</dt><dd>{protocolValueLabel('weighting', protocol.weighting)}{protocol.weight_source ? ` · ${protocolValueLabel('weightSource', protocol.weight_source)}` : ''}</dd></div>

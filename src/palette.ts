@@ -39,6 +39,11 @@ export const COLORS: Record<string, Record<string, string>> = {
     BIO: '#FA9FB5', OTHER: '#FCC5C0',
   },
   weighting: { uniform: '#D2C4E8', weighted: '#252525' },
+  targetPolicy: {
+    ordinary: '#80B1D3', exclude_own_target: '#FB8072',
+    exclude_all_panel_targets: '#E31A1C', force_include_target: '#33A02C',
+    not_applicable: '#ECEFF1', unspecified: '#BDBDBD',
+  },
 }
 
 export function colorFor(field: string, value: string): string {

@@ -53,6 +53,9 @@ An absolute or relative amount of a cell population whose components are not req
 **Evidence Record**:
 A public excerpt or immutable code reference supporting a specific curated entity, kept separate from the curator interpretation.
 
+**Target-Gene Policy**:
+The controlled operation applied to perturbation targets in the final comparison-feature panel: ordinary treatment, removal of the current target, removal of the complete target panel, forced inclusion, not applicable, or unresolved. It records scope and ordering and is part of Atomic Protocol identity. A target present only in a model-input vocabulary does not establish evaluation-feature handling.
+
 **Reported Metric Name**:
 The source's own wording for a score. It is retained for provenance and may be ambiguous, abbreviated, or historically inconsistent.
 

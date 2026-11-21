@@ -56,6 +56,11 @@ export interface Protocol {
   feature_universe_k: string
   feature_universe_ranking: string
   feature_de_definition: string
+  target_gene_policy: string
+  target_policy_details: string
+  target_policy_evidence_ids: string
+  target_policy_confidence: string
+  target_policy_unresolved_reason: string
   space: string
   space_method: string
   weighting: string
@@ -198,6 +203,7 @@ export interface WideProtocol {
   population: string
   referencePopulation: string
   featureSet: string
+  targetPolicy: string
   size: string
   space: string
   weighting: string

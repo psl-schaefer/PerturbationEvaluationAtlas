@@ -20,7 +20,7 @@ export const METRIC_FAMILY_ORDER = [
   'Differential expression', 'Cell composition', 'Other',
 ]
 export const REPRESENTATION_BAND_ORDER = [
-  'population', 'space', 'referencePopulation', 'featureSet', 'size', 'weighting',
+  'population', 'space', 'referencePopulation', 'featureSet', 'size', 'targetPolicy', 'weighting',
 ] as const satisfies ReadonlyArray<keyof WideProtocol>
 export const POPULATION_REPRESENTATION_ORDER = [
   'PBULK', 'DE', 'SC', 'COMP', 'MASS', 'VAR',
@@ -162,6 +162,7 @@ export type ProtocolDisplayField =
   | 'referencePopulation'
   | 'featureSet'
   | 'featureRanking'
+  | 'targetPolicy'
   | 'weighting'
   | 'metricFamily'
   | 'crossPerturbation'
@@ -229,6 +230,14 @@ export const PROTOCOL_DISPLAY_LABELS: Readonly<Record<ProtocolDisplayField, Fiel
     significance: label('Statistical significance'),
     other: label('Other', 'Other feature ranking'),
     '': label('N/A', 'Not applicable'),
+  },
+  targetPolicy: {
+    ordinary: label('Ordinary', 'Target treated as an ordinary feature'),
+    exclude_own_target: label('Own target excluded'),
+    exclude_all_panel_targets: label('All panel targets excluded'),
+    force_include_target: label('Target forced in'),
+    not_applicable: label('N/A', 'No gene target applies'),
+    unspecified: label('Unspecified'),
   },
   weighting: {
     uniform: label('Uniform'),
@@ -322,6 +331,7 @@ export function bandValueLabel(field: keyof WideProtocol, value: string): string
   if (field === 'metricFamily') return protocolValueLabel('metricFamily', value, 'compact')
   if (field === 'deObject') return protocolValueLabel('deObject', value, 'compact')
   if (field === 'crossPerturbation') return protocolValueLabel('crossPerturbation', value, 'compact')
+  if (field === 'targetPolicy') return protocolValueLabel('targetPolicy', value, 'compact')
   if (field === 'population' || field === 'space' || field === 'featureSet' || field === 'size' || field === 'weighting') {
     return protocolValueLabel(field, value, 'compact')
   }
@@ -334,6 +344,7 @@ export function bandValueExpandedLabel(field: keyof WideProtocol, value: string)
   if (field === 'metricFamily') return protocolValueLabel('metricFamily', value)
   if (field === 'deObject') return protocolValueLabel('deObject', value)
   if (field === 'crossPerturbation') return protocolValueLabel('crossPerturbation', value)
+  if (field === 'targetPolicy') return protocolValueLabel('targetPolicy', value)
   if (field === 'population' || field === 'space' || field === 'featureSet' || field === 'size' || field === 'weighting') {
     return protocolValueLabel(field, value)
   }
@@ -378,6 +389,7 @@ export function bandValueDescription(field: keyof WideProtocol, value: string): 
     : `Groups evaluations whose selected feature count falls in the ${value} range. Open a filled cell for the exact count and selection rule.`
   if (field === 'referencePopulation') return `Uses ${bandValueExpandedLabel(field, value).toLowerCase()} as the response reference population.`
   if (field === 'featureSet') return `Evaluates the ${bandValueExpandedLabel(field, value)} feature-set family. Open a filled cell for the exact selection rule.`
+  if (field === 'targetPolicy') return `Uses the ${bandValueExpandedLabel(field, value).toLowerCase()} target-gene policy. Open a filled cell for scope, ordering, and evidence.`
   if (field === 'space') return `Compares responses in ${bandValueExpandedLabel(field, value)}.`
   if (field === 'weighting') return value === 'uniform'
     ? 'Every evaluated feature contributes equally.'
@@ -481,6 +493,7 @@ export function wideProtocol(protocol: Protocol): WideProtocol {
     population: protocol.population,
     referencePopulation: formatToken(protocol.reference_population || 'none'),
     featureSet,
+    targetPolicy: protocol.target_gene_policy,
     size: featureSet === 'All' ? 'N/A' : (protocol.feature_k_bin || 'N/A'),
     space: protocol.space === 'FM' ? 'NLE' : protocol.space,
     weighting: protocol.weighting === 'uniform' ? 'uniform' : 'weighted',

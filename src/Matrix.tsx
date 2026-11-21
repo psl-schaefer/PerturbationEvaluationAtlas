@@ -34,6 +34,10 @@ const BAND_CONFIG: Record<MatrixBandKey, {
     label: 'Feature number', colorKey: 'size',
     description: 'Readable range for the selected feature count.',
   },
+  targetPolicy: {
+    label: 'Target-gene policy', colorKey: 'targetPolicy',
+    description: 'How perturbation targets enter the final comparison-feature panel.',
+  },
   weighting: {
     label: 'Feature weighting', colorKey: 'weighting',
     description: 'Whether features contribute uniformly or receive unequal weights.',

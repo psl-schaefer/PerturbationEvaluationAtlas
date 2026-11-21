@@ -19,6 +19,9 @@ function protocol(overrides: Partial<Protocol> = {}): Protocol {
     reference_details: '', feature_set: 'DEG', feature_ranking_basis: 'effect', feature_details: '',
     feature_k: '20', feature_k_bin: '1-50', feature_universe_set: '', feature_universe_k: '',
     feature_universe_ranking: '', feature_de_definition: '', space: 'GEX',
+    target_gene_policy: 'ordinary', target_policy_details: 'No target-specific operation.',
+    target_policy_evidence_ids: '', target_policy_confidence: 'explicit',
+    target_policy_unresolved_reason: '',
     weighting: 'uniform', weight_source: '', weight_reference: '', weight_data: '',
     weight_transform: '', metric_family: 'centroid', metric_reported: 'Pearson',
     metric_canonical: 'pearson', ranking_equivalence_family: 'pearson', wide_display_family: 'pearson',
@@ -86,6 +89,7 @@ describe('wide protocol model', () => {
       ['featureSet', 'feature_set'],
       ['size', 'feature_k_bin'],
       ['featureRanking', 'feature_ranking_basis'],
+      ['targetPolicy', 'target_gene_policy'],
       ['weighting', 'weighting'],
       ['metricFamily', 'metric_family'],
       ['crossPerturbation', 'cross_perturbation_group'],
@@ -191,7 +195,7 @@ describe('wide protocol model', () => {
   it('orders matrix columns by representation before metric identity', () => {
     const base: WideProtocol = {
       id: '', population: 'PBULK', space: 'GEX', referencePopulation: 'Control',
-      featureSet: 'All', size: 'N/A', weighting: 'Uniform', metricFamily: 'Expression centroid',
+      featureSet: 'All', size: 'N/A', targetPolicy: 'ordinary', weighting: 'Uniform', metricFamily: 'Expression centroid',
       metric: 'Pearson', deObject: 'N/A', crossPerturbation: 'Per condition', prevalence: 1,
     }
     const protocols = [
@@ -210,7 +214,7 @@ describe('wide protocol model', () => {
 
   it('uses one canonical representation-first hierarchy for matrix bands', () => {
     expect(MATRIX_BAND_ORDER).toEqual([
-      'population', 'space', 'referencePopulation', 'featureSet', 'size', 'weighting',
+      'population', 'space', 'referencePopulation', 'featureSet', 'size', 'targetPolicy', 'weighting',
       'metricFamily', 'metric', 'deObject',
     ])
   })

@@ -32,6 +32,7 @@ from database.build import (
     validate_protocol,
     validate_summary,
     v3_load_registries,
+    v3_matrix_column,
     v3_validate_feature_universe,
 )
 from database.audit_v3_semantics import (
@@ -48,6 +49,68 @@ EVIDENCE_IDS = {"metric", "calibration", "summary"}
 
 
 class EvaluationProtocolPilotTests(unittest.TestCase):
+    def test_target_gene_policy_is_complete_and_evidence_linked(self) -> None:
+        database_dir = Path(__file__).resolve().parents[1]
+        controlled = {
+            "ordinary", "exclude_own_target", "exclude_all_panel_targets",
+            "force_include_target", "not_applicable", "unspecified",
+        }
+        for path in (database_dir / "records").glob("*.yaml"):
+            data = yaml.safe_load(path.read_text())
+            evidence = {item["id"] for item in data["evidence"]}
+            for protocol in data["protocols"]:
+                features = protocol["comparison_features"]
+                policy = features["target_gene_policy"]
+                self.assertIn(policy, controlled, f"{path.name}:{protocol['id']}")
+                self.assertTrue(features["target_policy_details"])
+                self.assertFalse(set(features["target_policy_evidence"]) - evidence)
+                if policy == "unspecified":
+                    self.assertTrue(features["target_policy_unresolved_reason"])
+                else:
+                    self.assertFalse(features.get("target_policy_unresolved_reason"))
+                if policy not in {"not_applicable", "unspecified"}:
+                    self.assertTrue(features["target_policy_evidence"])
+
+    def test_target_gene_policy_changes_v3_semantic_identity(self) -> None:
+        base = {
+            "observed_representation": {
+                "output": {"population": "PBULK", "space": "GEX"},
+                "steps": [],
+            },
+            "comparison_features": {"feature_set": "All", "target_gene_policy": "ordinary"},
+            "feature_weighting": {"weighting": "uniform"},
+            "ranking_equivalence_family": "pearson",
+        }
+        metric = {
+            "allowed_ranking_equivalence_families": ["pearson"],
+            "wide_display_families": ["pearson"],
+        }
+        ordinary = v3_matrix_column(base, metric)
+        excluded = v3_matrix_column({
+            **base,
+            "comparison_features": {
+                "feature_set": "All", "target_gene_policy": "exclude_own_target",
+            },
+        }, metric)
+        self.assertNotEqual(ordinary, excluded)
+
+    def test_seed_target_policy_assignments(self) -> None:
+        database_dir = Path(__file__).resolve().parents[1] / "records"
+        cases = {
+            ("csendesBenchmarkingFoundationCell2025.yaml", "pearson_control_top20_ttest_de_without_target"): "exclude_own_target",
+            ("csendesBenchmarkingFoundationCell2025.yaml", "pearson_control_top20_ttest_de"): "ordinary",
+            ("wongSimpleControlsExceed2025.yaml", "pearson_control_top20_de"): "ordinary",
+            ("VirtualCellChallenge.yaml", "pds_cosine"): "exclude_all_panel_targets",
+            ("VirtualCellChallenge.yaml", "expression_mse_sampling_corrected_ratio"): "exclude_own_target",
+            ("perturbench.yaml", "rmse"): "force_include_target",
+            ("primeflow.yaml", "pb_rmse_mean"): "force_include_target",
+        }
+        cache = {}
+        for (filename, protocol_id), expected in cases.items():
+            data = cache.setdefault(filename, yaml.safe_load((database_dir / filename).read_text()))
+            protocol = next(item for item in data["protocols"] if item["id"] == protocol_id)
+            self.assertEqual(protocol["comparison_features"]["target_gene_policy"], expected)
+
     def test_public_curator_prose_does_not_describe_the_atlas_as_a_pilot(self) -> None:
         database_dir = Path(__file__).resolve().parents[1]
         prose_keys = {

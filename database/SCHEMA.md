@@ -316,10 +316,40 @@ comparison_features:
   feature_ranking_basis: effect  # significance | effect | expression | other
   k: 20                   # exact integer or source-reported dynamic rule
   details: ranked by absolute observed log-fold change
+  target_gene_policy: exclude_own_target
+  target_policy_details: remove the query target from the full ranking before top-20 truncation
+  target_policy_evidence: [target_filter_code]
+  target_policy_confidence: code_backed
 ```
 
 `feature_k_bin` is derived only for the readable wide table and is never source
 ontology. `feature_set: All` never receives a top-K bin.
+
+Every comparison-feature block must declare `target_gene_policy`. Controlled
+values are:
+
+- `ordinary`: the target has no target-specific operation and competes like any
+  other feature;
+- `exclude_own_target`: remove or give zero effective weight to the current
+  perturbation target or targets;
+- `exclude_all_panel_targets`: remove the complete perturbation-target panel
+  from every comparison;
+- `force_include_target`: union the applicable target into an otherwise
+  selected panel such as HVGs or DEGs;
+- `not_applicable`: the protocol has no gene-target context; and
+- `unspecified`: reviewed evidence does not resolve final-panel target handling.
+
+`target_policy_details`, `target_policy_evidence`, and
+`target_policy_confidence` are required. A substantive policy (`ordinary`, an
+exclusion policy, or `force_include_target`) requires evidence. `unspecified`
+also requires `target_policy_unresolved_reason`; no other value permits that
+field. Details state the scope and selection order, including whether removal
+happens before or after top-K truncation and whether a replacement fills the
+panel. Model-input vocabularies do not establish evaluation-feature policy
+unless the source shows that the same feature matrix is scored.
+
+Target policy is part of semantic protocol identity. Otherwise identical
+protocols with different policies occupy different matrix families.
 
 When an inner feature selection is evaluated inside a distinct outer feature
 universe, the universe is encoded separately rather than left only in prose:

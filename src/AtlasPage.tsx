@@ -18,7 +18,7 @@ const DEFAULT_YEAR_TO = new Date().getFullYear()
 
 type ProtocolFilterKey =
   | 'metricFamily' | 'metric' | 'population' | 'referencePopulation'
-  | 'featureSet' | 'size' | 'space' | 'weighting' | 'deObject'
+  | 'featureSet' | 'size' | 'targetPolicy' | 'space' | 'weighting' | 'deObject'
 type ProtocolFilters = Record<ProtocolFilterKey, Set<string>>
 type EvaluationScope = 'per-condition' | 'cross-condition'
 
@@ -26,19 +26,19 @@ function emptyFilters(): ProtocolFilters {
   return {
     metricFamily: new Set(), metric: new Set(), population: new Set(),
     referencePopulation: new Set(), featureSet: new Set(), size: new Set(),
-    space: new Set(), weighting: new Set(), deObject: new Set(),
+    targetPolicy: new Set(), space: new Set(), weighting: new Set(), deObject: new Set(),
   }
 }
 
 const FILTER_LABELS: Record<ProtocolFilterKey, string> = {
   metricFamily: 'Evaluated object', metric: 'Metric', population: 'Representation',
   referencePopulation: 'Reference population', featureSet: 'Feature set',
-  size: 'Feature number', space: 'Feature space', weighting: 'Feature weighting',
+  size: 'Feature number', targetPolicy: 'Target-gene policy', space: 'Feature space', weighting: 'Feature weighting',
   deObject: 'DE object',
 }
 const PRIMARY_PROTOCOL_FILTERS: ProtocolFilterKey[] = ['metricFamily', 'metric', 'deObject']
 const SECONDARY_PROTOCOL_FILTERS: ProtocolFilterKey[] = [
-  'population', 'referencePopulation', 'featureSet', 'size', 'space', 'weighting',
+  'population', 'referencePopulation', 'featureSet', 'size', 'targetPolicy', 'space', 'weighting',
 ]
 
 const GUIDE_PROTOCOL_ROWS = [
@@ -47,6 +47,7 @@ const GUIDE_PROTOCOL_ROWS = [
   { label: 'Reference population', first: 'Control', second: 'Control', colorKey: 'referencePopulation', colorValue: 'controls' },
   { label: 'Feature set', first: 'DEG', second: 'DEG', colorKey: 'featureSet', colorValue: 'DEG' },
   { label: 'Feature number', first: '51–250', second: '51–250', colorKey: 'size', colorValue: '51-250', darkText: true },
+  { label: 'Target-gene policy', first: 'Ordinary', second: 'Own target excluded', colorKey: 'targetPolicy', colorValue: 'ordinary', changed: true },
   { label: 'Feature weighting', first: 'Uniform', second: 'Uniform', colorKey: 'weighting', colorValue: 'uniform', darkText: true },
   { label: 'Evaluated object', first: 'Expression centroid', second: 'Expression centroid', colorKey: 'metricGroup', colorValue: 'Expression centroid' },
   { label: 'Metric', first: 'Pearson', second: 'Cosine', colorKey: 'metricGroup', colorValue: 'Expression centroid', changed: true },

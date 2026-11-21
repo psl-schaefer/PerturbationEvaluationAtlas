@@ -31,6 +31,7 @@ FIELDS = [
     "evidence_review",
     "representation_review",
     "feature_review",
+    "target_policy_review",
     "metric_review",
     "cross_perturbation_review",
     "code_review",
@@ -199,6 +200,33 @@ def review_protocol(
     if weighting["weighting"] == "continuous" and not weighting.get("weight_source"):
         feature_ok = False
         issues.append("weighting:continuous_without_source")
+    target_policy = features.get("target_gene_policy")
+    target_ok = target_policy in {
+        "ordinary", "exclude_own_target", "exclude_all_panel_targets",
+        "force_include_target", "not_applicable", "unspecified",
+    }
+    if not target_ok:
+        issues.append("target_policy:missing_or_invalid")
+    elif target_policy == "unspecified" and not features.get("target_policy_unresolved_reason"):
+        target_ok = False
+        issues.append("target_policy:unexplained_unspecified")
+    elif target_policy != "unspecified" and features.get("target_policy_unresolved_reason"):
+        target_ok = False
+        issues.append("target_policy:unexpected_unresolved_reason")
+    if target_policy not in {"not_applicable", "unspecified"} and not features.get("target_policy_evidence"):
+        target_ok = False
+        issues.append("target_policy:missing_evidence")
+    if features.get("target_policy_confidence") == "code_backed":
+        target_code = [
+            evidence.get(item) for item in features.get("target_policy_evidence", [])
+        ]
+        if not any(
+            item and item.get("source_type") == "code"
+            and item.get("commit") and item.get("file_path")
+            for item in target_code
+        ):
+            target_ok = False
+            issues.append("target_policy:code_backed_without_pinned_code")
 
     metric_ok = True
     metric_id = protocol["metric_canonical"]
@@ -265,6 +293,7 @@ def review_protocol(
         "evidence_review": "pass" if evidence_ok and not any(x.startswith("evidence:") for x in issues) else "review",
         "representation_review": "pass" if representation_ok else "review",
         "feature_review": "pass" if feature_ok else "review",
+        "target_policy_review": "pass" if target_ok else "review",
         "metric_review": "pass" if metric_ok else "review",
         "cross_perturbation_review": "pass" if cross_ok else "review",
         "code_review": "pass" if code_ok else "review",
