@@ -926,6 +926,14 @@ function StackedProtocolVariant({ groupTreatment = 'baseline' }: { groupTreatmen
           </div>
           <RouteArrow />
           <div><strong>Output representation</strong><span>Can feed the next operation</span></div>
+          <svg className="trp-composition-loop" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <marker id="trp-composition-loop-arrow" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="8" orient="auto" refX="7" refY="4" viewBox="0 0 8 8">
+                <path d="M1 1 L7 4 L1 7" />
+              </marker>
+            </defs>
+            <path d="M88 0 V10 H12 V0" markerEnd="url(#trp-composition-loop-arrow)" />
+          </svg>
         </section>
 
         <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
