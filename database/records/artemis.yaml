@@ -13,12 +13,14 @@ contexts:
     cook2020_emt_timecourse:
       subset_scope: selected
       additional_subset_details: A549 cells under TGFB1 stimulation with the central t=2 time point held out.
-  perturbation_modality: cytokine
-  generalization_target: unseen_time
   evidence:
   - dataset_preprocessing
   - heldout_emt_result
   details: A549 cells are treated with TGFB1; the central measured time point t=2 is withheld during training.
+  intervention_compositions:
+  - biological: 1
+  target_context_data: perturbation_responses_available
+  time_generalization: interpolation
 evidence:
 - id: dataset_preprocessing
   source_type: paper
@@ -50,7 +52,10 @@ evidence:
   file_path: src/analysis_utils.py
   permalink: https://github.com/daifengwanglab/ARTEMIS/blob/399860d6a3e914837459280c6f35f19541e19261/src/analysis_utils.py#L12-L20
   locator: z_score_norm, lines 12-20
-  excerpt: "scaler = StandardScaler()\nscaler_obj = scaler.fit(df.values[:,:-1])\nscaled_df = scaler_obj.transform(df.values[:,:-1])"
+  excerpt: |-
+    scaler = StandardScaler()
+    scaler_obj = scaler.fit(df.values[:,:-1])
+    scaled_df = scaler_obj.transform(df.values[:,:-1])
   interpretation: The helper fits and applies a new feature-wise standardization transform to each dataframe passed
     to it.
 - id: emt_preprocessing_code
@@ -61,7 +66,13 @@ evidence:
   file_path: notebooks/train_emt.ipynb
   permalink: https://github.com/daifengwanglab/ARTEMIS/blob/399860d6a3e914837459280c6f35f19541e19261/notebooks/train_emt.ipynb#L59-L80
   locator: train_emt notebook, held-out split and z-scoring, lines 59-80
-  excerpt: "df = pd.read_csv(f\"{DATA_PATH}/A549_EMT_heldout_1d_tp_normalized.csv\", index_col=0)\ntrain_data = df[df[\"time\"].isin(train_tps)].iloc[:,:]\nval_data = df[df[\"time\"].isin(val_tps)].iloc[:,:]\nif z_score:\n    train_data = z_score_norm(train_data)\n    val_data = z_score_norm(val_data)"
+  excerpt: |-
+    df = pd.read_csv(f"{DATA_PATH}/A549_EMT_heldout_1d_tp_normalized.csv", index_col=0)
+    train_data = df[df["time"].isin(train_tps)].iloc[:,:]
+    val_data = df[df["time"].isin(val_tps)].iloc[:,:]
+    if z_score:
+        train_data = z_score_norm(train_data)
+        val_data = z_score_norm(val_data)
   interpretation: The executed notebook reads the pre-normalized EMT matrix, splits the held-out time point, and
     calls the fitting z-score helper independently on training and held-out data.
 - id: wasserstein_implementation_code
@@ -72,7 +83,10 @@ evidence:
   file_path: src/evaluate.py
   permalink: https://github.com/daifengwanglab/ARTEMIS/blob/399860d6a3e914837459280c6f35f19541e19261/src/evaluate.py#L28-L45
   locator: compute_wasserstein_2, lines 28-45
-  excerpt: "point_cloud = ott.geometry.pointcloud.PointCloud(t0_points, t1_points, ott.geometry.costs.SqEuclidean())\not = compute_ot(preds, true)\nreturn jnp.sqrt(ot.transport_cost_at_geom(make_geometry(preds, true))).item()"
+  excerpt: |-
+    point_cloud = ott.geometry.pointcloud.PointCloud(t0_points, t1_points, ott.geometry.costs.SqEuclidean())
+    ot = compute_ot(preds, true)
+    return jnp.sqrt(ot.transport_cost_at_geom(make_geometry(preds, true))).item()
   interpretation: The released evaluator builds one multivariate point-cloud transport problem over complete cell
     vectors with squared-Euclidean ground cost and returns the square-root transport cost (W2).
 - id: emt_reporting_code
@@ -83,9 +97,18 @@ evidence:
   file_path: notebooks/train_emt.ipynb
   permalink: https://github.com/daifengwanglab/ARTEMIS/blob/399860d6a3e914837459280c6f35f19541e19261/notebooks/train_emt.ipynb#L198-L207
   locator: train_emt notebook, performance calculation, lines 198-207
-  excerpt: "# 1. Predict 5 trajectories from trained model\npredictions, predictions_all = get_predictions(train_data, val_data, train_tps, val_tps,\n                              train_dataset,train_latent,timepoints_sorted,tr_model,ts,\n                              vae_input_dim, vae_dec_hidden_dim,vae_latent_dim, t_0_orig=train_tps[0])\nsimulations = predictions[\"simulations\"]\n#2. Get average wasserstein-2 distance on each validation timepoint\nfor t in val_tps:\n    perf_df = get_metrics(simulations, val_data[val_data[\"time\"]==t].values[:,:-1],t)\n    print (\"t =\",t,\":\",perf_df.mean()['w2'],\"+-\", perf_df.std()['w2'])"
-  interpretation: The reported value is the arithmetic mean W2 over five generated trajectory simulations; the
-    notebook also displays their standard deviation.
+  excerpt: |-
+    # 1. Predict 5 trajectories from trained model
+    predictions, predictions_all = get_predictions(train_data, val_data, train_tps, val_tps,
+                                  train_dataset,train_latent,timepoints_sorted,tr_model,ts,
+                                  vae_input_dim, vae_dec_hidden_dim,vae_latent_dim, t_0_orig=train_tps[0])
+    simulations = predictions["simulations"]
+    #2. Get average wasserstein-2 distance on each validation timepoint
+    for t in val_tps:
+        perf_df = get_metrics(simulations, val_data[val_data["time"]==t].values[:,:-1],t)
+        print ("t =",t,":",perf_df.mean()['w2'],"+-", perf_df.std()['w2'])
+  interpretation: The reported value is the arithmetic mean W2 over five generated trajectory simulations; the notebook
+    also displays their standard deviation.
 protocols:
 - id: average_wasserstein_hvg
   contexts:
@@ -124,8 +147,8 @@ protocols:
     - dataset_preprocessing
     - zscore_implementation_code
     - emt_preprocessing_code
-    details: Generated cells are decoded directly in the standardized feature space learned from separately
-      z-scored training data; no second log or z-score operation is applied before W2 evaluation.
+    details: Generated cells are decoded directly in the standardized feature space learned from separately z-scored
+      training data; no second log or z-score operation is applied before W2 evaluation.
   comparison_features:
     feature_set: All
     k: 2000
@@ -133,7 +156,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -146,7 +169,7 @@ protocols:
     evidence:
     - wasserstein_implementation_code
     - emt_reporting_code
-  evidence: &id003
+  evidence:
   - dataset_preprocessing
   - heldout_emt_result
   - wasserstein_implementation_code
@@ -154,8 +177,8 @@ protocols:
   confidence: code_backed
   details: Released code computes multivariate W2 between the generated and held-out cell clouds, then reports its
     mean and standard deviation over five generated trajectory simulations. The notebook fits z-score transforms
-    separately to training and held-out observations; this code behavior is recorded rather than inferred as a
-    shared training-fitted transform.
+    separately to training and held-out observations; this code behavior is recorded rather than inferred as a shared
+    training-fitted transform.
 reporting_pipelines:
 - id: average_wasserstein_hvg__reported
   label: Reported average Wasserstein distance

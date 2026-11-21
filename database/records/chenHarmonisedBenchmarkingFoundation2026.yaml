@@ -8,35 +8,40 @@ contexts:
 - id: adamson_unseen_single_gene
   datasets:
   - adamson2016
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - perturbation_datasets
   - perturbation_design
   details: Adamson K562 UPR perturbations are partitioned with the standard GEARS simulation split at seed 42, so
     test perturbation conditions are absent from training.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: norman_unseen_combinations
   datasets:
   - norman2019
-  perturbation_modality: mixed
-  generalization_target: mixed
   evidence:
   - perturbation_datasets
   - perturbation_design
   details: The Norman input contains single- and two-gene perturbations. The standard GEARS simulation split includes
     unseen single perturbations and held-out combination strata; the paper reports one dataset-level summary rather
     than separate subgroup scores.
+  intervention_compositions:
+  - genetic: 1
+  - genetic: 2
+  target_context_data: perturbation_responses_available
+  composition_reporting: pooled
 - id: replogle_k562_essential_unseen_single_gene
   datasets:
   - replogle2022_k562_essential
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - perturbation_datasets
   - perturbation_design
   - executed_dataset_mapping
   details: The paper calls this a genome-scale Replogle screen, but the released benchmark configuration explicitly
     loads the distinct K562 essential-gene GEARS derivative and notes that it is not the full genome-wide screen.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 evidence:
 - id: perturbation_datasets
   source_type: paper
@@ -83,17 +88,35 @@ evidence:
   commit: a9550573ea8b51ccaf7e6e3f7f2bfa9ce5620ff0
   file_path: scGPT-spatial/scfm_bench/datasets.py
   permalink: https://github.com/iced-soda/FM-benchmark/blob/a9550573ea8b51ccaf7e6e3f7f2bfa9ce5620ff0/scGPT-spatial/scfm_bench/datasets.py#L158-L185
-  excerpt: "#: Datasets used by each task in the manuscript.\nTASK_DATASETS = {\n    \"zero_shot\": [\"ATAA\", \"\
-    HS\", \"BMMC\", \"BC\", \"MHS\", \"Emb\"],\n    \"continual\": [\"ATAA\", \"HS\", \"BMMC\", \"BC\", \"MHS\"\
-    , \"Emb\"],\n    \"annotation\": [\"ATAA\", \"HS\", \"BMMC\", \"SEAAD\"],\n    \"deg\": [\"ATAA\", \"HS\", \"\
-    BMMC\", \"BC\", \"Emb\"],\n    \"perturbation\": [\"adamson\", \"norman\", \"replogle\"],\n}\n\n#: GEARS Perturb-seq\
-    \ datasets. `gears_name` is the directory under SCFM_PERTURB_ROOT.\nPERTURB_DATASETS = {\n    \"adamson\": {\n\
-    \        \"gears_name\": \"adamson\",\n        \"long_name\": \"Adamson 2016 UPR Perturb-seq, K562\",\n    \
-    \    \"example_perts\": [\"KCTD16+ctrl\", \"DAD1+ctrl\"],\n    },\n    \"norman\": {\n        \"gears_name\"\
-    : \"norman\",\n        \"long_name\": \"Norman 2019 single + combinatorial Perturb-seq, K562\",\n        \"\
-    example_perts\": [\"SAMD1+ZBTB1\"],\n    },\n\"replogle\": {\n    # NOTE: the essential-gene subset, not the\
-    \ full genome-scale screen.\n    \"gears_name\": \"replogle2022_k562_essential\",\n    \"long_name\": \"Replogle\
-    \ 2022 CRISPRi Perturb-seq, K562 essential subset\",\n    \"example_perts\": [\"DAD1+ctrl\"],\n    },\n}"
+  excerpt: |-
+    #: Datasets used by each task in the manuscript.
+    TASK_DATASETS = {
+        "zero_shot": ["ATAA", "HS", "BMMC", "BC", "MHS", "Emb"],
+        "continual": ["ATAA", "HS", "BMMC", "BC", "MHS", "Emb"],
+        "annotation": ["ATAA", "HS", "BMMC", "SEAAD"],
+        "deg": ["ATAA", "HS", "BMMC", "BC", "Emb"],
+        "perturbation": ["adamson", "norman", "replogle"],
+    }
+
+    #: GEARS Perturb-seq datasets. `gears_name` is the directory under SCFM_PERTURB_ROOT.
+    PERTURB_DATASETS = {
+        "adamson": {
+            "gears_name": "adamson",
+            "long_name": "Adamson 2016 UPR Perturb-seq, K562",
+            "example_perts": ["KCTD16+ctrl", "DAD1+ctrl"],
+        },
+        "norman": {
+            "gears_name": "norman",
+            "long_name": "Norman 2019 single + combinatorial Perturb-seq, K562",
+            "example_perts": ["SAMD1+ZBTB1"],
+        },
+    "replogle": {
+        # NOTE: the essential-gene subset, not the full genome-scale screen.
+        "gears_name": "replogle2022_k562_essential",
+        "long_name": "Replogle 2022 CRISPRi Perturb-seq, K562 essential subset",
+        "example_perts": ["DAD1+ctrl"],
+        },
+    }
   interpretation: Resolves the paper's generic Replogle label to the K562 essential-gene GEARS derivative rather
     than the distinct full genome-wide screen.
 - id: executed_split
@@ -102,12 +125,16 @@ evidence:
   commit: a9550573ea8b51ccaf7e6e3f7f2bfa9ce5620ff0
   file_path: scGPT-spatial/run_perturbation.py
   permalink: https://github.com/iced-soda/FM-benchmark/blob/a9550573ea8b51ccaf7e6e3f7f2bfa9ce5620ff0/scGPT-spatial/run_perturbation.py#L71-L79
-  excerpt: "def load_pert_data(gears_name: str, batch_size: int, eval_batch_size: int,\n                   split:\
-    \ str = \"simulation\", seed: int = 42) -> PertData:\n    \"\"\"Load a pre-downloaded GEARS dataset and its\
-    \ baked simulation split.\"\"\"\n    pert_data = PertData(str(paths.PERTURB_ROOT))\n    # Pass data_path (not\
-    \ dataset_name) so GEARS never attempts a download.\n    pert_data.load(data_path=str(paths.PERTURB_ROOT / gears_name))\n\
-    \    pert_data.prepare_split(split=split, seed=seed)\n    pert_data.get_dataloader(batch_size=batch_size, test_batch_size=eval_batch_size)\n\
-    \    return pert_data"
+  excerpt: |-
+    def load_pert_data(gears_name: str, batch_size: int, eval_batch_size: int,
+                       split: str = "simulation", seed: int = 42) -> PertData:
+        """Load a pre-downloaded GEARS dataset and its baked simulation split."""
+        pert_data = PertData(str(paths.PERTURB_ROOT))
+        # Pass data_path (not dataset_name) so GEARS never attempts a download.
+        pert_data.load(data_path=str(paths.PERTURB_ROOT / gears_name))
+        pert_data.prepare_split(split=split, seed=seed)
+        pert_data.get_dataloader(batch_size=batch_size, test_batch_size=eval_batch_size)
+        return pert_data
   interpretation: Defines loader defaults of GEARS simulation split and seed 42; the actual run arguments are documented
     separately.
 - id: executed_split_call_code
@@ -116,12 +143,20 @@ evidence:
   commit: a9550573ea8b51ccaf7e6e3f7f2bfa9ce5620ff0
   file_path: scGPT-spatial/run_perturbation.py
   permalink: https://github.com/iced-soda/FM-benchmark/blob/a9550573ea8b51ccaf7e6e3f7f2bfa9ce5620ff0/scGPT-spatial/run_perturbation.py#L260-L272
-  excerpt: "def run_one(name: str, args) -> Dict:\n    if name not in PERTURB_DATASETS:\n        raise KeyError(f\"\
-    Unknown perturbation dataset {name!r}. \"\n                       f\"Known: {', '.join(PERTURB_DATASETS)}\"\
-    )\n    spec = PERTURB_DATASETS[name]\n    print(f\"\\n{'=' * 70}\\n[perturbation:{args.mode}] {name}: {spec['long_name']}\\\
-    n\"\n          f\"{'=' * 70}\", flush=True)\n\n    set_seed(args.seed)\n    device = torch.device(\"cuda\" if\
-    \ torch.cuda.is_available() else \"cpu\")\n\n    pert_data = load_pert_data(spec[\"gears_name\"], args.batch_size,\n\
-    \                               args.eval_batch_size, args.split, args.seed)"
+  excerpt: |-
+    def run_one(name: str, args) -> Dict:
+        if name not in PERTURB_DATASETS:
+            raise KeyError(f"Unknown perturbation dataset {name!r}. "
+                           f"Known: {', '.join(PERTURB_DATASETS)}")
+        spec = PERTURB_DATASETS[name]
+        print(f"\n{'=' * 70}\n[perturbation:{args.mode}] {name}: {spec['long_name']}\n"
+              f"{'=' * 70}", flush=True)
+
+        set_seed(args.seed)
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+        pert_data = load_pert_data(spec["gears_name"], args.batch_size,
+                                   args.eval_batch_size, args.split, args.seed)
   interpretation: Confirms that the benchmark passes the command-line split and seed into the loader rather than
     relying on hidden constants.
 - id: executed_split_defaults_code
@@ -130,27 +165,18 @@ evidence:
   commit: a9550573ea8b51ccaf7e6e3f7f2bfa9ce5620ff0
   file_path: scGPT-spatial/run_perturbation.py
   permalink: https://github.com/iced-soda/FM-benchmark/blob/a9550573ea8b51ccaf7e6e3f7f2bfa9ce5620ff0/scGPT-spatial/run_perturbation.py#L368-L378
-  excerpt: 'p.add_argument("--split", default="simulation")
-
+  excerpt: |-
+    p.add_argument("--split", default="simulation")
     p.add_argument("--epochs", type=int, default=15)
-
     p.add_argument("--early-stop", type=int, default=10)
-
     p.add_argument("--batch-size", type=int, default=64)
-
     p.add_argument("--eval-batch-size", type=int, default=64)
-
     p.add_argument("--lr", type=float, default=1e-4)
-
     p.add_argument("--log-interval", type=int, default=100)
-
     p.add_argument("--no-fast-transformer", action="store_true")
-
     p.add_argument("--amp", dest="amp", action="store_true", default=True)
-
     p.add_argument("--no-amp", dest="amp", action="store_false")
-
-    p.add_argument("--seed", type=int, default=42)'
+    p.add_argument("--seed", type=int, default=42)
   interpretation: Confirms command-line defaults of simulation split and seed 42.
 protocols:
 - id: mse_shared_gene_universe
@@ -191,7 +217,8 @@ protocols:
     details: all genes in the per-dataset intersection of the dataset gene space and every evaluated model's gene
       vocabulary or embedding space
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - perturbation_design
     - results_table
@@ -199,7 +226,9 @@ protocols:
     - executed_split_call_code
     - executed_split_defaults_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -272,12 +301,15 @@ protocols:
       details: observed per-perturbation differential-expression ranking supplied by the GEARS dataset; the statistical
         test is not restated
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - perturbation_design
     - results_table
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -332,7 +364,8 @@ protocols:
     details: all genes in the per-dataset intersection of the dataset gene space and every evaluated model's gene
       vocabulary or embedding space
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - perturbation_design
     - results_table
@@ -340,7 +373,9 @@ protocols:
     - executed_split_call_code
     - executed_split_defaults_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -413,12 +448,15 @@ protocols:
       details: observed per-perturbation differential-expression ranking supplied by the GEARS dataset; the statistical
         test is not restated
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - perturbation_design
     - results_table
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -479,12 +517,15 @@ protocols:
     details: all genes in the per-dataset intersection of the dataset gene space and every evaluated model's gene
       vocabulary or embedding space
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - perturbation_design
     - results_table
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -559,12 +600,15 @@ protocols:
       details: observed per-perturbation differential-expression ranking supplied by the GEARS dataset; the statistical
         test is not restated
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - perturbation_design
     - results_table
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid

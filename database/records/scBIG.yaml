@@ -8,31 +8,36 @@ contexts:
 - id: norman_additive_unseen_doubles
   datasets:
   - norman2019
-  perturbation_modality: gene_combination
-  generalization_target: unseen_combination
   evidence:
   - benchmark_panel
   - dataset_and_splits
   details: Models train on observed single-gene perturbations and predict unseen dual-gene combinations.
+  intervention_compositions:
+  - genetic: 2
+  target_context_data: perturbation_responses_available
 - id: norman_holdout_unseen_genes
   datasets:
   - norman2019
-  perturbation_modality: mixed
-  generalization_target: mixed
   evidence:
   - benchmark_panel
   - dataset_and_splits
   details: A subset of genes is absent from training; test conditions include unseen single-gene perturbations and
     doubles composed of two unseen genes.
+  intervention_compositions:
+  - genetic: 1
+  - genetic: 2
+  target_context_data: perturbation_responses_available
+  composition_reporting: pooled
 - id: replogle_rpe1_unseen_genes
   datasets:
   - replogle2022_rpe1_essential
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - benchmark_panel
   - dataset_and_splits
   details: GEARS-style perturbation splits hold out complete RPE1 essential-gene perturbation conditions.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 evidence:
 - id: benchmark_panel
   source_type: paper
@@ -74,15 +79,33 @@ evidence:
   commit: 5659ce995f0f1299155ae073540b78bb3e3f3524
   file_path: scbig/experiments/train_norman_additive.py
   permalink: https://github.com/ttruan2426-dot/scBIG/blob/5659ce995f0f1299155ae073540b78bb3e3f3524/scbig/experiments/train_norman_additive.py#L544-L568
-  excerpt: "def compute_mse_mae_inline(predictions, adata_test):\n    \"\"\"Compute MSE and MAE at pseudobulk level.\"\
-    \"\"\n    mse_list, mae_list = [], []\n    conditions = adata_test.obs['condition'].unique()\n    conditions\
-    \ = [c for c in conditions if c != 'control']\n\n    for condition in conditions:\n        cond_mask = (adata_test.obs['condition']\
-    \ == condition).values\n        if cond_mask.sum() == 0:\n            continue\n        true_mean = adata_test.X[cond_mask].mean(axis=0)\n\
-    \        if sparse.issparse(true_mean):\n            true_mean = np.asarray(true_mean).flatten()\n        if\
-    \ condition not in predictions:\n            continue\n        pred_mean = predictions[condition]\n        diff\
-    \ = true_mean - pred_mean\n        mse = np.mean(diff ** 2)\n        mae = np.mean(np.abs(diff))\n        mse_list.append(mse)\n\
-    \        mae_list.append(mae)\n\n    return {\n        'MSE': np.mean(mse_list) if mse_list else 0.0,\n    \
-    \    'MAE': np.mean(mae_list) if mae_list else 0.0,\n    }"
+  excerpt: |-
+    def compute_mse_mae_inline(predictions, adata_test):
+        """Compute MSE and MAE at pseudobulk level."""
+        mse_list, mae_list = [], []
+        conditions = adata_test.obs['condition'].unique()
+        conditions = [c for c in conditions if c != 'control']
+
+        for condition in conditions:
+            cond_mask = (adata_test.obs['condition'] == condition).values
+            if cond_mask.sum() == 0:
+                continue
+            true_mean = adata_test.X[cond_mask].mean(axis=0)
+            if sparse.issparse(true_mean):
+                true_mean = np.asarray(true_mean).flatten()
+            if condition not in predictions:
+                continue
+            pred_mean = predictions[condition]
+            diff = true_mean - pred_mean
+            mse = np.mean(diff ** 2)
+            mae = np.mean(np.abs(diff))
+            mse_list.append(mse)
+            mae_list.append(mae)
+
+        return {
+            'MSE': np.mean(mse_list) if mse_list else 0.0,
+            'MAE': np.mean(mae_list) if mae_list else 0.0,
+        }
   interpretation: Confirms that both error metrics compare predicted and observed condition pseudobulks, then average
     every perturbation condition equally.
 protocols:
@@ -160,13 +183,14 @@ protocols:
     details: top 2,000 HVGs plus perturbation targets in the modeled feature universe
     k: 2000
     target_gene_policy: force_include_target
-    target_policy_details: top 2,000 HVGs plus perturbation targets in the modeled feature universe; the union is the actual evaluated feature matrix, not only a model-input vocabulary.
+    target_policy_details: top 2,000 HVGs plus perturbation targets in the modeled feature universe; the union is
+      the actual evaluated feature matrix, not only a model-input vocabulary.
     target_policy_evidence:
     - benchmark_panel
     - dataset_and_splits
     - metric_definitions
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -271,13 +295,16 @@ protocols:
       top_k_rule: fixed
       details: top 20 observed genes ranked by absolute mean control-delta effect
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - benchmark_panel
     - dataset_and_splits
     - metric_definitions
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -368,13 +395,14 @@ protocols:
     details: top 2,000 HVGs plus perturbation targets in the modeled feature universe
     k: 2000
     target_gene_policy: force_include_target
-    target_policy_details: top 2,000 HVGs plus perturbation targets in the modeled feature universe; the union is the actual evaluated feature matrix, not only a model-input vocabulary.
+    target_policy_details: top 2,000 HVGs plus perturbation targets in the modeled feature universe; the union is
+      the actual evaluated feature matrix, not only a model-input vocabulary.
     target_policy_evidence:
     - benchmark_panel
     - dataset_and_splits
     - metric_definitions
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -478,13 +506,16 @@ protocols:
       top_k_rule: fixed
       details: top 20 observed genes ranked by absolute mean control-delta effect
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - benchmark_panel
     - dataset_and_splits
     - metric_definitions
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -579,13 +610,16 @@ protocols:
       ranking_basis: significance
       details: observed Wilcoxon BH-adjusted p<0.05 genes
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - benchmark_panel
     - dataset_and_splits
     - metric_definitions
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -682,13 +716,14 @@ protocols:
     details: top 2,000 HVGs plus perturbation targets in the modeled feature universe
     k: 2000
     target_gene_policy: force_include_target
-    target_policy_details: top 2,000 HVGs plus perturbation targets in the modeled feature universe; the union is the actual evaluated feature matrix, not only a model-input vocabulary.
+    target_policy_details: top 2,000 HVGs plus perturbation targets in the modeled feature universe; the union is
+      the actual evaluated feature matrix, not only a model-input vocabulary.
     target_policy_evidence:
     - benchmark_panel
     - dataset_and_splits
     - metric_definitions
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -775,13 +810,14 @@ protocols:
     details: top 2,000 HVGs plus perturbation targets in the modeled feature universe
     k: 2000
     target_gene_policy: force_include_target
-    target_policy_details: top 2,000 HVGs plus perturbation targets in the modeled feature universe; the union is the actual evaluated feature matrix, not only a model-input vocabulary.
+    target_policy_details: top 2,000 HVGs plus perturbation targets in the modeled feature universe; the union is
+      the actual evaluated feature matrix, not only a model-input vocabulary.
     target_policy_evidence:
     - benchmark_panel
     - dataset_and_splits
     - metric_definitions
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -866,14 +902,15 @@ protocols:
     details: top 2,000 HVGs plus perturbation targets in the modeled feature universe
     k: 2000
     target_gene_policy: force_include_target
-    target_policy_details: top 2,000 HVGs plus perturbation targets in the modeled feature universe; the union is the actual evaluated feature matrix, not only a model-input vocabulary.
+    target_policy_details: top 2,000 HVGs plus perturbation targets in the modeled feature universe; the union is
+      the actual evaluated feature matrix, not only a model-input vocabulary.
     target_policy_evidence:
     - benchmark_panel
     - dataset_and_splits
     - metric_definitions
     - mse_mae_implementation_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -959,14 +996,15 @@ protocols:
     details: top 2,000 HVGs plus perturbation targets in the modeled feature universe
     k: 2000
     target_gene_policy: force_include_target
-    target_policy_details: top 2,000 HVGs plus perturbation targets in the modeled feature universe; the union is the actual evaluated feature matrix, not only a model-input vocabulary.
+    target_policy_details: top 2,000 HVGs plus perturbation targets in the modeled feature universe; the union is
+      the actual evaluated feature matrix, not only a model-input vocabulary.
     target_policy_evidence:
     - benchmark_panel
     - dataset_and_splits
     - metric_definitions
     - mse_mae_implementation_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid

@@ -8,11 +8,11 @@ handling unless the source establishes that the same matrix is scored.
 
 | Policy | Protocols | Distinct works |
 | --- | ---: | ---: |
-| `exclude_all_panel_targets` | 9 | 2 |
+| `exclude_all_panel_targets` | 24 | 3 |
 | `exclude_own_target` | 65 | 21 |
 | `force_include_target` | 39 | 11 |
 | `not_applicable` | 303 | 60 |
-| `ordinary` | 28 | 6 |
+| `ordinary` | 58 | 7 |
 | `unspecified` | 938 | 156 |
 
 ## Global family replication
@@ -23,18 +23,18 @@ target policy; the ‘after’ identity includes it.
 
 | Distinct-work threshold | Families before | Families after | Change |
 | ---: | ---: | ---: | ---: |
-| 1 | 546 | 665 | +119 |
-| 2 | 146 | 154 | +8 |
-| 3 | 90 | 83 | -7 |
-| 5 | 50 | 38 | -12 |
+| 1 | 551 | 688 | +137 |
+| 2 | 151 | 154 | +3 |
+| 3 | 91 | 84 | -7 |
+| 5 | 52 | 38 | -14 |
 
 For the current global-eligibility threshold of two independent works,
-the eligible-family count changes from **146**
+the eligible-family count changes from **151**
 to **154**.
 
 ## Families split by target policy
 
-**92** pre-policy families split into multiple target-policy families.
+**100** pre-policy families split into multiple target-policy families.
 The complete mapping is in `audit_outputs/target_gene_policy_family_splits.csv`.
 
 ## Unresolved cases

@@ -8,13 +8,14 @@ contexts:
 - id: vcc2026_multicontext_single_gene
   datasets:
   - arc_virtual_cell_challenge_2026
-  perturbation_modality: single_gene
-  generalization_target: unseen_context
   evidence:
   - suite_overview
   details: Each cellular context is scored independently on 300 single-gene CRISPRi constructs. The challenge asks
     models to transfer perturbation responses to held-out cellular contexts; the official final score averages the
     independently scored contexts.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: controls_only
 evidence:
 - id: suite_overview
   source_type: project_documentation
@@ -91,11 +92,21 @@ evidence:
   file_path: src/cell_eval2/configs/vcc2026.yaml
   permalink: https://github.com/ArcInstitute/cell-eval2/blob/551849dc25354dff724edceb39a6108d997bf876/src/cell_eval2/configs/vcc2026.yaml#L10-L60
   locator: vcc2026 competition configuration, lines 10-60
-  excerpt: "metrics: vcc2026\ninput_type: counts\ntarget_sum: 1000000.0\ndistance: cosine\nrank_denominator: n-1\nexclusion_scope: panel\ntie_policy: midrank\np_adj_threshold: 0.05\nmethod: wilcoxon\nfdr_scope: per_pert\nbulk_target_sum: 50000.0"
-  interpretation: >-
-    Pins the exact competition profile: raw counts, one-million per-cell DE normalization target, Wilcoxon with
-    per-perturbation FDR at adjusted p<0.05, and a distinct 50,000 group-sum target for the expression comparator
-    and PDS.
+  excerpt: |-
+    metrics: vcc2026
+    input_type: counts
+    target_sum: 1000000.0
+    distance: cosine
+    rank_denominator: n-1
+    exclusion_scope: panel
+    tie_policy: midrank
+    p_adj_threshold: 0.05
+    method: wilcoxon
+    fdr_scope: per_pert
+    bulk_target_sum: 50000.0
+  interpretation: 'Pins the exact competition profile: raw counts, one-million per-cell DE normalization target,
+    Wilcoxon with per-perturbation FDR at adjusted p<0.05, and a distinct 50,000 group-sum target for the expression
+    comparator and PDS.'
 - id: vcc_pseudobulk_code
   source_type: code
   source_url: https://github.com/ArcInstitute/cell-eval2/blob/551849dc25354dff724edceb39a6108d997bf876/src/cell_eval2/prep.py#L329-L361
@@ -104,7 +115,12 @@ evidence:
   file_path: src/cell_eval2/prep.py
   permalink: https://github.com/ArcInstitute/cell-eval2/blob/551849dc25354dff724edceb39a6108d997bf876/src/cell_eval2/prep.py#L329-L361
   locator: bulk_lognorm_means and pseudobulk_bulk_lognorm, lines 329-361
-  excerpt: "totals = sums.sum(axis=1)\nscale[ok] = bulk_target_sum / totals[ok]\nreturn np.log1p(sums * scale[:, None])\nsums = _grouped_sums(adata.X, order, bounds, perts.size)\nreturn perts, bulk_lognorm_means(sums, bulk_target_sum)"
+  excerpt: |-
+    totals = sums.sum(axis=1)
+    scale[ok] = bulk_target_sum / totals[ok]
+    return np.log1p(sums * scale[:, None])
+    sums = _grouped_sums(adata.X, order, bounds, perts.size)
+    return perts, bulk_lognorm_means(sums, bulk_target_sum)
   interpretation: PDS and the expression-error comparator sum raw counts across each perturbation group, scale the
     group sum to the configured bulk total, and then apply log1p.
 - id: vcc_pds_code
@@ -115,7 +131,15 @@ evidence:
   file_path: src/cell_eval2/metrics/discrimination.py
   permalink: https://github.com/ArcInstitute/cell-eval2/blob/551849dc25354dff724edceb39a6108d997bf876/src/cell_eval2/metrics/discrimination.py#L180-L260
   locator: discrimination_score, lines 180-260
-  excerpt: "pred_keys, pred_eff = pred_perts[mask], pred_means[mask] - real_ctrl\nD = n if rank_denominator == \"n\" else n - 1\npanel_cols = resolve_panel_columns(real_keys, genes, target_gene_map=target_gene_map)\npred_eff = panel_reduced(pred_eff, panel_cols)\nreal_eff = panel_reduced(real_eff, panel_cols)\nfull = pairwise_full(pred_eff, real_eff, distance)\nrank = _match_rank(full[i], match_col, tie_policy)\nout[str(p)] = 1.0 if D <= 0 else 1.0 - rank / D"
+  excerpt: |-
+    pred_keys, pred_eff = pred_perts[mask], pred_means[mask] - real_ctrl
+    D = n if rank_denominator == "n" else n - 1
+    panel_cols = resolve_panel_columns(real_keys, genes, target_gene_map=target_gene_map)
+    pred_eff = panel_reduced(pred_eff, panel_cols)
+    real_eff = panel_reduced(real_eff, panel_cols)
+    full = pairwise_full(pred_eff, real_eff, distance)
+    rank = _match_rank(full[i], match_col, tie_policy)
+    out[str(p)] = 1.0 if D <= 0 else 1.0 - rank / D
   interpretation: Implements predicted-query retrieval against all measured effects, measured-control centering,
     complete panel-target exclusion, configured distance and tie handling, and inverse normalized rank.
 - id: vcc_mse_code
@@ -126,7 +150,10 @@ evidence:
   file_path: src/cell_eval2/catalog.py
   permalink: https://github.com/ArcInstitute/cell-eval2/blob/551849dc25354dff724edceb39a6108d997bf876/src/cell_eval2/catalog.py#L388-L428
   locator: expr_mse_unbiased_capped_norm catalog entry, lines 388-428
-  excerpt: "The scored metric. It has NO per-perturbation column: `Σ num / Σ den` is not the mean of anything\nname=\"expr_mse_unbiased_capped_norm\", v1_name=None, func=None, agg=\"ratio_of_sums\",\nderived=DerivedAgg(numerator=\"expr_mse_unbiased_capped\", denominator=\"expr_distance_unbiased\")"
+  excerpt: |-
+    The scored metric. It has NO per-perturbation column: `Σ num / Σ den` is not the mean of anything
+    name="expr_mse_unbiased_capped_norm", v1_name=None, func=None, agg="ratio_of_sums",
+    derived=DerivedAgg(numerator="expr_mse_unbiased_capped", denominator="expr_distance_unbiased")
   interpretation: Declares a panel-global ratio of the corrected prediction-error numerator to the corrected real
     perturbation-versus-control denominator and explicitly forbids a per-perturbation interpretation.
 - id: vcc_de_compute_code
@@ -137,9 +164,14 @@ evidence:
   file_path: src/cell_eval2/de_compute.py
   permalink: https://github.com/ArcInstitute/cell-eval2/blob/551849dc25354dff724edceb39a6108d997bf876/src/cell_eval2/de_compute.py#L792-L884
   locator: Wilcoxon DE normalization and test, lines 792-884
-  excerpt: "linear = _to_linear(adata, input_type, target_sum)\nlog_adata = _log1p_view(linear)\nsc.tl.rank_genes_groups(log_adata, groupby=groupby, reference=reference, method=\"wilcoxon\", tie_correct=True, n_genes=log_adata.n_vars)\n\"p_value\": np.asarray(res[\"pvals\"][g], dtype=float)\n\"p_adj\": np.asarray(res[\"pvals_adj\"][g], dtype=float)"
-  interpretation: Implements per-cell total-count normalization, log1p, Wilcoxon rank-sum versus the measured
-    control, and gene-wise raw and adjusted p-values.
+  excerpt: |-
+    linear = _to_linear(adata, input_type, target_sum)
+    log_adata = _log1p_view(linear)
+    sc.tl.rank_genes_groups(log_adata, groupby=groupby, reference=reference, method="wilcoxon", tie_correct=True, n_genes=log_adata.n_vars)
+    "p_value": np.asarray(res["pvals"][g], dtype=float)
+    "p_adj": np.asarray(res["pvals_adj"][g], dtype=float)
+  interpretation: Implements per-cell total-count normalization, log1p, Wilcoxon rank-sum versus the measured control,
+    and gene-wise raw and adjusted p-values.
 - id: vcc_de_bh_code
   source_type: code
   source_url: https://github.com/ArcInstitute/cell-eval2/blob/551849dc25354dff724edceb39a6108d997bf876/src/cell_eval2/de_compute.py#L1167-L1259
@@ -148,9 +180,15 @@ evidence:
   file_path: src/cell_eval2/de_compute.py
   permalink: https://github.com/ArcInstitute/cell-eval2/blob/551849dc25354dff724edceb39a6108d997bf876/src/cell_eval2/de_compute.py#L1167-L1259
   locator: filtered per-target Benjamini-Hochberg correction, lines 1167-1259
-  excerpt: "p = df[\"p_value\"].to_numpy().astype(float)\nadj = np.full(p.shape, np.nan)\nvalid = ~np.isnan(pv)\nif valid.any():\n    adj[idx[valid]] = false_discovery_control(pv[valid], method=\"bh\")\nreturn df.with_columns(pl.Series(\"p_adj\", adj))"
-  interpretation: Recomputes Benjamini-Hochberg adjusted p-values separately for each perturbation after the
-    reference-expression filter.
+  excerpt: |-
+    p = df["p_value"].to_numpy().astype(float)
+    adj = np.full(p.shape, np.nan)
+    valid = ~np.isnan(pv)
+    if valid.any():
+        adj[idx[valid]] = false_discovery_control(pv[valid], method="bh")
+    return df.with_columns(pl.Series("p_adj", adj))
+  interpretation: Recomputes Benjamini-Hochberg adjusted p-values separately for each perturbation after the reference-expression
+    filter.
 - id: vcc_fidelity_code
   source_type: code
   source_url: https://github.com/ArcInstitute/cell-eval2/blob/551849dc25354dff724edceb39a6108d997bf876/src/cell_eval2/metrics/direction.py#L702-L819
@@ -159,7 +197,9 @@ evidence:
   file_path: src/cell_eval2/metrics/direction.py
   permalink: https://github.com/ArcInstitute/cell-eval2/blob/551849dc25354dff724edceb39a6108d997bf876/src/cell_eval2/metrics/direction.py#L702-L819
   locator: direction fidelity/yield family, lines 702-819
-  excerpt: "direction_fidelity_yield_raw=_safe_div(k, pl.max_horizontal(n_pred, n_conf))\nde_direction_fidelity_yield_raw = _family_reader(\"direction_fidelity_yield_raw\")"
+  excerpt: |-
+    direction_fidelity_yield_raw=_safe_div(k, pl.max_horizontal(n_pred, n_conf))
+    de_direction_fidelity_yield_raw = _family_reader("direction_fidelity_yield_raw")
   interpretation: Implements the per-perturbation correctly signed overlap divided by the larger of the predicted-
     and reference-significant set sizes.
 - id: vcc_reach_code
@@ -170,7 +210,11 @@ evidence:
   file_path: src/cell_eval2/metrics/direction.py
   permalink: https://github.com/ArcInstitute/cell-eval2/blob/551849dc25354dff724edceb39a6108d997bf876/src/cell_eval2/metrics/direction.py#L997-L1055
   locator: raw direction reach, lines 997-1055
-  excerpt: "curve = _purity_curve(_ontarget_excluded_frame(prepared), universe=universe, alpha=alpha)\np0 = REACH_PURITY_FLOOR if purity_floor is None else float(purity_floor)\nk_star = _k_star(curve, p0=p0)\nout[target] = _to_float_nan(k_star.get(target, 0) / n_conf)"
+  excerpt: |-
+    curve = _purity_curve(_ontarget_excluded_frame(prepared), universe=universe, alpha=alpha)
+    p0 = REACH_PURITY_FLOOR if purity_floor is None else float(purity_floor)
+    k_star = _k_star(curve, p0=p0)
+    out[target] = _to_float_nan(k_star.get(target, 0) / n_conf)
   interpretation: Uses the target-excluded ranked purity curve, the frozen 0.9 purity floor, the deepest qualifying
     prefix, and normalization by the reference-significant count.
 - id: vcc_jaccard_code
@@ -181,9 +225,12 @@ evidence:
   file_path: src/cell_eval2/metrics/de.py
   permalink: https://github.com/ArcInstitute/cell-eval2/blob/551849dc25354dff724edceb39a6108d997bf876/src/cell_eval2/metrics/de.py#L180-L261
   locator: de_sig_jaccard, lines 180-261
-  excerpt: "real_sig = _exclude_own_gene(prepared.real_df.filter(pl.col(\"p_adj\") < T).select(\"target\", \"feature\").unique(), prepared, who=\"de_sig_jaccard\", side=\"real\")\npred_sig = _exclude_own_gene(prepared.pred_df.filter(pl.col(\"p_adj\") < T).select(\"target\", \"feature\").unique(), prepared, who=\"de_sig_jaccard\", side=\"pred\")\nout[p] = 1.0 if union == 0 else tp / union"
-  interpretation: Implements symmetric adjusted-p-value DEG-set Jaccard with target exclusion on both sides and an
-    empty-union score of one.
+  excerpt: |-
+    real_sig = _exclude_own_gene(prepared.real_df.filter(pl.col("p_adj") < T).select("target", "feature").unique(), prepared, who="de_sig_jaccard", side="real")
+    pred_sig = _exclude_own_gene(prepared.pred_df.filter(pl.col("p_adj") < T).select("target", "feature").unique(), prepared, who="de_sig_jaccard", side="pred")
+    out[p] = 1.0 if union == 0 else tp / union
+  interpretation: Implements symmetric adjusted-p-value DEG-set Jaccard with target exclusion on both sides and
+    an empty-union score of one.
 - id: vcc_nmae_code
   source_type: code
   source_url: https://github.com/ArcInstitute/cell-eval2/blob/551849dc25354dff724edceb39a6108d997bf876/src/cell_eval2/metrics/de.py#L710-L789
@@ -192,7 +239,11 @@ evidence:
   file_path: src/cell_eval2/metrics/de.py
   permalink: https://github.com/ArcInstitute/cell-eval2/blob/551849dc25354dff724edceb39a6108d997bf876/src/cell_eval2/metrics/de.py#L710-L789
   locator: de_lfc_nmae gate and ratio, lines 710-789
-  excerpt: "real_sig = _exclude_own_gene(prepared.real_df.filter(pl.col(\"p_adj\") < T).filter(pl.col(\"log2_fold_change\").is_finite()).select(\"target\", \"feature\", \"log2_fold_change\"), prepared, who=\"de_lfc_nmae\", side=\"real (gate)\")\n.otherwise(0.0).alias(\"log2_fold_change_pred\")\nnum=(pl.col(\"log2_fold_change_pred\") - pl.col(\"log2_fold_change\")).abs().mean()\nden=pl.col(\"log2_fold_change\").abs().mean()"
+  excerpt: |-
+    real_sig = _exclude_own_gene(prepared.real_df.filter(pl.col("p_adj") < T).filter(pl.col("log2_fold_change").is_finite()).select("target", "feature", "log2_fold_change"), prepared, who="de_lfc_nmae", side="real (gate)")
+    .otherwise(0.0).alias("log2_fold_change_pred")
+    num=(pl.col("log2_fold_change_pred") - pl.col("log2_fold_change")).abs().mean()
+    den=pl.col("log2_fold_change").abs().mean()
   interpretation: Implements the target-excluded observed-significant gate, zero substitution for missing predicted
     LFC values, minimum gate checks, and normalized absolute LFC error.
 protocols:
@@ -274,7 +325,8 @@ protocols:
     details: all 18,533 genes except the fixed panel of 300 perturbation-target genes
     k: 18233
     target_gene_policy: exclude_all_panel_targets
-    target_policy_details: The fixed 300-gene perturbation panel is removed from every expression-effect vector before cosine distances, ranking, and averaging.
+    target_policy_details: The fixed 300-gene perturbation panel is removed from every expression-effect vector
+      before cosine distances, ranking, and averaging.
     target_policy_evidence:
     - suite_overview
     - pds_definition
@@ -282,7 +334,7 @@ protocols:
     - vcc_pseudobulk_code
     - vcc_pds_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -292,7 +344,10 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [vcc2026_config_code, vcc_pseudobulk_code, vcc_pds_code]
+    evidence:
+    - vcc2026_config_code
+    - vcc_pseudobulk_code
+    - vcc_pds_code
   evidence:
   - suite_overview
   - pds_definition
@@ -371,7 +426,8 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation's target gene is removed before expression-error or DE scoring; DE protocols apply the removal to their eligible/ranked tables before the final metric.
+    target_policy_details: The current perturbation's target gene is removed before expression-error or DE scoring;
+      DE protocols apply the removal to their eligible/ranked tables before the final metric.
     target_policy_evidence:
     - suite_overview
     - mse_definition
@@ -379,7 +435,7 @@ protocols:
     - vcc_pseudobulk_code
     - vcc_mse_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -389,7 +445,10 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [vcc2026_config_code, vcc_pseudobulk_code, vcc_mse_code]
+    evidence:
+    - vcc2026_config_code
+    - vcc_pseudobulk_code
+    - vcc_mse_code
   evidence:
   - suite_overview
   - mse_definition
@@ -398,9 +457,9 @@ protocols:
   - vcc_mse_code
   confidence: code_backed
   cross_perturbation_group: pooled_response
-  reference_details: The metric denominator is the sampling-corrected squared distance from each measured
-    perturbation profile to the measured context-specific non-targeting control; this internal reference is distinct
-    from the later challenge baseline scaling.
+  reference_details: The metric denominator is the sampling-corrected squared distance from each measured perturbation
+    profile to the measured context-specific non-targeting control; this internal reference is distinct from the
+    later challenge baseline scaling.
   details: Delete-one-jackknife sampling correction and a submission-spread cap are applied before the panel numerator/denominator
     ratio. Each perturbation's own target gene is excluded.
 - id: de_direction_fidelity_yield
@@ -417,18 +476,27 @@ protocols:
       target:
         strategy: fixed
         value: 1000000
-      evidence: [vcc2026_config_code, vcc_de_compute_code]
+      evidence:
+      - vcc2026_config_code
+      - vcc_de_compute_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: [vcc2026_config_code, vcc_de_compute_code]
+      evidence:
+      - vcc2026_config_code
+      - vcc_de_compute_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: [suite_overview, de_definition, vcc2026_config_code, vcc_de_compute_code, vcc_de_bh_code]
+    evidence:
+    - suite_overview
+    - de_definition
+    - vcc2026_config_code
+    - vcc_de_compute_code
+    - vcc_de_bh_code
     details: Raw single-cell counts are normalized to 1,000,000 per cell and log1p transformed before the Wilcoxon
       comparison with the measured context-specific control.
   predicted_representation:
@@ -481,7 +549,8 @@ protocols:
       ranking_basis: significance
       details: adjusted p-value below 0.05 after control-expression filtering; target gene excluded
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation's target gene is removed before expression-error or DE scoring; DE protocols apply the removal to their eligible/ranked tables before the final metric.
+    target_policy_details: The current perturbation's target gene is removed before expression-error or DE scoring;
+      DE protocols apply the removal to their eligible/ranked tables before the final metric.
     target_policy_evidence:
     - suite_overview
     - de_definition
@@ -490,7 +559,7 @@ protocols:
     - vcc_de_bh_code
     - vcc_fidelity_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -500,7 +569,11 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [vcc2026_config_code, vcc_de_compute_code, vcc_de_bh_code, vcc_fidelity_code]
+    evidence:
+    - vcc2026_config_code
+    - vcc_de_compute_code
+    - vcc_de_bh_code
+    - vcc_fidelity_code
   evidence:
   - suite_overview
   - de_definition
@@ -541,18 +614,27 @@ protocols:
       target:
         strategy: fixed
         value: 1000000
-      evidence: [vcc2026_config_code, vcc_de_compute_code]
+      evidence:
+      - vcc2026_config_code
+      - vcc_de_compute_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: [vcc2026_config_code, vcc_de_compute_code]
+      evidence:
+      - vcc2026_config_code
+      - vcc_de_compute_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: [suite_overview, de_definition, vcc2026_config_code, vcc_de_compute_code, vcc_de_bh_code]
+    evidence:
+    - suite_overview
+    - de_definition
+    - vcc2026_config_code
+    - vcc_de_compute_code
+    - vcc_de_bh_code
     details: Raw single-cell counts are normalized to 1,000,000 per cell and log1p transformed before the Wilcoxon
       comparison with the measured context-specific control.
   predicted_representation:
@@ -608,7 +690,8 @@ protocols:
       details: reference-significant genes ordered by predicted significance, adjusted p-value, p-value, absolute
         LFC, and gene name
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation's target gene is removed before expression-error or DE scoring; DE protocols apply the removal to their eligible/ranked tables before the final metric.
+    target_policy_details: The current perturbation's target gene is removed before expression-error or DE scoring;
+      DE protocols apply the removal to their eligible/ranked tables before the final metric.
     target_policy_evidence:
     - suite_overview
     - de_definition
@@ -618,7 +701,7 @@ protocols:
     - vcc_de_bh_code
     - vcc_reach_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -628,7 +711,11 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [vcc2026_config_code, vcc_de_compute_code, vcc_de_bh_code, vcc_reach_code]
+    evidence:
+    - vcc2026_config_code
+    - vcc_de_compute_code
+    - vcc_de_bh_code
+    - vcc_reach_code
   evidence:
   - suite_overview
   - de_definition
@@ -673,18 +760,27 @@ protocols:
       target:
         strategy: fixed
         value: 1000000
-      evidence: [vcc2026_config_code, vcc_de_compute_code]
+      evidence:
+      - vcc2026_config_code
+      - vcc_de_compute_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: [vcc2026_config_code, vcc_de_compute_code]
+      evidence:
+      - vcc2026_config_code
+      - vcc_de_compute_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: [suite_overview, de_definition, vcc2026_config_code, vcc_de_compute_code, vcc_de_bh_code]
+    evidence:
+    - suite_overview
+    - de_definition
+    - vcc2026_config_code
+    - vcc_de_compute_code
+    - vcc_de_bh_code
     details: Raw single-cell counts are normalized to 1,000,000 per cell and log1p transformed before the Wilcoxon
       comparison with the measured context-specific control.
   predicted_representation:
@@ -737,7 +833,8 @@ protocols:
       ranking_basis: significance
       details: adjusted p-value below 0.05 after control-expression filtering; target gene excluded
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation's target gene is removed before expression-error or DE scoring; DE protocols apply the removal to their eligible/ranked tables before the final metric.
+    target_policy_details: The current perturbation's target gene is removed before expression-error or DE scoring;
+      DE protocols apply the removal to their eligible/ranked tables before the final metric.
     target_policy_evidence:
     - suite_overview
     - de_definition
@@ -747,7 +844,7 @@ protocols:
     - vcc_de_bh_code
     - vcc_jaccard_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -757,7 +854,11 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [vcc2026_config_code, vcc_de_compute_code, vcc_de_bh_code, vcc_jaccard_code]
+    evidence:
+    - vcc2026_config_code
+    - vcc_de_compute_code
+    - vcc_de_bh_code
+    - vcc_jaccard_code
   evidence:
   - suite_overview
   - de_definition
@@ -798,18 +899,27 @@ protocols:
       target:
         strategy: fixed
         value: 1000000
-      evidence: [vcc2026_config_code, vcc_de_compute_code]
+      evidence:
+      - vcc2026_config_code
+      - vcc_de_compute_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: [vcc2026_config_code, vcc_de_compute_code]
+      evidence:
+      - vcc2026_config_code
+      - vcc_de_compute_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: [suite_overview, de_definition, vcc2026_config_code, vcc_de_compute_code, vcc_de_bh_code]
+    evidence:
+    - suite_overview
+    - de_definition
+    - vcc2026_config_code
+    - vcc_de_compute_code
+    - vcc_de_bh_code
     details: Raw single-cell counts are normalized to 1,000,000 per cell and log1p transformed before the Wilcoxon
       comparison with the measured context-specific control.
   predicted_representation:
@@ -863,7 +973,8 @@ protocols:
       ranking_basis: significance
       details: observed adjusted p-value below 0.05, at least 10 eligible genes; target gene excluded
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation's target gene is removed before expression-error or DE scoring; DE protocols apply the removal to their eligible/ranked tables before the final metric.
+    target_policy_details: The current perturbation's target gene is removed before expression-error or DE scoring;
+      DE protocols apply the removal to their eligible/ranked tables before the final metric.
     target_policy_evidence:
     - suite_overview
     - de_definition
@@ -873,7 +984,7 @@ protocols:
     - vcc_de_bh_code
     - vcc_nmae_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -883,7 +994,11 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [vcc2026_config_code, vcc_de_compute_code, vcc_de_bh_code, vcc_nmae_code]
+    evidence:
+    - vcc2026_config_code
+    - vcc_de_compute_code
+    - vcc_de_bh_code
+    - vcc_nmae_code
   evidence:
   - suite_overview
   - de_definition

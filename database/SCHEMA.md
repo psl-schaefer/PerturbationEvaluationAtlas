@@ -1,9 +1,15 @@
-# Evaluation-protocol ontology v3.0
+# Evaluation-protocol ontology v4.0
 
-Version 3 separates the scientific construction of an atomic evaluation score
+Version 3 separated the scientific construction of an atomic evaluation score
 from the pipeline used to normalize, aggregate, or combine scores for reporting.
 It also makes observed and predicted representation construction explicit and
 links implementation review directly to every atomic protocol.
+
+Version 4 replaces the overloaded `perturbation_modality × generalization_target`
+pair with an explicit intervention composition and the task-specific data
+available from the target biological context. Dose and time geometry,
+combination-component support, and split provenance remain optional structured
+details rather than multiplying the public task vocabulary.
 
 The YAML records in `data/` are canonical. Generated CSV files in `outputs/`
 are public, denormalized views. `build.py` is the strict validator and generator.
@@ -73,17 +79,81 @@ Protocol, Evaluation Context, or Reporting Pipeline.
 contexts:
   - id: k562_unseen_gene
     datasets: [replogle2022_k562_essential]
-    perturbation_modality: single_gene
-    generalization_target: unseen_perturbation
+    intervention_compositions:
+      - genetic: 1
+    target_context_data: perturbation_responses_available
     evaluation_sampling: all_pairs       # optional
     evidence: [context_definition]
     details: ...
 ```
 
-Controlled perturbation modalities are `single_gene`, `gene_combination`,
-`single_compound`, `compound_combination`, `cytokine`, `other`, and `mixed`.
-Generalization targets are `unseen_perturbation`, `unseen_combination`,
-`unseen_context`, `unseen_dose`, `unseen_time`, and `mixed`.
+Each intervention composition is a non-empty mapping from `genetic`, `chemical`,
+or `biological` to a positive integer component count. A context normally has
+one composition. Several compositions are allowed only for an irreducibly
+pooled reported result and require `composition_reporting: pooled`. If the
+source reports intervention or support strata separately, create separate
+Evaluation Contexts instead of using a pooled composition.
+
+`target_context_data` is exactly one of:
+
+- `no_target_context_data`: neither controls nor perturbation responses from the
+  target context are available;
+- `controls_only`: target-context controls are available but perturbed responses
+  are not;
+- `perturbation_responses_available`: at least one non-evaluated perturbed
+  response from the target context is available.
+
+The field is not subdivided by example counts or percentages. Classification
+follows the task design, not whether a particular model chooses to use all
+available observations.
+
+Combinatorial targets may record constituent-singleton support:
+
+```yaml
+target_context_combination_component_support:
+  available:
+    genetic: 0
+```
+
+The support mapping must explicitly contain every component kind in the single
+target composition. Counts are non-negative and cannot exceed the target
+composition. An explicit zero records known 0/2 support; absence of the complete
+field means that support is not applicable or has not been curated. The exact
+combination response never counts as support.
+
+Measured dose and time holdouts may additionally record:
+
+```yaml
+dose_generalization: interpolation
+time_generalization: extrapolation
+```
+
+Both fields use `interpolation`, `extrapolation`, or `position_unspecified`.
+Populate them only when another experimental coordinate of the same relevant
+intervention and biological context is available. A completely unseen compound
+is not dose generalization, and a generated latent trajectory is not time
+generalization.
+
+Two optional, evidence-backed free-text fields preserve scientifically useful
+split details without creating public filter categories:
+
+```yaml
+split_provenance: Bemis-Murcko scaffold-disjoint compound split.
+external_training_provenance: Evaluation compounds were removed from Tahoe pretraining.
+```
+
+An evaluation is admitted only when the exact evaluated response is absent from
+task-specific training and adaptation data. Random cell or replicate holdouts
+from an observed exact condition are outside scope. Removed or evidence-unclear
+contexts live in `task_taxonomy_migration_ledger.yaml`, not canonical records.
+
+Migration rules are normative:
+
+- create separate Evaluation Contexts only for separately reported strata;
+- retain one context when the result is irreducibly pooled;
+- never manufacture stratum-specific protocol incidence from a pooled result;
+- keep excluded or unresolved contexts in the migration ledger rather than
+  adding an eligibility flag to canonical YAML.
 
 `evaluation_sampling` is optional and controlled as `all_pairs`,
 `non_de_downsampled`, or `other`. It records which evaluation cases were

@@ -392,7 +392,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                         supported_code=supported_code,
                     )
                 )
-        self.assertEqual(len(reviewed), 1382)
+        self.assertEqual(len(reviewed), 1281)
         self.assertEqual(
             [row for row in reviewed if row["semantic_review_status"] != "pass"],
             [],
@@ -1683,8 +1683,8 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                     "additional_subset_details": "High-dose observations only.",
                 },
             },
-            "perturbation_modality": "single_gene",
-            "generalization_target": "unseen_perturbation",
+            "intervention_compositions": [{"genetic": 1}],
+            "target_context_data": "perturbation_responses_available",
             "evidence": ["metric"],
         }
         validate_context(
@@ -1771,8 +1771,8 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
         base = {
             "id": "subset",
             "datasets": ["canonical"],
-            "perturbation_modality": "single_gene",
-            "generalization_target": "unseen_perturbation",
+            "intervention_compositions": [{"genetic": 1}],
+            "target_context_data": "perturbation_responses_available",
             "evidence": ["metric"],
         }
         with self.assertRaisesRegex(ValueError, "requires subset_ids"):
@@ -1810,8 +1810,8 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             {
                 "id": "registered",
                 "datasets": ["norman2019"],
-                "perturbation_modality": "single_gene",
-                "generalization_target": "unseen_perturbation",
+                "intervention_compositions": [{"genetic": 1}],
+                "target_context_data": "perturbation_responses_available",
                 "evidence": ["metric"],
             },
             path=Path("example.yaml"),
@@ -1824,8 +1824,8 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 "dataset_subsets": {
                     "xatlas_pisces_hepg2_200": "200 held-out perturbations"
                 },
-                "perturbation_modality": "single_gene",
-                "generalization_target": "unseen_perturbation",
+                "intervention_compositions": [{"genetic": 1}],
+                "target_context_data": "perturbation_responses_available",
                 "evidence": ["metric"],
             },
             path=Path("example.yaml"),
@@ -1835,8 +1835,8 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             {
                 "id": "provisional",
                 "datasets": ["afriat"],
-                "perturbation_modality": "other",
-                "generalization_target": "unseen_context",
+                "intervention_compositions": [{"biological": 1}],
+                "target_context_data": "controls_only",
                 "evidence": ["metric"],
             },
             path=Path("example.yaml"),
@@ -1847,8 +1847,8 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 {
                     "id": "unknown",
                     "datasets": ["brand_new_unregistered_dataset"],
-                    "perturbation_modality": "other",
-                    "generalization_target": "unseen_context",
+                    "intervention_compositions": [{"biological": 1}],
+                    "target_context_data": "controls_only",
                     "evidence": ["metric"],
                 },
                 path=Path("example.yaml"),
@@ -1880,11 +1880,6 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             rows = list(csv.DictReader(handle))
         expected = {
             "scPerb__zheng_pbmc_ifnb_unseen_cell_type": ("pbmc_zheng", "alias_of"),
-            "cradleVAE__replogle_observed_single_gene": ("replogle_unspecified", "alias_of"),
-            "dcm__replogle_k562_conditional": (
-                "replogle_k562_unspecified",
-                "contextual_label",
-            ),
         }
         for context_id, identity in expected.items():
             matching = [row for row in rows if row["context_id"] == context_id]
@@ -2078,14 +2073,14 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             "squared-pearson | VAR | uncentered | HVG-K>1000 | GEX",
         )
 
-    def test_cytokine_and_other_are_valid_perturbation_modalities(self) -> None:
+    def test_biological_interventions_are_valid(self) -> None:
         for modality in ("cytokine", "other"):
             validate_context(
                 {
                     "id": modality,
                     "datasets": [f"{modality}_dataset"],
-                    "perturbation_modality": modality,
-                    "generalization_target": "unseen_context",
+                    "intervention_compositions": [{"biological": 1}],
+                    "target_context_data": "controls_only",
                     "evidence": ["metric"],
                 },
                 path=Path("example.yaml"),
@@ -2095,8 +2090,8 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
         base = {
             "id": "example",
             "datasets": ["example_dataset"],
-            "perturbation_modality": "single_gene",
-            "generalization_target": "unseen_perturbation",
+            "intervention_compositions": [{"genetic": 1}],
+            "target_context_data": "perturbation_responses_available",
             "evidence": ["metric"],
         }
         for sampling in ("all_pairs", "non_de_downsampled"):
@@ -2156,8 +2151,9 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 {
                     "id": "suite",
                     "datasets": ["perturbench_benchmark_suite"],
-                    "perturbation_modality": "mixed",
-                    "generalization_target": "mixed",
+                    "intervention_compositions": [{"genetic": 1}, {"chemical": 1}],
+                    "composition_reporting": "pooled",
+                    "target_context_data": "perturbation_responses_available",
                     "evidence": ["metric"],
                 },
                 path=Path("example.yaml"),

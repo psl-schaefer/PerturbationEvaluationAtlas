@@ -1,19 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
+import { AtlasScopeFilters } from './AtlasScopeFilters'
 import { loadAtlasData } from './data'
 import { CellDetails, HoverCard, PaperDetails } from './Details'
 import { Matrix } from './Matrix'
 import { colorFor } from './palette'
 import {
-  availableTaskKeys, buildCells, DEFAULT_REPORTING_TIER, eligibleDatasets, ROLE_LABELS,
-  ROLE_ORDER, sortPapers, sortWideProtocols, taskKey, taskLabel, tierMatches, wideProtocol,
+  availableInterventionKeys, buildCells, contextHasIntervention, DEFAULT_REPORTING_TIER,
+  eligibleDatasetsForInterventions, ROLE_LABELS, ROLE_ORDER, sortPapers,
+  sortWideProtocols, tierMatches, wideProtocol,
 } from './model'
 import type {
   AtlasData, PublicationRole, ReportingTier, WideProtocol,
 } from './types'
 import type { Hover, Selection } from './ui-types'
 
-const DEFAULT_DATASET = 'replogle2022_k562_essential'
-const DEFAULT_TASK = 'single_gene::unseen_perturbation'
+const DEFAULT_INTERVENTION = 'genetic:1'
+const TARGET_CONTEXT_ORDER = [
+  'no_target_context_data', 'controls_only', 'perturbation_responses_available',
+]
 const DEFAULT_YEAR_TO = new Date().getFullYear()
 
 type ProtocolFilterKey =
@@ -86,8 +90,13 @@ function MultiFilter({
 export function AtlasPage() {
   const [data, setData] = useState<AtlasData | null>(null)
   const [error, setError] = useState('')
-  const [dataset, setDataset] = useState(DEFAULT_DATASET)
-  const [task, setTask] = useState(DEFAULT_TASK)
+  const [selectedInterventions, setSelectedInterventions] = useState<Set<string>>(
+    () => new Set([DEFAULT_INTERVENTION]),
+  )
+  const [excludedDatasetIds, setExcludedDatasetIds] = useState<Set<string>>(() => new Set())
+  const [selectedTargetContexts, setSelectedTargetContexts] = useState<Set<string>>(
+    () => new Set(TARGET_CONTEXT_ORDER),
+  )
   const [tier, setTier] = useState<ReportingTier>(DEFAULT_REPORTING_TIER)
   const [evaluationScope, setEvaluationScope] = useState<EvaluationScope>('per-condition')
   const [roles, setRoles] = useState<Set<PublicationRole>>(new Set(ROLE_ORDER))
@@ -117,26 +126,50 @@ export function AtlasPage() {
     () => new Map(data?.evidence.map((value) => [value.evidence_id, value]) ?? []), [data],
   )
 
+  const interventionOptions = useMemo(() => {
+    if (!data) return []
+    return availableInterventionKeys(data.contexts, protocolsById)
+  }, [data, protocolsById])
   const datasetOptions = useMemo(() => {
     if (!data) return []
-    return eligibleDatasets(data.datasets, data.contexts, protocolsById)
-  }, [data, protocolsById])
-  const canonicalDatasetOptions = datasetOptions.filter((item) => item.record_kind === 'dataset')
-  const collectionOptions = datasetOptions.filter((item) => item.record_kind === 'collection')
-  const selectedDataset = datasetOptions.find((item) => item.id === dataset)
-  const taskOptions = useMemo(() => {
+    return eligibleDatasetsForInterventions(
+      data.datasets, data.contexts, protocolsById, selectedInterventions,
+    )
+  }, [data, protocolsById, selectedInterventions])
+  const selectedDatasetIds = useMemo(() => {
+    const selected = new Set(datasetOptions
+      .filter((item) => !excludedDatasetIds.has(item.id))
+      .map((item) => item.id))
+    if (selected.size === 0 && datasetOptions[0]) selected.add(datasetOptions[0].id)
+    return selected
+  }, [datasetOptions, excludedDatasetIds])
+  const targetContextDataOptions = useMemo(() => {
     if (!data) return []
-    return availableTaskKeys(data.contexts, dataset, protocolsById)
-  }, [data, dataset, protocolsById])
-
-  const effectiveTask = taskOptions.includes(task) ? task : (taskOptions[0] ?? task)
+    return [...new Set(data.contexts
+      .filter((context) => selectedDatasetIds.has(context.dataset)
+        && [...selectedInterventions].some((value) => contextHasIntervention(context, value))
+        && Boolean(protocolsById.get(context.protocol_id)?.matrix_column))
+      .map((context) => context.target_context_data))]
+      .sort((left, right) => TARGET_CONTEXT_ORDER.indexOf(left) - TARGET_CONTEXT_ORDER.indexOf(right))
+  }, [data, selectedDatasetIds, selectedInterventions, protocolsById])
+  const effectiveTargetContexts = useMemo(() => {
+    const selected = new Set(targetContextDataOptions.filter((value) => selectedTargetContexts.has(value)))
+    if (selected.size === 0) targetContextDataOptions.forEach((value) => selected.add(value))
+    return selected
+  }, [selectedTargetContexts, targetContextDataOptions])
+  const selectedCollections = datasetOptions.filter((item) =>
+    item.record_kind === 'collection' && selectedDatasetIds.has(item.id),
+  )
 
   const contextRows = useMemo(() => {
     if (!data) return []
     return data.contexts.filter((context) =>
-      context.dataset === dataset && taskKey(context) === effectiveTask && tierMatches(context.reporting_tier, tier),
+      selectedDatasetIds.has(context.dataset)
+      && [...selectedInterventions].some((value) => contextHasIntervention(context, value))
+      && effectiveTargetContexts.has(context.target_context_data)
+      && tierMatches(context.reporting_tier, tier),
     )
-  }, [data, dataset, effectiveTask, tier])
+  }, [data, selectedDatasetIds, selectedInterventions, effectiveTargetContexts, tier])
 
   const allContextProtocols = useMemo(() => {
     const values = new Map<string, WideProtocol>()
@@ -218,16 +251,44 @@ export function AtlasPage() {
     })
     setSelection(null)
   }
-  function selectDataset(value: string) {
-    setDataset(value)
-    setTask('')
+  function resetScopeDependentView() {
     setProtocolFilters(emptyFilters())
     setSelection(null)
   }
-  function selectTask(value: string) {
-    setTask(value)
-    setProtocolFilters(emptyFilters())
-    setSelection(null)
+  function toggleIntervention(value: string) {
+    setSelectedInterventions((current) => {
+      if (current.has(value) && current.size === 1) return current
+      const next = new Set(current)
+      if (next.has(value)) next.delete(value)
+      else next.add(value)
+      return next
+    })
+    resetScopeDependentView()
+  }
+  function toggleDataset(value: string) {
+    if (selectedDatasetIds.has(value) && selectedDatasetIds.size === 1) return
+    setExcludedDatasetIds((current) => {
+      const next = new Set(current)
+      if (next.has(value)) next.delete(value)
+      else next.add(value)
+      return next
+    })
+    resetScopeDependentView()
+  }
+  function selectAllDatasets() {
+    const matching = new Set(datasetOptions.map((item) => item.id))
+    setExcludedDatasetIds((current) => new Set([...current].filter((id) => !matching.has(id))))
+    resetScopeDependentView()
+  }
+  function toggleTargetContext(value: string) {
+    if (effectiveTargetContexts.has(value) && effectiveTargetContexts.size === 1) return
+    setSelectedTargetContexts((current) => {
+      const next = new Set(current)
+      if (next.has(value)) next.delete(value)
+      else next.add(value)
+      return next
+    })
+    resetScopeDependentView()
   }
   function toggleProtocolFilter(key: ProtocolFilterKey, value: string) {
     setProtocolFilters((current) => {
@@ -250,55 +311,24 @@ export function AtlasPage() {
       <h1 className="sr-only">Evaluation Atlas</h1>
 
       <section className="control-panel" aria-label="Matrix controls">
-        <div className="primary-controls">
-          <label><span>Dataset</span><select value={dataset} onChange={(event) => selectDataset(event.target.value)}>
-            <optgroup label="Experimental datasets">
-              {canonicalDatasetOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </optgroup>
-            {collectionOptions.length ? <optgroup label="Dataset collections">
-              {collectionOptions.map((item) => <option key={item.id} value={item.id}>{item.name} (collection)</option>)}
-            </optgroup> : null}
-          </select></label>
-          <label><span>Task</span><select value={effectiveTask} onChange={(event) => selectTask(event.target.value)}>
-            {taskOptions.map((value) => <option key={value} value={value}>{taskLabel(value)}</option>)}
-          </select></label>
-          <label><span>Reporting tier</span><select value={tier} onChange={(event) => setTier(event.target.value as ReportingTier)}>
-            <option value="main_and_supplementary">All reported</option>
-            <option value="main">Only main</option>
-            <option value="supplementary">Only supplementary</option>
-          </select></label>
-          <label><span>Evaluation scope</span><select value={evaluationScope} onChange={(event) => setEvaluationScope(event.target.value as EvaluationScope)}>
-            <option value="per-condition">Per-condition</option>
-            <option value="cross-condition">Cross-condition</option>
-          </select></label>
-          <div className="primary-filter"><span>Publication role</span>
-            <details className="filter-menu primary-filter-menu">
-              <summary>{roles.size === ROLE_ORDER.length ? 'All roles' : roles.size ? `${roles.size} selected` : 'No roles'}</summary>
-              <div className="filter-popover">
-                {ROLE_ORDER.map((role) => <label key={role}>
-                  <input
-                    type="checkbox"
-                    aria-label={ROLE_LABELS[role]}
-                    checked={roles.has(role)}
-                    onChange={() => toggleRole(role)}
-                  />
-                  {ROLE_LABELS[role]}
-                </label>)}
-              </div>
-            </details>
-          </div>
-          <div className="year-filter"><span>Publication year</span><div>
-            <input type="number" min="2010" max="2030" value={yearFrom} onChange={(event) => setYearFrom(Number(event.target.value))} />
-            <span>–</span>
-            <input type="number" min="2010" max="2030" value={yearTo} onChange={(event) => setYearTo(Number(event.target.value))} />
-          </div></div>
-        </div>
-        {selectedDataset?.record_kind === 'collection' ? <p className="collection-notice">
+        <AtlasScopeFilters
+          interventionOptions={interventionOptions}
+          selectedInterventions={selectedInterventions}
+          onToggleIntervention={toggleIntervention}
+          datasets={datasetOptions}
+          selectedDatasetIds={selectedDatasetIds}
+          onToggleDataset={toggleDataset}
+          onSelectAllDatasets={selectAllDatasets}
+          targetContextOptions={targetContextDataOptions}
+          selectedTargetContexts={effectiveTargetContexts}
+          onToggleTargetContext={toggleTargetContext}
+        />
+        {selectedCollections.map((selectedDataset) => <p className="collection-notice" key={selectedDataset.id}>
           <strong>Dataset collection.</strong> {selectedDataset.collection_details}
           {selectedDataset.constituent_dataset_ids.length
             ? ` Registered members (${selectedDataset.constituent_scope}): ${selectedDataset.constituent_dataset_ids.join(', ')}.`
             : ` Registered membership is ${selectedDataset.constituent_scope}; no local constituent records are listed yet.`}
-        </p> : null}
+        </p>)}
         <div className="protocol-controls"><span className="protocol-filter-label">Protocol filters</span>
           {PRIMARY_PROTOCOL_FILTERS.map((key) => <MultiFilter
             key={key} filterKey={key} values={protocolFilterValues[key]}
@@ -318,6 +348,29 @@ export function AtlasPage() {
           {Object.values(protocolFilters).some((value) => value.size) ? <button
             className="clear-button" type="button" onClick={() => setProtocolFilters(emptyFilters())}
           >Clear protocol filters</button> : null}
+          <details className="more-filters atlas-view-options">
+            <summary>View options</summary>
+            <div className="atlas-view-options-popover">
+              <label><span>Reporting tier</span><select value={tier} onChange={(event) => setTier(event.target.value as ReportingTier)}>
+                <option value="main_and_supplementary">All reported</option>
+                <option value="main">Only main</option>
+                <option value="supplementary">Only supplementary</option>
+              </select></label>
+              <label><span>Evaluation scope</span><select value={evaluationScope} onChange={(event) => setEvaluationScope(event.target.value as EvaluationScope)}>
+                <option value="per-condition">Per-condition</option>
+                <option value="cross-condition">Cross-condition</option>
+              </select></label>
+              <fieldset><legend>Publication role</legend>{ROLE_ORDER.map((role) => <label key={role}>
+                <input type="checkbox" checked={roles.has(role)} onChange={() => toggleRole(role)} />
+                {ROLE_LABELS[role]}
+              </label>)}</fieldset>
+              <label><span>Publication year</span><span className="atlas-view-year-range">
+                <input type="number" min="2010" max="2030" value={yearFrom} onChange={(event) => setYearFrom(Number(event.target.value))} />
+                <i>–</i>
+                <input type="number" min="2010" max="2030" value={yearTo} onChange={(event) => setYearTo(Number(event.target.value))} />
+              </span></label>
+            </div>
+          </details>
           <div className="matrix-intro">
             <p><strong>{visiblePapers.length}</strong> sources · <strong>{visibleProtocols.length}</strong> protocols</p>
             <p className="matrix-use-key"><span className="matrix-use-swatch" aria-hidden="true" /><span className="sr-only">Filled cell means </span>reported use</p>
@@ -339,7 +392,7 @@ export function AtlasPage() {
       {guideOpen ? <section className="atlas-guide" id="atlas-reading-guide" aria-label="How to read the evaluation matrix">
         <div className="atlas-guide-introduction">
           <div className="atlas-guide-facts">
-            <div><strong>Choose the comparison.</strong><span>Dataset and task define the view; the other controls narrow it.</span></div>
+            <div><strong>Choose the comparison.</strong><span>Intervention, dataset, and target-context data define the view; the other controls narrow it.</span></div>
             <div>
               <strong>Read the protocol ribbon.</strong>
               <span>Each column is one evaluation protocol configuration. Read its stacked bands from top to bottom: they describe how predictions and observations are represented (<a className="atlas-guide-inline-link" href="#/framework/representation">Representation</a>) and compared (<a className="atlas-guide-inline-link" href="#/framework/metrics">Metrics</a>). Colors distinguish categories.</span>

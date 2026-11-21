@@ -8,8 +8,6 @@ contexts:
 - id: replogle_k562_essential_unseen_gene
   datasets:
   - replogle2022_k562_essential
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - experiment_setup
   - dataset_scope
@@ -17,11 +15,12 @@ contexts:
   - k562_de_results
   details: 734 train, 82 validation, and 272 test perturbations over 5,000 HVGs identify the GEARS-style K562 essential-screen
     derivative.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: replogle_rpe1_essential_unseen_gene
   datasets:
   - replogle_rpe1
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - experiment_setup
   - dataset_scope
@@ -29,6 +28,9 @@ contexts:
   - rpe1_de_results
   details: 771 train, 308 validation, and 464 test perturbations over 3,352 HVGs identify the Replogle RPE1 essential-gene
     screen.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 evidence:
 - id: experiment_setup
   source_type: paper
@@ -115,10 +117,23 @@ evidence:
   commit: 2c52f27d5c4a03f679b203963bdbe1a8fe9d016d
   file_path: scripts/run_cell_eval.py
   permalink: https://github.com/qkrdmsghk/AdaPert/blob/2c52f27d5c4a03f679b203963bdbe1a8fe9d016d/scripts/run_cell_eval.py#L60-L86
-  excerpt: "evaluator = MetricsEvaluator(\n    adata_pred=adata_pred,\n    adata_real=adata_real,\n    control_pert=CONTROL_PERT,\n\
-    \    pert_col='target',\n    de_method='wilcoxon',\n    num_threads=8,\n    outdir=args.output,\n    prefix=args.name,\n\
-    )\nresults, agg_results = evaluator.compute(\n    profile=\"full\",\n    skip_metrics=[\"pearson_edistance\"\
-    , \"clustering_agreement\"],\n    write_csv=True,\n)\nmean_row = agg_df[agg_df['statistic'] == 'mean'].iloc[0]"
+  excerpt: |-
+    evaluator = MetricsEvaluator(
+        adata_pred=adata_pred,
+        adata_real=adata_real,
+        control_pert=CONTROL_PERT,
+        pert_col='target',
+        de_method='wilcoxon',
+        num_threads=8,
+        outdir=args.output,
+        prefix=args.name,
+    )
+    results, agg_results = evaluator.compute(
+        profile="full",
+        skip_metrics=["pearson_edistance", "clustering_agreement"],
+        write_csv=True,
+    )
+    mean_row = agg_df[agg_df['statistic'] == 'mean'].iloc[0]
   interpretation: The released AdaPert evaluator uses Cell-Eval's full profile with Wilcoxon DE and reports the
     arithmetic mean over perturbations.
 - id: cell_eval_version
@@ -136,15 +151,12 @@ evidence:
   commit: 4b6a7119f6966cc1fe21609959063b47b6af044b
   file_path: src/cell_eval/_types/_de.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/4b6a7119f6966cc1fe21609959063b47b6af044b/src/cell_eval/_types/_de.py#L128-L254
-  excerpt: 'fdr_threshold = fdr_threshold if fdr_threshold is not None else 0.05
-
+  excerpt: |-
+    fdr_threshold = fdr_threshold if fdr_threshold is not None else 0.05
     real_sig_rank_matrix = self.real.get_top_genes(sort_by=sort_by, fdr_threshold=fdr_threshold)
-
     pred_sig_rank_matrix = self.pred.get_top_genes(sort_by=sort_by, fdr_threshold=fdr_threshold)
-
     k_eff = min(k, real_genes.size)
-
-    overlaps[pert] = np.intersect1d(real_genes[:k_eff], pred_genes[:k_eff]).size / k_eff'
+    overlaps[pert] = np.intersect1d(real_genes[:k_eff], pred_genes[:k_eff]).size / k_eff
   interpretation: For DES@K, observed and predicted genes are independently filtered at Cell-Eval's default FDR
     0.05, ranked by absolute fold change, truncated to K, and compared using observed-list recall; K is reduced
     when fewer than K observed significant genes exist.
@@ -154,12 +166,25 @@ evidence:
   commit: 4b6a7119f6966cc1fe21609959063b47b6af044b
   file_path: src/cell_eval/metrics/_de.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/4b6a7119f6966cc1fe21609959063b47b6af044b/src/cell_eval/metrics/_de.py#L32-L142
-  excerpt: "pl.corr(\n    pl.col(\"len\"),\n    pl.col(\"len_pred\"),\n    method=\"spearman\",\n).alias(\"spearman_corr_nsig\"\
-    )\nmerged = data.real.filter_to_significant(fdr_threshold=self.fdr_threshold).join(\n    data.pred.data,\n \
-    \   on=[data.real.target_col, data.real.feature_col],\n    suffix=\"_pred\",\n    how=\"inner\",\n)\npl.corr(\n\
-    \    pl.col(data.real.fold_change_col),\n    pl.col(f\"{data.real.fold_change_col}_pred\"),\n    method=\"spearman\"\
-    ,\n).alias(\"spearman_corr\")\ndirection_match=pl.col(data.real.log2_fold_change_col).sign()\n== pl.col(f\"\
-    {data.real.log2_fold_change_col}_pred\").sign()"
+  excerpt: |-
+    pl.corr(
+        pl.col("len"),
+        pl.col("len_pred"),
+        method="spearman",
+    ).alias("spearman_corr_nsig")
+    merged = data.real.filter_to_significant(fdr_threshold=self.fdr_threshold).join(
+        data.pred.data,
+        on=[data.real.target_col, data.real.feature_col],
+        suffix="_pred",
+        how="inner",
+    )
+    pl.corr(
+        pl.col(data.real.fold_change_col),
+        pl.col(f"{data.real.fold_change_col}_pred"),
+        method="spearman",
+    ).alias("spearman_corr")
+    direction_match=pl.col(data.real.log2_fold_change_col).sign()
+    == pl.col(f"{data.real.log2_fold_change_col}_pred").sign()
   interpretation: The released implementation makes DE-Spearman-sig a cross-perturbation DEG-count agreement score
     and DE-Spearman-lfc-sig an unweighted within-perturbation fold-change Spearman. This conflicts with the paper's
     descriptions.
@@ -169,8 +194,13 @@ evidence:
   commit: 4b6a7119f6966cc1fe21609959063b47b6af044b
   file_path: src/cell_eval/_pipeline/_runner.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/4b6a7119f6966cc1fe21609959063b47b6af044b/src/cell_eval/_pipeline/_runner.py#L216-L232
-  excerpt: "pl.DataFrame([r.to_dict() for r in self._results]).pivot(\n    index=\"perturbation\",\n    on=\"metric\"\
-    ,\n    values=\"value\",\n)\nreturn self.get_results().drop(\"perturbation\").describe()"
+  excerpt: |-
+    pl.DataFrame([r.to_dict() for r in self._results]).pivot(
+        index="perturbation",
+        on="metric",
+        values="value",
+    )
+    return self.get_results().drop("perturbation").describe()
   interpretation: Cell-Eval constructs one value per perturbation for non-global metrics and exposes their arithmetic
     mean through the describe table selected by AdaPert's script.
 protocols:
@@ -243,14 +273,17 @@ protocols:
     feature_set: HVG
     k: 5000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - experiment_setup
     - dataset_scope
     - global_results
     - global_metric_definitions
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -337,14 +370,17 @@ protocols:
     feature_set: HVG
     k: 3352
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - experiment_setup
     - dataset_scope
     - global_results
     - global_metric_definitions
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -431,14 +467,17 @@ protocols:
     feature_set: HVG
     k: 5000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - experiment_setup
     - dataset_scope
     - global_results
     - global_metric_definitions
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -531,14 +570,17 @@ protocols:
     feature_set: HVG
     k: 3352
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - experiment_setup
     - dataset_scope
     - global_results
     - global_metric_definitions
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -641,7 +683,8 @@ protocols:
       top_k_rule: fixed
       details: observed and predicted Cell-Eval FDR < 0.05 genes ranked separately by absolute fold change
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - experiment_setup
     - k562_de_results
@@ -652,7 +695,9 @@ protocols:
     - cell_eval_overlap_code
     - cell_eval_aggregation_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -782,7 +827,8 @@ protocols:
       top_k_rule: fixed
       details: observed and predicted Cell-Eval FDR < 0.05 genes ranked separately by absolute fold change
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - experiment_setup
     - k562_de_results
@@ -793,7 +839,9 @@ protocols:
     - cell_eval_overlap_code
     - cell_eval_aggregation_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -917,7 +965,8 @@ protocols:
       ranking_basis: significance
       details: count of Cell-Eval FDR < 0.05 genes per perturbation in observed and predicted DE tables
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - experiment_setup
     - k562_de_results
@@ -927,7 +976,9 @@ protocols:
     - cell_eval_version
     - cell_eval_spearman_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1043,7 +1094,8 @@ protocols:
       ranking_basis: significance
       details: observed Cell-Eval FDR < 0.05 genes
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - experiment_setup
     - k562_de_results
@@ -1054,7 +1106,9 @@ protocols:
     - cell_eval_spearman_code
     - cell_eval_aggregation_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1175,7 +1229,8 @@ protocols:
       ranking_basis: significance
       details: observed Cell-Eval FDR < 0.05 genes
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - experiment_setup
     - k562_de_results
@@ -1186,7 +1241,9 @@ protocols:
     - cell_eval_spearman_code
     - cell_eval_aggregation_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression

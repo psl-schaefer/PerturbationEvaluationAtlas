@@ -12,13 +12,14 @@ contexts:
   - replogle2022_k562_essential
   - replogle2022_k562_gwps
   - replogle2022_rpe1_essential
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - evaluation_datasets
   - perturbation_splits
   details: Five-fold perturbation-disjoint cross-validation; controls always remain in training and every non-control
     perturbation appears in exactly one test fold.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 evidence:
 - id: pseudobulk_task
   source_type: paper
@@ -86,13 +87,11 @@ evidence:
   commit: c7b2786c2aee946db1da442c39ad1d9bdb303d14
   file_path: src/tfm_perturbation/evaluation/presage_evaluation_suite.py
   permalink: https://github.com/royerlab/tfm-perturbation/blob/c7b2786c2aee946db1da442c39ad1d9bdb303d14/src/tfm_perturbation/evaluation/presage_evaluation_suite.py#L236-L275
-  excerpt: 'deg = list(tgt.index[:k])
-
+  excerpt: |-
+    deg = list(tgt.index[:k])
     mse += mean_squared_error(tgt, pred)
-
     norm += mean_squared_error(tgt, np.zeros_like(tgt))
-
-    return mse / norm'
+    return mse / norm
   interpretation: The executed top-20 set is ordered from the observed response, and fold-level relative MSE is
     the ratio of summed per-perturbation errors to summed no-change errors, not the arithmetic mean of perturbation-specific
     ratios.
@@ -102,15 +101,12 @@ evidence:
   commit: c7b2786c2aee946db1da442c39ad1d9bdb303d14
   file_path: src/tfm_perturbation/evaluation/presage_evaluation_suite.py
   permalink: https://github.com/royerlab/tfm-perturbation/blob/c7b2786c2aee946db1da442c39ad1d9bdb303d14/src/tfm_perturbation/evaluation/presage_evaluation_suite.py#L430-L445
-  excerpt: 'mean_vec = self.pert_mean.mean(0)
-
+  excerpt: |-
+    mean_vec = self.pert_mean.mean(0)
     tgt = tgt - mean_vec_deg
-
     pred = pred - mean_vec_deg
-
     single_cos = 1 - cosine(tgt, pred)
-
-    return np.mean(all_cos)'
+    return np.mean(all_cos)
   interpretation: The reported cosine uses top-20 observed DE genes after subtracting the mean response over training
     perturbations and is averaged equally across test perturbations.
 - id: cosine_reference_code
@@ -119,12 +115,28 @@ evidence:
   commit: c7b2786c2aee946db1da442c39ad1d9bdb303d14
   file_path: src/tfm_perturbation/evaluation/presage_paper_evaluator.py
   permalink: https://github.com/royerlab/tfm-perturbation/blob/c7b2786c2aee946db1da442c39ad1d9bdb303d14/src/tfm_perturbation/evaluation/presage_paper_evaluator.py#L67-L87
-  excerpt: "feature_genes = self.single_cells.var.index\ngrouped_adata = self.single_cells.obs.groupby(\"gene\"\
-    )\nperts = [pert_obs[0] for pert_obs in grouped_adata]\nself.pert_mean = np.array(\n    [\n        np.asarray(\n\
-    \            np.mean(self.single_cells[pert_obs[1].index].X, axis=0)\n        ).reshape(-1)\n        for pert_obs\
-    \ in grouped_adata\n    ]\n)\nself.pert_mean = pd.DataFrame(\n    self.pert_mean,\n    index=perts,\n    columns=feature_genes,\n\
-    )\nif ctrl_mean is not None:\n    self.pert_mean -= ctrl_mean\nself.pert_mean = self.pert_mean.loc[\n    self.pert_mean.index.isin(self.train_perturbation_labels),\
-    \ :\n]"
+  excerpt: |-
+    feature_genes = self.single_cells.var.index
+    grouped_adata = self.single_cells.obs.groupby("gene")
+    perts = [pert_obs[0] for pert_obs in grouped_adata]
+    self.pert_mean = np.array(
+        [
+            np.asarray(
+                np.mean(self.single_cells[pert_obs[1].index].X, axis=0)
+            ).reshape(-1)
+            for pert_obs in grouped_adata
+        ]
+    )
+    self.pert_mean = pd.DataFrame(
+        self.pert_mean,
+        index=perts,
+        columns=feature_genes,
+    )
+    if ctrl_mean is not None:
+        self.pert_mean -= ctrl_mean
+    self.pert_mean = self.pert_mean.loc[
+        self.pert_mean.index.isin(self.train_perturbation_labels), :
+    ]
   interpretation: Constructs one pseudobulk per perturbation, optionally subtracts the control mean, and restricts
     the reference matrix to training perturbations; linked cosine code establishes the subsequent equal-weight mean
     across these rows.
@@ -134,8 +146,8 @@ evidence:
   commit: c7b2786c2aee946db1da442c39ad1d9bdb303d14
   file_path: src/tfm_perturbation/evaluation/presage_paper_evaluator.py
   permalink: https://github.com/royerlab/tfm-perturbation/blob/c7b2786c2aee946db1da442c39ad1d9bdb303d14/src/tfm_perturbation/evaluation/presage_paper_evaluator.py#L67-L100
-  excerpt: 'self.pert_mean = mean(single_cells by perturbation) ... if ctrl_mean is not None: self.pert_mean
-    -= ctrl_mean ... _package_result stacks tgt_vector and pred_vector as the two evaluation rows.'
+  excerpt: 'self.pert_mean = mean(single_cells by perturbation) ... if ctrl_mean is not None: self.pert_mean -=
+    ctrl_mean ... _package_result stacks tgt_vector and pred_vector as the two evaluation rows.'
   interpretation: Confirms that the evaluator forms perturbation means, optionally subtracts the supplied control
     mean once, restricts the reference matrix to training perturbations, and packages target and predicted vectors
     for downstream metrics. The paper evidence separately establishes the input expression scale.
@@ -145,15 +157,12 @@ evidence:
   commit: c7b2786c2aee946db1da442c39ad1d9bdb303d14
   file_path: src/tfm_perturbation/evaluation/presage_evaluation_suite.py
   permalink: https://github.com/royerlab/tfm-perturbation/blob/c7b2786c2aee946db1da442c39ad1d9bdb303d14/src/tfm_perturbation/evaluation/presage_evaluation_suite.py#L465-L543
-  excerpt: 'pca = PCA(n_components=n_components, random_state=0)
-
+  excerpt: |-
+    pca = PCA(n_components=n_components, random_state=0)
     tgt = pca.fit_transform(tgt)
-
     normalizer = SpheringTransform(tgt, reg_param=0.5, reg_trace=True, gpu=False, oas=False)
-
     pred_pca = PCA(n_components=n_components, random_state=0)
-
-    pred = pred_pca.fit_transform(pred)'
+    pred = pred_pca.fit_transform(pred)
   interpretation: Observed and predicted full pseudobulk matrices are separately projected to 100 PCs and separately
     sphered before relational comparisons.
 - id: phenocopy_metrics_code
@@ -162,13 +171,11 @@ evidence:
   commit: c7b2786c2aee946db1da442c39ad1d9bdb303d14
   file_path: src/tfm_perturbation/evaluation/presage_evaluation_suite.py
   permalink: https://github.com/royerlab/tfm-perturbation/blob/c7b2786c2aee946db1da442c39ad1d9bdb303d14/src/tfm_perturbation/evaluation/presage_evaluation_suite.py#L545-L628
-  excerpt: 'binary_vec = tgt_cos_vec > median_cos + m * cos_mad
-
+  excerpt: |-
+    binary_vec = tgt_cos_vec > median_cos + m * cos_mad
     auc = roc_auc_score(binary_vec, pred_cos_vec)
-
     recall = len(set(tgt_topk).intersection(set(pred_topk))) / len(tgt_topk)
-
-    eval_metric[f"phenocopy_recall_{k}"] = np.mean(all_recall)'
+    eval_metric[f"phenocopy_recall_{k}"] = np.mean(all_recall)
   interpretation: Confirms local MAD4 AUROC, top-10 neighborhood recall, training anchors, held-out candidates,
     and equal-weight anchor aggregation.
 - id: fold_reporting
@@ -187,9 +194,9 @@ evidence:
   commit: c7b2786c2aee946db1da442c39ad1d9bdb303d14
   file_path: paper/scripts/make_summary_table.py
   permalink: https://github.com/royerlab/tfm-perturbation/blob/c7b2786c2aee946db1da442c39ad1d9bdb303d14/paper/scripts/make_summary_table.py#L141-L195
-  excerpt: 'ranks = sub.rank(axis=1, method="average", ascending=not higher_better)
-
-    "mean_rank": rank_df.mean(axis=0, skipna=True)'
+  excerpt: |-
+    ranks = sub.rank(axis=1, method="average", ascending=not higher_better)
+    "mean_rank": rank_df.mean(axis=0, skipna=True)
   interpretation: The paper's cross-experiment summary ranks models within every metric-by-dataset-by-fold cell
     and takes the equal-weight mean of those ranks.
 protocols:
@@ -217,8 +224,8 @@ protocols:
     - pseudobulk_task
     - bootstrap_preprocessing
     - pseudobulk_response_code
-    details: Log-normalized single-cell profiles are averaged by perturbation and the matched control mean is
-      subtracted once to form the observed pseudobulk treatment-effect vector.
+    details: Log-normalized single-cell profiles are averaged by perturbation and the matched control mean is subtracted
+      once to form the observed pseudobulk treatment-effect vector.
   predicted_representation:
     input_state:
       population: PBULK
@@ -238,8 +245,8 @@ protocols:
     evidence:
     - pseudobulk_task
     - pseudobulk_response_code
-    details: Predicted log-expression condition means are control-referenced once on the same gene panel; no
-      evaluation-time log transform is applied.
+    details: Predicted log-expression condition means are control-referenced once on the same gene panel; no evaluation-time
+      log transform is applied.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -258,13 +265,16 @@ protocols:
       top_k_rule: fixed
       details: largest absolute observed differential expression
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_suite
     - metric_definitions
     - relative_mse_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -314,8 +324,8 @@ protocols:
     - pseudobulk_response_code
     - cosine_code
     - cosine_reference_code
-    details: Observed log-expression condition means are control-referenced, then centered on the equal-weight
-      training-perturbation response mean before cosine comparison.
+    details: Observed log-expression condition means are control-referenced, then centered on the equal-weight training-perturbation
+      response mean before cosine comparison.
   predicted_representation:
     input_state:
       population: PBULK
@@ -343,8 +353,8 @@ protocols:
     - pseudobulk_response_code
     - cosine_code
     - cosine_reference_code
-    details: Predicted log-expression condition means receive the same control and observed-training-mean
-      centering before cosine comparison.
+    details: Predicted log-expression condition means receive the same control and observed-training-mean centering
+      before cosine comparison.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -363,14 +373,17 @@ protocols:
       top_k_rule: fixed
       details: largest absolute observed differential expression
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_suite
     - metric_definitions
     - cosine_code
     - cosine_reference_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -447,21 +460,24 @@ protocols:
     - pseudobulk_task
     - pseudobulk_response_code
     - phenocopy_representation_code
-    details: Predicted control-referenced GEX pseudobulks are fit and transformed in a separate PCA+sphering
-      space before within-space cosine relations are compared with the observed relations.
+    details: Predicted control-referenced GEX pseudobulks are fit and transformed in a separate PCA+sphering space
+      before within-space cosine relations are compared with the observed relations.
   comparison_features:
     feature_set: HVG
     details: PRESAGE processed gene panel
     k: 5000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_suite
     - metric_definitions
     - phenocopy_representation_code
     - phenocopy_metrics_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -541,21 +557,24 @@ protocols:
     - pseudobulk_task
     - pseudobulk_response_code
     - phenocopy_representation_code
-    details: Predicted control-referenced GEX pseudobulks are fit and transformed in a separate PCA+sphering
-      space before within-space cosine relations are compared with the observed relations.
+    details: Predicted control-referenced GEX pseudobulks are fit and transformed in a separate PCA+sphering space
+      before within-space cosine relations are compared with the observed relations.
   comparison_features:
     feature_set: HVG
     details: PRESAGE processed gene panel
     k: 5000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_suite
     - metric_definitions
     - phenocopy_representation_code
     - phenocopy_metrics_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid

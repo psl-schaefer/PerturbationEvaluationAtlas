@@ -175,6 +175,17 @@ GENERALIZATION_TARGETS = {
     "unseen_time",
     "mixed",
 }
+INTERVENTION_COMPONENT_KINDS = {"genetic", "chemical", "biological"}
+TARGET_CONTEXT_DATA_VALUES = {
+    "no_target_context_data",
+    "controls_only",
+    "perturbation_responses_available",
+}
+ORDERED_AXIS_GENERALIZATION = {
+    "interpolation",
+    "extrapolation",
+    "position_unspecified",
+}
 PLACEHOLDER_DATASETS = {
     "perturbench_benchmark_suite",
     "scperturbench_12_context_generalization_datasets",
@@ -259,8 +270,14 @@ PROTOCOL_FIELDS = [
     "datasets",
     "datasets_reported",
     "dataset_identity_relations",
-    "perturbation_modality",
-    "generalization_target",
+    "intervention_compositions",
+    "target_context_data",
+    "target_context_combination_component_support",
+    "dose_generalization",
+    "time_generalization",
+    "composition_reporting",
+    "split_provenance",
+    "external_training_provenance",
     "context_details",
     "evaluation_sampling",
     "normalization",
@@ -356,8 +373,14 @@ PROTOCOL_CONTEXT_FIELDS = [
     "subset_scope",
     "subset_ids",
     "additional_subset_details",
-    "perturbation_modality",
-    "generalization_target",
+    "intervention_compositions",
+    "target_context_data",
+    "target_context_combination_component_support",
+    "dose_generalization",
+    "time_generalization",
+    "composition_reporting",
+    "split_provenance",
+    "external_training_provenance",
     "evaluation_sampling",
     "reporting_tier",
     "reporting_tier_evidence_ids",
@@ -377,6 +400,34 @@ def joined(value: Any) -> str:
     if isinstance(value, list):
         return ";".join(str(item) for item in value)
     return str(value)
+
+
+def compact_json(value: Any) -> str:
+    """Serialize structured context fields deterministically for CSV/JSON export."""
+    if value is None:
+        return ""
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def combined_intervention_compositions(contexts: list[dict[str, Any]]) -> list[dict[str, int]]:
+    result: list[dict[str, int]] = []
+    seen: set[str] = set()
+    for context in contexts:
+        for composition in context["intervention_compositions"]:
+            signature = compact_json(composition)
+            if signature not in seen:
+                result.append(composition)
+                seen.add(signature)
+    return result
+
+
+def combined_structured_context_values(
+    contexts: list[dict[str, Any]], field: str
+) -> str:
+    values = sorted({
+        compact_json(context[field]) for context in contexts if context.get(field) is not None
+    })
+    return joined(values)
 
 
 def validate_evidence(item: dict[str, Any], *, path: Path) -> None:
@@ -1366,8 +1417,8 @@ def validate_context(
     required = {
         "id",
         "datasets",
-        "perturbation_modality",
-        "generalization_target",
+        "intervention_compositions",
+        "target_context_data",
         "evidence",
     }
     missing = sorted(required - context.keys())
@@ -1486,10 +1537,90 @@ def validate_context(
             f"{path}: context {context['id']} contains grouped dataset placeholders "
             f"{sorted(placeholders)}"
         )
-    if context["perturbation_modality"] not in PERTURBATION_MODALITIES:
-        fail(f"{path}: context {context['id']} invalid perturbation_modality")
-    if context["generalization_target"] not in GENERALIZATION_TARGETS:
-        fail(f"{path}: context {context['id']} invalid generalization_target")
+    legacy_task_fields = {"perturbation_modality", "generalization_target"} & context.keys()
+    if legacy_task_fields:
+        fail(
+            f"{path}: context {context['id']} retains legacy task fields "
+            f"{sorted(legacy_task_fields)}"
+        )
+    compositions = context["intervention_compositions"]
+    if not isinstance(compositions, list) or not compositions:
+        fail(
+            f"{path}: context {context['id']} intervention_compositions must be "
+            "a non-empty list"
+        )
+    signatures: set[tuple[tuple[str, int], ...]] = set()
+    for composition in compositions:
+        if not isinstance(composition, dict) or not composition:
+            fail(
+                f"{path}: context {context['id']} intervention compositions "
+                "must be non-empty mappings"
+            )
+        unknown_kinds = set(composition) - INTERVENTION_COMPONENT_KINDS
+        if unknown_kinds:
+            fail(
+                f"{path}: context {context['id']} unknown intervention component "
+                f"kinds {sorted(unknown_kinds)}"
+            )
+        if any(
+            not isinstance(count, int) or isinstance(count, bool) or count <= 0
+            for count in composition.values()
+        ):
+            fail(
+                f"{path}: context {context['id']} intervention component counts "
+                "must be positive integers"
+            )
+        signature = tuple(sorted(composition.items()))
+        if signature in signatures:
+            fail(f"{path}: context {context['id']} duplicate intervention composition")
+        signatures.add(signature)
+    composition_reporting = context.get("composition_reporting")
+    if len(compositions) > 1 and composition_reporting != "pooled":
+        fail(
+            f"{path}: context {context['id']} plural compositions require "
+            "composition_reporting 'pooled'"
+        )
+    if len(compositions) == 1 and composition_reporting is not None:
+        fail(
+            f"{path}: context {context['id']} composition_reporting is only valid "
+            "for plural compositions"
+        )
+    if context["target_context_data"] not in TARGET_CONTEXT_DATA_VALUES:
+        fail(f"{path}: context {context['id']} invalid target_context_data")
+    support = context.get("target_context_combination_component_support")
+    if support is not None:
+        if len(compositions) != 1 or sum(compositions[0].values()) <= 1:
+            fail(
+                f"{path}: context {context['id']} combination component support "
+                "requires one combinatorial composition"
+            )
+        available = support.get("available") if isinstance(support, dict) else None
+        if not isinstance(available, dict) or set(available) != set(compositions[0]):
+            fail(
+                f"{path}: context {context['id']} support must explicitly cover "
+                "every target component kind"
+            )
+        for kind, count in available.items():
+            if (
+                not isinstance(count, int)
+                or isinstance(count, bool)
+                or count < 0
+                or count > compositions[0][kind]
+            ):
+                fail(
+                    f"{path}: context {context['id']} invalid available support "
+                    f"count for {kind}"
+                )
+    for field in ("dose_generalization", "time_generalization"):
+        value = context.get(field)
+        if value is not None and value not in ORDERED_AXIS_GENERALIZATION:
+            fail(f"{path}: context {context['id']} invalid {field}")
+    for field in ("split_provenance", "external_training_provenance"):
+        value = context.get(field)
+        if value is not None and (
+            not isinstance(value, str) or not value.strip()
+        ):
+            fail(f"{path}: context {context['id']} {field} must be non-empty text")
     evaluation_sampling = context.get("evaluation_sampling")
     if evaluation_sampling not in EVALUATION_SAMPLING | {None}:
         fail(f"{path}: context {context['id']} invalid evaluation_sampling")
@@ -1815,12 +1946,39 @@ def legacy_main() -> None:
                         }
                     )
                 ),
-                "perturbation_modality": joined(
-                    sorted({context["perturbation_modality"] for context in protocol_contexts})
+                "intervention_compositions": compact_json(
+                    combined_intervention_compositions(protocol_contexts)
                 ),
-                "generalization_target": joined(
-                    sorted({context["generalization_target"] for context in protocol_contexts})
+                "target_context_data": joined(sorted({
+                    context["target_context_data"] for context in protocol_contexts
+                })),
+                "target_context_combination_component_support": (
+                    combined_structured_context_values(
+                        protocol_contexts,
+                        "target_context_combination_component_support",
+                    )
                 ),
+                "dose_generalization": joined(sorted({
+                    context["dose_generalization"]
+                    for context in protocol_contexts if context.get("dose_generalization")
+                })),
+                "time_generalization": joined(sorted({
+                    context["time_generalization"]
+                    for context in protocol_contexts if context.get("time_generalization")
+                })),
+                "composition_reporting": joined(sorted({
+                    context["composition_reporting"]
+                    for context in protocol_contexts if context.get("composition_reporting")
+                })),
+                "split_provenance": joined(sorted({
+                    context["split_provenance"]
+                    for context in protocol_contexts if context.get("split_provenance")
+                })),
+                "external_training_provenance": joined(sorted({
+                    context["external_training_provenance"]
+                    for context in protocol_contexts
+                    if context.get("external_training_provenance")
+                })),
                 "context_details": joined(
                     sorted({context["details"] for context in protocol_contexts if context.get("details")})
                 ),
@@ -1956,8 +2114,28 @@ def legacy_main() -> None:
                             "subset_scope": subset_scope,
                             "subset_ids": joined(subset_ids),
                             "additional_subset_details": additional_subset_details,
-                            "perturbation_modality": context["perturbation_modality"],
-                            "generalization_target": context["generalization_target"],
+                            "intervention_compositions": compact_json(
+                                context["intervention_compositions"]
+                            ),
+                            "target_context_data": context["target_context_data"],
+                            "target_context_combination_component_support": compact_json(
+                                context.get("target_context_combination_component_support")
+                            ),
+                            "dose_generalization": joined(
+                                context.get("dose_generalization")
+                            ),
+                            "time_generalization": joined(
+                                context.get("time_generalization")
+                            ),
+                            "composition_reporting": joined(
+                                context.get("composition_reporting")
+                            ),
+                            "split_provenance": joined(
+                                context.get("split_provenance")
+                            ),
+                            "external_training_provenance": joined(
+                                context.get("external_training_provenance")
+                            ),
                             "evaluation_sampling": joined(
                                 context.get("evaluation_sampling")
                             ),
@@ -2192,8 +2370,10 @@ V3_DE_OBJECTS = {
 V3_PROTOCOL_FIELDS = [
     "protocol_id", "work_id", "paper", "record_type", "role", "coverage",
     "reporting_tiers", "contexts", "datasets", "datasets_reported",
-    "dataset_identity_relations", "perturbation_modality", "generalization_target",
-    "context_details", "evaluation_sampling", "observed_representation",
+    "dataset_identity_relations", "intervention_compositions", "target_context_data",
+    "target_context_combination_component_support", "dose_generalization",
+    "time_generalization", "composition_reporting", "split_provenance",
+    "external_training_provenance", "context_details", "evaluation_sampling", "observed_representation",
     "predicted_representation", "population", "space", "centering",
     "reference_population", "reference_details", "feature_set",
     "feature_ranking_basis", "feature_details", "feature_k", "feature_k_bin",
@@ -2227,7 +2407,10 @@ V3_PROTOCOL_CONTEXT_FIELDS = [
     "role", "context_id", "dataset", "dataset_reported",
     "dataset_identity_relation", "dataset_identity_details",
     "subset_scope", "subset_ids", "additional_subset_details",
-    "perturbation_modality", "generalization_target", "evaluation_sampling",
+    "intervention_compositions", "target_context_data",
+    "target_context_combination_component_support", "dose_generalization",
+    "time_generalization", "composition_reporting", "split_provenance",
+    "external_training_provenance", "evaluation_sampling",
     "reporting_tier", "reporting_tier_evidence_ids", "reporting_tier_details",
     "evidence_ids", "details",
 ]
@@ -2782,11 +2965,38 @@ def main() -> None:
                     f"{reported}:{item['relation']}"
                     for reported, item in zip(reported_datasets, resolved, strict=True)
                 })),
-                "perturbation_modality": joined(sorted({
-                    item["perturbation_modality"] for item in protocol_contexts
+                "intervention_compositions": compact_json(
+                    combined_intervention_compositions(protocol_contexts)
+                ),
+                "target_context_data": joined(sorted({
+                    item["target_context_data"] for item in protocol_contexts
                 })),
-                "generalization_target": joined(sorted({
-                    item["generalization_target"] for item in protocol_contexts
+                "target_context_combination_component_support": (
+                    combined_structured_context_values(
+                        protocol_contexts,
+                        "target_context_combination_component_support",
+                    )
+                ),
+                "dose_generalization": joined(sorted({
+                    item["dose_generalization"]
+                    for item in protocol_contexts if item.get("dose_generalization")
+                })),
+                "time_generalization": joined(sorted({
+                    item["time_generalization"]
+                    for item in protocol_contexts if item.get("time_generalization")
+                })),
+                "composition_reporting": joined(sorted({
+                    item["composition_reporting"]
+                    for item in protocol_contexts if item.get("composition_reporting")
+                })),
+                "split_provenance": joined(sorted({
+                    item["split_provenance"]
+                    for item in protocol_contexts if item.get("split_provenance")
+                })),
+                "external_training_provenance": joined(sorted({
+                    item["external_training_provenance"]
+                    for item in protocol_contexts
+                    if item.get("external_training_provenance")
                 })),
                 "context_details": joined(sorted({
                     item["details"] for item in protocol_contexts if item.get("details")
@@ -2904,8 +3114,20 @@ def main() -> None:
                         "subset_scope": subset_scope,
                         "subset_ids": joined(subset_ids),
                         "additional_subset_details": additional_subset_details,
-                        "perturbation_modality": context["perturbation_modality"],
-                        "generalization_target": context["generalization_target"],
+                        "intervention_compositions": compact_json(
+                            context["intervention_compositions"]
+                        ),
+                        "target_context_data": context["target_context_data"],
+                        "target_context_combination_component_support": compact_json(
+                            context.get("target_context_combination_component_support")
+                        ),
+                        "dose_generalization": joined(context.get("dose_generalization")),
+                        "time_generalization": joined(context.get("time_generalization")),
+                        "composition_reporting": joined(context.get("composition_reporting")),
+                        "split_provenance": joined(context.get("split_provenance")),
+                        "external_training_provenance": joined(
+                            context.get("external_training_provenance")
+                        ),
                         "evaluation_sampling": joined(context.get("evaluation_sampling")),
                         "reporting_tier": tier,
                         "reporting_tier_evidence_ids": joined(tier_evidence),

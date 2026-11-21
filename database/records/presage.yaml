@@ -12,8 +12,6 @@ contexts:
   - replogle2022_rpe1_essential
   - nadig2025_hepg2
   - nadig2025_jurkat
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - evaluation_datasets
   - evaluation_splits
@@ -21,6 +19,9 @@ contexts:
     perturbed gene appears in a test fold once. Phenocopy evaluation uses significant-effect train perturbations
     as anchors in the main analysis, with a separate test-anchor sensitivity analysis. Gene-set hit retrieval ranks
     the held-out perturbations separately for each pathway score.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 evidence:
 - id: evaluation_datasets
   source_type: paper
@@ -120,7 +121,8 @@ evidence:
   file_path: src/evaluator.py
   permalink: https://github.com/genentech/PRESAGE/blob/2c7b231c60cf110c4aab0acf8ecd2c2b3268fffb/src/evaluator.py#L724-L815
   locator: evaluator.py lines 724-815 at commit 2c7b231
-  excerpt: 'pred = np.concatenate([pred, train_pred], axis=0); tgt = np.concatenate([tgt, train_tgt], axis=0); pred = pred_pca.fit_transform(pred)'
+  excerpt: pred = np.concatenate([pred, train_pred], axis=0); tgt = np.concatenate([tgt, train_tgt], axis=0); pred
+    = pred_pca.fit_transform(pred)
   interpretation: Establishes separate transductive 100-PC projections and sphering for observed and predicted panels.
 - id: presage_phenocopy_code
   source_type: code
@@ -130,7 +132,8 @@ evidence:
   file_path: src/evaluator.py
   permalink: https://github.com/genentech/PRESAGE/blob/2c7b231c60cf110c4aab0acf8ecd2c2b3268fffb/src/evaluator.py#L817-L937
   locator: evaluator.py lines 817-937 at commit 2c7b231
-  excerpt: 'binary_vec = tgt_cos_vec > median_cos + m * cos_mad; if len(np.unique(binary_vec)) > 1: auc = roc_auc_score(binary_vec, pred_cos_vec)'
+  excerpt: 'binary_vec = tgt_cos_vec > median_cos + m * cos_mad; if len(np.unique(binary_vec)) > 1: auc = roc_auc_score(binary_vec,
+    pred_cos_vec)'
   interpretation: Resolves anchor-level recall and MAD4 AUROC construction and eligibility.
 - id: presage_gene_set_scoring_code
   source_type: code
@@ -140,7 +143,8 @@ evidence:
   file_path: src/evaluator.py
   permalink: https://github.com/genentech/PRESAGE/blob/2c7b231c60cf110c4aab0acf8ecd2c2b3268fffb/src/evaluator.py#L1040-L1095
   locator: evaluator.py lines 1040-1095 at commit 2c7b231
-  excerpt: 'sc.tl.score_genes(adata_gt, genes, score_name=f"geneset_{group}"); sc.tl.score_genes(adata_pred, genes, score_name=f"geneset_{group}")'
+  excerpt: sc.tl.score_genes(adata_gt, genes, score_name=f"geneset_{group}"); sc.tl.score_genes(adata_pred, genes,
+    score_name=f"geneset_{group}")
   interpretation: Establishes the gene-set scoring transform on both observed and predicted effects.
 - id: presage_gene_set_hit_code
   source_type: code
@@ -150,13 +154,14 @@ evidence:
   file_path: src/evaluator.py
   permalink: https://github.com/genentech/PRESAGE/blob/2c7b231c60cf110c4aab0acf8ecd2c2b3268fffb/src/evaluator.py#L1622-L1673
   locator: evaluator.py lines 1622-1673 at commit 2c7b231
-  excerpt: 'train_gt_scores = gt_scores.loc[~gt_scores.index.isin(test_pert_names)]; mad = median_abs_deviation(train_gt_scores); pred_scores *= -1'
+  excerpt: train_gt_scores = gt_scores.loc[~gt_scores.index.isin(test_pert_names)]; mad = median_abs_deviation(train_gt_scores);
+    pred_scores *= -1
   interpretation: Resolves train-derived thresholds, test labels, and down-regulation score orientation.
 protocols:
 - id: phenocopy_recall_at_10
   contexts:
   - single_gene_unseen_perturbation
-  observed_representation: &phenocopy_observed_representation
+  observed_representation: &id001
     input_state:
       population: SC
       space: GEX
@@ -167,11 +172,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: [dataset_preprocessing]
+      evidence:
+      - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: [dataset_preprocessing]
+      evidence:
+      - dataset_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -181,15 +188,20 @@ protocols:
       details: non-targeting controls
     - operation: embed
       target_space: PCA
-      method: separately fit up-to-100-PC projection over concatenated train and test rows, followed by separate sphering with regularization 0.5
-      evidence: [presage_embedding_code]
+      method: separately fit up-to-100-PC projection over concatenated train and test rows, followed by separate
+        sphering with regularization 0.5
+      evidence:
+      - presage_embedding_code
     output:
       population: PBULK
       space: PCA
     pipeline_completeness: partial
-    evidence: [dataset_preprocessing, perturbation_representation, presage_embedding_code]
+    evidence:
+    - dataset_preprocessing
+    - perturbation_representation
+    - presage_embedding_code
     details: Fixed-10k log1p condition effects followed by a separately fit transductive PCA and sphering transform.
-  predicted_representation: &phenocopy_predicted_representation
+  predicted_representation: &id002
     input_state:
       population: PBULK
       space: GEX
@@ -197,13 +209,16 @@ protocols:
     steps:
     - operation: embed
       target_space: PCA
-      method: separately fit up-to-100-PC projection over concatenated train and test rows, followed by separate sphering with regularization 0.5
-      evidence: [presage_embedding_code]
+      method: separately fit up-to-100-PC projection over concatenated train and test rows, followed by separate
+        sphering with regularization 0.5
+      evidence:
+      - presage_embedding_code
     output:
       population: PBULK
       space: PCA
     pipeline_completeness: partial
-    evidence: [presage_embedding_code]
+    evidence:
+    - presage_embedding_code
     details: The evaluator accepts an already aggregated, control-referenced prediction matrix on the log(TP10k+1)
       effect scale, then fits its PCA and sphering transform separately.
   comparison_features:
@@ -211,7 +226,8 @@ protocols:
     details: 5000 control-defined HVGs plus any perturbed genes outside the HVG set
     k: 5000+
     target_gene_policy: force_include_target
-    target_policy_details: 5000 control-defined HVGs plus any perturbed genes outside the HVG set; the union is the actual evaluated feature matrix, not only a model-input vocabulary.
+    target_policy_details: 5000 control-defined HVGs plus any perturbed genes outside the HVG set; the union is
+      the actual evaluated feature matrix, not only a model-input vocabulary.
     target_policy_evidence:
     - dataset_preprocessing
     - perturbation_representation
@@ -220,7 +236,7 @@ protocols:
     - presage_embedding_code
     - presage_phenocopy_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -230,7 +246,9 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [presage_embedding_code, presage_phenocopy_code]
+    evidence:
+    - presage_embedding_code
+    - presage_phenocopy_code
   evidence:
   - dataset_preprocessing
   - perturbation_representation
@@ -248,14 +266,15 @@ protocols:
 - id: phenocopy_mad4_auroc
   contexts:
   - single_gene_unseen_perturbation
-  observed_representation: *phenocopy_observed_representation
-  predicted_representation: *phenocopy_predicted_representation
+  observed_representation: *id001
+  predicted_representation: *id002
   comparison_features:
     feature_set: HVG
     details: 5000 control-defined HVGs plus any perturbed genes outside the HVG set
     k: 5000+
     target_gene_policy: force_include_target
-    target_policy_details: 5000 control-defined HVGs plus any perturbed genes outside the HVG set; the union is the actual evaluated feature matrix, not only a model-input vocabulary.
+    target_policy_details: 5000 control-defined HVGs plus any perturbed genes outside the HVG set; the union is
+      the actual evaluated feature matrix, not only a model-input vocabulary.
     target_policy_evidence:
     - dataset_preprocessing
     - perturbation_representation
@@ -264,7 +283,7 @@ protocols:
     - presage_embedding_code
     - presage_phenocopy_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -274,7 +293,9 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [presage_embedding_code, presage_phenocopy_code]
+    evidence:
+    - presage_embedding_code
+    - presage_phenocopy_code
   evidence:
   - dataset_preprocessing
   - perturbation_representation
@@ -291,7 +312,7 @@ protocols:
 - id: gene_set_upregulation_auroc
   contexts:
   - single_gene_unseen_perturbation
-  observed_representation: &gene_set_observed_representation
+  observed_representation: &id003
     input_state:
       population: SC
       space: GEX
@@ -302,18 +323,24 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: [dataset_preprocessing]
+      evidence:
+      - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: [dataset_preprocessing]
+      evidence:
+      - dataset_preprocessing
     - operation: embed
       target_space: BIO
       method: per-cell Replogle-derived gene-set score with scanpy score_genes
-      evidence: [presage_gene_set_scoring_code]
+      evidence:
+      - presage_gene_set_scoring_code
     - operation: mean_expression_across_cells
-      group_by: [context, perturbation]
-      evidence: [presage_gene_set_scoring_code]
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - presage_gene_set_scoring_code
     - operation: subtract_reference
       reference_population: control
       details: non-targeting controls
@@ -321,9 +348,12 @@ protocols:
       population: PBULK
       space: BIO
     pipeline_completeness: partial
-    evidence: [dataset_preprocessing, presage_gene_set_scoring_code]
-    details: Fixed-10k log1p cells are scored per gene set, averaged by perturbation, then centered by the NTC score mean.
-  predicted_representation: &gene_set_predicted_representation
+    evidence:
+    - dataset_preprocessing
+    - presage_gene_set_scoring_code
+    details: Fixed-10k log1p cells are scored per gene set, averaged by perturbation, then centered by the NTC score
+      mean.
+  predicted_representation: &id004
     input_state:
       population: PBULK
       space: GEX
@@ -332,18 +362,21 @@ protocols:
     - operation: embed
       target_space: BIO
       method: Replogle-derived gene-set scoring with scanpy score_genes
-      evidence: [presage_gene_set_scoring_code]
+      evidence:
+      - presage_gene_set_scoring_code
     output:
       population: PBULK
       space: BIO
     pipeline_completeness: partial
-    evidence: [presage_gene_set_scoring_code]
+    evidence:
+    - presage_gene_set_scoring_code
     details: The evaluator accepts the already aggregated control-referenced prediction matrix and applies the same
       gene-set scoring transform.
   comparison_features:
     feature_set: Curated
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - dataset_preprocessing
     - gene_set_hit_evaluation
@@ -351,7 +384,9 @@ protocols:
     - presage_gene_set_scoring_code
     - presage_gene_set_hit_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -361,7 +396,9 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [presage_gene_set_scoring_code, presage_gene_set_hit_code]
+    evidence:
+    - presage_gene_set_scoring_code
+    - presage_gene_set_hit_code
   evidence:
   - dataset_preprocessing
   - gene_set_hit_evaluation
@@ -385,12 +422,13 @@ protocols:
 - id: gene_set_downregulation_auroc
   contexts:
   - single_gene_unseen_perturbation
-  observed_representation: *gene_set_observed_representation
-  predicted_representation: *gene_set_predicted_representation
+  observed_representation: *id003
+  predicted_representation: *id004
   comparison_features:
     feature_set: Curated
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - dataset_preprocessing
     - gene_set_hit_evaluation
@@ -398,7 +436,9 @@ protocols:
     - presage_gene_set_scoring_code
     - presage_gene_set_hit_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -408,7 +448,9 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [presage_gene_set_scoring_code, presage_gene_set_hit_code]
+    evidence:
+    - presage_gene_set_scoring_code
+    - presage_gene_set_hit_code
   evidence:
   - dataset_preprocessing
   - gene_set_hit_evaluation

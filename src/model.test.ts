@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  availableTaskKeys, bandValueDescription, bandValueExpandedLabel, bandValueLabel, buildCells,
-  DEFAULT_REPORTING_TIER, eligibleDatasets, hasProtocolDisplayLabel, MATRIX_BAND_ORDER,
+  availableInterventionKeys, bandValueDescription, bandValueExpandedLabel, bandValueLabel, buildCells,
+  DEFAULT_REPORTING_TIER, eligibleDatasets, eligibleDatasetsForInterventions,
+  hasProtocolDisplayLabel, MATRIX_BAND_ORDER,
   matrixPaperLabel, MIN_DATASET_PAPERS, protocolValueLabel, sortPapers, sortWideProtocols,
-  taskLabel, tierMatches,
+  interventionLabel, targetContextDataLabel, tierMatches,
   visibleIdentity, wideProtocol, wideProtocolTitle,
 } from './model'
 import type { Dataset, Paper, Protocol, ProtocolContext, WideProtocol } from './types'
@@ -39,7 +40,9 @@ function context(overrides: Partial<ProtocolContext> = {}): ProtocolContext {
     paper: 'paper-1', role: 'model_paper', context_id: 'source-context', dataset: 'dataset-1',
     dataset_reported: '', dataset_identity_relation: '', dataset_identity_details: '',
     subset_scope: 'unknown', subset_ids: '', additional_subset_details: '',
-    perturbation_modality: 'single_gene', generalization_target: 'unseen_perturbation',
+    intervention_compositions: '[{"genetic":1}]', target_context_data: 'perturbation_responses_available',
+    target_context_combination_component_support: '', dose_generalization: '', time_generalization: '',
+    composition_reporting: '', split_provenance: '', external_training_provenance: '',
     evaluation_sampling: '', reporting_tier: 'main', reporting_tier_evidence_ids: '',
     reporting_tier_details: '', evidence_ids: '', details: '', ...overrides,
   }
@@ -219,26 +222,27 @@ describe('wide protocol model', () => {
     ])
   })
 
-  it('offers only tasks backed by visible matrix protocols', () => {
+  it('offers only interventions backed by visible matrix protocols', () => {
     const visible = protocol()
     const hidden = protocol({ protocol_id: 'protocol-2', matrix_column: '' })
     const contexts = [
       context(),
       context({
         protocol_context_id: 'context-2', protocol_id: 'protocol-2',
-        perturbation_modality: 'other',
+        intervention_compositions: '[{"biological":1}]',
       }),
     ]
 
-    expect(availableTaskKeys(
-      contexts, 'dataset-1', new Map([[visible.protocol_id, visible], [hidden.protocol_id, hidden]]),
-    )).toEqual(['single_gene::unseen_perturbation'])
+    expect(availableInterventionKeys(
+      contexts, new Map([[visible.protocol_id, visible], [hidden.protocol_id, hidden]]),
+    )).toEqual(['genetic:1'])
   })
 })
 
 describe('paper and task semantics', () => {
-  it('uses the agreed task label', () => {
-    expect(taskLabel('single_gene::unseen_perturbation')).toBe('Unseen single-gene')
+  it('uses the agreed intervention and target-context labels', () => {
+    expect(interventionLabel('genetic:1')).toBe('Single-gene perturbation')
+    expect(targetContextDataLabel('controls_only')).toBe('Controls only (zero-shot)')
   })
 
   it('sorts role blocks before exact chronology', () => {
@@ -288,8 +292,8 @@ describe('exported public snapshot', () => {
     expect(contexts.every((item) => ids.has(item.protocol_id))).toBe(true)
     expect(contexts.some((item) =>
       item.dataset === 'replogle2022_k562_essential' &&
-      item.perturbation_modality === 'single_gene' &&
-      item.generalization_target === 'unseen_perturbation' &&
+      item.intervention_compositions === '[{"genetic":1}]' &&
+      item.target_context_data === 'perturbation_responses_available' &&
       item.reporting_tier === 'main',
     )).toBe(true)
   })
@@ -299,10 +303,24 @@ describe('exported public snapshot', () => {
     const options = eligibleDatasets(datasets, contexts, protocolsById)
 
     expect(MIN_DATASET_PAPERS).toBe(10)
-    expect(options).toHaveLength(16)
+    expect(options).toHaveLength(14)
     expect(options.some((item) => item.id === 'ursu2020_tp53_kras_variants')).toBe(false)
     expect(options.some((item) => item.id === 'replogle2022_k562_essential')).toBe(true)
     expect(options.some((item) => item.id === 'lotfollahi2023_sciplex_combo')).toBe(true)
+  })
+
+  it('unions matching datasets across selected intervention compositions', () => {
+    const protocolsById = new Map(protocols.map((item) => [item.protocol_id, item]))
+    const genetic = eligibleDatasetsForInterventions(
+      datasets, contexts, protocolsById, new Set(['genetic:1']),
+    )
+    const combined = eligibleDatasetsForInterventions(
+      datasets, contexts, protocolsById, new Set(['genetic:1', 'chemical:1']),
+    )
+
+    expect(combined.length).toBeGreaterThan(genetic.length)
+    expect(combined.some((item) => item.id === 'replogle2022_k562_essential')).toBe(true)
+    expect(combined.some((item) => item.id === 'srivatsan2020_sciplex3')).toBe(true)
   })
 
   it('contains no local filesystem provenance', () => {

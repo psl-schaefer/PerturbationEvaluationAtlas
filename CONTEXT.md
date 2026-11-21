@@ -11,6 +11,43 @@ The most specific curated representation–metric construction reported by a sou
 **Evaluation Context**:
 One canonical dataset paired with one prediction task. Matrix incidence is always conditioned on exactly one context.
 
+**Intervention Composition**:
+The typed components of an evaluated intervention, expressed with the broad component kinds Genetic, Chemical, and Biological and a positive count for each kind. A single reported result may list several alternative Intervention Compositions only when the source irreducibly pools them.
+_Avoid_: Perturbation modality, mixed modality
+
+**Target-Context Data**:
+What task-specific observations from the biological context being evaluated are available to the model. Its public values are No Target-Context Data, Controls Only ("Zero-Shot"), and Perturbation Responses Available ("Few-Shot").
+
+**No Target-Context Data**:
+Neither control cells nor perturbed responses from the target context are available in task-specific training or adaptation data.
+
+**Controls Only ("Zero-Shot")**:
+The model may use control cells from the target context but no perturbed responses from that context.
+_Avoid_: Zero-shot
+
+**Perturbation Responses Available ("Few-Shot")**:
+The model may use non-evaluated perturbed responses from the target context, while every evaluated condition remains withheld. The category is not subdivided by the number or percentage available.
+_Avoid_: Few-shot, partially observed context
+
+**Target-Context Combination Component Support**:
+For a combinatorial target, the typed non-negative count of constituent singleton responses available in task-specific training or adaptation data from the same target biological context and at matching relevant dose and time. The exact combination response never counts. A zero count is explicit; absence of the complete field means that support is not applicable or has not been curated.
+_Avoid_: Seen components, component support
+
+**Dose Generalization**:
+A task that withholds an experimentally measured dose while another measured dose of the same relevant intervention and biological context is available. The target is classified as interpolation, extrapolation, or position unspecified relative to the available doses. A completely withheld intervention is not Dose Generalization merely because it is evaluated at a particular dose.
+
+**Time Generalization**:
+A task that withholds an experimentally measured time point while another measured time point of the same relevant intervention and biological context is available. The target is classified as interpolation, extrapolation, or position unspecified. Generated latent or pseudotime trajectories do not qualify.
+
+**Split Provenance**:
+Free-text, evidence-backed detail about how evaluation conditions were separated from task-specific training data, such as compound-identity, scaffold, or mechanism-of-action holdouts. It preserves scientifically useful split design without turning every design into a public task category.
+
+**External Training Provenance**:
+Free-text, evidence-backed detail about whether evaluation interventions were present in or explicitly removed from external pretraining resources. It documents leakage controls without changing Target-Context Data, which concerns task-specific training and adaptation.
+
+**Prediction-Task Admission Rule**:
+An evaluation enters the Atlas only when the response for the exact evaluated condition is absent from task-specific training and adaptation data. The exact condition includes every applicable intervention, biological-context, dose, and time coordinate. Holding out cells or replicates from an otherwise observed exact condition is reconstruction or interpolation over observations, not perturbation-response prediction.
+
 **Canonical Dataset**:
 One experimentally distinct screen with a stable Atlas identifier, regardless of ordinary downstream processing differences.
 _Avoid_: Processed dataset

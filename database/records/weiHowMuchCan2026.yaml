@@ -8,74 +8,97 @@ contexts:
 - id: vcc_h1_unseen_gene
   datasets:
   - arc2025_virtual_cell_challenge_h1
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
-  evidence: &id001
+  evidence:
   - benchmark_scope
   details: VCC/H1 validation and test genetic targets are excluded from expression training.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: nadig_hepg2_unseen_gene
   datasets:
   - nadig2025_hepg2
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
-  evidence: *id001
+  evidence:
+  - benchmark_scope
   details: Predefined HepG2 genetic targets are held out within the observed HepG2 context.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: xatlas_hct116_unseen_context
   datasets:
   - huang2025_xatlas_hct116
-  perturbation_modality: single_gene
-  generalization_target: unseen_context
-  evidence: *id001
+  evidence:
+  - benchmark_scope
   details: HCT116 expression data are excluded from the relevant training collection, making this a held-out cellular-context
     evaluation.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: controls_only
 - id: tahoe_unseen_cell_lines
   datasets:
   - tahoe100m
-  perturbation_modality: single_compound
-  generalization_target: unseen_context
   evidence:
   - benchmark_scope
   - external_benchmarks
   details: C32, HOP62, HepG2-C3A, Hs 766T and PANC-1 are fully held out; evaluation includes ordinary drug-dose
     conditions and 15 Sacubitril-Valsartan conditions.
+  intervention_compositions:
+  - chemical: 1
+  - chemical: 2
+  target_context_data: controls_only
+  composition_reporting: pooled
 - id: parse_pbmc_unseen_donors
   datasets:
   - parse2024_pbmc_cytokines
-  perturbation_modality: cytokine
-  generalization_target: unseen_context
   evidence:
   - benchmark_scope
   - external_benchmarks
   details: PBMC donors 2 and 8 are held out and evaluation is reported across 36 donor-by-cell-type units.
+  intervention_compositions:
+  - biological: 1
+  target_context_data: controls_only
 - id: norman_unseen_gene_combinations
   datasets:
   - norman2019
-  perturbation_modality: gene_combination
-  generalization_target: unseen_combination
   evidence:
   - benchmark_scope
   - combination_tasks
   details: All 131 evaluated gene pairs are excluded from expression training while singleton components are represented.
+  intervention_compositions:
+  - genetic: 2
+  target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 2
 - id: sciplexcombo_unseen_drug_combinations
   datasets:
   - lotfollahi2023_sciplex_combo
-  perturbation_modality: compound_combination
-  generalization_target: unseen_combination
   evidence:
   - benchmark_scope
   - combination_tasks
   details: Drug-drug combinations are excluded from expression training; the main comparison evaluates 25 combinations,
     with a seven-combination A549 subset in the sensitivity analysis.
+  intervention_compositions:
+  - chemical: 2
+  target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      chemical: 2
 - id: sciplex_gxe_unseen_gene_drug_combinations
   datasets:
   - mcfalinefigueroa2024_sciplex_gxe
-  perturbation_modality: mixed
-  generalization_target: unseen_combination
   evidence:
   - benchmark_scope
   - combination_tasks
   details: Gene-drug combinations are evaluated across 12,083 conditions spanning 510 genetic targets, three glioblastoma
     lines, four drugs and two doses.
+  intervention_compositions:
+  - genetic: 1
+    chemical: 1
+  target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 1
+      chemical: 1
 evidence:
 - id: benchmark_scope
   source_type: supplement
@@ -187,6 +210,32 @@ protocols:
       target:
         strategy: fixed
         value: 10000
+      evidence: &id001
+      - metric_definitions
+      - benchmark_scope
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
+      and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
+      populations
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
       evidence: &id002
       - metric_definitions
       - benchmark_scope
@@ -202,36 +251,11 @@ protocols:
     details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
       and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
       populations
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id003
-      - metric_definitions
-      - benchmark_scope
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id003
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id003
-    details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
-      and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
-      populations
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_definitions
     - aggregation_rules
@@ -239,7 +263,9 @@ protocols:
     - external_benchmarks
     - combination_tasks
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -281,11 +307,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -298,7 +324,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
       and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
       populations
@@ -313,13 +339,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id004
+      evidence: &id003
       - metric_definitions
       - benchmark_scope
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id004
+      evidence: *id003
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -332,14 +358,15 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
+    evidence: *id003
     details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
       and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
       populations
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_definitions
     - aggregation_rules
@@ -347,7 +374,9 @@ protocols:
     - external_benchmarks
     - combination_tasks
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -393,11 +422,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -410,7 +439,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
       and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
       populations
@@ -425,13 +454,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id005
+      evidence: &id004
       - metric_definitions
       - benchmark_scope
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id005
+      evidence: *id004
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -444,14 +473,15 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
+    evidence: *id004
     details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
       and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
       populations
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_definitions
     - aggregation_rules
@@ -459,7 +489,9 @@ protocols:
     - external_benchmarks
     - combination_tasks
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -503,11 +535,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -520,7 +552,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
       and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
       populations
@@ -535,13 +567,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id006
+      evidence: &id005
       - metric_definitions
       - benchmark_scope
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id006
+      evidence: *id005
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -554,14 +586,15 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id006
+    evidence: *id005
     details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
       and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
       populations
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_definitions
     - aggregation_rules
@@ -569,7 +602,9 @@ protocols:
     - external_benchmarks
     - combination_tasks
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -611,16 +646,16 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
       and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
       populations
@@ -635,18 +670,18 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id007
+      evidence: &id006
       - metric_definitions
       - benchmark_scope
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id007
+      evidence: *id006
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id007
+    evidence: *id006
     details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
       and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
       populations
@@ -655,12 +690,15 @@ protocols:
     details: training-only single-cell expression variance within the shared gene universe, mapped to each dataset
     k: 200
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_definitions
     - hvg_panels
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -694,16 +732,16 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
       and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
       populations
@@ -718,18 +756,18 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id008
+      evidence: &id007
       - metric_definitions
       - benchmark_scope
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id008
+      evidence: *id007
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id008
+    evidence: *id007
     details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
       and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
       populations
@@ -738,12 +776,15 @@ protocols:
     details: training-only single-cell expression variance within the shared gene universe, mapped to each dataset
     k: 2000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_definitions
     - hvg_panels
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -777,11 +818,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -794,7 +835,113 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
+    details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
+      and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
+      populations
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id008
+      - metric_definitions
+      - benchmark_scope
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id008
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: observed and predicted matched controls centered separately unless a benchmark shares one observed
+        control
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id008
+    details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
+      and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
+      populations
+  comparison_features:
+    feature_set: HVG
+    details: training-only single-cell expression variance within the shared gene universe, mapped to each dataset
+    k: 200
+    target_gene_policy: unspecified
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
+    target_policy_evidence:
+    - metric_definitions
+    - hvg_panels
+    target_policy_confidence: uncertain
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: PES on HVG200 panel
+  metric_canonical: transposed_retrieval_rank_euclidean
+  ranking_equivalence_family: transposed-retrieval-rank-MSE
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - metric_definitions
+  - hvg_panels
+  confidence: explicit
+  reference_details: observed and predicted matched controls centered separately unless a benchmark shares one observed
+    control
+  cross_perturbation_group: identity_matching
+  cross_perturbation_method: predicted_query_rank
+  details: For each predicted control-centered mean response, rank the matching observation among all observed responses
+    by Euclidean distance with average-rank ties, transform to (N-rank+1)/N, then average conditions.
+- id: pes_hvg2000
+  contexts:
+  - vcc_h1_unseen_gene
+  - nadig_hepg2_unseen_gene
+  - xatlas_hct116_unseen_context
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: observed and predicted matched controls centered separately unless a benchmark shares one observed
+        control
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
     details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
       and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
       populations
@@ -835,18 +982,21 @@ protocols:
   comparison_features:
     feature_set: HVG
     details: training-only single-cell expression variance within the shared gene universe, mapped to each dataset
-    k: 200
+    k: 2000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_definitions
     - hvg_panels
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: PES on HVG200 panel
+  metric_reported: PES on HVG2000 panel
   metric_canonical: transposed_retrieval_rank_euclidean
   ranking_equivalence_family: transposed-retrieval-rank-MSE
   reference_population: control
@@ -864,7 +1014,7 @@ protocols:
   cross_perturbation_method: predicted_query_rank
   details: For each predicted control-centered mean response, rank the matching observation among all observed responses
     by Euclidean distance with average-rank ties, transform to (N-rank+1)/N, then average conditions.
-- id: pes_hvg2000
+- id: delta_pearson_hvg200
   contexts:
   - vcc_h1_unseen_gene
   - nadig_hepg2_unseen_gene
@@ -880,11 +1030,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -897,7 +1047,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
       and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
       populations
@@ -938,20 +1088,23 @@ protocols:
   comparison_features:
     feature_set: HVG
     details: training-only single-cell expression variance within the shared gene universe, mapped to each dataset
-    k: 2000
+    k: 200
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_definitions
     - hvg_panels
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: PES on HVG2000 panel
-  metric_canonical: transposed_retrieval_rank_euclidean
-  ranking_equivalence_family: transposed-retrieval-rank-MSE
+  metric_reported: Delta Pearson on HVG200 panel
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
   reference_population: control
   code_review:
     outcome: no_verifiable_code
@@ -963,11 +1116,9 @@ protocols:
   confidence: explicit
   reference_details: observed and predicted matched controls centered separately unless a benchmark shares one observed
     control
-  cross_perturbation_group: identity_matching
-  cross_perturbation_method: predicted_query_rank
-  details: For each predicted control-centered mean response, rank the matching observation among all observed responses
-    by Euclidean distance with average-rank ties, transform to (N-rank+1)/N, then average conditions.
-- id: delta_pearson_hvg200
+  details: Compute Pearson across genes separately for every perturbation condition, exclude constant observed vectors,
+    assign zero to constant predictions against nonconstant observations, then average valid conditions.
+- id: delta_pearson_hvg2000
   contexts:
   - vcc_h1_unseen_gene
   - nadig_hepg2_unseen_gene
@@ -983,11 +1134,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1000,7 +1151,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
       and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
       populations
@@ -1041,18 +1192,21 @@ protocols:
   comparison_features:
     feature_set: HVG
     details: training-only single-cell expression variance within the shared gene universe, mapped to each dataset
-    k: 200
+    k: 2000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_definitions
     - hvg_panels
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: Delta Pearson on HVG200 panel
+  metric_reported: Delta Pearson on HVG2000 panel
   metric_canonical: pearson
   ranking_equivalence_family: pearson
   reference_population: control
@@ -1068,7 +1222,7 @@ protocols:
     control
   details: Compute Pearson across genes separately for every perturbation condition, exclude constant observed vectors,
     assign zero to constant predictions against nonconstant observations, then average valid conditions.
-- id: delta_pearson_hvg2000
+- id: delta_pert_r_hvg200
   contexts:
   - vcc_h1_unseen_gene
   - nadig_hepg2_unseen_gene
@@ -1084,11 +1238,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1101,7 +1255,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
       and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
       populations
@@ -1142,18 +1296,21 @@ protocols:
   comparison_features:
     feature_set: HVG
     details: training-only single-cell expression variance within the shared gene universe, mapped to each dataset
-    k: 2000
+    k: 200
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_definitions
     - hvg_panels
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: Delta Pearson on HVG2000 panel
+  metric_reported: Delta Pert r on HVG200 panel
   metric_canonical: pearson
   ranking_equivalence_family: pearson
   reference_population: control
@@ -1167,9 +1324,12 @@ protocols:
   confidence: explicit
   reference_details: observed and predicted matched controls centered separately unless a benchmark shares one observed
     control
-  details: Compute Pearson across genes separately for every perturbation condition, exclude constant observed vectors,
-    assign zero to constant predictions against nonconstant observations, then average valid conditions.
-- id: delta_pert_r_hvg200
+  cross_perturbation_group: effect_size
+  cross_perturbation_method: cross_perturbation_effect_size_agreement
+  details: Unlike DEG-count effect-size agreement, this compares each gene's continuous response vector across perturbations.
+    Version 1 uses the closest cross-perturbation effect-size family; the comparison-axis distinction is proposed
+    for version 2.
+- id: delta_pert_r_hvg2000
   contexts:
   - vcc_h1_unseen_gene
   - nadig_hepg2_unseen_gene
@@ -1185,11 +1345,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1202,7 +1362,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
       and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
       populations
@@ -1243,118 +1403,17 @@ protocols:
   comparison_features:
     feature_set: HVG
     details: training-only single-cell expression variance within the shared gene universe, mapped to each dataset
-    k: 200
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-    target_policy_evidence:
-    - metric_definitions
-    - hvg_panels
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
-  feature_weighting:
-    weighting: uniform
-  metric_family: centroid
-  metric_reported: Delta Pert r on HVG200 panel
-  metric_canonical: pearson
-  ranking_equivalence_family: pearson
-  reference_population: control
-  code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence:
-  - metric_definitions
-  - hvg_panels
-  confidence: explicit
-  reference_details: observed and predicted matched controls centered separately unless a benchmark shares one observed
-    control
-  cross_perturbation_group: effect_size
-  cross_perturbation_method: cross_perturbation_effect_size_agreement
-  details: Unlike DEG-count effect-size agreement, this compares each gene's continuous response vector across perturbations.
-    Version 1 uses the closest cross-perturbation effect-size family; the comparison-axis distinction is proposed
-    for version 2.
-- id: delta_pert_r_hvg2000
-  contexts:
-  - vcc_h1_unseen_gene
-  - nadig_hepg2_unseen_gene
-  - xatlas_hct116_unseen_context
-  observed_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: *id002
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id002
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-    - operation: subtract_reference
-      reference_population: control
-      details: observed and predicted matched controls centered separately unless a benchmark shares one observed
-        control
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id002
-    details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
-      and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
-      populations
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id014
-      - metric_definitions
-      - benchmark_scope
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id014
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-    - operation: subtract_reference
-      reference_population: control
-      details: observed and predicted matched controls centered separately unless a benchmark shares one observed
-        control
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id014
-    details: Evaluation uses dataset-matched log1p(CP10K) expression; mean-response protocols subtract observed
-      and predicted matched-control means separately, while single-cell energy distance uses uncentered post-perturbation
-      populations
-  comparison_features:
-    feature_set: HVG
-    details: training-only single-cell expression variance within the shared gene universe, mapped to each dataset
     k: 2000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_definitions
     - hvg_panels
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid

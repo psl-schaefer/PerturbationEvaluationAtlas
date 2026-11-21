@@ -275,7 +275,7 @@ def main() -> int:
     ).stdout.strip())
     release = json.loads((ROOT / "content" / "release.json").read_text(encoding="utf-8"))
     manifest = {
-        "schema_version": 3,
+        "schema_version": 4,
         "atlas_version": release["version"],
         "release_status": release["status"],
         "generated_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),

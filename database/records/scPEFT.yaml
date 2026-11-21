@@ -8,37 +8,43 @@ contexts:
 - id: adamson_unseen_single_gene
   datasets:
   - adamson2016
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - perturbation_methods
   - result_table
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: norman_mixed_genetic_holdout
   datasets:
   - norman2019
-  perturbation_modality: mixed
-  generalization_target: mixed
   evidence:
   - perturbation_results
   - result_table
   details: The aggregate Norman column includes the reused GEARS/scGPT simulation split, which contains held-out
     single perturbations and two-gene combination strata; the paper does not report them separately.
+  intervention_compositions:
+  - genetic: 1
+  - genetic: 2
+  target_context_data: perturbation_responses_available
+  composition_reporting: pooled
 - id: replogle_k562_essential_unseen_gene
   datasets:
   - replogle2022_k562_essential
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - perturbation_results
   - result_table
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: replogle_rpe1_essential_unseen_gene
   datasets:
   - replogle2022_rpe1_essential
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - perturbation_results
   - result_table
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 evidence:
 - id: perturbation_results
   source_type: paper
@@ -59,8 +65,8 @@ evidence:
   line_start: 347
   line_end: 359
   locator: Methods, perturbation prediction
-  excerpt: To predict absolute perturbed expression levels, we used log1p-normalized expression values as both
-    the input and target ... Performance was evaluated by comparing predicted and actual post-perturbation expression
+  excerpt: To predict absolute perturbed expression levels, we used log1p-normalized expression values as both the
+    input and target ... Performance was evaluated by comparing predicted and actual post-perturbation expression
     values using Pearson correlation (PCC) and MSE ... PCC and MSE were calculated for the top 20 most significantly
     changed genes (denoted as DE_PCC and DE_MSE).
   interpretation: Confirms that both observed and predicted cell-level values are log1p-normalized absolute expression,
@@ -85,17 +91,35 @@ evidence:
   line_end: 119
   permalink: https://github.com/coffee19850519/scPEFT/blob/66434589087817e9d4094c96490fda3bc937adc9/scfoundation/perturbation/gears/inference.py#L63-L119
   locator: compute_metrics
-  excerpt: "for pert in np.unique(results['pert_cat']):\n    metrics_pert[pert] = {}\n    p_idx = np.where(results['pert_cat']\
-    \ == pert)[0]\n    for m, fct in metric2fct.items():\n        if m == 'pearson':\n            val = fct(results['pred'][p_idx].mean(0),\
-    \ results['truth'][p_idx].mean(0))[0]\n            if np.isnan(val):\n                val = 0\n        else:\n\
-    \            val = fct(results['pred'][p_idx].mean(0), results['truth'][p_idx].mean(0))\n        metrics_pert[pert][m]\
-    \ = val\n        metrics[m].append(metrics_pert[pert][m])\n    if pert != 'ctrl':\n        for m, fct in metric2fct.items():\n\
-    \            if m == 'pearson':\n                val = fct(results['pred_de'][p_idx].mean(0), results['truth_de'][p_idx].mean(0))[0]\n\
-    \                if np.isnan(val):\n                    val = 0\n            else:\n                val = fct(results['pred_de'][p_idx].mean(0),\
-    \ results['truth_de'][p_idx].mean(0))\n            metrics_pert[pert][m + '_de'] = val\n            metrics[m\
-    \ + '_de'].append(metrics_pert[pert][m + '_de'])\n    else:\n        for m, fct in metric2fct.items():\n   \
-    \         metrics_pert[pert][m + '_de'] = 0\nfor m in metric2fct.keys():\n    metrics[m] = np.mean(metrics[m])\n\
-    \    metrics[m + '_de'] = np.mean(metrics[m + '_de'])"
+  excerpt: |-
+    for pert in np.unique(results['pert_cat']):
+        metrics_pert[pert] = {}
+        p_idx = np.where(results['pert_cat'] == pert)[0]
+        for m, fct in metric2fct.items():
+            if m == 'pearson':
+                val = fct(results['pred'][p_idx].mean(0), results['truth'][p_idx].mean(0))[0]
+                if np.isnan(val):
+                    val = 0
+            else:
+                val = fct(results['pred'][p_idx].mean(0), results['truth'][p_idx].mean(0))
+            metrics_pert[pert][m] = val
+            metrics[m].append(metrics_pert[pert][m])
+        if pert != 'ctrl':
+            for m, fct in metric2fct.items():
+                if m == 'pearson':
+                    val = fct(results['pred_de'][p_idx].mean(0), results['truth_de'][p_idx].mean(0))[0]
+                    if np.isnan(val):
+                        val = 0
+                else:
+                    val = fct(results['pred_de'][p_idx].mean(0), results['truth_de'][p_idx].mean(0))
+                metrics_pert[pert][m + '_de'] = val
+                metrics[m + '_de'].append(metrics_pert[pert][m + '_de'])
+        else:
+            for m, fct in metric2fct.items():
+                metrics_pert[pert][m + '_de'] = 0
+    for m in metric2fct.keys():
+        metrics[m] = np.mean(metrics[m])
+        metrics[m + '_de'] = np.mean(metrics[m + '_de'])
   interpretation: Scores one observed/predicted condition mean per perturbation and takes an equal perturbation
     mean for MSE, Pearson, and their DE-panel variants.
 - id: de_ranking_helper_code
@@ -190,14 +214,17 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - perturbation_results
     - perturbation_methods
     - result_table
     - metric_implementation_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -281,7 +308,8 @@ protocols:
       top_k_rule: fixed
       details: absolute Scanpy differential-expression statistic against matched controls
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - perturbation_results
     - perturbation_methods
@@ -291,7 +319,9 @@ protocols:
     - de_ranking_executed_call_code
     - top20_execution_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -366,14 +396,17 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - perturbation_results
     - perturbation_methods
     - result_table
     - metric_implementation_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -458,7 +491,8 @@ protocols:
       top_k_rule: fixed
       details: absolute Scanpy differential-expression statistic against matched controls
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - perturbation_results
     - perturbation_methods
@@ -468,7 +502,9 @@ protocols:
     - de_ranking_executed_call_code
     - top20_execution_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid

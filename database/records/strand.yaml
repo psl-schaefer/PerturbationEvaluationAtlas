@@ -5,59 +5,41 @@ paper:
   record_type: paper
 coverage: complete_primary_low_sample_zero_shot_and_cross_cell_line_transcriptomic_metrics; ablations_and_case_study_metrics_excluded
 contexts:
-- id: individual_low_sample_genes
-  datasets: &id001
+- id: individual_zero_shot_genes
+  datasets:
   - replogle2022_k562_gwps
   - nadig2025_jurkat
   - replogle2022_rpe1_essential
-  perturbation_modality: single_gene
-  generalization_target: mixed
-  evidence:
-  - experimental_setup
-  - split_design
-  details: PerturbQA perturbation-disjoint test genes receive exactly five training cells each, so the task is few-shot
-    rather than strictly unseen-perturbation prediction. Models are trained and evaluated separately in each cell
-    line.
-- id: individual_zero_shot_genes
-  datasets: *id001
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - experimental_setup
   - split_design
   details: Original PerturbQA perturbation-disjoint split; complete test-gene perturbations are absent from training,
     and models are trained and evaluated separately in each cell line.
-- id: combined_low_sample_genes
-  datasets:
-  - strand_perturbqa_combined
-  perturbation_modality: single_gene
-  generalization_target: mixed
-  evidence:
-  - experimental_setup
-  - split_design
-  - preprocessing
-  details: Joint K562, Jurkat, and RPE1 dataset with a 2,000-control-HVG space; each test gene contributes five
-    cells to training.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: combined_zero_shot_genes
   datasets:
   - strand_perturbqa_combined
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - experimental_setup
   - split_design
   - preprocessing
   details: Joint K562, Jurkat, and RPE1 dataset with complete held-out test-gene identities and a 2,000-control-HVG
     space.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: heldout_cell_line
   datasets:
   - strand_perturbqa_combined
-  perturbation_modality: single_gene
-  generalization_target: unseen_context
   evidence:
   - cross_cell_line_results
   details: 'Leave-one-cell-line-out transfer: train on two of K562, Jurkat, and RPE1 and evaluate the 300 most prevalent
     perturbations in the third.'
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: controls_only
 evidence:
 - id: experimental_setup
   source_type: paper
@@ -141,11 +123,37 @@ evidence:
 protocols:
 - id: mse
   contexts:
-  - individual_low_sample_genes
   - individual_zero_shot_genes
-  - combined_low_sample_genes
   - combined_zero_shot_genes
   observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id001
+      - preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
+      their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
+  predicted_representation:
     input_state:
       population: SC
       space: GEX
@@ -173,45 +181,20 @@ protocols:
     evidence: *id002
     details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
       their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id003
-      - preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id003
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id003
-    details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
-      their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - experimental_setup
     - metric_definitions
     - primary_reporting
     - preprocessing
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -234,9 +217,7 @@ protocols:
     comparison and is collapsed into the MSE family.
 - id: delta_pearson_absolute
   contexts:
-  - individual_low_sample_genes
   - individual_zero_shot_genes
-  - combined_low_sample_genes
   - combined_zero_shot_genes
   - heldout_cell_line
   observed_representation:
@@ -250,11 +231,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -266,7 +247,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
       their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
   predicted_representation:
@@ -280,12 +261,12 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id004
+      evidence: &id003
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id004
+      evidence: *id003
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -297,20 +278,23 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
+    evidence: *id003
     details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
       their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - experimental_setup
     - metric_definitions
     - primary_reporting
     - preprocessing
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -335,9 +319,7 @@ protocols:
     construction is retained here rather than hidden under the visible Pearson family.
 - id: direction_match
   contexts:
-  - individual_low_sample_genes
   - individual_zero_shot_genes
-  - combined_low_sample_genes
   - combined_zero_shot_genes
   - heldout_cell_line
   observed_representation:
@@ -351,18 +333,18 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
       their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
   predicted_representation:
@@ -376,19 +358,19 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id005
+      evidence: &id004
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id005
+      evidence: *id004
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
+    evidence: *id004
     details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
       their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
   comparison_features:
@@ -410,14 +392,17 @@ protocols:
       ranking_basis: significance
       details: intersection of observed and predicted adjusted-p-value-below-0.05 DEG sets
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - experimental_setup
     - metric_definitions
     - primary_reporting
     - preprocessing
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -456,9 +441,7 @@ protocols:
       The public paper does not specify the DE test or multiple-testing implementation.
 - id: precision_at_n
   contexts:
-  - individual_low_sample_genes
   - individual_zero_shot_genes
-  - combined_low_sample_genes
   - combined_zero_shot_genes
   observed_representation:
     input_state:
@@ -471,18 +454,133 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
+    details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
+      their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id005
+      - preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id005
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id005
+    details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
+      their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: observed and predicted genes ranked separately by absolute log-fold change
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: effect_size
+      evaluated_object: binary_calls
+      thresholds: []
+      ranking_direction: descending
+      applies_to: both
+      ranking_basis: effect_size
+      details: observed and predicted genes ranked separately by absolute log-fold change
+    target_gene_policy: unspecified
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
+    target_policy_evidence:
+    - experimental_setup
+    - metric_definitions
+    - primary_reporting
+    - preprocessing
+    target_policy_confidence: uncertain
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Precision@N
+  metric_canonical: topk_overlap
+  ranking_equivalence_family: topk-overlap
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
+      code audit.
+  evidence:
+  - experimental_setup
+  - metric_definitions
+  - primary_reporting
+  - preprocessing
+  confidence: uncertain
+  reference_details: held-out test controls from the corresponding cell line
+  details: The printed formula is |topN_true intersection topN_pred|/|topN_pred|. Because both sets have size N,
+    it is algebraically identical to the paper's Overlap@N formula. The value of N is not specified publicly, so
+    feature_k remains unset.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: effect_size
+    evaluated_object: binary_calls
+    thresholds: []
+    applies_to: both
+    ranking_details: observed and predicted genes ranked separately by absolute log-fold change
+    details: observed and predicted genes ranked separately by absolute log-fold change The printed formula is |topN_true
+      intersection topN_pred|/|topN_pred|. Because both sets have size N, it is algebraically identical to the paper's
+      Overlap@N formula. The value of N is not specified publicly, so feature_k remains unset.
+- id: overlap_at_n
+  contexts:
+  - individual_zero_shot_genes
+  - combined_zero_shot_genes
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
     details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
       their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
   predicted_representation:
@@ -527,128 +625,17 @@ protocols:
       ranking_basis: effect_size
       details: observed and predicted genes ranked separately by absolute log-fold change
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - experimental_setup
     - metric_definitions
     - primary_reporting
     - preprocessing
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
-  feature_weighting:
-    weighting: uniform
-  metric_family: differential_expression
-  metric_reported: Precision@N
-  metric_canonical: topk_overlap
-  ranking_equivalence_family: topk-overlap
-  reference_population: control
-  code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence:
-  - experimental_setup
-  - metric_definitions
-  - primary_reporting
-  - preprocessing
-  confidence: uncertain
-  reference_details: held-out test controls from the corresponding cell line
-  details: The printed formula is |topN_true intersection topN_pred|/|topN_pred|. Because both sets have size N,
-    it is algebraically identical to the paper's Overlap@N formula. The value of N is not specified publicly, so
-    feature_k remains unset.
-  de_definition:
-    method: unknown
-    reference_population: control
-    multiple_testing: unknown
-    evidence_basis: effect_size
-    evaluated_object: binary_calls
-    thresholds: []
-    applies_to: both
-    ranking_details: observed and predicted genes ranked separately by absolute log-fold change
-    details: observed and predicted genes ranked separately by absolute log-fold change The printed formula is |topN_true
-      intersection topN_pred|/|topN_pred|. Because both sets have size N, it is algebraically identical to the paper's
-      Overlap@N formula. The value of N is not specified publicly, so feature_k remains unset.
-- id: overlap_at_n
-  contexts:
-  - individual_low_sample_genes
-  - individual_zero_shot_genes
-  - combined_low_sample_genes
-  - combined_zero_shot_genes
-  observed_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: *id002
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id002
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
-    output:
-      population: DE
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id002
-    details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
-      their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id007
-      - preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id007
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
-    output:
-      population: DE
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id007
-    details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
-      their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
-  comparison_features:
-    feature_set: DEG
-    feature_ranking_basis: effect
-    details: observed and predicted genes ranked separately by absolute log-fold change
-    de_definition:
-      method: unknown
-      reference_population: control
-      multiple_testing: unknown
-      evidence_basis: effect_size
-      evaluated_object: binary_calls
-      thresholds: []
-      ranking_direction: descending
-      applies_to: both
-      ranking_basis: effect_size
-      details: observed and predicted genes ranked separately by absolute log-fold change
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-    target_policy_evidence:
-    - experimental_setup
-    - metric_definitions
-    - primary_reporting
-    - preprocessing
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -685,9 +672,7 @@ protocols:
       remains unset.
 - id: discrimination_cosine
   contexts:
-  - individual_low_sample_genes
   - individual_zero_shot_genes
-  - combined_low_sample_genes
   - combined_zero_shot_genes
   observed_representation:
     input_state:
@@ -700,11 +685,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -716,7 +701,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
       their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
   predicted_representation:
@@ -730,12 +715,12 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id008
+      evidence: &id007
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id008
+      evidence: *id007
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -747,20 +732,23 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id008
+    evidence: *id007
     details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
       their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - experimental_setup
     - metric_definitions
     - primary_reporting
     - preprocessing
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -786,9 +774,7 @@ protocols:
     direction designed to expose mode collapse.
 - id: energy_distance_pca50
   contexts:
-  - individual_low_sample_genes
   - individual_zero_shot_genes
-  - combined_low_sample_genes
   - combined_zero_shot_genes
   observed_representation:
     input_state:
@@ -801,11 +787,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: embed
       target_space: PCA
       method: 50-component PCA fitted on the training split of each dataset
@@ -813,7 +799,7 @@ protocols:
       population: SC
       space: PCA
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
       their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
   predicted_representation:
@@ -827,12 +813,12 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id009
+      evidence: &id008
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id009
+      evidence: *id008
     - operation: embed
       target_space: PCA
       method: 50-component PCA fitted on the training split of each dataset
@@ -840,20 +826,23 @@ protocols:
       population: SC
       space: PCA
     pipeline_completeness: partial
-    evidence: *id009
+    evidence: *id008
     details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
       their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - experimental_setup
     - metric_definitions
     - primary_reporting
     - preprocessing
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -875,7 +864,6 @@ protocols:
     perturbation in a training-fitted 50-PC space, followed by an equal perturbation mean.
 - id: pseudobulk_r2
   contexts:
-  - combined_low_sample_genes
   - combined_zero_shot_genes
   observed_representation:
     input_state:
@@ -888,11 +876,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -901,7 +889,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
       their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
   predicted_representation:
@@ -915,12 +903,12 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id010
+      evidence: &id009
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id010
+      evidence: *id009
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -929,20 +917,23 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id010
+    evidence: *id009
     details: Per-cell library-size normalization to 10,000 followed by log1p; individual-cell-line screens retain
       their dataset gene spaces, whereas the Combined dataset uses 2,000 control-defined HVGs
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - experimental_setup
     - metric_definitions
     - primary_reporting
     - preprocessing
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid

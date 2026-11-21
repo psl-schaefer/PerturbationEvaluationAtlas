@@ -101,8 +101,14 @@ export interface ProtocolContext {
   subset_scope: string
   subset_ids: string
   additional_subset_details: string
-  perturbation_modality: string
-  generalization_target: string
+  intervention_compositions: string
+  target_context_data: string
+  target_context_combination_component_support: string
+  dose_generalization: string
+  time_generalization: string
+  composition_reporting: string
+  split_provenance: string
+  external_training_provenance: string
   evaluation_sampling: string
   reporting_tier: string
   reporting_tier_evidence_ids: string

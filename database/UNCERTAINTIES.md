@@ -45,11 +45,11 @@ The public challenge page establishes the adipocyte CRISPR resource but does not
 
 ## Record-level uncertainty index
 
-Generated from **50 records** containing **269 flagged objects**:
+Generated from **47 records** containing **258 flagged objects**:
 
-- `confidence=uncertain`: 178
+- `confidence=uncertain`: 172
 - `status=not_publicly_documented`: 32
-- `status=unresolved`: 88
+- `status=unresolved`: 82
 
 The index intentionally excludes `pipeline_completeness: partial`. Those
 labels describe documentation coverage, not a discrete unresolved claim.
@@ -67,14 +67,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 - `reporting_pipelines[4]` — **status=not_publicly_documented** — The required score reduction could not be fully encoded.
 - `reporting_pipelines[5]` — **status=not_publicly_documented** — The paper calls this latent-space energy distance. The pinned CellFlow metric implementation uses squared Euclidean pairwise costs and therefore reduces to twice squared distance between condition means. Exact averaging across cell lines, compounds, doses, and model runs is not publicly documented in the inspected figure sources.
-
-### [cfm-gp.yaml](records/cfm-gp.yaml)
-
-- `protocols[2]` — **confidence=uncertain** — Kernel, bandwidth, estimator, subsampling, and context reduction are not specified in the evaluated passages.
-- `reporting_pipelines[0]` — **status=unresolved** — The paper reports scores by cell type/sample but does not define the exact cell-to-profile or cross-context reduction.
-- `reporting_pipelines[1]` — **status=unresolved** — The required score reduction could not be fully encoded.
-- `reporting_pipelines[2]` — **status=unresolved, confidence=uncertain** — Kernel, bandwidth, estimator, subsampling, and context reduction are not specified in the evaluated passages.
-- `reporting_pipelines[4]` — **status=unresolved** — Exact top-pathway cutoff and reduction across cell types are not stated in the evaluated passage.
 
 ### [cisTransCell.yaml](records/cisTransCell.yaml)
 
@@ -105,11 +97,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[3]` — **confidence=uncertain** — Pearson agreement of perturbation effects is explicit, while the precise effect, correlation, and reduction axes are not reported.
 - `protocols[5]` — **confidence=uncertain** — Maximum mean discrepancy compares generated and observed A549 cell populations; the evaluation kernel, estimator, and aggregation order are not reported.
 - `protocols[8]` — **confidence=uncertain** — F1 compares predicted and observed top-k interaction-associated gene sets, but K and the residual-ranking implementation are not reported.
-
-### [dcm.yaml](records/dcm.yaml)
-
-- `reporting_pipelines[0]` — **status=unresolved** — The paper gives the unbiased empirical MMD equation and RBF kernel but does not state the bandwidth or final reduction over perturbations and seeds.
-- `reporting_pipelines[1]` — **status=unresolved** — Despite the reported W2 name, the evaluation section specifies the closed-form Gaussian mean/covariance approximation, which is the Frechet distance rather than empirical optimal transport.
 
 ### [depatures.yaml](records/depatures.yaml)
 
@@ -264,13 +251,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `reporting_pipelines[1]` — **status=unresolved** — Coefficient of determination between predicted and observed mean-expression vectors on the observed-data top-100 DEG panel.
 - `reporting_pipelines[2]` — **status=unresolved** — Coefficient of determination across genes between predicted and observed per-gene standard-deviation vectors.
 - `reporting_pipelines[3]` — **status=unresolved** — Coefficient of determination between predicted and observed per-gene standard-deviation vectors on the observed-data top-100 DEG panel.
-
-### [scCVAE.yaml](records/scCVAE.yaml)
-
-- `protocols[4]` — **confidence=uncertain** — Gaussian-kernel bandwidth and estimator convention are not documented; cell batches contain 32 cells.
-- `protocols[5]` — **confidence=uncertain** — Gaussian-kernel bandwidth and estimator convention are not documented; cell batches contain 32 cells.
-- `reporting_pipelines[4]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `reporting_pipelines[5]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
 
 ### [scDCA.yaml](records/scDCA.yaml)
 

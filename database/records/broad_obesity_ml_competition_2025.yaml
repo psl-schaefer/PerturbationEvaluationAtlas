@@ -8,12 +8,13 @@ contexts:
 - id: broad_obesity_heldout_single_gene
   datasets:
   - broad_obesity_adipocyte_crispr
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - task_and_dataset
   details: Crunch 1 predicts held-out single-gene perturbations at day 14 of adipocyte differentiation; the combinatorial
     and inverse-design crunches are outside this forward-response protocol record.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 evidence:
 - id: task_and_dataset
   source_type: project_documentation
@@ -31,13 +32,21 @@ evidence:
   commit: 25d8b4e2f76f122c8fe21b82e9556308ba8d8988
   file_path: competitions/broad-obesity-1/scoring/scoring.py
   permalink: https://github.com/crunchdao/competitions/blob/25d8b4e2f76f122c8fe21b82e9556308ba8d8988/competitions/broad-obesity-1/scoring/scoring.py#L172-L230
-  excerpt: "hvg_mask = gtruth_adata.uns[\"scoring_gene_mask\"]\nperturbed_centroid = gtruth_adata.uns[\"perturbed_centroid_train\"\
-    ][hvg_mask]\nperson_values = []\nmmd_values = []\nperturbations = gtruth_adata.obs[\"gene\"].cat.categories.tolist()\n\
-    for perturbation in perturbations:\n    gtruth_mask = gtruth_adata.obs[\"gene\"] == perturbation\n    prediction_mask\
-    \ = prediction_adata.obs[\"gene\"] == perturbation\n    gtruth_X = _as_numpy_array(gtruth_adata[gtruth_mask,\
-    \ hvg_mask].X)\n    pred_X = _as_numpy_array(prediction_adata[prediction_mask, gtruth_adata[:, hvg_mask].var_names].X)\n\
-    \    person_values.append(_pearson(gtruth_X, pred_X, perturbed_centroid))\n    mmd_values.append(_mmd(gtruth_X,\
-    \ pred_X))\nperson_value = statistics.mean(person_values)\nmmd_value = statistics.mean(mmd_values)\n"
+  excerpt: |
+    hvg_mask = gtruth_adata.uns["scoring_gene_mask"]
+    perturbed_centroid = gtruth_adata.uns["perturbed_centroid_train"][hvg_mask]
+    person_values = []
+    mmd_values = []
+    perturbations = gtruth_adata.obs["gene"].cat.categories.tolist()
+    for perturbation in perturbations:
+        gtruth_mask = gtruth_adata.obs["gene"] == perturbation
+        prediction_mask = prediction_adata.obs["gene"] == perturbation
+        gtruth_X = _as_numpy_array(gtruth_adata[gtruth_mask, hvg_mask].X)
+        pred_X = _as_numpy_array(prediction_adata[prediction_mask, gtruth_adata[:, hvg_mask].var_names].X)
+        person_values.append(_pearson(gtruth_X, pred_X, perturbed_centroid))
+        mmd_values.append(_mmd(gtruth_X, pred_X))
+    person_value = statistics.mean(person_values)
+    mmd_value = statistics.mean(mmd_values)
   interpretation: Shows that the executed scorer uses its embedded scoring-gene mask and perturbed-training centroid,
     computes Pearson and MMD per perturbation, and averages both equally.
 - id: pearson_code
@@ -46,9 +55,13 @@ evidence:
   commit: 25d8b4e2f76f122c8fe21b82e9556308ba8d8988
   file_path: competitions/broad-obesity-1/scoring/scoring.py
   permalink: https://github.com/crunchdao/competitions/blob/25d8b4e2f76f122c8fe21b82e9556308ba8d8988/competitions/broad-obesity-1/scoring/scoring.py#L235-L246
-  excerpt: "ground_truth_X_target = ground_truth_X.mean(axis=0)\nprediction_X_target = prediction_X.mean(axis=0)\n\
-    return scipy.stats.pearsonr(\n    ground_truth_X_target - perturbed_centroid,\n    prediction_X_target - perturbed_centroid,\n\
-    ).statistic\n"
+  excerpt: |
+    ground_truth_X_target = ground_truth_X.mean(axis=0)
+    prediction_X_target = prediction_X.mean(axis=0)
+    return scipy.stats.pearsonr(
+        ground_truth_X_target - perturbed_centroid,
+        prediction_X_target - perturbed_centroid,
+    ).statistic
   interpretation: Defines correlation between observed and predicted perturbation centroids after subtracting the
     same training-perturbation centroid.
 - id: mmd_code
@@ -57,13 +70,20 @@ evidence:
   commit: 25d8b4e2f76f122c8fe21b82e9556308ba8d8988
   file_path: competitions/broad-obesity-1/scoring/scoring.py
   permalink: https://github.com/crunchdao/competitions/blob/25d8b4e2f76f122c8fe21b82e9556308ba8d8988/competitions/broad-obesity-1/scoring/scoring.py#L249-L308
-  excerpt: "n_samples = int(source.shape[0]) + int(target.shape[0])\ntotal = numpy.concatenate([source, target],\
-    \ axis=0)\ntotal0 = numpy.broadcast_to(numpy.expand_dims(total, axis=0), (int(total.shape[0]), int(total.shape[0]),\
-    \ int(total.shape[1])))\ntotal1 = numpy.broadcast_to(numpy.expand_dims(total, axis=1), (int(total.shape[0]),\
-    \ int(total.shape[0]), int(total.shape[1])))\nL2_distance = numpy.sum((total0 - total1)**2, axis=2)\nif fix_sigma:\n\
-    \    bandwidth = fix_sigma\nelse:\n    bandwidth = numpy.sum(L2_distance) / (n_samples**2 - n_samples)\nbandwidth\
-    \ /= kernel_mul ** (kernel_num // 2)\nbandwidth_list = [bandwidth * (kernel_mul**i) for i in range(kernel_num)]\n\
-    kernel_val = [numpy.exp(-L2_distance / bandwidth_temp) for bandwidth_temp in bandwidth_list]\nreturn sum(kernel_val)\n"
+  excerpt: |
+    n_samples = int(source.shape[0]) + int(target.shape[0])
+    total = numpy.concatenate([source, target], axis=0)
+    total0 = numpy.broadcast_to(numpy.expand_dims(total, axis=0), (int(total.shape[0]), int(total.shape[0]), int(total.shape[1])))
+    total1 = numpy.broadcast_to(numpy.expand_dims(total, axis=1), (int(total.shape[0]), int(total.shape[0]), int(total.shape[1])))
+    L2_distance = numpy.sum((total0 - total1)**2, axis=2)
+    if fix_sigma:
+        bandwidth = fix_sigma
+    else:
+        bandwidth = numpy.sum(L2_distance) / (n_samples**2 - n_samples)
+    bandwidth /= kernel_mul ** (kernel_num // 2)
+    bandwidth_list = [bandwidth * (kernel_mul**i) for i in range(kernel_num)]
+    kernel_val = [numpy.exp(-L2_distance / bandwidth_temp) for bandwidth_temp in bandwidth_list]
+    return sum(kernel_val)
   interpretation: Defines the executed multi-bandwidth RBF kernel over squared Euclidean cell distances.
 - id: mmd_estimator_code
   source_type: code
@@ -71,23 +91,15 @@ evidence:
   commit: 25d8b4e2f76f122c8fe21b82e9556308ba8d8988
   file_path: competitions/broad-obesity-1/scoring/scoring.py
   permalink: https://github.com/crunchdao/competitions/blob/25d8b4e2f76f122c8fe21b82e9556308ba8d8988/competitions/broad-obesity-1/scoring/scoring.py#L275-L285
-  excerpt: 'num_batch_element = X_batch.shape[0]
-
+  excerpt: |
+    num_batch_element = X_batch.shape[0]
     kernels = kernel_func(X_batch, Y_batch, kernel_mul, kernel_num, fix_sigma)
-
     XX = kernels[:num_batch_element, :num_batch_element]
-
     YY = kernels[num_batch_element:, num_batch_element:]
-
     XY = kernels[:num_batch_element, num_batch_element:]
-
     YX = kernels[num_batch_element:, :num_batch_element]
-
     mmd_val = numpy.sum(XX + YY - XY - YX)
-
     return mmd_val / num_batch_element ** 2
-
-    '
   interpretation: Defines the biased empirical MMD estimator over equally sized observed and predicted samples.
 - id: mmd_sampling_code
   source_type: code
@@ -95,21 +107,14 @@ evidence:
   commit: 25d8b4e2f76f122c8fe21b82e9556308ba8d8988
   file_path: competitions/broad-obesity-1/scoring/scoring.py
   permalink: https://github.com/crunchdao/competitions/blob/25d8b4e2f76f122c8fe21b82e9556308ba8d8988/competitions/broad-obesity-1/scoring/scoring.py#L287-L307
-  excerpt: 'min_sample = min(num_gtruth, num_pred)
-
+  excerpt: |
+    min_sample = min(num_gtruth, num_pred)
     return gtruth_X_tgt[0:min_sample, :], pred_X_tgt[0:min_sample, :]
-
     kernel_mul = 2.0
-
     kernel_num = 5
-
     fix_sigma = 2326
-
     gtruth_X, pred_X = balance_source_target_sample_per_perturbation(ground_truth_X, prediction_X)
-
     return _compute_mmd(gtruth_X, pred_X, kernel_mul, kernel_num, fix_sigma, _gaussian_kernel)
-
-    '
   interpretation: Defines deterministic truncation to equal observed and predicted sample sizes and the fixed five-bandwidth
     parameters.
 - id: program_l1_code
@@ -118,19 +123,13 @@ evidence:
   commit: 25d8b4e2f76f122c8fe21b82e9556308ba8d8988
   file_path: competitions/broad-obesity-1/scoring/scoring.py
   permalink: https://github.com/crunchdao/competitions/blob/25d8b4e2f76f122c8fe21b82e9556308ba8d8988/competitions/broad-obesity-1/scoring/scoring.py#L311-L344
-  excerpt: 'l1_three = abs(true_pre-pred_pre) + abs(true_adipo-pred_adipo) + abs(true_other-pred_other)
-
+  excerpt: |
+    l1_three = abs(true_pre-pred_pre) + abs(true_adipo-pred_adipo) + abs(true_other-pred_other)
     pred_lipo_adipo = prediction_lipo / (prediction_adipo + 1e-20)
-
     true_lipo_adipo = ground_truth_lipo / (ground_truth_adipo + 1e-20)
-
     l1_lipo_adipo = abs(true_lipo_adipo - pred_lipo_adipo)
-
     average_l1 = 0.75 * l1_three + 0.25 * l1_lipo_adipo
-
     l1_loss = numpy.mean(all_l1_loss_list)
-
-    '
   interpretation: Defines the exact 0.75/0.25 program loss and its equal mean over perturbations.
 protocols:
 - id: pearson_delta_perturbed_mean
@@ -186,13 +185,16 @@ protocols:
     feature_set: Other
     details: official hidden scoring_gene_mask embedded in the ground-truth AnnData
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - task_and_dataset
     - scoring_loop
     - pearson_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -259,7 +261,8 @@ protocols:
     feature_set: Other
     details: official hidden scoring_gene_mask embedded in the ground-truth AnnData
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - task_and_dataset
     - scoring_loop
@@ -267,7 +270,9 @@ protocols:
     - mmd_estimator_code
     - mmd_sampling_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -346,13 +351,16 @@ protocols:
     details: expert-curated pre-adipocyte, adipocyte, lipogenic, and other programs
     k: 4
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - task_and_dataset
     - scoring_loop
     - program_l1_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: composition

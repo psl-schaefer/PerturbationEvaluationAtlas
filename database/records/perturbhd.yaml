@@ -11,14 +11,15 @@ contexts:
   - replogle2022_rpe1_essential
   - nadig2025_hepg2
   - nadig2025_jurkat
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - dataset_design
   - split_design
   details: Three random perturbation-disjoint splits per dataset, each holding out 25% of perturbation identities.
     The overlapping K562 genome-wide screen is used only as an experimental replicate for K562 essential, not as
     another prediction task.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 evidence:
 - id: dataset_design
   source_type: paper
@@ -62,25 +63,57 @@ evidence:
   commit: 36620ca45f18fb088dd894cea5336744524dff0a
   file_path: packages/perturb-hd/src/perturb_hd/regression.py
   permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/packages/perturb-hd/src/perturb_hd/regression.py#L48-L97
-  excerpt: "    # --- Compute metrics for each group × topk × reference combination ---\n    results = defaultdict(list)\n\
-    \    for key, curr in df.groupby(pred_unit, observed=True):\n        results[pred_unit].append(key)\n      \
-    \  for k in topk_values:\n            topk_suffix = f\"_top{k}\" if k != -1 else \"\"\n            for variant_suffix\
-    \ in variant_suffixes:\n                # Column names follow the pattern: {metric}[_systema][_top{k}]\n   \
-    \             metrics = _compute_metrics(curr, k, systema=variant_suffix == \"_systema\")\n                for\
-    \ metric, value in metrics.items():\n                    results[f\"{metric}{variant_suffix}{topk_suffix}\"\
-    ].append(value)\n\n    return pd.DataFrame(results)\n\ndef _compute_metrics(group_df: pd.DataFrame, k: int,\
-    \ systema: bool = False):\n    y_hat = group_df[\"effect_pred\"]\n    y = group_df[\"effect\"]\n\n    # Subtract\
-    \ the per-gene reference baseline from both y and y_hat before\n    # computing metrics. This removes systematic\
-    \ effects shared across perts,\n    # leaving only the signal specific to each prediction.\n    if systema:\n\
-    \        ref = group_df[\"effect_ref\"]\n        y_hat = y_hat - ref\n        y = y - ref\n\n    # Restrict\
-    \ to the k genes with the largest absolute effects. For systema metrics,\n    # this filters on the reference-adjusted\
-    \ observed effect so topk reflects the\n    # most informative genes in the same space as the metrics.\n   \
-    \ if k != -1:\n        group_df = (\n            group_df.assign(abs_effect=y.abs())\n            .sort_values(\"\
-    abs_effect\", ascending=False)\n            .head(k)\n        )\n        mask = group_df.index\n        y_hat\
-    \ = y_hat.loc[mask]\n        y = y.loc[mask]\n\n    resid = y - y_hat\n    with warnings.catch_warnings():\n\
-    \        warnings.simplefilter(\"ignore\", ConstantInputWarning)\n        corr: float = pearsonr(y_hat, y)[0]\n\
-    \    if pd.isna(corr) and y_hat.nunique() == 1:\n        corr = 0\n    return {\n        \"mae\": resid.abs().mean(),\n\
-    \        \"mse\": (resid ** 2).mean(),\n        \"corr\": corr,\n    }"
+  excerpt: |2-
+        # --- Compute metrics for each group × topk × reference combination ---
+        results = defaultdict(list)
+        for key, curr in df.groupby(pred_unit, observed=True):
+            results[pred_unit].append(key)
+            for k in topk_values:
+                topk_suffix = f"_top{k}" if k != -1 else ""
+                for variant_suffix in variant_suffixes:
+                    # Column names follow the pattern: {metric}[_systema][_top{k}]
+                    metrics = _compute_metrics(curr, k, systema=variant_suffix == "_systema")
+                    for metric, value in metrics.items():
+                        results[f"{metric}{variant_suffix}{topk_suffix}"].append(value)
+
+        return pd.DataFrame(results)
+
+    def _compute_metrics(group_df: pd.DataFrame, k: int, systema: bool = False):
+        y_hat = group_df["effect_pred"]
+        y = group_df["effect"]
+
+        # Subtract the per-gene reference baseline from both y and y_hat before
+        # computing metrics. This removes systematic effects shared across perts,
+        # leaving only the signal specific to each prediction.
+        if systema:
+            ref = group_df["effect_ref"]
+            y_hat = y_hat - ref
+            y = y - ref
+
+        # Restrict to the k genes with the largest absolute effects. For systema metrics,
+        # this filters on the reference-adjusted observed effect so topk reflects the
+        # most informative genes in the same space as the metrics.
+        if k != -1:
+            group_df = (
+                group_df.assign(abs_effect=y.abs())
+                .sort_values("abs_effect", ascending=False)
+                .head(k)
+            )
+            mask = group_df.index
+            y_hat = y_hat.loc[mask]
+            y = y.loc[mask]
+
+        resid = y - y_hat
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", ConstantInputWarning)
+            corr: float = pearsonr(y_hat, y)[0]
+        if pd.isna(corr) and y_hat.nunique() == 1:
+            corr = 0
+        return {
+            "mae": resid.abs().mean(),
+            "mse": (resid ** 2).mean(),
+            "corr": corr,
+        }
   interpretation: Confirms per-perturbation MAE, MSE, and Pearson; observed absolute-effect top-100 selection; and
     Systema centering before top-100 selection.
 - id: reported_metric_selection
@@ -89,11 +122,18 @@ evidence:
   commit: 36620ca45f18fb088dd894cea5336744524dff0a
   file_path: analysis/notebooks/regression_metrics.ipynb
   permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/notebooks/regression_metrics.ipynb#L224-L255
-  excerpt: "metrics = [\"mae\", \"mae_top100\", \"mse\", \"mse_top100\", \"corr\", \"corr_top100\", \"corr_systema\"\
-    , \"corr_systema_top100\"]\nMETRIC_TITLES = {\n    \"mae\": \"MAE (↓)\",\n    \"mse\": \"MSE (↓)\",\n    \"\
-    corr\": \"Corr (↑)\",\n    \"corr_systema\": \"Corr Systema (↑)\",\n    \"mae_top100\": \"MAE\\\\n(Top 100)\
-    \ (↓)\",\n    \"mse_top100\": \"MSE\\\\n(Top 100) (↓)\",\n    \"corr_top100\": \"Corr\\\\n(Top 100) (↑)\",\n\
-    \    \"corr_systema_top100\": \"Corr Systema\\\\n(Top 100) (↑)\",\n}"
+  excerpt: |-
+    metrics = ["mae", "mae_top100", "mse", "mse_top100", "corr", "corr_top100", "corr_systema", "corr_systema_top100"]
+    METRIC_TITLES = {
+        "mae": "MAE (↓)",
+        "mse": "MSE (↓)",
+        "corr": "Corr (↑)",
+        "corr_systema": "Corr Systema (↑)",
+        "mae_top100": "MAE\\n(Top 100) (↓)",
+        "mse_top100": "MSE\\n(Top 100) (↓)",
+        "corr_top100": "Corr\\n(Top 100) (↑)",
+        "corr_systema_top100": "Corr Systema\\n(Top 100) (↑)",
+    }
   interpretation: Confirms that only Systema Pearson, not the helper's additionally computed Systema MAE/MSE columns,
     enters the reported metric panel.
 - id: regression_metric_selection_code
@@ -102,10 +142,15 @@ evidence:
   commit: 36620ca45f18fb088dd894cea5336744524dff0a
   file_path: analysis/notebooks/fig2_compare_metrics_hit_discovery.ipynb
   permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/notebooks/fig2_compare_metrics_hit_discovery.ipynb#L58-L65
-  excerpt: "REGRESSION_METRICS = [\n    \"mae\", \"mse\", \"corr\", \"corr_systema\",\n    \"mae_top100\", \"mse_top100\"\
-    , \"corr_top100\", \"corr_systema_top100\",\n]\n\nMODEL_COLORS = dict(zip(MODEL_DISPLAY_NAMES.values(), sns.color_palette(\"\
-    tab10\", len(MODEL_DISPLAY_NAMES))))\n\nMETRICS_TO_NORMALIZE = [m for m in REGRESSION_METRICS if m.startswith(\"\
-    mae\") or m.startswith(\"mse\") or m in (\"corr\", \"corr_top100\")]"
+  excerpt: |-
+    REGRESSION_METRICS = [
+        "mae", "mse", "corr", "corr_systema",
+        "mae_top100", "mse_top100", "corr_top100", "corr_systema_top100",
+    ]
+
+    MODEL_COLORS = dict(zip(MODEL_DISPLAY_NAMES.values(), sns.color_palette("tab10", len(MODEL_DISPLAY_NAMES))))
+
+    METRICS_TO_NORMALIZE = [m for m in REGRESSION_METRICS if m.startswith("mae") or m.startswith("mse") or m in ("corr", "corr_top100")]
   interpretation: Selects the eight reported regression metrics and the six non-Systema variants that undergo mean-baseline
     division.
 - id: regression_perturbation_aggregation_code
@@ -114,13 +159,26 @@ evidence:
   commit: 36620ca45f18fb088dd894cea5336744524dff0a
   file_path: analysis/notebooks/fig2_compare_metrics_hit_discovery.ipynb
   permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/notebooks/fig2_compare_metrics_hit_discovery.ipynb#L111-L129
-  excerpt: "# Load regression metrics (split_gem), average over perts then over seeds\nreg_df_split_gem = pd.read_parquet(cache_dir\
-    \ / \"analysis_data/regression_metrics/metrics-split_gem.pq\")\nreg_df_all_gem = pd.read_parquet(cache_dir /\
-    \ \"analysis_data/regression_metrics/metrics-all_gem.pq\")\n\nreg_df = pd.concat([\n    reg_df_all_gem[reg_df_all_gem[\"\
-    dataset\"] == \"replogle_k562_essential_full\"],\n    reg_df_split_gem[reg_df_split_gem[\"dataset\"] != \"replogle_k562_essential_full\"\
-    ],\n])\nreg_df = reg_df[reg_df[\"model\"].isin(MODEL_DISPLAY_NAMES)]\n\nreg_agg = (\n    reg_df\n    .drop(columns=[\"\
-    pert\", \"split_gem\"])\n    .groupby([\"dataset\", \"model\", \"seed\"])\n    .mean()\n    .reset_index()\n\
-    )\nreg_agg[\"model_name\"] = reg_agg[\"model\"].map(MODEL_DISPLAY_NAMES)\n# reg_agg"
+  excerpt: |-
+    # Load regression metrics (split_gem), average over perts then over seeds
+    reg_df_split_gem = pd.read_parquet(cache_dir / "analysis_data/regression_metrics/metrics-split_gem.pq")
+    reg_df_all_gem = pd.read_parquet(cache_dir / "analysis_data/regression_metrics/metrics-all_gem.pq")
+
+    reg_df = pd.concat([
+        reg_df_all_gem[reg_df_all_gem["dataset"] == "replogle_k562_essential_full"],
+        reg_df_split_gem[reg_df_split_gem["dataset"] != "replogle_k562_essential_full"],
+    ])
+    reg_df = reg_df[reg_df["model"].isin(MODEL_DISPLAY_NAMES)]
+
+    reg_agg = (
+        reg_df
+        .drop(columns=["pert", "split_gem"])
+        .groupby(["dataset", "model", "seed"])
+        .mean()
+        .reset_index()
+    )
+    reg_agg["model_name"] = reg_agg["model"].map(MODEL_DISPLAY_NAMES)
+    # reg_agg
   interpretation: Computes equal means over perturbation rows separately within each dataset, model, and split seed.
 - id: regression_baseline_normalization_code
   source_type: code
@@ -128,13 +186,21 @@ evidence:
   commit: 36620ca45f18fb088dd894cea5336744524dff0a
   file_path: analysis/notebooks/fig2_compare_metrics_hit_discovery.ipynb
   permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/notebooks/fig2_compare_metrics_hit_discovery.ipynb#L176-L189
-  excerpt: "# Normalize metrics within each dataset+seed by the train_mean value\nmerged_norm = merged.copy()\n\
-    for dataset in DATASETS:\n    for seed in merged_norm[\"seed\"].unique():\n        baseline = merged_norm[\n\
-    \            (merged_norm[\"dataset\"] == dataset) &\n            (merged_norm[\"seed\"] == seed) &\n      \
-    \      (merged_norm[\"model\"] == \"train_mean\")\n        ]\n        assert baseline.shape[0] == 1\n      \
-    \  for metric in METRICS_TO_NORMALIZE:\n            baseline_val = baseline[metric].values[0]\n            mask\
-    \ = (merged_norm[\"dataset\"] == dataset) & (merged_norm[\"seed\"] == seed)\n            merged_norm.loc[mask,\
-    \ metric] = merged_norm.loc[mask, metric] / baseline_val"
+  excerpt: |-
+    # Normalize metrics within each dataset+seed by the train_mean value
+    merged_norm = merged.copy()
+    for dataset in DATASETS:
+        for seed in merged_norm["seed"].unique():
+            baseline = merged_norm[
+                (merged_norm["dataset"] == dataset) &
+                (merged_norm["seed"] == seed) &
+                (merged_norm["model"] == "train_mean")
+            ]
+            assert baseline.shape[0] == 1
+            for metric in METRICS_TO_NORMALIZE:
+                baseline_val = baseline[metric].values[0]
+                mask = (merged_norm["dataset"] == dataset) & (merged_norm["seed"] == seed)
+                merged_norm.loc[mask, metric] = merged_norm.loc[mask, metric] / baseline_val
   interpretation: Divides selected metrics by the training-perturbation-mean predictor separately within every dataset
     and split seed, without clipping or a zero/sign guard.
 - id: regression_seed_aggregation_code
@@ -175,32 +241,61 @@ evidence:
   commit: 36620ca45f18fb088dd894cea5336744524dff0a
   file_path: packages/perturb-hd/src/perturb_hd/hit_discovery.py
   permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/packages/perturb-hd/src/perturb_hd/hit_discovery.py#L8-L61
-  excerpt: "def evaluate_hit_prioritization(pred: pd.DataFrame, label: pd.DataFrame, experiment_budgets: Iterable[float]):\n\
-    \    \"\"\"Evaluate hit prioritization via recall at varying experiment budgets.\n\n    Args:\n        pred:\
-    \ DataFrame with 'pert', 'pheno', and 'hit_score' columns (higher score = more likely to be a hit).\n      \
-    \  label: DataFrame with 'pert', 'pheno', and 'hit' (binary) columns.\n        experiment_budgets: Fractions\
-    \ of perts tested, e.g. [0.05, 0.1, 0.2].\n\n    Returns:\n        DataFrame with one row per (pheno, budget)\
-    \ pair and columns: pheno, target_budget,\n        budget, recall, total_perts, total_hits. budget is the realized\
-    \ fraction tested\n        (may differ from target_budget due to ceiling rounding). recall is the fraction of\n\
-    \        hits recovered at that budget, averaged over tied scores.\n    \"\"\"\n    _validate_pred_label(pred,\
-    \ label)\n    budgets_arr = np.array(experiment_budgets)\n    if not np.all((budgets_arr >= 0) & (budgets_arr\
-    \ <= 1)):\n        raise ValueError(\"experiment_budgets values must be in [0, 1]\")\n\n    df = pd.merge(label,\
-    \ pred, on=[\"pert\", \"pheno\"])\n    if df.empty:\n        raise ValueError(\"pred and label share no (pert,\
-    \ pheno) pairs\")\n    df[\"pheno\"] = df[\"pheno\"].astype(\"category\")\n\n    results = defaultdict(list)\n\
-    \n    for pheno, curr in tqdm(df.groupby(\"pheno\", observed=True)):\n        curr = curr.sort_values(\"hit_score\"\
-    , ascending=False)\n        n = len(curr)\n        total_hits = curr[\"hit\"].to_numpy(dtype=float).sum()\n\
-    \        if total_hits == 0:\n            warnings.warn(f\"Phenotype {pheno!r} has no hits; recall is undefined.\"\
-    )\n\n        # Average over tie permutations: replace each tied item's hit value with\n        # the mean hit\
-    \ rate of its tie group, giving the expected cumulative sum.\n        hit_avg = curr.groupby(\"hit_score\")[\"\
-    hit\"].transform(\"mean\").to_numpy(dtype=float)\n        recall = np.cumsum(hit_avg) / total_hits\n\n     \
-    \   # k = number of perts tested; recall[k-1] = recall after testing k items.\n        # k=0 (budget=0) is handled\
-    \ separately to avoid numpy's negative index wrap-around.\n        # ceil -> want 1% budget of 50 to be testing\
-    \ 1 item instead of zero\n        k = np.minimum(np.ceil(budgets_arr * n).astype(int), n)\n        budget_indices\
-    \ = np.clip(k - 1, 0, n - 1)\n        recall_at_budget = np.where(k > 0, recall[budget_indices], 0.0)\n\n  \
-    \      results[\"pheno\"].extend([pheno] * len(budgets_arr))\n        results[\"target_budget\"].extend(budgets_arr.tolist())\n\
-    \        results[\"budget\"].extend((k / n).tolist())\n        results[\"recall\"].extend(recall_at_budget.tolist())\n\
-    \        results[\"total_perts\"].extend([n] * len(budgets_arr))\n        results[\"total_hits\"].extend([total_hits]\
-    \ * len(budgets_arr))\n\n    results = pd.DataFrame(results)\n    return results"
+  excerpt: |-
+    def evaluate_hit_prioritization(pred: pd.DataFrame, label: pd.DataFrame, experiment_budgets: Iterable[float]):
+        """Evaluate hit prioritization via recall at varying experiment budgets.
+
+        Args:
+            pred: DataFrame with 'pert', 'pheno', and 'hit_score' columns (higher score = more likely to be a hit).
+            label: DataFrame with 'pert', 'pheno', and 'hit' (binary) columns.
+            experiment_budgets: Fractions of perts tested, e.g. [0.05, 0.1, 0.2].
+
+        Returns:
+            DataFrame with one row per (pheno, budget) pair and columns: pheno, target_budget,
+            budget, recall, total_perts, total_hits. budget is the realized fraction tested
+            (may differ from target_budget due to ceiling rounding). recall is the fraction of
+            hits recovered at that budget, averaged over tied scores.
+        """
+        _validate_pred_label(pred, label)
+        budgets_arr = np.array(experiment_budgets)
+        if not np.all((budgets_arr >= 0) & (budgets_arr <= 1)):
+            raise ValueError("experiment_budgets values must be in [0, 1]")
+
+        df = pd.merge(label, pred, on=["pert", "pheno"])
+        if df.empty:
+            raise ValueError("pred and label share no (pert, pheno) pairs")
+        df["pheno"] = df["pheno"].astype("category")
+
+        results = defaultdict(list)
+
+        for pheno, curr in tqdm(df.groupby("pheno", observed=True)):
+            curr = curr.sort_values("hit_score", ascending=False)
+            n = len(curr)
+            total_hits = curr["hit"].to_numpy(dtype=float).sum()
+            if total_hits == 0:
+                warnings.warn(f"Phenotype {pheno!r} has no hits; recall is undefined.")
+
+            # Average over tie permutations: replace each tied item's hit value with
+            # the mean hit rate of its tie group, giving the expected cumulative sum.
+            hit_avg = curr.groupby("hit_score")["hit"].transform("mean").to_numpy(dtype=float)
+            recall = np.cumsum(hit_avg) / total_hits
+
+            # k = number of perts tested; recall[k-1] = recall after testing k items.
+            # k=0 (budget=0) is handled separately to avoid numpy's negative index wrap-around.
+            # ceil -> want 1% budget of 50 to be testing 1 item instead of zero
+            k = np.minimum(np.ceil(budgets_arr * n).astype(int), n)
+            budget_indices = np.clip(k - 1, 0, n - 1)
+            recall_at_budget = np.where(k > 0, recall[budget_indices], 0.0)
+
+            results["pheno"].extend([pheno] * len(budgets_arr))
+            results["target_budget"].extend(budgets_arr.tolist())
+            results["budget"].extend((k / n).tolist())
+            results["recall"].extend(recall_at_budget.tolist())
+            results["total_perts"].extend([n] * len(budgets_arr))
+            results["total_hits"].extend([total_hits] * len(budgets_arr))
+
+        results = pd.DataFrame(results)
+        return results
   interpretation: Confirms ceiling-rounded experimental budgets and expected recall under tied prioritization scores.
 - id: hit_simulation_metric_code
   source_type: code
@@ -208,56 +303,109 @@ evidence:
   commit: 36620ca45f18fb088dd894cea5336744524dff0a
   file_path: packages/perturb-hd/src/perturb_hd/hit_discovery.py
   permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/packages/perturb-hd/src/perturb_hd/hit_discovery.py#L63-L164
-  excerpt: "def evaluate_hit_simulation(pred: pd.DataFrame, label: pd.DataFrame, target_fdrs: Iterable[float], tie_n_mc_samples:\
-    \ int = 100, seed: int = 0):\n    \"\"\"Evaluate hit simulation via recall at varying empirical FDRs, averaging\
-    \ over tie permutations. Assesses best-case performance\n    for the provided hit scores when FDR is below target_fdr\
-    \ for each trial.\n\n    Ties in hit_score are handled by averaging recall@FDR over Monte Carlo random\n   \
-    \ permutations of tied items, giving an unbiased estimate of expected performance.\n\n    Args:\n        pred:\
-    \ DataFrame with 'pert', 'pheno', and 'hit_score' columns (higher score = more likely to be a hit).\n      \
-    \  label: DataFrame with 'pert', 'pheno', and 'hit' (binary) columns.\n        target_fdrs: FDR operating points,\
-    \ e.g. [0.05, 0.1, 0.2].\n        tie_n_mc_samples: Number of random permutations of tied items to average over.\n\
-    \        seed: Random seed for reproducibility.\n\n    Returns:\n        DataFrame with one row per (pheno,\
-    \ target_fdr) pair and columns: pheno, target_fdr,\n        realized_fdr, recall, n_selected, total_perts, total_hits.\
-    \ realized_fdr is NaN\n        when no selection threshold satisfies the target FDR. Phenotypes with no hits\
-    \ are\n        skipped and absent from the result.\n    \"\"\"\n    _validate_pred_label(pred, label)\n    target_fdr_arr\
-    \ = np.array(target_fdrs)\n    if not np.all((target_fdr_arr >= 0) & (target_fdr_arr <= 1)):\n        raise\
-    \ ValueError(\"target_fdrs values must be in [0, 1]\")\n\n    if tie_n_mc_samples < 1:\n        raise ValueError(\"\
-    tie_n_mc_samples must be at least 1\")\n\n    df = pd.merge(label, pred, on=[\"pert\", \"pheno\"])\n    if df.empty:\n\
-    \        raise ValueError(\"pred and label share no (pert, pheno) pairs\")\n    df[\"pheno\"] = df[\"pheno\"\
-    ].astype(\"category\")\n\n    results = defaultdict(list)\n    rng = np.random.default_rng(seed)\n\n    for\
-    \ pheno, curr in tqdm(df.groupby(\"pheno\", observed=True)):\n        curr = curr.sort_values(\"hit_score\"\
-    , ascending=False)\n        n = len(curr)\n        hits = curr[\"hit\"].to_numpy(dtype=float)\n        total_hits\
-    \ = hits.sum()\n        if total_hits == 0:\n            warnings.warn(f\"Phenotype {pheno!r} has no hits; skipping.\"\
-    )\n            continue\n        positions = np.arange(n) + 1  # denominator for FDR, invariant across permutations\n\
-    \n        # Identify tie groups: positions sharing the same hit_score.\n        scores = curr[\"hit_score\"\
-    ].to_numpy()\n        _, inverse, counts = np.unique(scores, return_inverse=True, return_counts=True)\n    \
-    \    tie_groups = [np.where(inverse == i)[0] for i in range(len(counts)) if counts[i] > 1]\n\n        if len(tie_groups)\
-    \ == 0:\n            recall = np.cumsum(hits) / total_hits\n            # FDR = (# non-hits in top k) / k. Note\
-    \ FDR is non-monotone: a hit can\n            # cause it to drop, so we take the max recall over all positions\
-    \ satisfying\n            # the constraint rather than stopping at the first crossing.\n            fdr = np.cumsum(1\
-    \ - hits) / positions\n            fdr_mask = fdr[:, None] <= target_fdr_arr[None, :]\n            recall_values\
-    \ = np.where(fdr_mask, recall[:, None], 0).max(axis=0)\n            # Realized FDR: fdr at the best-k position\
-    \ (last valid position, since\n            # recall is non-decreasing). NaN when no position satisfies the constraint.\n\
-    \            any_valid = fdr_mask.any(axis=0)\n            last_valid_idx = n - 1 - np.argmax(fdr_mask[::-1,\
-    \ :], axis=0)\n            realized_fdr_values = np.where(any_valid, fdr[last_valid_idx], float(\"nan\"))\n\
-    \            n_selected_values = np.where(any_valid, last_valid_idx + 1, 0)\n        else:\n            recall_acc\
-    \ = np.zeros(len(target_fdr_arr))\n            realized_fdr_acc = np.zeros(len(target_fdr_arr))\n          \
-    \  n_selected_acc = np.zeros(len(target_fdr_arr))\n            valid_count = np.zeros(len(target_fdr_arr))\n\
-    \            for _ in range(tie_n_mc_samples):\n                perm_hits = hits.copy()\n                for\
-    \ idx in tie_groups:\n                    perm_hits[idx] = rng.permutation(hits[idx])\n\n                recall\
-    \ = np.cumsum(perm_hits) / total_hits\n                fdr = np.cumsum(1 - perm_hits) / positions\n\n      \
-    \          fdr_mask = fdr[:, None] <= target_fdr_arr[None, :]\n                recall_acc += np.where(fdr_mask,\
-    \ recall[:, None], 0).max(axis=0)\n\n                any_valid = fdr_mask.any(axis=0)\n                last_valid_idx\
-    \ = n - 1 - np.argmax(fdr_mask[::-1, :], axis=0)\n                realized_fdr_acc += np.where(any_valid, fdr[last_valid_idx],\
-    \ 0)\n                n_selected_acc += np.where(any_valid, last_valid_idx + 1, 0)\n                valid_count\
-    \ += any_valid.astype(float)\n\n            recall_values = recall_acc / tie_n_mc_samples\n            with\
-    \ np.errstate(invalid=\"ignore\", divide=\"ignore\"):\n                realized_fdr_values = np.where(valid_count\
-    \ > 0, realized_fdr_acc / valid_count, float(\"nan\"))\n                n_selected_values = np.where(valid_count\
-    \ > 0, n_selected_acc / valid_count, 0)\n\n        results[\"pheno\"].extend([pheno] * len(target_fdr_arr))\n\
-    \        results[\"target_fdr\"].extend(target_fdr_arr.tolist())\n        results[\"realized_fdr\"].extend(realized_fdr_values.tolist())\n\
-    \        results[\"recall\"].extend(recall_values.tolist())\n        results[\"n_selected\"].extend(n_selected_values.tolist())\n\
-    \        results[\"total_perts\"].extend([n] * len(target_fdr_arr))\n        results[\"total_hits\"].extend([total_hits]\
-    \ * len(target_fdr_arr))\n\n    results = pd.DataFrame(results)\n    return results"
+  excerpt: |-
+    def evaluate_hit_simulation(pred: pd.DataFrame, label: pd.DataFrame, target_fdrs: Iterable[float], tie_n_mc_samples: int = 100, seed: int = 0):
+        """Evaluate hit simulation via recall at varying empirical FDRs, averaging over tie permutations. Assesses best-case performance
+        for the provided hit scores when FDR is below target_fdr for each trial.
+
+        Ties in hit_score are handled by averaging recall@FDR over Monte Carlo random
+        permutations of tied items, giving an unbiased estimate of expected performance.
+
+        Args:
+            pred: DataFrame with 'pert', 'pheno', and 'hit_score' columns (higher score = more likely to be a hit).
+            label: DataFrame with 'pert', 'pheno', and 'hit' (binary) columns.
+            target_fdrs: FDR operating points, e.g. [0.05, 0.1, 0.2].
+            tie_n_mc_samples: Number of random permutations of tied items to average over.
+            seed: Random seed for reproducibility.
+
+        Returns:
+            DataFrame with one row per (pheno, target_fdr) pair and columns: pheno, target_fdr,
+            realized_fdr, recall, n_selected, total_perts, total_hits. realized_fdr is NaN
+            when no selection threshold satisfies the target FDR. Phenotypes with no hits are
+            skipped and absent from the result.
+        """
+        _validate_pred_label(pred, label)
+        target_fdr_arr = np.array(target_fdrs)
+        if not np.all((target_fdr_arr >= 0) & (target_fdr_arr <= 1)):
+            raise ValueError("target_fdrs values must be in [0, 1]")
+
+        if tie_n_mc_samples < 1:
+            raise ValueError("tie_n_mc_samples must be at least 1")
+
+        df = pd.merge(label, pred, on=["pert", "pheno"])
+        if df.empty:
+            raise ValueError("pred and label share no (pert, pheno) pairs")
+        df["pheno"] = df["pheno"].astype("category")
+
+        results = defaultdict(list)
+        rng = np.random.default_rng(seed)
+
+        for pheno, curr in tqdm(df.groupby("pheno", observed=True)):
+            curr = curr.sort_values("hit_score", ascending=False)
+            n = len(curr)
+            hits = curr["hit"].to_numpy(dtype=float)
+            total_hits = hits.sum()
+            if total_hits == 0:
+                warnings.warn(f"Phenotype {pheno!r} has no hits; skipping.")
+                continue
+            positions = np.arange(n) + 1  # denominator for FDR, invariant across permutations
+
+            # Identify tie groups: positions sharing the same hit_score.
+            scores = curr["hit_score"].to_numpy()
+            _, inverse, counts = np.unique(scores, return_inverse=True, return_counts=True)
+            tie_groups = [np.where(inverse == i)[0] for i in range(len(counts)) if counts[i] > 1]
+
+            if len(tie_groups) == 0:
+                recall = np.cumsum(hits) / total_hits
+                # FDR = (# non-hits in top k) / k. Note FDR is non-monotone: a hit can
+                # cause it to drop, so we take the max recall over all positions satisfying
+                # the constraint rather than stopping at the first crossing.
+                fdr = np.cumsum(1 - hits) / positions
+                fdr_mask = fdr[:, None] <= target_fdr_arr[None, :]
+                recall_values = np.where(fdr_mask, recall[:, None], 0).max(axis=0)
+                # Realized FDR: fdr at the best-k position (last valid position, since
+                # recall is non-decreasing). NaN when no position satisfies the constraint.
+                any_valid = fdr_mask.any(axis=0)
+                last_valid_idx = n - 1 - np.argmax(fdr_mask[::-1, :], axis=0)
+                realized_fdr_values = np.where(any_valid, fdr[last_valid_idx], float("nan"))
+                n_selected_values = np.where(any_valid, last_valid_idx + 1, 0)
+            else:
+                recall_acc = np.zeros(len(target_fdr_arr))
+                realized_fdr_acc = np.zeros(len(target_fdr_arr))
+                n_selected_acc = np.zeros(len(target_fdr_arr))
+                valid_count = np.zeros(len(target_fdr_arr))
+                for _ in range(tie_n_mc_samples):
+                    perm_hits = hits.copy()
+                    for idx in tie_groups:
+                        perm_hits[idx] = rng.permutation(hits[idx])
+
+                    recall = np.cumsum(perm_hits) / total_hits
+                    fdr = np.cumsum(1 - perm_hits) / positions
+
+                    fdr_mask = fdr[:, None] <= target_fdr_arr[None, :]
+                    recall_acc += np.where(fdr_mask, recall[:, None], 0).max(axis=0)
+
+                    any_valid = fdr_mask.any(axis=0)
+                    last_valid_idx = n - 1 - np.argmax(fdr_mask[::-1, :], axis=0)
+                    realized_fdr_acc += np.where(any_valid, fdr[last_valid_idx], 0)
+                    n_selected_acc += np.where(any_valid, last_valid_idx + 1, 0)
+                    valid_count += any_valid.astype(float)
+
+                recall_values = recall_acc / tie_n_mc_samples
+                with np.errstate(invalid="ignore", divide="ignore"):
+                    realized_fdr_values = np.where(valid_count > 0, realized_fdr_acc / valid_count, float("nan"))
+                    n_selected_values = np.where(valid_count > 0, n_selected_acc / valid_count, 0)
+
+            results["pheno"].extend([pheno] * len(target_fdr_arr))
+            results["target_fdr"].extend(target_fdr_arr.tolist())
+            results["realized_fdr"].extend(realized_fdr_values.tolist())
+            results["recall"].extend(recall_values.tolist())
+            results["n_selected"].extend(n_selected_values.tolist())
+            results["total_perts"].extend([n] * len(target_fdr_arr))
+            results["total_hits"].extend([total_hits] * len(target_fdr_arr))
+
+        results = pd.DataFrame(results)
+        return results
   interpretation: Takes maximum recall across empirical-FDR-valid cutoffs, averages over 100 random within-tie permutations
     by default, skips no-hit phenotypes, and records missing realized FDR when no cutoff satisfies the constraint.
 - id: discovery_phenotype_aggregation_code
@@ -266,17 +414,30 @@ evidence:
   commit: 36620ca45f18fb088dd894cea5336744524dff0a
   file_path: analysis/notebooks/fig1_hit_discovery.ipynb
   permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/notebooks/fig1_hit_discovery.ipynb#L87-L109
-  excerpt: "def get_prio_sumstats_at_budget(df, target_budget, dataset, split_gem, ascending):\n    curr = df\n\
-    \    curr = curr[curr[\"dataset\"] == dataset]\n    curr = curr[curr[\"split_gem\"] == split_gem]\n    curr\
-    \ = curr[curr[\"ascending\"] == ascending]\n    curr = curr[curr[\"target_budget\"] == target_budget]\n    curr\
-    \ = curr.groupby([\"model\", \"seed\"])[[\"budget\", \"recall\"]].mean()\n    curr = curr.reset_index()\n  \
-    \  curr[\"model_name\"] = curr[\"model\"].replace(MODEL_DISPLAY_NAMES)\n    curr[\"pipeline\"] = curr[\"model\"\
-    ].str.split(\"-\").str[1]\n    return curr\n\ndef get_sim_sumstats_at_fdr(df, target_fdr, dataset, split_gem,\
-    \ ascending):\n    curr = df\n    curr = curr[curr[\"dataset\"] == dataset]\n    curr = curr[curr[\"split_gem\"\
-    ] == split_gem]\n    curr = curr[curr[\"ascending\"] == ascending]\n    curr = curr[curr[\"target_fdr\"] ==\
-    \ target_fdr]\n    curr = curr.groupby([\"model\", \"seed\"])[[\"target_fdr\", \"recall\"]].mean()\n    curr\
-    \ = curr.reset_index()\n    curr[\"model_name\"] = curr[\"model\"].replace(MODEL_DISPLAY_NAMES)\n    curr[\"\
-    pipeline\"] = curr[\"model\"].str.split(\"-\").str[1]\n    return curr"
+  excerpt: |-
+    def get_prio_sumstats_at_budget(df, target_budget, dataset, split_gem, ascending):
+        curr = df
+        curr = curr[curr["dataset"] == dataset]
+        curr = curr[curr["split_gem"] == split_gem]
+        curr = curr[curr["ascending"] == ascending]
+        curr = curr[curr["target_budget"] == target_budget]
+        curr = curr.groupby(["model", "seed"])[["budget", "recall"]].mean()
+        curr = curr.reset_index()
+        curr["model_name"] = curr["model"].replace(MODEL_DISPLAY_NAMES)
+        curr["pipeline"] = curr["model"].str.split("-").str[1]
+        return curr
+
+    def get_sim_sumstats_at_fdr(df, target_fdr, dataset, split_gem, ascending):
+        curr = df
+        curr = curr[curr["dataset"] == dataset]
+        curr = curr[curr["split_gem"] == split_gem]
+        curr = curr[curr["ascending"] == ascending]
+        curr = curr[curr["target_fdr"] == target_fdr]
+        curr = curr.groupby(["model", "seed"])[["target_fdr", "recall"]].mean()
+        curr = curr.reset_index()
+        curr["model_name"] = curr["model"].replace(MODEL_DISPLAY_NAMES)
+        curr["pipeline"] = curr["model"].str.split("-").str[1]
+        return curr
   interpretation: Computes equal means across phenotype rows within each model and split seed after selecting a
     dataset and target operating point.
 - id: discovery_seed_aggregation_code
@@ -285,10 +446,14 @@ evidence:
   commit: 36620ca45f18fb088dd894cea5336744524dff0a
   file_path: analysis/notebooks/fig1_hit_discovery.ipynb
   permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/notebooks/fig1_hit_discovery.ipynb#L335-L346
-  excerpt: "def make_table(df, sumstat_fn, sumstat_kwargs):\n    rows = []\n    for dataset in DATASETS:\n     \
-    \   split_gem = dataset != \"replogle_k562_essential_full\"\n        curr = sumstat_fn(df, **sumstat_kwargs,\
-    \ dataset=dataset, split_gem=split_gem, ascending=False)\n        curr = curr[curr[\"model\"].isin(MODEL_DISPLAY_NAMES)]\n\
-    \        means = curr.groupby(\"model_name\")[\"recall\"].mean()"
+  excerpt: |-
+    def make_table(df, sumstat_fn, sumstat_kwargs):
+        rows = []
+        for dataset in DATASETS:
+            split_gem = dataset != "replogle_k562_essential_full"
+            curr = sumstat_fn(df, **sumstat_kwargs, dataset=dataset, split_gem=split_gem, ascending=False)
+            curr = curr[curr["model"].isin(MODEL_DISPLAY_NAMES)]
+            means = curr.groupby("model_name")["recall"].mean()
   interpretation: Computes an equal mean across split seeds for each model's dataset-level reported recall.
 - id: regression_input_code
   source_type: code
@@ -418,7 +583,8 @@ protocols:
     feature_set: HVG
     k: 5000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - regression_metrics
     - regression_metric_code
@@ -426,7 +592,9 @@ protocols:
     - dataset_design
     - regression_input_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -500,7 +668,8 @@ protocols:
     feature_set: HVG
     k: 5000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - regression_metrics
     - regression_metric_code
@@ -508,7 +677,9 @@ protocols:
     - dataset_design
     - regression_input_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -582,7 +753,8 @@ protocols:
     feature_set: HVG
     k: 5000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - regression_metrics
     - regression_metric_code
@@ -590,7 +762,9 @@ protocols:
     - dataset_design
     - regression_input_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -678,7 +852,8 @@ protocols:
       top_k_rule: fixed
       details: largest absolute observed control-centered effect
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - regression_metrics
     - regression_metric_code
@@ -686,7 +861,9 @@ protocols:
     - dataset_design
     - regression_input_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -774,7 +951,8 @@ protocols:
       top_k_rule: fixed
       details: largest absolute observed control-centered effect
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - regression_metrics
     - regression_metric_code
@@ -782,7 +960,9 @@ protocols:
     - dataset_design
     - regression_input_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -870,7 +1050,8 @@ protocols:
       top_k_rule: fixed
       details: largest absolute observed control-centered effect
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - regression_metrics
     - regression_metric_code
@@ -878,7 +1059,9 @@ protocols:
     - dataset_design
     - regression_input_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -972,7 +1155,8 @@ protocols:
     feature_set: HVG
     k: 5000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - regression_metrics
     - regression_metric_code
@@ -980,7 +1164,9 @@ protocols:
     - dataset_design
     - regression_input_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1088,7 +1274,8 @@ protocols:
       top_k_rule: fixed
       details: largest absolute observed pert-centered effect
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - regression_metrics
     - regression_metric_code
@@ -1096,7 +1283,9 @@ protocols:
     - dataset_design
     - regression_input_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1193,7 +1382,8 @@ protocols:
   comparison_features:
     feature_set: Curated
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - discovery_definition
     - hit_prioritization_metric_code
@@ -1203,7 +1393,9 @@ protocols:
     - hit_prediction_code
     - hit_truth_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1315,7 +1507,8 @@ protocols:
   comparison_features:
     feature_set: Curated
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - discovery_definition
     - hit_simulation_metric_code
@@ -1325,7 +1518,9 @@ protocols:
     - hit_prediction_code
     - hit_truth_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid

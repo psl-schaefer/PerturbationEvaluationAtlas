@@ -8,43 +8,51 @@ contexts:
 - id: tahoe_underrepresented_context
   datasets:
   - tahoe100m
-  perturbation_modality: single_compound
-  generalization_target: unseen_context
   evidence:
   - evaluation_design
   details: Drug-dose responses are tested in target cell lines for which 30% of perturbation conditions and all
     controls are available during training; the remaining perturbation-context pairs are held out.
+  intervention_compositions:
+  - chemical: 1
+  - chemical: 2
+  target_context_data: perturbation_responses_available
+  composition_reporting: pooled
 - id: parse_underrepresented_context
   datasets:
   - parse2024_pbmc_cytokines
-  perturbation_modality: cytokine
-  generalization_target: unseen_context
   evidence:
   - evaluation_design
   details: Cytokine responses are tested in target donors for which 30% of perturbations and all controls are available
     during training; the remaining perturbation-context pairs are held out.
+  intervention_compositions:
+  - biological: 1
+  target_context_data: perturbation_responses_available
 - id: genetic_underrepresented_context
   datasets:
   - replogle2022_k562_gwps
   - replogle_rpe1
   - nadig2025_hepg2
   - nadig2025_jurkat
-  perturbation_modality: single_gene
-  generalization_target: unseen_context
   evidence:
   - evaluation_design
   details: Genetic responses are tested in a target cell line for which 30% of perturbations and all controls are
     available during training; the remaining perturbation-context pairs are held out.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: tahoe_heldout_cell_line_similarity
   datasets:
   - tahoe100m
-  perturbation_modality: single_compound
-  generalization_target: unseen_context
   evidence:
   - drug_similarity_results
   - drug_similarity_methods
   details: Drug-concentration response fingerprints are constructed across the five held-out Tahoe-100M cell lines,
     so the analysis tests preservation of cross-cell-line perturbation relationships.
+  intervention_compositions:
+  - chemical: 1
+  - chemical: 2
+  target_context_data: controls_only
+  composition_reporting: pooled
 evidence:
 - id: evaluation_design
   source_type: paper
@@ -87,9 +95,13 @@ evidence:
   file_path: src/cell_eval/metrics/_anndata.py
   permalink: https://github.com/ArcInstitute/Cell-eval/blob/44f9009d6f3d4a4f944cba333c96ed258dd0d973/src/cell_eval/metrics/_anndata.py#L152-L164
   locator: discrimination_score, lines 152-164
-  excerpt: "real_effects = np.vstack(\n    [d.perturbation_effect(which=\"real\", abs=False) for d in data.iter_bulk_arrays(embed_key=embed_key)]\n\
-    )\npred_effects = np.vstack(\n    [d.perturbation_effect(which=\"pred\", abs=False) for d in data.iter_bulk_arrays(embed_key=embed_key)]\n\
-    )"
+  excerpt: |-
+    real_effects = np.vstack(
+        [d.perturbation_effect(which="real", abs=False) for d in data.iter_bulk_arrays(embed_key=embed_key)]
+    )
+    pred_effects = np.vstack(
+        [d.perturbation_effect(which="pred", abs=False) for d in data.iter_bulk_arrays(embed_key=embed_key)]
+    )
   interpretation: PDS compares signed control-referenced pseudobulk effects, not uncentered post-perturbation profiles
     or absolute deltas.
 - id: pds_rank_code
@@ -100,9 +112,13 @@ evidence:
   file_path: src/cell_eval/metrics/_anndata.py
   permalink: https://github.com/ArcInstitute/Cell-eval/blob/44f9009d6f3d4a4f944cba333c96ed258dd0d973/src/cell_eval/metrics/_anndata.py#L166-L196
   locator: discrimination_score, lines 166-196
-  excerpt: "distances = skm.pairwise_distances(\n    real_effects[:, include_mask], pred_effects[p_idx, include_mask].reshape(1,\
-    \ -1), metric=metric\n).flatten()\nsorted_indices = np.argsort(distances)\nrank = np.flatnonzero(sorted_indices\
-    \ == p_index)[0]\nnorm_ranks[str(p)] = 1 - rank / data.perts.size"
+  excerpt: |-
+    distances = skm.pairwise_distances(
+        real_effects[:, include_mask], pred_effects[p_idx, include_mask].reshape(1, -1), metric=metric
+    ).flatten()
+    sorted_indices = np.argsort(distances)
+    rank = np.flatnonzero(sorted_indices == p_index)[0]
+    norm_ranks[str(p)] = 1 - rank / data.perts.size
   interpretation: The implementation ranks the matching observed effect among all observed perturbation effects,
     excludes the target gene in expression space by default, and returns an inverse normalized rank per perturbation.
 - id: pearson_delta_code
@@ -113,8 +129,11 @@ evidence:
   file_path: src/cell_eval/metrics/_anndata.py
   permalink: https://github.com/ArcInstitute/Cell-eval/blob/44f9009d6f3d4a4f944cba333c96ed258dd0d973/src/cell_eval/metrics/_anndata.py#L201-L223
   locator: _generic_evaluation, lines 209-217
-  excerpt: "if use_delta:\n    x = bulk_array.perturbation_effect(which=\"pred\", abs=False)\n    y = bulk_array.perturbation_effect(which=\"\
-    real\", abs=False)\nresult = func(x, y)"
+  excerpt: |-
+    if use_delta:
+        x = bulk_array.perturbation_effect(which="pred", abs=False)
+        y = bulk_array.perturbation_effect(which="real", abs=False)
+    result = func(x, y)
   interpretation: The pinned implementation preserves signed control differences for Pearson delta, contrary to
     the absolute-value equation in the paper.
 - id: de_metrics
@@ -135,9 +154,13 @@ evidence:
   file_path: src/cell_eval/_types/_de.py
   permalink: https://github.com/ArcInstitute/Cell-eval/blob/44f9009d6f3d4a4f944cba333c96ed258dd0d973/src/cell_eval/_types/_de.py#L257-L276
   locator: DEComparison.compute_overlap, lines 257-276
-  excerpt: "case \"precision\":\n    k_eff = pred_genes.size if not k else k\n    k_eff = min(k_eff, pred_genes.size)\n\
-    real_subset = real_genes[:k_eff]\npred_subset = pred_genes[:k_eff]\noverlaps[pert] = np.intersect1d(real_subset,\
-    \ pred_subset).size / k_eff"
+  excerpt: |-
+    case "precision":
+        k_eff = pred_genes.size if not k else k
+        k_eff = min(k_eff, pred_genes.size)
+    real_subset = real_genes[:k_eff]
+    pred_subset = pred_genes[:k_eff]
+    overlaps[pert] = np.intersect1d(real_subset, pred_subset).size / k_eff
   interpretation: Released Precision@k compares equally sized prefixes of the observed and predicted significance-filtered,
     absolute-LFC-ranked lists; it is not simply predicted top-k membership in the full observed significant set
     described in the paper.
@@ -149,9 +172,11 @@ evidence:
   file_path: src/cell_eval/metrics/_de.py
   permalink: https://github.com/ArcInstitute/Cell-eval/blob/44f9009d6f3d4a4f944cba333c96ed258dd0d973/src/cell_eval/metrics/_de.py#L88-L103
   locator: DEDirectionMatch, lines 88-103
-  excerpt: "merged = data.real.filter_to_significant(fdr_threshold=self.fdr_threshold).join(\n    data.pred.data,\
-    \ on=[data.real.target_col, data.real.feature_col], how=\"inner\"\n)\ndirection_match = pl.col(data.real.log2_fold_change_col).sign()\
-    \ == pl.col(f\"{data.real.log2_fold_change_col}_pred\").sign()"
+  excerpt: |-
+    merged = data.real.filter_to_significant(fdr_threshold=self.fdr_threshold).join(
+        data.pred.data, on=[data.real.target_col, data.real.feature_col], how="inner"
+    )
+    direction_match = pl.col(data.real.log2_fold_change_col).sign() == pl.col(f"{data.real.log2_fold_change_col}_pred").sign()
   interpretation: Released direction agreement selects observed significant genes but does not require predicted
     significance, contrary to the paper's intersection-of-significant-sets formula.
 - id: de_set_code
@@ -162,9 +187,11 @@ evidence:
   file_path: src/cell_eval/_types/_de.py
   permalink: https://github.com/ArcInstitute/Cell-eval/blob/44f9009d6f3d4a4f944cba333c96ed258dd0d973/src/cell_eval/_types/_de.py#L218-L276
   locator: DEComparison.compute_overlap, lines 218-276
-  excerpt: "sort_by: DESortBy = DESortBy.ABS_LOG2_FOLD_CHANGE ... case \"overlap\": k_eff = min(k_eff, real_genes.size) ... case \"precision\": k_eff = min(k_eff, pred_genes.size) ... real_subset = real_genes[:k_eff] ... pred_subset = pred_genes[:k_eff]"
-  interpretation: Resolves the separately filtered and ranked list construction, the observed-versus-predicted
-    effective-cutoff asymmetry, the truth-sized N variant, and zero-score handling.
+  excerpt: 'sort_by: DESortBy = DESortBy.ABS_LOG2_FOLD_CHANGE ... case "overlap": k_eff = min(k_eff, real_genes.size)
+    ... case "precision": k_eff = min(k_eff, pred_genes.size) ... real_subset = real_genes[:k_eff] ... pred_subset
+    = pred_genes[:k_eff]'
+  interpretation: Resolves the separately filtered and ranked list construction, the observed-versus-predicted effective-cutoff
+    asymmetry, the truth-sized N variant, and zero-score handling.
 - id: de_lfc_code
   source_type: code
   source_url: https://github.com/ArcInstitute/Cell-eval/blob/44f9009d6f3d4a4f944cba333c96ed258dd0d973/src/cell_eval/metrics/_de.py#L109-L145
@@ -173,7 +200,8 @@ evidence:
   file_path: src/cell_eval/metrics/_de.py
   permalink: https://github.com/ArcInstitute/Cell-eval/blob/44f9009d6f3d4a4f944cba333c96ed258dd0d973/src/cell_eval/metrics/_de.py#L109-L145
   locator: DESpearmanLFC, lines 109-145
-  excerpt: "data.real.filter_to_significant(fdr_threshold=self.fdr_threshold).join(data.pred.data, how=\"left\") ... fill_null(0.0) ... pl.corr(..., method=\"spearman\")"
+  excerpt: data.real.filter_to_significant(fdr_threshold=self.fdr_threshold).join(data.pred.data, how="left") ...
+    fill_null(0.0) ... pl.corr(..., method="spearman")
   interpretation: Confirms observed-only significance gating and continuous observed/predicted LFC evaluation.
 - id: de_auc_code
   source_type: code
@@ -183,7 +211,8 @@ evidence:
   file_path: src/cell_eval/metrics/_de.py
   permalink: https://github.com/ArcInstitute/Cell-eval/blob/44f9009d6f3d4a4f944cba333c96ed258dd0d973/src/cell_eval/metrics/_de.py#L208-L269
   locator: compute_generic_auc, lines 208-269
-  excerpt: "(pl.col(real_fdr_col) < 0.05).cast(pl.Float32).alias(\"label\") ... (-pred_q.log10()).alias(\"nlp\") ... average_precision_score(labels, scores) ... roc_curve(labels, scores)"
+  excerpt: (pl.col(real_fdr_col) < 0.05).cast(pl.Float32).alias("label") ... (-pred_q.log10()).alias("nlp") ...
+    average_precision_score(labels, scores) ... roc_curve(labels, scores)
   interpretation: Confirms the label-score asymmetry, continuous evaluated evidence, and average-precision implementation.
 - id: de_count_code
   source_type: code
@@ -193,7 +222,8 @@ evidence:
   file_path: src/cell_eval/metrics/_de.py
   permalink: https://github.com/ArcInstitute/Cell-eval/blob/44f9009d6f3d4a4f944cba333c96ed258dd0d973/src/cell_eval/metrics/_de.py#L31-L75
   locator: DESpearmanSignificant, lines 31-75
-  excerpt: "data.real.filter_to_significant(...).group_by(...).len() ... data.pred.filter_to_significant(...).group_by(...).len() ... fill_null(0) ... pl.corr(pl.col(\"len\"), pl.col(\"len_pred\"), method=\"spearman\")"
+  excerpt: data.real.filter_to_significant(...).group_by(...).len() ... data.pred.filter_to_significant(...).group_by(...).len()
+    ... fill_null(0) ... pl.corr(pl.col("len"), pl.col("len_pred"), method="spearman")
   interpretation: Verifies the cross-perturbation DEG-count Spearman atomic protocol and its both-side FDR gate.
 - id: pds_aggregation
   source_type: paper
@@ -222,7 +252,9 @@ evidence:
   commit: 44f9009d6f3d4a4f944cba333c96ed258dd0d973
   file_path: src/cell_eval/_pipeline/_runner.py
   permalink: https://github.com/ArcInstitute/Cell-eval/blob/44f9009d6f3d4a4f944cba333c96ed258dd0d973/src/cell_eval/_pipeline/_runner.py#L222-L238
-  excerpt: "def get_agg_results(self) -> pl.DataFrame:\n    return self.get_results().drop(\"perturbation\").describe()"
+  excerpt: |-
+    def get_agg_results(self) -> pl.DataFrame:
+        return self.get_results().drop("perturbation").describe()
   interpretation: Cell-Eval creates one numeric score row per perturbation and then summarizes those rows with Polars
     describe; the equal-weight column mean is used for reporting and comparison.
 - id: cell_eval_mean_code
@@ -231,8 +263,13 @@ evidence:
   commit: 44f9009d6f3d4a4f944cba333c96ed258dd0d973
   file_path: src/cell_eval/_score.py
   permalink: https://github.com/ArcInstitute/Cell-eval/blob/44f9009d6f3d4a4f944cba333c96ed258dd0d973/src/cell_eval/_score.py#L13-L18
-  excerpt: "def score_agg_metrics(\n    results_user: pl.DataFrame | str,\n    results_base: pl.DataFrame | str,\n\
-    \    output: str | None = None,\n    comparison_statistic: str = \"mean\",\n) -> pl.DataFrame:"
+  excerpt: |-
+    def score_agg_metrics(
+        results_user: pl.DataFrame | str,
+        results_base: pl.DataFrame | str,
+        output: str | None = None,
+        comparison_statistic: str = "mean",
+    ) -> pl.DataFrame:
   interpretation: Cell-Eval's aggregate-score comparison selects the mean row by default.
 - id: drug_similarity_results
   source_type: paper
@@ -297,7 +334,8 @@ protocols:
     feature_set: HVG
     k: 2000
     target_gene_policy: exclude_own_target
-    target_policy_details: In genetic contexts, the current perturbation target gene is removed from the expression-space comparison before distance, set, or rank scoring; compound and cytokine contexts have no gene target.
+    target_policy_details: In genetic contexts, the current perturbation target gene is removed from the expression-space
+      comparison before distance, set, or rank scoring; compound and cytokine contexts have no gene target.
     target_policy_evidence:
     - evaluation_design
     - expression_metrics
@@ -305,7 +343,7 @@ protocols:
     - pds_effect_code
     - pds_rank_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -371,7 +409,8 @@ protocols:
     feature_set: HVG
     k: 2000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - expression_metrics
@@ -379,7 +418,9 @@ protocols:
     - cell_eval_aggregation_code
     - cell_eval_mean_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -435,12 +476,15 @@ protocols:
     feature_set: HVG
     k: 2000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - expression_metrics
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -487,12 +531,15 @@ protocols:
     feature_set: HVG
     k: 2000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - expression_metrics
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -523,7 +570,8 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   predicted_representation:
     input_state:
       population: DE
@@ -534,11 +582,13 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
-    details: Observed and predicted genes independently pass BH-adjusted p<0.05, then are ranked by decreasing absolute respective log-fold change; both prefixes use K_R = min(50, |R|).
+    details: Observed and predicted genes independently pass BH-adjusted p<0.05, then are ranked by decreasing absolute
+      respective log-fold change; both prefixes use K_R = min(50, |R|).
     k: 50
     de_definition:
       method: wilcoxon_rank_sum
@@ -556,15 +606,19 @@ protocols:
       applies_to: both
       top_k: 50
       top_k_rule: other
-      details: Adjusted p-values determine eligibility and absolute log-fold-change magnitudes determine order; the effective cutoff is K_R = min(50, |R|).
+      details: Adjusted p-values determine eligibility and absolute log-fold-change magnitudes determine order;
+        the effective cutoff is K_R = min(50, |R|).
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - de_set_code
     - evaluation_design
     - de_metrics
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -601,8 +655,10 @@ protocols:
     applies_to: both
     top_k: 50
     top_k_rule: other
-    ranking_details: Observed and predicted significant lists are independently ordered by decreasing absolute respective log-fold change.
-    details: Use |R[1:K_R] intersect P[1:K_R]| / K_R; K_R = min(50, |R|). If the defining list is empty, released Cell-Eval returns zero.
+    ranking_details: Observed and predicted significant lists are independently ordered by decreasing absolute respective
+      log-fold change.
+    details: Use |R[1:K_R] intersect P[1:K_R]| / K_R; K_R = min(50, |R|). If the defining list is empty, released
+      Cell-Eval returns zero.
 - id: de_overlap_100
   contexts:
   - tahoe_underrepresented_context
@@ -618,7 +674,8 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   predicted_representation:
     input_state:
       population: DE
@@ -629,11 +686,13 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
-    details: Observed and predicted genes independently pass BH-adjusted p<0.05, then are ranked by decreasing absolute respective log-fold change; both prefixes use K_R = min(100, |R|).
+    details: Observed and predicted genes independently pass BH-adjusted p<0.05, then are ranked by decreasing absolute
+      respective log-fold change; both prefixes use K_R = min(100, |R|).
     k: 100
     de_definition:
       method: wilcoxon_rank_sum
@@ -651,15 +710,19 @@ protocols:
       applies_to: both
       top_k: 100
       top_k_rule: other
-      details: Adjusted p-values determine eligibility and absolute log-fold-change magnitudes determine order; the effective cutoff is K_R = min(100, |R|).
+      details: Adjusted p-values determine eligibility and absolute log-fold-change magnitudes determine order;
+        the effective cutoff is K_R = min(100, |R|).
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - de_set_code
     - evaluation_design
     - de_metrics
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -696,8 +759,10 @@ protocols:
     applies_to: both
     top_k: 100
     top_k_rule: other
-    ranking_details: Observed and predicted significant lists are independently ordered by decreasing absolute respective log-fold change.
-    details: Use |R[1:K_R] intersect P[1:K_R]| / K_R; K_R = min(100, |R|). If the defining list is empty, released Cell-Eval returns zero.
+    ranking_details: Observed and predicted significant lists are independently ordered by decreasing absolute respective
+      log-fold change.
+    details: Use |R[1:K_R] intersect P[1:K_R]| / K_R; K_R = min(100, |R|). If the defining list is empty, released
+      Cell-Eval returns zero.
 - id: de_overlap_200
   contexts:
   - tahoe_underrepresented_context
@@ -713,7 +778,8 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   predicted_representation:
     input_state:
       population: DE
@@ -724,11 +790,13 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
-    details: Observed and predicted genes independently pass BH-adjusted p<0.05, then are ranked by decreasing absolute respective log-fold change; both prefixes use K_R = min(200, |R|).
+    details: Observed and predicted genes independently pass BH-adjusted p<0.05, then are ranked by decreasing absolute
+      respective log-fold change; both prefixes use K_R = min(200, |R|).
     k: 200
     de_definition:
       method: wilcoxon_rank_sum
@@ -746,15 +814,19 @@ protocols:
       applies_to: both
       top_k: 200
       top_k_rule: other
-      details: Adjusted p-values determine eligibility and absolute log-fold-change magnitudes determine order; the effective cutoff is K_R = min(200, |R|).
+      details: Adjusted p-values determine eligibility and absolute log-fold-change magnitudes determine order;
+        the effective cutoff is K_R = min(200, |R|).
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - de_set_code
     - evaluation_design
     - de_metrics
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -791,8 +863,10 @@ protocols:
     applies_to: both
     top_k: 200
     top_k_rule: other
-    ranking_details: Observed and predicted significant lists are independently ordered by decreasing absolute respective log-fold change.
-    details: Use |R[1:K_R] intersect P[1:K_R]| / K_R; K_R = min(200, |R|). If the defining list is empty, released Cell-Eval returns zero.
+    ranking_details: Observed and predicted significant lists are independently ordered by decreasing absolute respective
+      log-fold change.
+    details: Use |R[1:K_R] intersect P[1:K_R]| / K_R; K_R = min(200, |R|). If the defining list is empty, released
+      Cell-Eval returns zero.
 - id: de_precision_50
   contexts:
   - tahoe_underrepresented_context
@@ -808,7 +882,8 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   predicted_representation:
     input_state:
       population: DE
@@ -819,11 +894,13 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
-    details: Observed and predicted genes independently pass BH-adjusted p<0.05, then are ranked by decreasing absolute respective log-fold change; both prefixes use K_P = min(50, |P|).
+    details: Observed and predicted genes independently pass BH-adjusted p<0.05, then are ranked by decreasing absolute
+      respective log-fold change; both prefixes use K_P = min(50, |P|).
     k: 50
     de_definition:
       method: wilcoxon_rank_sum
@@ -841,16 +918,20 @@ protocols:
       applies_to: both
       top_k: 50
       top_k_rule: other
-      details: Adjusted p-values determine eligibility and absolute log-fold-change magnitudes determine order; the effective cutoff is K_P = min(50, |P|).
+      details: Adjusted p-values determine eligibility and absolute log-fold-change magnitudes determine order;
+        the effective cutoff is K_P = min(50, |P|).
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - de_set_code
     - evaluation_design
     - de_metrics
     - de_precision_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -891,8 +972,10 @@ protocols:
     applies_to: both
     top_k: 50
     top_k_rule: other
-    ranking_details: Observed and predicted significant lists are independently ordered by decreasing absolute respective log-fold change.
-    details: Use |R[1:K_P] intersect P[1:K_P]| / K_P; K_P = min(50, |P|). If the defining list is empty, released Cell-Eval returns zero.
+    ranking_details: Observed and predicted significant lists are independently ordered by decreasing absolute respective
+      log-fold change.
+    details: Use |R[1:K_P] intersect P[1:K_P]| / K_P; K_P = min(50, |P|). If the defining list is empty, released
+      Cell-Eval returns zero.
 - id: de_precision_100
   contexts:
   - tahoe_underrepresented_context
@@ -908,7 +991,8 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   predicted_representation:
     input_state:
       population: DE
@@ -919,11 +1003,13 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
-    details: Observed and predicted genes independently pass BH-adjusted p<0.05, then are ranked by decreasing absolute respective log-fold change; both prefixes use K_P = min(100, |P|).
+    details: Observed and predicted genes independently pass BH-adjusted p<0.05, then are ranked by decreasing absolute
+      respective log-fold change; both prefixes use K_P = min(100, |P|).
     k: 100
     de_definition:
       method: wilcoxon_rank_sum
@@ -941,16 +1027,20 @@ protocols:
       applies_to: both
       top_k: 100
       top_k_rule: other
-      details: Adjusted p-values determine eligibility and absolute log-fold-change magnitudes determine order; the effective cutoff is K_P = min(100, |P|).
+      details: Adjusted p-values determine eligibility and absolute log-fold-change magnitudes determine order;
+        the effective cutoff is K_P = min(100, |P|).
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - de_set_code
     - evaluation_design
     - de_metrics
     - de_precision_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -991,8 +1081,10 @@ protocols:
     applies_to: both
     top_k: 100
     top_k_rule: other
-    ranking_details: Observed and predicted significant lists are independently ordered by decreasing absolute respective log-fold change.
-    details: Use |R[1:K_P] intersect P[1:K_P]| / K_P; K_P = min(100, |P|). If the defining list is empty, released Cell-Eval returns zero.
+    ranking_details: Observed and predicted significant lists are independently ordered by decreasing absolute respective
+      log-fold change.
+    details: Use |R[1:K_P] intersect P[1:K_P]| / K_P; K_P = min(100, |P|). If the defining list is empty, released
+      Cell-Eval returns zero.
 - id: de_precision_200
   contexts:
   - tahoe_underrepresented_context
@@ -1008,7 +1100,8 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   predicted_representation:
     input_state:
       population: DE
@@ -1019,11 +1112,13 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
-    details: Observed and predicted genes independently pass BH-adjusted p<0.05, then are ranked by decreasing absolute respective log-fold change; both prefixes use K_P = min(200, |P|).
+    details: Observed and predicted genes independently pass BH-adjusted p<0.05, then are ranked by decreasing absolute
+      respective log-fold change; both prefixes use K_P = min(200, |P|).
     k: 200
     de_definition:
       method: wilcoxon_rank_sum
@@ -1041,16 +1136,20 @@ protocols:
       applies_to: both
       top_k: 200
       top_k_rule: other
-      details: Adjusted p-values determine eligibility and absolute log-fold-change magnitudes determine order; the effective cutoff is K_P = min(200, |P|).
+      details: Adjusted p-values determine eligibility and absolute log-fold-change magnitudes determine order;
+        the effective cutoff is K_P = min(200, |P|).
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - de_set_code
     - evaluation_design
     - de_metrics
     - de_precision_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1091,8 +1190,10 @@ protocols:
     applies_to: both
     top_k: 200
     top_k_rule: other
-    ranking_details: Observed and predicted significant lists are independently ordered by decreasing absolute respective log-fold change.
-    details: Use |R[1:K_P] intersect P[1:K_P]| / K_P; K_P = min(200, |P|). If the defining list is empty, released Cell-Eval returns zero.
+    ranking_details: Observed and predicted significant lists are independently ordered by decreasing absolute respective
+      log-fold change.
+    details: Use |R[1:K_P] intersect P[1:K_P]| / K_P; K_P = min(200, |P|). If the defining list is empty, released
+      Cell-Eval returns zero.
 - id: de_overlap_n
   contexts:
   - tahoe_underrepresented_context
@@ -1108,7 +1209,8 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   predicted_representation:
     input_state:
       population: DE
@@ -1119,11 +1221,13 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
-    details: Observed and predicted genes independently pass BH-adjusted p<0.05, then are ranked by decreasing absolute respective log-fold change; both prefixes use K_N = |R|, the observed significant-list size.
+    details: Observed and predicted genes independently pass BH-adjusted p<0.05, then are ranked by decreasing absolute
+      respective log-fold change; both prefixes use K_N = |R|, the observed significant-list size.
     de_definition:
       method: wilcoxon_rank_sum
       reference_population: control
@@ -1139,15 +1243,19 @@ protocols:
       ranking_direction: descending
       applies_to: both
       top_k_rule: other
-      details: Adjusted p-values determine eligibility and absolute log-fold-change magnitudes determine order; the effective cutoff is K_N = |R|, the observed significant-list size.
+      details: Adjusted p-values determine eligibility and absolute log-fold-change magnitudes determine order;
+        the effective cutoff is K_N = |R|, the observed significant-list size.
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - de_set_code
     - evaluation_design
     - de_metrics
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1184,8 +1292,10 @@ protocols:
     ranking_direction: descending
     applies_to: both
     top_k_rule: other
-    ranking_details: Observed and predicted significant lists are independently ordered by decreasing absolute respective log-fold change.
-    details: Use |R[1:K_N] intersect P[1:K_N]| / K_N; K_N = |R|, the observed significant-list size. If the defining list is empty, released Cell-Eval returns zero.
+    ranking_details: Observed and predicted significant lists are independently ordered by decreasing absolute respective
+      log-fold change.
+    details: Use |R[1:K_N] intersect P[1:K_N]| / K_N; K_N = |R|, the observed significant-list size. If the defining
+      list is empty, released Cell-Eval returns zero.
 - id: de_direction
   contexts:
   - tahoe_underrepresented_context
@@ -1201,7 +1311,8 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   predicted_representation:
     input_state:
       population: DE
@@ -1212,7 +1323,8 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1231,13 +1343,16 @@ protocols:
       applies_to: observed
       details: Wilcoxon rank-sum p-values are BH-adjusted; adjusted p<0.05 defines eligibility.
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - de_metrics
     - de_direction_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1272,7 +1387,8 @@ protocols:
       value: 0.05
     threshold_combination: all
     applies_to: observed
-    details: Observed BH-adjusted p<0.05 selects genes; released Cell-Eval compares observed and predicted LFC signs without requiring predicted significance, diverging from the paper formula.
+    details: Observed BH-adjusted p<0.05 selects genes; released Cell-Eval compares observed and predicted LFC signs
+      without requiring predicted significance, diverging from the paper formula.
 - id: de_lfc_spearman
   contexts:
   - tahoe_underrepresented_context
@@ -1288,7 +1404,8 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   predicted_representation:
     input_state:
       population: DE
@@ -1299,7 +1416,8 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1318,13 +1436,16 @@ protocols:
       applies_to: observed
       details: Wilcoxon rank-sum p-values are BH-adjusted; adjusted p<0.05 defines eligibility.
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - de_lfc_code
     - evaluation_design
     - de_metrics
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1359,7 +1480,8 @@ protocols:
     threshold_combination: all
     ranking_basis: effect_size
     applies_to: observed
-    details: Observed BH-adjusted p<0.05 selects genes; observed and predicted log-fold changes are correlated, predicted significance is not required, and missing predicted LFCs are filled with zero.
+    details: Observed BH-adjusted p<0.05 selects genes; observed and predicted log-fold changes are correlated,
+      predicted significance is not required, and missing predicted LFCs are filled with zero.
 - id: de_roc_auc
   contexts:
   - tahoe_underrepresented_context
@@ -1375,7 +1497,8 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   predicted_representation:
     input_state:
       population: DE
@@ -1386,18 +1509,22 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   comparison_features:
     feature_set: HVG
     k: 2000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - de_auc_code
     - evaluation_design
     - de_metrics
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1432,7 +1559,8 @@ protocols:
     ranking_basis: adjusted_p_value
     ranking_direction: ascending
     applies_to: both
-    details: Observed BH-adjusted p<0.05 supplies binary labels across all 2,000 HVGs; predicted adjusted p-values remain continuous and are scored as -log10(FDR), with missing predicted FDR set to 1.
+    details: Observed BH-adjusted p<0.05 supplies binary labels across all 2,000 HVGs; predicted adjusted p-values
+      remain continuous and are scored as -log10(FDR), with missing predicted FDR set to 1.
 - id: de_pr_auc
   contexts:
   - tahoe_underrepresented_context
@@ -1448,7 +1576,8 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   predicted_representation:
     input_state:
       population: DE
@@ -1459,18 +1588,22 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   comparison_features:
     feature_set: HVG
     k: 2000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - de_auc_code
     - evaluation_design
     - de_metrics
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1507,7 +1640,8 @@ protocols:
     ranking_basis: adjusted_p_value
     ranking_direction: ascending
     applies_to: both
-    details: Observed BH-adjusted p<0.05 supplies binary labels across all 2,000 HVGs; predicted adjusted p-values remain continuous and are scored as -log10(FDR), with missing predicted FDR set to 1.
+    details: Observed BH-adjusted p<0.05 supplies binary labels across all 2,000 HVGs; predicted adjusted p-values
+      remain continuous and are scored as -log10(FDR), with missing predicted FDR set to 1.
 - id: deg_count_spearman
   contexts:
   - tahoe_underrepresented_context
@@ -1523,7 +1657,8 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   predicted_representation:
     input_state:
       population: DE
@@ -1534,7 +1669,8 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
+      is applied. The Wilcoxon/BH construction used upstream is encoded below.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1553,13 +1689,16 @@ protocols:
       applies_to: both
       details: Wilcoxon rank-sum p-values are BH-adjusted; adjusted p<0.05 defines eligibility.
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - de_count_code
     - evaluation_design
     - de_metrics
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1598,7 +1737,8 @@ protocols:
       value: 0.05
     threshold_combination: all
     applies_to: both
-    details: Observed and predicted BH-adjusted p<0.05 calls are separately counted per perturbation; one Spearman correlation compares the count vectors across perturbations, with missing predicted counts filled with zero.
+    details: Observed and predicted BH-adjusted p<0.05 calls are separately counted per perturbation; one Spearman
+      correlation compares the count vectors across perturbations, with missing predicted counts filled with zero.
 - id: drug_similarity_ari_k5
   contexts:
   - tahoe_heldout_cell_line_similarity
@@ -1637,7 +1777,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid

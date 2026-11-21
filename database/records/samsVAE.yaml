@@ -5,25 +5,19 @@ paper:
   record_type: paper
 coverage: primary_real_data_response_metric_panel
 contexts:
-- id: replogle_filtered_held_out_cells
-  datasets:
-  - replogle_filtered
-  perturbation_modality: single_gene
-  generalization_target: mixed
-  evidence:
-  - replogle_design
-  details: Random train-validation-test cell splits evaluate held-out cells from perturbation conditions already
-    represented in training; this is distribution generalization within seen interventions, not unseen-perturbation
-    prediction.
 - id: norman_unseen_combinations
   datasets:
   - norman2019
-  perturbation_modality: gene_combination
-  generalization_target: unseen_combination
   evidence:
   - norman_design
   details: Models train on all single guides and varying fractions of combinations; the final 25% of combinations
     are held out in each of five random splits.
+  intervention_compositions:
+  - genetic: 2
+  target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 2
 evidence:
 - id: metric_definitions
   source_type: paper
@@ -68,7 +62,14 @@ evidence:
   file_path: eval.py
   permalink: https://github.com/insitro/sams-vae/blob/10d781c9595b38e434f00b5670c1deb15ffaf632/eval.py#L65-L130
   locator: evaluate_checkpoint and get_ate_metrics, lines 65-130
-  excerpt: "test_iwelbo_df = predictor.compute_predictive_iwelbo(loaders=test_loader, n_particles=100)\ntest_iwelbo = test_iwelbo_df[\"IWELBO\"].mean()\nmetrics[\"test/IWELBO\"] = test_iwelbo\ndata_ate, model_ate = align_adatas(data_ate, model_ate)\nx = data_ate.X.flatten()\ny = model_ate.X.flatten()\nmetrics[\"ATE_pearsonr\"] = pearsonr(x, y)[0]"
+  excerpt: |-
+    test_iwelbo_df = predictor.compute_predictive_iwelbo(loaders=test_loader, n_particles=100)
+    test_iwelbo = test_iwelbo_df["IWELBO"].mean()
+    metrics["test/IWELBO"] = test_iwelbo
+    data_ate, model_ate = align_adatas(data_ate, model_ate)
+    x = data_ate.X.flatten()
+    y = model_ate.X.flatten()
+    metrics["ATE_pearsonr"] = pearsonr(x, y)[0]
   interpretation: The exact evaluator averages 100-particle IWELBO over the complete test-cell loader and computes
     one ATE Pearson correlation after flattening aligned perturbation-by-gene observed and model-effect matrices.
 - id: relative_iwelbo_implementation_code
@@ -79,67 +80,15 @@ evidence:
   file_path: paper/experiments/norman_ood/figures.ipynb
   permalink: https://github.com/insitro/sams-vae/blob/10d781c9595b38e434f00b5670c1deb15ffaf632/paper/experiments/norman_ood/figures.ipynb#L943-L1000
   locator: Norman OOD relative-IWELBO table, lines 943-1000
-  excerpt: "df = df[[\"split_seed\", \"n_layers\", \"val/IWELBO\", \"test/IWELBO\"]]\nresults = results.merge(baseline_df, on=[\"split_seed\", \"n_layers\"])\nresults[\"test/IWELBO_relative\"] = results[\"test/IWELBO\"] - results[\"test/IWELBO_baseline\"]\naggregated_results = curr.groupby([\"encode_unique\", \"mean_field_encoder\", \"model\", \"guide\", \"n_layers\", \"frac_combinations_train\", \"mask_prior_prob\", \"mask_beta_concentration_2\", \"n_latent\"], dropna=False)[[\"val/IWELBO\", \"val/IWELBO_relative\", \"test/IWELBO\", \"test/IWELBO_relative\", \"ATE_pearsonr-test\", \"ATE_pearsonr_top20-test\"]].agg([\"mean\", \"std\", \"count\"])"
+  excerpt: |-
+    df = df[["split_seed", "n_layers", "val/IWELBO", "test/IWELBO"]]
+    results = results.merge(baseline_df, on=["split_seed", "n_layers"])
+    results["test/IWELBO_relative"] = results["test/IWELBO"] - results["test/IWELBO_baseline"]
+    aggregated_results = curr.groupby(["encode_unique", "mean_field_encoder", "model", "guide", "n_layers", "frac_combinations_train", "mask_prior_prob", "mask_beta_concentration_2", "n_latent"], dropna=False)[["val/IWELBO", "val/IWELBO_relative", "test/IWELBO", "test/IWELBO_relative", "ATE_pearsonr-test", "ATE_pearsonr_top20-test"]].agg(["mean", "std", "count"])
   interpretation: Relative IWELBO is same-split subtraction from the zero-training-combination SAMS-VAE baseline,
     followed by grouped mean, standard deviation, and count across random split seeds; the ATE metrics are reduced
     in the same table.
 protocols:
-- id: iwelbo_replogle
-  contexts:
-  - replogle_filtered_held_out_cells
-  observed_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: unknown
-    steps: []
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: partial
-    details: The Replogle experiment uses a strong-effect processed subset of the K562 genome-wide screen with 1,187
-      retained genes; Norman preprocessing is inherited from the published dataset pipeline.
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: unknown
-    steps: []
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: partial
-    details: The Replogle experiment uses a strong-effect processed subset of the K562 genome-wide screen with 1,187
-      retained genes; Norman preprocessing is inherited from the published dataset pipeline.
-  comparison_features:
-    feature_set: All
-    k: 1187
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-    target_policy_evidence:
-    - metric_definitions
-    - replogle_design
-    - evaluation_implementation_code
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
-  feature_weighting:
-    weighting: uniform
-  metric_family: joint_distribution
-  metric_reported: Test IWELBO
-  metric_canonical: importance_weighted_elbo
-  ranking_equivalence_family: log-likelihood
-  reference_population: none
-  code_review:
-    outcome: code_evidence_linked
-    evidence: [evaluation_implementation_code]
-  evidence:
-  - metric_definitions
-  - replogle_design
-  - evaluation_implementation_code
-  confidence: code_backed
-  cross_perturbation_group: pooled_response
-  details: One IWELBO is averaged over the complete held-out-cell loader, which contains cells from several
-    perturbations; it is not a scalar computed independently for each perturbation.
 - id: relative_iwelbo_norman
   contexts:
   - norman_unseen_combinations
@@ -170,14 +119,17 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_definitions
     - norman_design
     - evaluation_implementation_code
     - relative_iwelbo_implementation_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -187,8 +139,10 @@ protocols:
   reference_population: none
   code_review:
     outcome: code_evidence_linked
-    evidence: [evaluation_implementation_code, relative_iwelbo_implementation_code]
-  evidence: &id001
+    evidence:
+    - evaluation_implementation_code
+    - relative_iwelbo_implementation_code
+  evidence:
   - metric_definitions
   - norman_design
   - evaluation_implementation_code
@@ -199,7 +153,6 @@ protocols:
     the zero-training-combination SAMS-VAE result from the same split before reducing across split seeds.
 - id: ate_pearson
   contexts:
-  - replogle_filtered_held_out_cells
   - norman_unseen_combinations
   observed_representation:
     input_state:
@@ -228,7 +181,8 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_definitions
     - replogle_design
@@ -236,7 +190,9 @@ protocols:
     - evaluation_implementation_code
     - relative_iwelbo_implementation_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -246,8 +202,9 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [evaluation_implementation_code]
-  evidence: &id002
+    evidence:
+    - evaluation_implementation_code
+  evidence:
   - metric_definitions
   - replogle_design
   - norman_design
@@ -276,13 +233,16 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: baseline_normalization
-    reference_scope: [dataset, other]
+    reference_scope:
+    - dataset
+    - other
     negative_reference: other
     formula: other
     orientation: higher_is_better
     clipping: none
     invalid_case_handling: not_applicable
-    evidence: [relative_iwelbo_implementation_code]
+    evidence:
+    - relative_iwelbo_implementation_code
     confidence: code_backed
     details: Within each split seed and network depth, subtract the IWELBO of SAMS-VAE correlated trained with zero
       combinations from the evaluated model's test IWELBO.
@@ -290,11 +250,15 @@ reporting_pipelines:
     unit: other
     function: mean
     weight_source: uniform
-    evidence: [relative_iwelbo_implementation_code]
+    evidence:
+    - relative_iwelbo_implementation_code
     confidence: code_backed
     details: Arithmetic mean across the five random combination splits; the notebook also reports standard deviation
       and count. `other` is used because the repeated unit is a random data split, not merely model initialization.
-  evidence: [metric_definitions, norman_design, relative_iwelbo_implementation_code]
+  evidence:
+  - metric_definitions
+  - norman_design
+  - relative_iwelbo_implementation_code
   confidence: code_backed
   details: Same-split baseline subtraction followed by mean across five random held-out-combination splits.
 - id: ate_pearson__reported
@@ -307,11 +271,16 @@ reporting_pipelines:
     unit: other
     function: mean
     weight_source: uniform
-    evidence: [relative_iwelbo_implementation_code]
+    evidence:
+    - relative_iwelbo_implementation_code
     confidence: code_backed
     details: Arithmetic mean of the panel-global ATE Pearson over random split seeds; standard deviation and count
       are reported alongside it.
-  evidence: [metric_definitions, replogle_design, norman_design, evaluation_implementation_code,
-    relative_iwelbo_implementation_code]
+  evidence:
+  - metric_definitions
+  - replogle_design
+  - norman_design
+  - evaluation_implementation_code
+  - relative_iwelbo_implementation_code
   confidence: code_backed
   details: The per-split atomic score is a single Pearson correlation over the flattened perturbation-by-gene panel.

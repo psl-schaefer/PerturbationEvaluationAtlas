@@ -397,26 +397,60 @@ export function bandValueDescription(field: keyof WideProtocol, value: string): 
   return 'Readable matrix display bin.'
 }
 
+export function interventionCompositionKeys(context: ProtocolContext): string[] {
+  try {
+    const parsed = JSON.parse(context.intervention_compositions) as Array<Record<string, number>>
+    return parsed.map((composition) => Object.entries(composition)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([kind, count]) => `${kind}:${count}`)
+      .join('+'))
+  } catch {
+    return []
+  }
+}
+
+export function interventionLabel(key: string): string {
+  const components = Object.fromEntries(key.split('+').map((item) => {
+    const [kind, count] = item.split(':')
+    return [kind, Number(count)]
+  }))
+  const entries = Object.entries(components)
+  if (entries.length > 1) return entries.map(([kind, count]) => `${count} ${kind}`).join(' + ')
+  const [kind, count] = entries[0] ?? ['intervention', 1]
+  if (kind === 'genetic') return count === 1 ? 'Single-gene perturbation' : count === 2 ? 'Two-gene perturbation' : `${count}-gene perturbation`
+  if (kind === 'chemical') return count === 1 ? 'Single compound' : count === 2 ? 'Two-compound combination' : `${count}-compound combination`
+  if (kind === 'biological') return count === 1 ? 'Biological perturbation' : `${count}-component biological perturbation`
+  return formatToken(key)
+}
+
+export function targetContextDataLabel(value: string): string {
+  if (value === 'no_target_context_data') return 'No target-context data'
+  if (value === 'controls_only') return 'Controls only (zero-shot)'
+  if (value === 'perturbation_responses_available') return 'Perturbation responses available (few-shot)'
+  return formatToken(value)
+}
+
+export function contextHasIntervention(context: ProtocolContext, key: string): boolean {
+  return interventionCompositionKeys(context).includes(key)
+}
+
 export function taskKey(context: ProtocolContext): string {
-  return `${context.perturbation_modality}::${context.generalization_target}`
+  return `${interventionCompositionKeys(context).join('|')}::${context.target_context_data}`
 }
 
 export function taskLabel(key: string): string {
-  const [modality, target] = key.split('::')
-  if (modality === 'single_gene' && target === 'unseen_perturbation') return 'Unseen single-gene'
-  if (modality === 'gene_combination' && target === 'unseen_combination') return 'Unseen gene combination'
-  if (modality === 'small_molecule' && target === 'unseen_perturbation') return 'Unseen small molecule'
-  if (target === 'unseen_context') return `${formatToken(modality)} · unseen context`
-  return `${formatToken(modality)} · ${formatToken(target)}`
+  const [compositions, target] = key.split('::')
+  return `${compositions.split('|').map(interventionLabel).join(' / ')} · ${targetContextDataLabel(target)}`
 }
 
 export function eligibleDatasets(
   datasets: Dataset[], contexts: ProtocolContext[], protocolsById: Map<string, Protocol>,
-  minimumPapers = MIN_DATASET_PAPERS,
+  minimumPapers = MIN_DATASET_PAPERS, intervention = '',
 ): Dataset[] {
   const papersByDataset = new Map<string, Set<string>>()
   for (const context of contexts) {
     if (!protocolsById.get(context.protocol_id)?.matrix_column) continue
+    if (intervention && !contextHasIntervention(context, intervention)) continue
     const papers = papersByDataset.get(context.dataset) ?? new Set<string>()
     papers.add(context.paper)
     papersByDataset.set(context.dataset, papers)
@@ -424,6 +458,43 @@ export function eligibleDatasets(
   return datasets.filter((dataset) =>
     (papersByDataset.get(dataset.id)?.size ?? 0) >= minimumPapers,
   )
+}
+
+export function eligibleDatasetsForInterventions(
+  datasets: Dataset[], contexts: ProtocolContext[], protocolsById: Map<string, Protocol>,
+  interventions: Set<string>, minimumPapers = 1,
+): Dataset[] {
+  if (interventions.size === 0) return []
+  const papersByDataset = new Map<string, Set<string>>()
+  for (const context of contexts) {
+    if (!protocolsById.get(context.protocol_id)?.matrix_column) continue
+    if (![...interventions].some((value) => contextHasIntervention(context, value))) continue
+    const papers = papersByDataset.get(context.dataset) ?? new Set<string>()
+    papers.add(context.paper)
+    papersByDataset.set(context.dataset, papers)
+  }
+  return datasets.filter((dataset) =>
+    (papersByDataset.get(dataset.id)?.size ?? 0) >= minimumPapers,
+  )
+}
+
+export function availableInterventionKeys(
+  contexts: ProtocolContext[], protocolsById: Map<string, Protocol>,
+): string[] {
+  const papersByIntervention = new Map<string, Set<string>>()
+  for (const context of contexts) {
+    if (!protocolsById.get(context.protocol_id)?.matrix_column) continue
+    for (const key of interventionCompositionKeys(context)) {
+      const papers = papersByIntervention.get(key) ?? new Set<string>()
+      papers.add(context.paper)
+      papersByIntervention.set(key, papers)
+    }
+  }
+  return [...papersByIntervention]
+    .sort(([leftKey, leftPapers], [rightKey, rightPapers]) =>
+      rightPapers.size - leftPapers.size || interventionLabel(leftKey).localeCompare(interventionLabel(rightKey)),
+    )
+    .map(([key]) => key)
 }
 
 export function availableTaskKeys(

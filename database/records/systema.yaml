@@ -18,20 +18,25 @@ contexts:
   dataset_selections:
     frangieh2020_melanoma_perturb_citeseq:
       subset_scope: selected
-      subset_ids: [control, ifng, coculture]
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
+      subset_ids:
+      - control
+      - ifng
+      - coculture
   evidence:
   - standard_metrics
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: norman_combination_ood
   datasets:
   - norman2019
-  perturbation_modality: gene_combination
-  generalization_target: unseen_combination
   evidence:
   - standard_metrics
   details: Performance is stratified by whether 0/2, 1/2, or 2/2 genes in a held-out combination were individually
     unseen; the Atlas records these as strata of one task rather than separate task categories.
+  intervention_compositions:
+  - genetic: 2
+  target_context_data: perturbation_responses_available
 evidence:
 - id: standard_metrics
   source_type: paper
@@ -76,10 +81,16 @@ evidence:
   commit: aaf5b5353993b48b78543f2f93b3e18ca65df515
   file_path: evaluation/benchmark_all.ipynb
   permalink: https://github.com/mlbio-epfl/systema/blob/aaf5b5353993b48b78543f2f93b3e18ca65df515/evaluation/benchmark_all.ipynb#L142-L168
-  excerpt: "top20_de_genes = adata.uns[\"top_non_dropout_de_20\"][\n    adata_condition.obs[\"condition_name\"].values[0]\n\
-    ]\ntop20_de_idxs = np.argwhere(\n    np.isin(adata.var.index, top20_de_genes)\n).ravel()\ntop20_de_idxs_pred\
-    \ = get_topk_de_gene_ids(control_mean, X_pred, k=20)\npearsonr(delta_true[top20_de_idxs], delta_pred[top20_de_idxs])[0]\n\
-    np.mean((delta_true[top20_de_idxs] - delta_pred[top20_de_idxs])**2)"
+  excerpt: |-
+    top20_de_genes = adata.uns["top_non_dropout_de_20"][
+        adata_condition.obs["condition_name"].values[0]
+    ]
+    top20_de_idxs = np.argwhere(
+        np.isin(adata.var.index, top20_de_genes)
+    ).ravel()
+    top20_de_idxs_pred = get_topk_de_gene_ids(control_mean, X_pred, k=20)
+    pearsonr(delta_true[top20_de_idxs], delta_pred[top20_de_idxs])[0]
+    np.mean((delta_true[top20_de_idxs] - delta_pred[top20_de_idxs])**2)
   interpretation: The benchmark applies the observed response's precomputed non-dropout top-20 DE panel to both
     Pearson and MSE; a separately calculated predicted top-20 set is used only for Jaccard.
 - id: rmse_transform_code
@@ -89,13 +100,11 @@ evidence:
   file_path: evaluation/benchmark_all.ipynb
   permalink: https://github.com/mlbio-epfl/systema/blob/aaf5b5353993b48b78543f2f93b3e18ca65df515/evaluation/benchmark_all.ipynb#L183-L187
   locator: code cell 4
-  excerpt: 'results_df[''rmse_all''] = np.sqrt(results_df[''mse_all''])
-
-    results_df[''rmse_20de''] = np.sqrt(results_df[''mse_20de''])
-
-    results_df[''rmse_all_allpert''] = np.sqrt(results_df[''mse_all_allpert''])
-
-    results_df[''rmse_20de_allpert''] = np.sqrt(results_df[''mse_20de_allpert''])'
+  excerpt: |-
+    results_df['rmse_all'] = np.sqrt(results_df['mse_all'])
+    results_df['rmse_20de'] = np.sqrt(results_df['mse_20de'])
+    results_df['rmse_all_allpert'] = np.sqrt(results_df['mse_all_allpert'])
+    results_df['rmse_20de_allpert'] = np.sqrt(results_df['mse_20de_allpert'])
   interpretation: The benchmark converts stored perturbation-level MSE columns to RMSE in a later notebook cell.
 - id: perturbed_reference_code
   source_type: code
@@ -103,9 +112,13 @@ evidence:
   commit: aaf5b5353993b48b78543f2f93b3e18ca65df515
   file_path: evaluation/eval_utils.py
   permalink: https://github.com/mlbio-epfl/systema/blob/aaf5b5353993b48b78543f2f93b3e18ca65df515/evaluation/eval_utils.py#L23-L31
-  excerpt: "for cond in pert_adata.obs['condition'].unique():\n    adata_cond = pert_adata[pert_adata.obs['condition']\
-    \ == cond]\n    pert_mean = np.array(adata_cond.X.mean(axis=0))[0]\n    pert_means.append(pert_mean)\npert_means\
-    \ = np.array(pert_means)\nreturn np.mean(pert_means, axis=0)"
+  excerpt: |-
+    for cond in pert_adata.obs['condition'].unique():
+        adata_cond = pert_adata[pert_adata.obs['condition'] == cond]
+        pert_mean = np.array(adata_cond.X.mean(axis=0))[0]
+        pert_means.append(pert_mean)
+    pert_means = np.array(pert_means)
+    return np.mean(pert_means, axis=0)
   interpretation: The perturbation reference gives each training perturbation centroid equal weight rather than
     weighting every cell equally.
 - id: centroid_accuracy_code
@@ -188,13 +201,16 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - standard_metrics
     - reference_metrics
     - preprocessing
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -286,13 +302,16 @@ protocols:
       top_k_rule: fixed
       details: observed-response non-dropout top-20 genes ranked by absolute GEARS/Scanpy t-test z-score
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - standard_metrics
     - reference_metrics
     - top20_metric_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -372,12 +391,15 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - reference_metrics
     - perturbed_reference_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -468,13 +490,16 @@ protocols:
       top_k_rule: fixed
       details: observed-response non-dropout top-20 genes ranked by absolute GEARS/Scanpy t-test z-score
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - reference_metrics
     - top20_metric_code
     - perturbed_reference_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -548,12 +573,15 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - standard_metrics
     - reference_metrics
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -637,14 +665,17 @@ protocols:
       top_k_rule: fixed
       details: observed-response non-dropout top-20 genes ranked by absolute GEARS/Scanpy t-test z-score
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - standard_metrics
     - reference_metrics
     - top20_metric_code
     - rmse_transform_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -717,12 +748,15 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - centroid_accuracy
     - centroid_accuracy_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid

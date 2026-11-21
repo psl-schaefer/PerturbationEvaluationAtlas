@@ -8,8 +8,6 @@ contexts:
 - id: vcc_h1_cross_context_test100
   datasets:
   - arc2025_virtual_cell_challenge_h1
-  perturbation_modality: single_gene
-  generalization_target: unseen_context
   evidence:
   - task_design
   - data_and_preprocessing
@@ -17,6 +15,9 @@ contexts:
   details: The 100 H1 TEST responses are unmeasured in the target context, but responses for 91 of the same target
     genes are available from the external KOLF2.1J context. This is therefore cross-context transfer rather than
     globally unseen-perturbation prediction.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: controls_only
 evidence:
 - id: task_design
   source_type: paper
@@ -120,7 +121,12 @@ evidence:
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/_pipeline/_runner.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/_pipeline/_runner.py#L11-L25
-  excerpt: "VCC_METRICS = [\n    \"mae\",\n    \"discrimination_score_l1\",\n    \"overlap_at_N\",\n]"
+  excerpt: |-
+    VCC_METRICS = [
+        "mae",
+        "discrimination_score_l1",
+        "overlap_at_N",
+    ]
   interpretation: Confirms that the paper-cited v0.6.6 release evaluates the three reported atomic metrics.
 - id: cell_eval_des
   source_type: code
@@ -129,7 +135,14 @@ evidence:
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/_types/_de.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/_types/_de.py#L217-L278
-  excerpt: "real_genes = real_sig_rank_matrix[pert].drop_nulls().to_numpy()\npred_genes = pred_sig_rank_matrix[pert].drop_nulls().to_numpy()\ncase \"overlap\":\n    k_eff = real_genes.size if not k else k\nreal_subset = real_genes[:k_eff]\npred_subset = pred_genes[:k_eff]\noverlaps[pert] = np.intersect1d(real_subset, pred_subset).size / k_eff"
+  excerpt: |-
+    real_genes = real_sig_rank_matrix[pert].drop_nulls().to_numpy()
+    pred_genes = pred_sig_rank_matrix[pert].drop_nulls().to_numpy()
+    case "overlap":
+        k_eff = real_genes.size if not k else k
+    real_subset = real_genes[:k_eff]
+    pred_subset = pred_genes[:k_eff]
+    overlaps[pert] = np.intersect1d(real_subset, pred_subset).size / k_eff
   interpretation: Defines the truth-sized significant-gene overlap used as DES, including the unchanged observed-list
     denominator when the predicted list is shorter.
 - id: cell_eval_pds
@@ -139,7 +152,12 @@ evidence:
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/metrics/_anndata.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/metrics/_anndata.py#L129-L198
-  excerpt: "real_effects = np.vstack([d.perturbation_effect(which=\"real\", abs=False) for d in data.iter_bulk_arrays()])\npred_effects = np.vstack([d.perturbation_effect(which=\"pred\", abs=False) for d in data.iter_bulk_arrays()])\ndistances = skm.pairwise_distances(real_effects[:, include_mask], pred_effects[p_idx, include_mask].reshape(1, -1), metric=metric).flatten()\nrank = np.flatnonzero(sorted_indices == p_index)[0]\nnorm_ranks[str(p)] = 1 - rank / data.perts.size"
+  excerpt: |-
+    real_effects = np.vstack([d.perturbation_effect(which="real", abs=False) for d in data.iter_bulk_arrays()])
+    pred_effects = np.vstack([d.perturbation_effect(which="pred", abs=False) for d in data.iter_bulk_arrays()])
+    distances = skm.pairwise_distances(real_effects[:, include_mask], pred_effects[p_idx, include_mask].reshape(1, -1), metric=metric).flatten()
+    rank = np.flatnonzero(sorted_indices == p_index)[0]
+    norm_ranks[str(p)] = 1 - rank / data.perts.size
   interpretation: Defines signed control-delta predicted-query retrieval, target-gene exclusion, L1 distance, and
     normalized inverse rank.
 - id: cell_eval_mae
@@ -149,7 +167,11 @@ evidence:
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/metrics/_anndata.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/metrics/_anndata.py#L45-L51
-  excerpt: "def mae(data, embed_key=None):\n    return _generic_evaluation(\n        data, skm.mean_absolute_error, use_delta=False, embed_key=embed_key\n    )"
+  excerpt: |-
+    def mae(data, embed_key=None):
+        return _generic_evaluation(
+            data, skm.mean_absolute_error, use_delta=False, embed_key=embed_key
+        )
   interpretation: Defines per-target MAE on the uncentered observed and predicted condition means.
 - id: cell_eval_aggregation
   source_type: code
@@ -158,7 +180,11 @@ evidence:
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/_pipeline/_runner.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/_pipeline/_runner.py#L222-L238
-  excerpt: "def get_results(self) -> pl.DataFrame:\n    ... pivot(index=\"perturbation\", on=\"metric\", values=\"value\")\ndef get_agg_results(self) -> pl.DataFrame:\n    return self.get_results().drop(\"perturbation\").describe()"
+  excerpt: |-
+    def get_results(self) -> pl.DataFrame:
+        ... pivot(index="perturbation", on="metric", values="value")
+    def get_agg_results(self) -> pl.DataFrame:
+        return self.get_results().drop("perturbation").describe()
   interpretation: Establishes perturbation-specific outputs and their unweighted arithmetic mean in the aggregate
     result consumed by the paper's score reconstruction.
 - id: pdex_mann_whitney
@@ -168,7 +194,18 @@ evidence:
   commit: c8d1563cf3bb4bbbad765e34b560c4ddd7799ca2
   file_path: src/pdex/_single_cell.py
   permalink: https://github.com/ArcInstitute/pdex/blob/c8d1563cf3bb4bbbad765e34b560c4ddd7799ca2/src/pdex/_single_cell.py#L164-L178
-  excerpt: "match metric:\n    case \"wilcoxon\":\n        if tie_correct:\n            de_result = mannwhitneyu(\n                x_tgt, x_ref, use_continuity=True, **kwargs\n            )\n        else:\n            de_result = mannwhitneyu(\n                x_tgt, x_ref, use_continuity=False, **kwargs\n            )\n        pval, stat = (de_result.pvalue, de_result.statistic)"
+  excerpt: |-
+    match metric:
+        case "wilcoxon":
+            if tie_correct:
+                de_result = mannwhitneyu(
+                    x_tgt, x_ref, use_continuity=True, **kwargs
+                )
+            else:
+                de_result = mannwhitneyu(
+                    x_tgt, x_ref, use_continuity=False, **kwargs
+                )
+            pval, stat = (de_result.pvalue, de_result.statistic)
   interpretation: Confirms that the paper-cited pdex 0.1.27 implementation's `wilcoxon` path is a Mann-Whitney U
     test and that the path selected by its `tie_correct` flag passes `use_continuity=True`.
 - id: pdex_global_bh
@@ -178,7 +215,9 @@ evidence:
   commit: c8d1563cf3bb4bbbad765e34b560c4ddd7799ca2
   file_path: src/pdex/_single_cell.py
   permalink: https://github.com/ArcInstitute/pdex/blob/c8d1563cf3bb4bbbad765e34b560c4ddd7799ca2/src/pdex/_single_cell.py#L678-L683
-  excerpt: "dataframe = pd.DataFrame(all_results)\ndataframe[\"fdr\"] = false_discovery_control(dataframe[\"p_value\"].values, method=\"bh\")"
+  excerpt: |-
+    dataframe = pd.DataFrame(all_results)
+    dataframe["fdr"] = false_discovery_control(dataframe["p_value"].values, method="bh")
   interpretation: Confirms a single Benjamini-Hochberg correction over the complete generated target-by-gene result
     panel for each independently evaluated observed or predicted side.
 protocols:
@@ -229,9 +268,9 @@ protocols:
       space: GEX
     pipeline_completeness: complete
     evidence: *id002
-    details: Each predicted TRAIN-scale log1p mean is repeated to that target's independently public cell count before
-      comparison with the separately predicted non-targeting control. These deterministic repeated rows are the
-      evaluator's single-cell input shape and do not represent predicted cellular heterogeneity.
+    details: Each predicted TRAIN-scale log1p mean is repeated to that target's independently public cell count
+      before comparison with the separately predicted non-targeting control. These deterministic repeated rows are
+      the evaluator's single-cell input shape and do not represent predicted cellular heterogeneity.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -253,7 +292,8 @@ protocols:
       ranking_basis: effect_size
       details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - task_design
     - public_test_results
@@ -266,7 +306,9 @@ protocols:
     - pdex_mann_whitney
     - pdex_global_bh
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -367,7 +409,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: complete
-    evidence: &id003
+    evidence:
     - data_and_preprocessing
     - metric_definitions
     details: Predictions already enter evaluation as TRAIN-scale log1p mean profiles; the predicted non-targeting-control
@@ -375,7 +417,8 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation target gene is removed from the expression-space comparison before distance, set, or rank scoring.
+    target_policy_details: The current perturbation target gene is removed from the expression-space comparison
+      before distance, set, or rank scoring.
     target_policy_evidence:
     - task_design
     - public_test_results
@@ -386,7 +429,7 @@ protocols:
     - cell_eval_pds
     - cell_eval_aggregation
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -458,7 +501,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: complete
-    evidence: &id004
+    evidence:
     - data_and_preprocessing
     - metric_definitions
     details: Predictions already enter evaluation as TRAIN-scale log1p mean profiles. Repetition to each target's
@@ -466,7 +509,8 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - task_design
     - public_test_results
@@ -477,7 +521,9 @@ protocols:
     - cell_eval_mae
     - cell_eval_aggregation
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid

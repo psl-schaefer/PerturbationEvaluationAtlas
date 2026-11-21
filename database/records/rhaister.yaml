@@ -8,33 +8,36 @@ contexts:
 - id: tahoe_panel_transfer
   datasets:
   - tahoe100m
-  perturbation_modality: single_compound
-  generalization_target: unseen_context
   evidence:
   - dataset_designs
   details: Five splits hold out five query cell lines, expose 120 panel drugs at three doses in those contexts,
     and evaluate 240 non-panel drugs at three doses; every drug-dose is treated as a separate perturbation.
+  intervention_compositions:
+  - chemical: 1
+  target_context_data: controls_only
 - id: parse_panel_transfer
   datasets:
   - parse2024_pbmc_cytokines
-  perturbation_modality: cytokine
-  generalization_target: unseen_context
   evidence:
   - dataset_designs
   details: All cell types from four donors are query contexts; 28 panel cytokines are observed and 62 non-panel
     cytokines are predicted.
+  intervention_compositions:
+  - biological: 1
+  target_context_data: controls_only
 - id: replogle_nadig_panel_transfer
   datasets:
   - replogle2022_k562_gwps
   - replogle_rpe1
   - nadig2025_hepg2
   - nadig2025_jurkat
-  perturbation_modality: single_gene
-  generalization_target: unseen_context
   evidence:
   - dataset_designs
   details: Four folds hold out one cell line, expose 400-500 panel targets, and evaluate 1,000 non-panel targets
     shared across the four contexts.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: controls_only
 evidence:
 - id: dataset_designs
   source_type: paper
@@ -76,18 +79,42 @@ evidence:
   commit: 75fed20a1d97b05a09bf25c5341762141882106a
   file_path: rhaister/state_metrics.py
   permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/state_metrics.py#L26-L60
-  excerpt: "def _rowwise_pearson(A: np.ndarray, B: np.ndarray) -> np.ndarray:\n    \"\"\"Vectorized row-wise Pearson\
-    \ correlation between (n, p) arrays.\n\n    Returns (n,) array of correlations. Rows with zero variance get\
-    \ r=0.\n    \"\"\"\n    A_c = A - A.mean(axis=1, keepdims=True)\n    B_c = B - B.mean(axis=1, keepdims=True)\n\
-    \    num = (A_c * B_c).sum(axis=1)\n    den = np.sqrt((A_c ** 2).sum(axis=1) * (B_c ** 2).sum(axis=1))\n   \
-    \ den = np.where(den == 0, 1.0, den)  # avoid division by zero\n    r = num / den\n    return np.where(np.isfinite(r),\
-    \ r, 0.0)\n\n\n# ---------------------------------------------------------------------------\n# Expression delta\
-    \ metrics\n# ---------------------------------------------------------------------------\n\n\ndef pearson_delta(\n\
-    \    real_deltas: np.ndarray,\n    pred_deltas: np.ndarray,\n) -> np.ndarray:\n    \"\"\"Per-perturbation Pearson\
-    \ correlation between real and predicted expression deltas.\n\n    Fig 2E: \"Pearson correlation\"\n\n    Args:\n\
-    \        real_deltas: (n_perts, n_genes) real pseudobulk deltas (perturbed - control).\n        pred_deltas:\
-    \ (n_perts, n_genes) predicted pseudobulk deltas.\n\n    Returns:\n        Pearson r for each perturbation (across\
-    \ genes).\n    \"\"\"\n    return _rowwise_pearson(real_deltas, pred_deltas)"
+  excerpt: |-
+    def _rowwise_pearson(A: np.ndarray, B: np.ndarray) -> np.ndarray:
+        """Vectorized row-wise Pearson correlation between (n, p) arrays.
+
+        Returns (n,) array of correlations. Rows with zero variance get r=0.
+        """
+        A_c = A - A.mean(axis=1, keepdims=True)
+        B_c = B - B.mean(axis=1, keepdims=True)
+        num = (A_c * B_c).sum(axis=1)
+        den = np.sqrt((A_c ** 2).sum(axis=1) * (B_c ** 2).sum(axis=1))
+        den = np.where(den == 0, 1.0, den)  # avoid division by zero
+        r = num / den
+        return np.where(np.isfinite(r), r, 0.0)
+
+
+    # ---------------------------------------------------------------------------
+    # Expression delta metrics
+    # ---------------------------------------------------------------------------
+
+
+    def pearson_delta(
+        real_deltas: np.ndarray,
+        pred_deltas: np.ndarray,
+    ) -> np.ndarray:
+        """Per-perturbation Pearson correlation between real and predicted expression deltas.
+
+        Fig 2E: "Pearson correlation"
+
+        Args:
+            real_deltas: (n_perts, n_genes) real pseudobulk deltas (perturbed - control).
+            pred_deltas: (n_perts, n_genes) predicted pseudobulk deltas.
+
+        Returns:
+            Pearson r for each perturbation (across genes).
+        """
+        return _rowwise_pearson(real_deltas, pred_deltas)
   interpretation: Defines row-wise Pearson correlation across genes on observed and predicted pseudobulk deltas,
     with zero returned for zero-variance or non-finite rows.
 - id: discrimination_l1_code
@@ -96,15 +123,33 @@ evidence:
   commit: 75fed20a1d97b05a09bf25c5341762141882106a
   file_path: rhaister/state_metrics.py
   permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/state_metrics.py#L63-L88
-  excerpt: "def discrimination_score(\n    real_deltas: np.ndarray,\n    pred_deltas: np.ndarray,\n) -> np.ndarray:\n\
-    \    \"\"\"Perturbation discrimination score using L1 (Manhattan) distance.\n\n    Fig 2D: \"Perturbation discrimination\"\
-    \n\n    For each perturbation, ranks the predicted delta against all real deltas.\n    Returns 1 - rank/N per\
-    \ perturbation (cell-eval convention).\n\n    Args:\n        real_deltas: (n_perts, n_genes) real pseudobulk\
-    \ deltas.\n        pred_deltas: (n_perts, n_genes) predicted pseudobulk deltas.\n\n    Returns:\n        Normalized\
-    \ inverse rank for each perturbation (1.0 = perfect).\n    \"\"\"\n    n = real_deltas.shape[0]\n    scores\
-    \ = np.empty(n)\n    for i in range(n):\n        distances = pairwise_distances(real_deltas, pred_deltas[i].reshape(1,\
-    \ -1), metric=\"l1\").flatten()\n        sorted_indices = np.argsort(distances)\n        rank = np.flatnonzero(sorted_indices\
-    \ == i)[0]\n        scores[i] = 1.0 - rank / n\n    return scores"
+  excerpt: |-
+    def discrimination_score(
+        real_deltas: np.ndarray,
+        pred_deltas: np.ndarray,
+    ) -> np.ndarray:
+        """Perturbation discrimination score using L1 (Manhattan) distance.
+
+        Fig 2D: "Perturbation discrimination"
+
+        For each perturbation, ranks the predicted delta against all real deltas.
+        Returns 1 - rank/N per perturbation (cell-eval convention).
+
+        Args:
+            real_deltas: (n_perts, n_genes) real pseudobulk deltas.
+            pred_deltas: (n_perts, n_genes) predicted pseudobulk deltas.
+
+        Returns:
+            Normalized inverse rank for each perturbation (1.0 = perfect).
+        """
+        n = real_deltas.shape[0]
+        scores = np.empty(n)
+        for i in range(n):
+            distances = pairwise_distances(real_deltas, pred_deltas[i].reshape(1, -1), metric="l1").flatten()
+            sorted_indices = np.argsort(distances)
+            rank = np.flatnonzero(sorted_indices == i)[0]
+            scores[i] = 1.0 - rank / n
+        return scores
   interpretation: Uses each prediction as a query against every observed response row, ranks its matching row by
     L1 distance, and returns one minus zero-based rank divided by the number of candidates.
 - id: de_lfc_spearman_code
@@ -113,20 +158,54 @@ evidence:
   commit: 75fed20a1d97b05a09bf25c5341762141882106a
   file_path: rhaister/state_metrics.py
   permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/state_metrics.py#L96-L142
-  excerpt: "def de_spearman_lfc_sig(\n    de_real: pl.DataFrame,\n    de_pred: pl.DataFrame,\n    fdr_threshold:\
-    \ float = 0.05,\n    target_col: str = \"target\",\n    feature_col: str = \"feature\",\n    fold_change_col:\
-    \ str = \"fold_change\",\n    fdr_col: str = \"fdr\",\n) -> dict[str, float]:\n    \"\"\"Per-perturbation Spearman\
-    \ correlation of log fold changes (significant genes only).\n\n    Fig 2H: \"Fold Change\"\n\n    Args:\n  \
-    \      de_real: Real DE results with columns [target, feature, fold_change, fdr].\n        de_pred: Predicted\
-    \ DE results with same columns.\n        fdr_threshold: Significance threshold applied to real DE.\n\n    Returns:\n\
-    \        Spearman rho for each perturbation.\n    \"\"\"\n    merged = (\n        de_real.filter(pl.col(fdr_col)\
-    \ < fdr_threshold)\n        .select([target_col, feature_col, fold_change_col])\n        .join(\n          \
-    \  de_pred.select([target_col, feature_col, fold_change_col]),\n            on=[target_col, feature_col],\n\
-    \            suffix=\"_pred\",\n            how=\"left\",\n        )\n        .with_columns(pl.col(f\"{fold_change_col}_pred\"\
-    ).fill_null(0.0))\n    )\n\n    results = {}\n    for row in (\n        merged.group_by(target_col)\n      \
-    \  .agg(\n            pl.corr(\n                pl.col(fold_change_col).cast(pl.Float64),\n                pl.col(f\"\
-    {fold_change_col}_pred\").cast(pl.Float64),\n                method=\"spearman\",\n            ).alias(\"spearman\"\
-    )\n        )\n        .iter_rows()\n    ):\n        results[row[0]] = row[1]\n    return results"
+  excerpt: |-
+    def de_spearman_lfc_sig(
+        de_real: pl.DataFrame,
+        de_pred: pl.DataFrame,
+        fdr_threshold: float = 0.05,
+        target_col: str = "target",
+        feature_col: str = "feature",
+        fold_change_col: str = "fold_change",
+        fdr_col: str = "fdr",
+    ) -> dict[str, float]:
+        """Per-perturbation Spearman correlation of log fold changes (significant genes only).
+
+        Fig 2H: "Fold Change"
+
+        Args:
+            de_real: Real DE results with columns [target, feature, fold_change, fdr].
+            de_pred: Predicted DE results with same columns.
+            fdr_threshold: Significance threshold applied to real DE.
+
+        Returns:
+            Spearman rho for each perturbation.
+        """
+        merged = (
+            de_real.filter(pl.col(fdr_col) < fdr_threshold)
+            .select([target_col, feature_col, fold_change_col])
+            .join(
+                de_pred.select([target_col, feature_col, fold_change_col]),
+                on=[target_col, feature_col],
+                suffix="_pred",
+                how="left",
+            )
+            .with_columns(pl.col(f"{fold_change_col}_pred").fill_null(0.0))
+        )
+
+        results = {}
+        for row in (
+            merged.group_by(target_col)
+            .agg(
+                pl.corr(
+                    pl.col(fold_change_col).cast(pl.Float64),
+                    pl.col(f"{fold_change_col}_pred").cast(pl.Float64),
+                    method="spearman",
+                ).alias("spearman")
+            )
+            .iter_rows()
+        ):
+            results[row[0]] = row[1]
+        return results
   interpretation: Filters genes by observed FDR below 0.05, fills absent predicted fold changes with zero, and computes
     per-perturbation Spearman correlation between observed and predicted fold changes.
 - id: de_average_precision_code
@@ -135,39 +214,100 @@ evidence:
   commit: 75fed20a1d97b05a09bf25c5341762141882106a
   file_path: rhaister/state_metrics.py
   permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/state_metrics.py#L145-L237
-  excerpt: "def pr_auc(\n    de_real: pl.DataFrame,\n    de_pred: pl.DataFrame,\n    fdr_threshold: float = 0.05,\n\
-    \    target_col: str = \"target\",\n    feature_col: str = \"feature\",\n    fdr_col: str = \"fdr\",\n) -> dict[str,\
-    \ float]:\n    \"\"\"Per-perturbation area under the precision-recall curve for DE gene recovery.\n\n    Fig\
-    \ 2F: \"P-value\"\n\n    Binary label: gene is significant in real (FDR < threshold).\n    Score: -log10(predicted\
-    \ FDR).\n\n    Args:\n        de_real: Real DE results with columns [target, feature, fdr].\n        de_pred:\
-    \ Predicted DE results with same columns.\n\n    Returns:\n        AUPRC for each perturbation.\n    \"\"\"\n\
-    \    real_fdr_col = fdr_col\n    pred_fdr_col = fdr_col\n\n    labeled_real = de_real.with_columns((pl.col(real_fdr_col)\
-    \ < fdr_threshold).cast(pl.Float32).alias(\"label\")).select(\n        [target_col, feature_col, \"label\"]\n\
-    \    )\n\n    pred_q = pl.col(pred_fdr_col).fill_null(1.0).clip(1e-10, 1.0)\n    merged = (\n        labeled_real.join(\n\
-    \            de_pred.select([target_col, feature_col, pred_fdr_col]),\n            on=[target_col, feature_col],\n\
-    \            how=\"left\",\n            suffix=\"_pred\",\n        )\n        .drop_nulls([\"label\"])\n   \
-    \     .with_columns(\n            pred_q.alias(pred_fdr_col),\n            (-pred_q.log10()).alias(\"nlp\"),\n\
-    \        )\n    )\n\n    # Extract arrays grouped by target for batch AUPRC computation.\n    sorted_df = merged.sort(target_col)\n\
-    \    all_labels = sorted_df[\"label\"].to_numpy().astype(np.float32)\n    all_scores = sorted_df[\"nlp\"].to_numpy().astype(np.float64)\n\
-    \    all_targets = sorted_df[target_col].to_numpy()\n\n    # Find group boundaries\n    changes = np.concatenate([[0],\
-    \ np.where(all_targets[1:] != all_targets[:-1])[0] + 1, [len(all_targets)]])\n\n    # Reshape into (n_targets,\
-    \ n_genes) if all groups have the same size\n    n_targets = len(changes) - 1\n    group_size = changes[1] -\
-    \ changes[0]\n    uniform = all(changes[i+1] - changes[i] == group_size for i in range(n_targets))\n\n    if\
-    \ uniform:\n        # Fast path: reshape + vectorized argsort\n        labels_2d = all_labels.reshape(n_targets,\
-    \ group_size)\n        scores_2d = all_scores.reshape(n_targets, group_size)\n        target_names = all_targets[changes[:-1]]\n\
-    \n        # Vectorized AUPRC: sort each row by descending score\n        order = np.argsort(-scores_2d, axis=1)\n\
-    \        sorted_labels = np.take_along_axis(labels_2d, order, axis=1)\n\n        # Cumulative precision-recall\n\
-    \        tp_cum = np.cumsum(sorted_labels, axis=1)\n        n_pos = tp_cum[:, -1:]  # total positives per target\n\
-    \        precision = tp_cum / np.arange(1, group_size + 1)\n        recall_diff = sorted_labels / np.maximum(n_pos,\
-    \ 1)\n        ap = (precision * recall_diff).sum(axis=1)\n\n        # Mark invalid (no positives or all positives)\n\
-    \        valid = (n_pos.ravel() > 0) & (n_pos.ravel() < group_size)\n        results = {}\n        for i in\
-    \ range(n_targets):\n            results[target_names[i]] = float(ap[i]) if valid[i] else float(\"nan\")\n \
-    \   else:\n        # Fallback: per-target loop (rare — only when gene counts differ across targets)\n      \
-    \  results = {}\n        for i in range(n_targets):\n            start, end = changes[i], changes[i + 1]\n \
-    \           labels = all_labels[start:end]\n            scores = all_scores[start:end]\n            pos = labels.sum()\n\
-    \            if not (0 < pos < len(labels)):\n                results[all_targets[start]] = float(\"nan\")\n\
-    \                continue\n            results[all_targets[start]] = float(average_precision_score(labels, scores))\n\
-    \    return results"
+  excerpt: |-
+    def pr_auc(
+        de_real: pl.DataFrame,
+        de_pred: pl.DataFrame,
+        fdr_threshold: float = 0.05,
+        target_col: str = "target",
+        feature_col: str = "feature",
+        fdr_col: str = "fdr",
+    ) -> dict[str, float]:
+        """Per-perturbation area under the precision-recall curve for DE gene recovery.
+
+        Fig 2F: "P-value"
+
+        Binary label: gene is significant in real (FDR < threshold).
+        Score: -log10(predicted FDR).
+
+        Args:
+            de_real: Real DE results with columns [target, feature, fdr].
+            de_pred: Predicted DE results with same columns.
+
+        Returns:
+            AUPRC for each perturbation.
+        """
+        real_fdr_col = fdr_col
+        pred_fdr_col = fdr_col
+
+        labeled_real = de_real.with_columns((pl.col(real_fdr_col) < fdr_threshold).cast(pl.Float32).alias("label")).select(
+            [target_col, feature_col, "label"]
+        )
+
+        pred_q = pl.col(pred_fdr_col).fill_null(1.0).clip(1e-10, 1.0)
+        merged = (
+            labeled_real.join(
+                de_pred.select([target_col, feature_col, pred_fdr_col]),
+                on=[target_col, feature_col],
+                how="left",
+                suffix="_pred",
+            )
+            .drop_nulls(["label"])
+            .with_columns(
+                pred_q.alias(pred_fdr_col),
+                (-pred_q.log10()).alias("nlp"),
+            )
+        )
+
+        # Extract arrays grouped by target for batch AUPRC computation.
+        sorted_df = merged.sort(target_col)
+        all_labels = sorted_df["label"].to_numpy().astype(np.float32)
+        all_scores = sorted_df["nlp"].to_numpy().astype(np.float64)
+        all_targets = sorted_df[target_col].to_numpy()
+
+        # Find group boundaries
+        changes = np.concatenate([[0], np.where(all_targets[1:] != all_targets[:-1])[0] + 1, [len(all_targets)]])
+
+        # Reshape into (n_targets, n_genes) if all groups have the same size
+        n_targets = len(changes) - 1
+        group_size = changes[1] - changes[0]
+        uniform = all(changes[i+1] - changes[i] == group_size for i in range(n_targets))
+
+        if uniform:
+            # Fast path: reshape + vectorized argsort
+            labels_2d = all_labels.reshape(n_targets, group_size)
+            scores_2d = all_scores.reshape(n_targets, group_size)
+            target_names = all_targets[changes[:-1]]
+
+            # Vectorized AUPRC: sort each row by descending score
+            order = np.argsort(-scores_2d, axis=1)
+            sorted_labels = np.take_along_axis(labels_2d, order, axis=1)
+
+            # Cumulative precision-recall
+            tp_cum = np.cumsum(sorted_labels, axis=1)
+            n_pos = tp_cum[:, -1:]  # total positives per target
+            precision = tp_cum / np.arange(1, group_size + 1)
+            recall_diff = sorted_labels / np.maximum(n_pos, 1)
+            ap = (precision * recall_diff).sum(axis=1)
+
+            # Mark invalid (no positives or all positives)
+            valid = (n_pos.ravel() > 0) & (n_pos.ravel() < group_size)
+            results = {}
+            for i in range(n_targets):
+                results[target_names[i]] = float(ap[i]) if valid[i] else float("nan")
+        else:
+            # Fallback: per-target loop (rare — only when gene counts differ across targets)
+            results = {}
+            for i in range(n_targets):
+                start, end = changes[i], changes[i + 1]
+                labels = all_labels[start:end]
+                scores = all_scores[start:end]
+                pos = labels.sum()
+                if not (0 < pos < len(labels)):
+                    results[all_targets[start]] = float("nan")
+                    continue
+                results[all_targets[start]] = float(average_precision_score(labels, scores))
+        return results
   interpretation: Uses observed FDR below 0.05 as binary labels and negative log10 predicted FDR as scores, computes
     average precision per perturbation, and returns missing values for all-positive or all-negative rows.
 - id: de_overlap_code
@@ -176,25 +316,67 @@ evidence:
   commit: 75fed20a1d97b05a09bf25c5341762141882106a
   file_path: rhaister/state_metrics.py
   permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/state_metrics.py#L240-L299
-  excerpt: "def de_overlap(\n    de_real: pl.DataFrame,\n    de_pred: pl.DataFrame,\n    k: int | None = None,\n\
-    \    fdr_threshold: float = 0.05,\n    target_col: str = \"target\",\n    feature_col: str = \"feature\",\n\
-    \    fdr_col: str = \"fdr\",\n    sort_col: str = \"abs_log2_fold_change\",\n) -> dict[str, float]:\n    \"\"\
-    \"Per-perturbation overlap in top DE genes.\n\n    Fig 2I: \"DE Overlap Accuracy\"\n\n    For each perturbation,\
-    \ takes top-k significant genes (sorted by |LFC|) from real\n    and predicted, and computes the fraction of\
-    \ real top-k found in predicted top-k.\n\n    Args:\n        de_real: Real DE results.\n        de_pred: Predicted\
-    \ DE results.\n        k: Number of top genes. None = all significant genes.\n        fdr_threshold: Significance\
-    \ threshold.\n        sort_col: Column to sort genes by (descending).\n\n    Returns:\n        Overlap fraction\
-    \ for each perturbation.\n    \"\"\"\n\n    def _top_genes(de: pl.DataFrame) -> dict[str, np.ndarray]:\n   \
-    \     sig = de.filter(pl.col(fdr_col) < fdr_threshold)\n        result = {}\n        for pert in sig[target_col].unique().sort().to_list():\n\
-    \            genes = (\n                sig.filter(pl.col(target_col) == pert)\n                .sort(sort_col,\
-    \ descending=True)\n                .select(feature_col)\n                .to_series()\n                .to_numpy()\n\
-    \            )\n            result[pert] = genes\n        return result\n\n    real_top = _top_genes(de_real)\n\
-    \    pred_top = _top_genes(de_pred)\n\n    all_perts = sorted(set(real_top) | set(pred_top))\n    overlaps =\
-    \ {}\n    for pert in all_perts:\n        real_genes = real_top.get(pert, np.array([]))\n        pred_genes\
-    \ = pred_top.get(pert, np.array([]))\n\n        k_eff = real_genes.size if k is None else min(k, real_genes.size)\n\
-    \        if k_eff == 0:\n            overlaps[pert] = 0.0\n            continue\n\n        real_subset = real_genes[:k_eff]\n\
-    \        pred_subset = pred_genes[:k_eff]\n        overlaps[pert] = np.intersect1d(real_subset, pred_subset).size\
-    \ / k_eff\n    return overlaps"
+  excerpt: |-
+    def de_overlap(
+        de_real: pl.DataFrame,
+        de_pred: pl.DataFrame,
+        k: int | None = None,
+        fdr_threshold: float = 0.05,
+        target_col: str = "target",
+        feature_col: str = "feature",
+        fdr_col: str = "fdr",
+        sort_col: str = "abs_log2_fold_change",
+    ) -> dict[str, float]:
+        """Per-perturbation overlap in top DE genes.
+
+        Fig 2I: "DE Overlap Accuracy"
+
+        For each perturbation, takes top-k significant genes (sorted by |LFC|) from real
+        and predicted, and computes the fraction of real top-k found in predicted top-k.
+
+        Args:
+            de_real: Real DE results.
+            de_pred: Predicted DE results.
+            k: Number of top genes. None = all significant genes.
+            fdr_threshold: Significance threshold.
+            sort_col: Column to sort genes by (descending).
+
+        Returns:
+            Overlap fraction for each perturbation.
+        """
+
+        def _top_genes(de: pl.DataFrame) -> dict[str, np.ndarray]:
+            sig = de.filter(pl.col(fdr_col) < fdr_threshold)
+            result = {}
+            for pert in sig[target_col].unique().sort().to_list():
+                genes = (
+                    sig.filter(pl.col(target_col) == pert)
+                    .sort(sort_col, descending=True)
+                    .select(feature_col)
+                    .to_series()
+                    .to_numpy()
+                )
+                result[pert] = genes
+            return result
+
+        real_top = _top_genes(de_real)
+        pred_top = _top_genes(de_pred)
+
+        all_perts = sorted(set(real_top) | set(pred_top))
+        overlaps = {}
+        for pert in all_perts:
+            real_genes = real_top.get(pert, np.array([]))
+            pred_genes = pred_top.get(pert, np.array([]))
+
+            k_eff = real_genes.size if k is None else min(k, real_genes.size)
+            if k_eff == 0:
+                overlaps[pert] = 0.0
+                continue
+
+            real_subset = real_genes[:k_eff]
+            pred_subset = pred_genes[:k_eff]
+            overlaps[pert] = np.intersect1d(real_subset, pred_subset).size / k_eff
+        return overlaps
   interpretation: Filters observed and predicted genes separately at FDR below 0.05, ranks each significant set
     by absolute fold change, uses the observed significant-set size as k, and reports intersection size divided
     by k; no observed significant genes scores zero.
@@ -204,18 +386,52 @@ evidence:
   commit: 75fed20a1d97b05a09bf25c5341762141882106a
   file_path: rhaister/state_metrics.py
   permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/state_metrics.py#L302-L346
-  excerpt: "def de_spearman_sig(\n    de_real: pl.DataFrame,\n    de_pred: pl.DataFrame,\n    fdr_threshold: float\
-    \ = 0.05,\n    target_col: str = \"target\",\n    fdr_col: str = \"fdr\",\n) -> float:\n    \"\"\"Spearman correlation\
-    \ of perturbation effect sizes (number of significant DE genes).\n\n    Fig 2J: \"Effect Size Prediction\"\n\
-    \n    Counts significant genes per perturbation in real and predicted, then computes\n    the Spearman correlation\
-    \ across perturbations.\n\n    Args:\n        de_real: Real DE results.\n        de_pred: Predicted DE results.\n\
-    \n    Returns:\n        Single Spearman rho across perturbations.\n    \"\"\"\n    counts_real = de_real.filter(pl.col(fdr_col)\
-    \ < fdr_threshold).group_by(target_col).len()\n    counts_pred = de_pred.filter(pl.col(fdr_col) < fdr_threshold).group_by(target_col).len()\n\
-    \n    merged = counts_real.join(\n        counts_pred,\n        on=target_col,\n        suffix=\"_pred\",\n\
-    \        how=\"left\",\n    ).fill_null(0)\n\n    if merged.shape[0] == 0:\n        return 1.0  # No significant\
-    \ genes in either — perfect agreement by convention\n\n    return float(\n        merged.select(\n         \
-    \   pl.corr(\n                pl.col(\"len\"),\n                pl.col(\"len_pred\"),\n                method=\"\
-    spearman\",\n            )\n        )\n        .to_numpy()\n        .flatten()[0]\n    )"
+  excerpt: |-
+    def de_spearman_sig(
+        de_real: pl.DataFrame,
+        de_pred: pl.DataFrame,
+        fdr_threshold: float = 0.05,
+        target_col: str = "target",
+        fdr_col: str = "fdr",
+    ) -> float:
+        """Spearman correlation of perturbation effect sizes (number of significant DE genes).
+
+        Fig 2J: "Effect Size Prediction"
+
+        Counts significant genes per perturbation in real and predicted, then computes
+        the Spearman correlation across perturbations.
+
+        Args:
+            de_real: Real DE results.
+            de_pred: Predicted DE results.
+
+        Returns:
+            Single Spearman rho across perturbations.
+        """
+        counts_real = de_real.filter(pl.col(fdr_col) < fdr_threshold).group_by(target_col).len()
+        counts_pred = de_pred.filter(pl.col(fdr_col) < fdr_threshold).group_by(target_col).len()
+
+        merged = counts_real.join(
+            counts_pred,
+            on=target_col,
+            suffix="_pred",
+            how="left",
+        ).fill_null(0)
+
+        if merged.shape[0] == 0:
+            return 1.0  # No significant genes in either — perfect agreement by convention
+
+        return float(
+            merged.select(
+                pl.corr(
+                    pl.col("len"),
+                    pl.col("len_pred"),
+                    method="spearman",
+                )
+            )
+            .to_numpy()
+            .flatten()[0]
+        )
   interpretation: Counts observed and predicted FDR-significant genes per perturbation and computes one Spearman
     correlation across perturbations; missing predicted counts are filled with zero.
 - id: within_split_aggregation_code
@@ -224,41 +440,88 @@ evidence:
   commit: 75fed20a1d97b05a09bf25c5341762141882106a
   file_path: rhaister/prepare_combined.py
   permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/prepare_combined.py#L526-L604
-  excerpt: "def evaluate(\n    Y_true, Y_pred, P_true=None, P_pred=None,\n    D_true=None, D_pred=None, F_true=None,\
-    \ F_pred=None,\n    test_cells=None, test_treatments=None, gene_cols=None,\n    compute_discrimination=False,\n\
-    ):\n    \"\"\"Evaluate all six State metrics plus legacy metrics.\"\"\"\n    n_samples = Y_true.shape[0]\n\n\
-    \    # --- Legacy: Pearson on FC ---\n    from rhaister.state_metrics import _rowwise_pearson\n    per_obs_fc\
-    \ = _rowwise_pearson(np.asarray(Y_true), np.asarray(Y_pred))\n    results = {\n        \"pdex_static/pearson_delta_mean\"\
-    : float(np.mean(per_obs_fc)),\n        \"pdex_static/pearson_delta_median\": float(np.median(per_obs_fc)),\n\
-    \        \"pdex_static/pearson_delta_std\": float(np.std(per_obs_fc)),\n        \"n_samples\": n_samples,\n\
-    \    }\n\n    # --- Legacy: AUPRC on p-values ---\n    if P_true is not None and P_pred is not None:\n     \
-    \   labels = (np.asarray(P_true) < 0.05).astype(np.int32).ravel()\n        scores = (1.0 - np.asarray(P_pred)).ravel()\n\
-    \        results[\"pdex_static/auprc_p05\"] = float(average_precision_score(labels, scores))\n\n    # --- State\
-    \ metric 1: Pearson on expression deltas ---\n    if D_true is not None and D_pred is not None:\n        per_obs_delta\
-    \ = pearson_delta(np.asarray(D_true), np.asarray(D_pred))\n        # Replace NaN with 0 for aggregation\n  \
-    \      per_obs_delta = np.where(np.isfinite(per_obs_delta), per_obs_delta, 0.0)\n        results[\"state/pearson_delta_mean\"\
-    ] = float(np.nanmean(per_obs_delta))\n        results[\"state/pearson_delta_median\"] = float(np.nanmedian(per_obs_delta))\n\
-    \n    # --- State metric 2: Discrimination score (optional, slow) ---\n    if compute_discrimination and D_true\
-    \ is not None and D_pred is not None:\n        disc = discrimination_score(np.asarray(D_true), np.asarray(D_pred))\n\
-    \        results[\"state/discrimination_mean\"] = float(np.mean(disc))\n        results[\"state/discrimination_median\"\
-    ] = float(np.median(disc))\n\n    # --- State metrics 3-6: DE metrics via Polars ---\n    if F_true is not None\
-    \ and test_cells is not None and gene_cols is not None:\n        # Resolve F_pred: use provided FDR, or derive\
-    \ from P_pred via BH\n        f_pred = F_pred\n        if f_pred is None and P_pred is not None:\n         \
-    \   f_pred = pvalues_to_fdr_bh(np.asarray(P_pred))\n\n        if f_pred is not None:\n            de_real =\
-    \ _build_de_frame(\n                np.asarray(Y_true), np.asarray(F_true),\n                test_cells, test_treatments,\
-    \ gene_cols,\n            )\n            de_pred = _build_de_frame(\n                np.asarray(Y_pred), np.asarray(f_pred),\n\
-    \                test_cells, test_treatments, gene_cols,\n            )\n\n            # Metric 3: Spearman\
-    \ LFC (significant genes)\n            spearman_lfc = de_spearman_lfc_sig(de_real, de_pred)\n            vals\
-    \ = [v for v in spearman_lfc.values() if np.isfinite(v)]\n            if vals:\n                results[\"state/spearman_lfc_sig_mean\"\
-    ] = float(np.mean(vals))\n                results[\"state/spearman_lfc_sig_median\"] = float(np.median(vals))\n\
-    \n            # Metric 4: PR-AUC\n            prauc = pr_auc(de_real, de_pred)\n            vals = [v for v\
-    \ in prauc.values() if np.isfinite(v)]\n            if vals:\n                results[\"state/pr_auc_mean\"\
-    ] = float(np.mean(vals))\n                results[\"state/pr_auc_median\"] = float(np.median(vals))\n\n    \
-    \        # Metric 5: DE overlap\n            overlap = de_overlap(de_real, de_pred)\n            vals = [v for\
-    \ v in overlap.values() if np.isfinite(v)]\n            if vals:\n                results[\"state/de_overlap_mean\"\
-    ] = float(np.mean(vals))\n                results[\"state/de_overlap_median\"] = float(np.median(vals))\n\n\
-    \            # Metric 6: Effect size Spearman\n            results[\"state/de_spearman_sig\"] = float(de_spearman_sig(de_real,\
-    \ de_pred))\n\n    return results"
+  excerpt: |-
+    def evaluate(
+        Y_true, Y_pred, P_true=None, P_pred=None,
+        D_true=None, D_pred=None, F_true=None, F_pred=None,
+        test_cells=None, test_treatments=None, gene_cols=None,
+        compute_discrimination=False,
+    ):
+        """Evaluate all six State metrics plus legacy metrics."""
+        n_samples = Y_true.shape[0]
+
+        # --- Legacy: Pearson on FC ---
+        from rhaister.state_metrics import _rowwise_pearson
+        per_obs_fc = _rowwise_pearson(np.asarray(Y_true), np.asarray(Y_pred))
+        results = {
+            "pdex_static/pearson_delta_mean": float(np.mean(per_obs_fc)),
+            "pdex_static/pearson_delta_median": float(np.median(per_obs_fc)),
+            "pdex_static/pearson_delta_std": float(np.std(per_obs_fc)),
+            "n_samples": n_samples,
+        }
+
+        # --- Legacy: AUPRC on p-values ---
+        if P_true is not None and P_pred is not None:
+            labels = (np.asarray(P_true) < 0.05).astype(np.int32).ravel()
+            scores = (1.0 - np.asarray(P_pred)).ravel()
+            results["pdex_static/auprc_p05"] = float(average_precision_score(labels, scores))
+
+        # --- State metric 1: Pearson on expression deltas ---
+        if D_true is not None and D_pred is not None:
+            per_obs_delta = pearson_delta(np.asarray(D_true), np.asarray(D_pred))
+            # Replace NaN with 0 for aggregation
+            per_obs_delta = np.where(np.isfinite(per_obs_delta), per_obs_delta, 0.0)
+            results["state/pearson_delta_mean"] = float(np.nanmean(per_obs_delta))
+            results["state/pearson_delta_median"] = float(np.nanmedian(per_obs_delta))
+
+        # --- State metric 2: Discrimination score (optional, slow) ---
+        if compute_discrimination and D_true is not None and D_pred is not None:
+            disc = discrimination_score(np.asarray(D_true), np.asarray(D_pred))
+            results["state/discrimination_mean"] = float(np.mean(disc))
+            results["state/discrimination_median"] = float(np.median(disc))
+
+        # --- State metrics 3-6: DE metrics via Polars ---
+        if F_true is not None and test_cells is not None and gene_cols is not None:
+            # Resolve F_pred: use provided FDR, or derive from P_pred via BH
+            f_pred = F_pred
+            if f_pred is None and P_pred is not None:
+                f_pred = pvalues_to_fdr_bh(np.asarray(P_pred))
+
+            if f_pred is not None:
+                de_real = _build_de_frame(
+                    np.asarray(Y_true), np.asarray(F_true),
+                    test_cells, test_treatments, gene_cols,
+                )
+                de_pred = _build_de_frame(
+                    np.asarray(Y_pred), np.asarray(f_pred),
+                    test_cells, test_treatments, gene_cols,
+                )
+
+                # Metric 3: Spearman LFC (significant genes)
+                spearman_lfc = de_spearman_lfc_sig(de_real, de_pred)
+                vals = [v for v in spearman_lfc.values() if np.isfinite(v)]
+                if vals:
+                    results["state/spearman_lfc_sig_mean"] = float(np.mean(vals))
+                    results["state/spearman_lfc_sig_median"] = float(np.median(vals))
+
+                # Metric 4: PR-AUC
+                prauc = pr_auc(de_real, de_pred)
+                vals = [v for v in prauc.values() if np.isfinite(v)]
+                if vals:
+                    results["state/pr_auc_mean"] = float(np.mean(vals))
+                    results["state/pr_auc_median"] = float(np.median(vals))
+
+                # Metric 5: DE overlap
+                overlap = de_overlap(de_real, de_pred)
+                vals = [v for v in overlap.values() if np.isfinite(v)]
+                if vals:
+                    results["state/de_overlap_mean"] = float(np.mean(vals))
+                    results["state/de_overlap_median"] = float(np.median(vals))
+
+                # Metric 6: Effect size Spearman
+                results["state/de_spearman_sig"] = float(de_spearman_sig(de_real, de_pred))
+
+        return results
   interpretation: Computes equal-weight within-split means for finite per-row Pearson, discrimination, LFC-Spearman,
     average-precision, and DE-overlap values; effect-size Spearman is already a single cross-perturbation score
     per split.
@@ -268,22 +531,55 @@ evidence:
   commit: 75fed20a1d97b05a09bf25c5341762141882106a
   file_path: rhaister/eval_splits.py
   permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/eval_splits.py#L49-L96
-  excerpt: "for split in SPLITS:\n    print(f\"\\n{'='*60}\")\n    print(f\"Evaluating on {split}\")\n    print(f\"\
-    {'='*60}\")\n\n    metrics = train.train_and_evaluate(split_name=split, log=False, compute_discrimination=True)\n\
-    \n    # Collect results\n    wandb_metrics = {}\n    for name, key in METRICS:\n        val = metrics[key]\n\
-    \        results[name].append(val)\n        wandb_metrics[name] = val\n    per_split_records[split] = {name:\
-    \ float(val) for name, val in wandb_metrics.items()}\n\n    # Log to perturbation-eval\n    split_config = f\"\
-    configs/{split}/generalization_converted_cell_lines_3b.toml\"\n    wandb.init(\n        project=\"perturbation-eval\"\
-    ,\n        job_type=\"rhaister\",\n        name=f\"eval_rhaister_{run_name}\",\n        config={\"split_config\"\
-    : split_config, \"mode\": mode},\n        reinit=True,\n    )\n    wandb.log(wandb_metrics)\n    wandb.finish()\n\
-    \n# Write local aggregate so figure scripts can read without re-fetching from wandb.\n# Schema mirrors fetch_wandb.py\
-    \ output: {run_name: {split: {metric: value}}}.\nexisting = {}\nif os.path.exists(OUTPUT_JSON):\n    with open(OUTPUT_JSON)\
-    \ as f:\n        existing = json.load(f)\nrun_key = f\"eval_rhaister_{run_name}\"\nexisting[run_key] = per_split_records\n\
-    with open(OUTPUT_JSON, \"w\") as f:\n    json.dump(existing, f, indent=2, sort_keys=True)\nprint(f\"\\nwrote\
-    \ {OUTPUT_JSON} under key '{run_key}'\")\n\nprint(f\"\\n{'='*60}\")\nprint(\"SUMMARY\")\nprint(f\"{'='*60}\"\
-    )\nprint(f\"  {'Metric':<42} {'Mean':>8} {'Std':>8}   per-split\")\nprint(f\"  {'-'*80}\")\nfor name, _ in METRICS:\n\
-    \    vals = results[name]\n    per = \"  \".join(f\"{v:.4f}\" for v in vals)\n    print(f\"  {name:<42} {np.mean(vals):>8.4f}\
-    \ {np.std(vals):>8.4f}   {per}\")"
+  excerpt: |-
+    for split in SPLITS:
+        print(f"\n{'='*60}")
+        print(f"Evaluating on {split}")
+        print(f"{'='*60}")
+
+        metrics = train.train_and_evaluate(split_name=split, log=False, compute_discrimination=True)
+
+        # Collect results
+        wandb_metrics = {}
+        for name, key in METRICS:
+            val = metrics[key]
+            results[name].append(val)
+            wandb_metrics[name] = val
+        per_split_records[split] = {name: float(val) for name, val in wandb_metrics.items()}
+
+        # Log to perturbation-eval
+        split_config = f"configs/{split}/generalization_converted_cell_lines_3b.toml"
+        wandb.init(
+            project="perturbation-eval",
+            job_type="rhaister",
+            name=f"eval_rhaister_{run_name}",
+            config={"split_config": split_config, "mode": mode},
+            reinit=True,
+        )
+        wandb.log(wandb_metrics)
+        wandb.finish()
+
+    # Write local aggregate so figure scripts can read without re-fetching from wandb.
+    # Schema mirrors fetch_wandb.py output: {run_name: {split: {metric: value}}}.
+    existing = {}
+    if os.path.exists(OUTPUT_JSON):
+        with open(OUTPUT_JSON) as f:
+            existing = json.load(f)
+    run_key = f"eval_rhaister_{run_name}"
+    existing[run_key] = per_split_records
+    with open(OUTPUT_JSON, "w") as f:
+        json.dump(existing, f, indent=2, sort_keys=True)
+    print(f"\nwrote {OUTPUT_JSON} under key '{run_key}'")
+
+    print(f"\n{'='*60}")
+    print("SUMMARY")
+    print(f"{'='*60}")
+    print(f"  {'Metric':<42} {'Mean':>8} {'Std':>8}   per-split")
+    print(f"  {'-'*80}")
+    for name, _ in METRICS:
+        vals = results[name]
+        per = "  ".join(f"{v:.4f}" for v in vals)
+        print(f"  {name:<42} {np.mean(vals):>8.4f} {np.std(vals):>8.4f}   {per}")
   interpretation: Collects one score for every configured split and reports the unweighted arithmetic mean and standard
     deviation across split values.
 - id: static_gene_contract_code
@@ -292,13 +588,11 @@ evidence:
   commit: 75fed20a1d97b05a09bf25c5341762141882106a
   file_path: rhaister/prepare_combined.py
   permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/prepare_combined.py#L1-L4
-  excerpt: '"""
-
+  excerpt: |-
+    """
     prepare_combined.py — Data loading, split parsing, evaluation, caching.
-
     Loads both pdex (fold_change, p_value, fdr) and cell_eval (expression deltas)
-
-    for the static 2K gene set, evaluates all six State paper metrics.'
+    for the static 2K gene set, evaluates all six State paper metrics.
   interpretation: States that the evaluator aligns pdex and cell-eval inputs to a static nominal 2,000-gene set
     for all six metrics.
 - id: static_gene_inventory_code
@@ -307,18 +601,14 @@ evidence:
   commit: 75fed20a1d97b05a09bf25c5341762141882106a
   file_path: docs/data_inventory.md
   permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/docs/data_inventory.md#L69-L75
-  excerpt: '## Gene lists
-
+  excerpt: |-
+    ## Gene lists
 
     | List | Path | Count | Notes |
-
     |---|---|---|---|
-
     | Tahoe static 2K | `splits/tahoe/static_2k_genes.json` | 2,000 | Current model gene set |
-
     | Parse static 2K | `splits/parse/static_2k_genes.json` | 2,000 | 530 overlap with Tahoe |
-
-    | PerturbAI static 2K | `splits/perturbai/static_2k_genes.json` | 2,000 | Mouse genes |'
+    | PerturbAI static 2K | `splits/perturbai/static_2k_genes.json` | 2,000 | Mouse genes |
   interpretation: Identifies nominal 2,000-gene static lists for each dataset family.
 - id: static_gene_alignment_code
   source_type: code
@@ -326,11 +616,15 @@ evidence:
   commit: 75fed20a1d97b05a09bf25c5341762141882106a
   file_path: rhaister/prepare_combined.py
   permalink: https://huggingface.co/tahoebio/Rhaister/blob/75fed20a1d97b05a09bf25c5341762141882106a/rhaister/prepare_combined.py#L1019-L1026
-  excerpt: "    # --- Align gene columns (intersection, preserving static gene order) ---\n    with open(dataset_cfg[\"\
-    gene_list\"]) as f:\n        static_genes = json.load(f)\n    shared_genes = [g for g in static_genes if g in\
-    \ set(gene_cols) and g in set(ce_gene_cols)]\n    if len(shared_genes) < len(static_genes):\n        print(f\"\
-    \  Gene alignment: {len(shared_genes)}/{len(static_genes)} shared \"\n              f\"(pdex: {len(gene_cols)},\
-    \ cell_eval: {len(ce_gene_cols)})\")\n    gene_cols = shared_genes"
+  excerpt: |2-
+        # --- Align gene columns (intersection, preserving static gene order) ---
+        with open(dataset_cfg["gene_list"]) as f:
+            static_genes = json.load(f)
+        shared_genes = [g for g in static_genes if g in set(gene_cols) and g in set(ce_gene_cols)]
+        if len(shared_genes) < len(static_genes):
+            print(f"  Gene alignment: {len(shared_genes)}/{len(static_genes)} shared "
+                  f"(pdex: {len(gene_cols)}, cell_eval: {len(ce_gene_cols)})")
+        gene_cols = shared_genes
   interpretation: Shows that the executed feature universe is the ordered intersection of the nominal static list
     with genes present in both pdex and cell-eval inputs, and therefore may contain fewer than 2,000 genes.
 protocols:
@@ -405,7 +699,8 @@ protocols:
     feature_set: HVG
     k: 2000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - dataset_designs
     - summary_statistics
@@ -417,7 +712,9 @@ protocols:
     - static_gene_inventory_code
     - static_gene_alignment_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -519,7 +816,8 @@ protocols:
     feature_set: HVG
     k: 2000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_definitions
     - discrimination_l1_code
@@ -529,7 +827,9 @@ protocols:
     - static_gene_inventory_code
     - static_gene_alignment_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -622,7 +922,8 @@ protocols:
     feature_set: HVG
     k: 2000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - summary_statistics
     - metric_definitions
@@ -633,7 +934,9 @@ protocols:
     - static_gene_inventory_code
     - static_gene_alignment_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -752,7 +1055,8 @@ protocols:
       ranking_basis: significance
       details: observed two-sided Mann-Whitney U-test BH-FDR below 0.05
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - summary_statistics
     - metric_definitions
@@ -760,7 +1064,9 @@ protocols:
     - within_split_aggregation_code
     - across_split_aggregation_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -872,7 +1178,8 @@ protocols:
       ranking_basis: effect_size
       details: observed and predicted BH-FDR below 0.05, each ranked by absolute log2 fold change
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - summary_statistics
     - metric_definitions
@@ -880,7 +1187,9 @@ protocols:
     - within_split_aggregation_code
     - across_split_aggregation_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -998,14 +1307,17 @@ protocols:
       ranking_basis: significance
       details: observed and predicted two-sided Mann-Whitney U-test BH-FDR below 0.05
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - metric_definitions
     - deg_count_spearman_code
     - within_split_aggregation_code
     - across_split_aggregation_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression

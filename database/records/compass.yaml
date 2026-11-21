@@ -6,29 +6,37 @@ paper:
 coverage: complete_reported_response_prediction_metric_panel
 contexts:
 - id: six_cell_lines_within_cell_unseen_gene
-  datasets: &id001
+  datasets:
   - replogle2022_k562_essential
   - replogle2022_rpe1_essential
   - nadig2025_hepg2
   - nadig2025_jurkat
   - huang2025_xatlas_hct116
   - huang2025_xatlas_hek293t
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - data_and_tasks
   - split_aggregation
   details: Five random 80/20 perturbation-disjoint partitions per cell line; the model observes other perturbations
     in the query cell line.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: six_cell_lines_cross_cell_unseen_context
-  datasets: *id001
-  perturbation_modality: single_gene
-  generalization_target: unseen_context
+  datasets:
+  - replogle2022_k562_essential
+  - replogle2022_rpe1_essential
+  - nadig2025_hepg2
+  - nadig2025_jurkat
+  - huang2025_xatlas_hct116
+  - huang2025_xatlas_hek293t
   evidence:
   - data_and_tasks
   - cross_cell_reporting
   details: The query perturbation is measured in other cell lines but held out in the target line; methods may additionally
     use the target line's training perturbations.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: controls_only
 evidence:
 - id: data_and_tasks
   source_type: paper
@@ -128,6 +136,38 @@ protocols:
       target:
         strategy: fixed
         value: 10000
+      evidence: &id001
+      - data_and_tasks
+      - preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: disjoint random halves of matched non-targeting controls on observed and predicted sides
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Library-size normalization to 10,000 counts per cell followed by log1p; evaluation uses the relevant
+      2,000-HVG readout panel.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
       evidence: &id002
       - data_and_tasks
       - preprocessing
@@ -147,6 +187,78 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence: *id002
+    details: Library-size normalization to 10,000 counts per cell followed by log1p; evaluation uses the relevant
+      2,000-HVG readout panel.
+  comparison_features:
+    feature_set: HVG
+    details: Seurat normalized dispersion within cell line or within study group
+    k: 2000
+    target_gene_policy: unspecified
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
+    target_policy_evidence:
+    - headline_metrics
+    - preprocessing
+    - exact_metric_definitions
+    - split_aggregation
+    - cross_cell_reporting
+    target_policy_confidence: uncertain
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: De-biased Pearson delta
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: The paper-linked official repository was inspected at its sole immutable commit fb4c9e121c782e556d49ecb093dfe44e3086d589.
+      It contains the COMPASS model API and synthetic quickstart, but not this benchmark metric, the reported split
+      definitions, or the figure/table reproduction scripts; the paper does not identify the exact upstream Virtual
+      Cell Challenge revision used for scoring.
+  evidence:
+  - headline_metrics
+  - preprocessing
+  - exact_metric_definitions
+  - split_aggregation
+  - cross_cell_reporting
+  confidence: explicit
+  reference_details: disjoint random halves of matched non-targeting controls on observed and predicted sides
+- id: cosine_pds_gain_hvg2000
+  contexts:
+  - six_cell_lines_within_cell_unseen_gene
+  - six_cell_lines_cross_cell_unseen_context
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: *id001
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: matched non-targeting controls
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
     details: Library-size normalization to 10,000 counts per cell followed by log1p; evaluation uses the relevant
       2,000-HVG readout panel.
   predicted_representation:
@@ -173,7 +285,7 @@ protocols:
       - perturbation
     - operation: subtract_reference
       reference_population: control
-      details: disjoint random halves of matched non-targeting controls on observed and predicted sides
+      details: matched non-targeting controls
     output:
       population: PBULK
       space: GEX
@@ -185,109 +297,9 @@ protocols:
     feature_set: HVG
     details: Seurat normalized dispersion within cell line or within study group
     k: 2000
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-    target_policy_evidence:
-    - headline_metrics
-    - preprocessing
-    - exact_metric_definitions
-    - split_aggregation
-    - cross_cell_reporting
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
-  feature_weighting:
-    weighting: uniform
-  metric_family: centroid
-  metric_reported: De-biased Pearson delta
-  metric_canonical: pearson
-  ranking_equivalence_family: pearson
-  reference_population: control
-  code_review:
-    outcome: no_verifiable_code
-    details: The paper-linked official repository was inspected at its sole immutable commit
-      fb4c9e121c782e556d49ecb093dfe44e3086d589. It contains the COMPASS model API and synthetic quickstart, but not
-      this benchmark metric, the reported split definitions, or the figure/table reproduction scripts; the paper
-      does not identify the exact upstream Virtual Cell Challenge revision used for scoring.
-  evidence:
-  - headline_metrics
-  - preprocessing
-  - exact_metric_definitions
-  - split_aggregation
-  - cross_cell_reporting
-  confidence: explicit
-  reference_details: disjoint random halves of matched non-targeting controls on observed and predicted sides
-- id: cosine_pds_gain_hvg2000
-  contexts:
-  - six_cell_lines_within_cell_unseen_gene
-  - six_cell_lines_cross_cell_unseen_context
-  observed_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: *id002
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id002
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-    - operation: subtract_reference
-      reference_population: control
-      details: matched non-targeting controls
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id002
-    details: Library-size normalization to 10,000 counts per cell followed by log1p; evaluation uses the relevant
-      2,000-HVG readout panel.
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id004
-      - data_and_tasks
-      - preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id004
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-    - operation: subtract_reference
-      reference_population: control
-      details: matched non-targeting controls
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id004
-    details: Library-size normalization to 10,000 counts per cell followed by log1p; evaluation uses the relevant
-      2,000-HVG readout panel.
-  comparison_features:
-    feature_set: HVG
-    details: Seurat normalized dispersion within cell line or within study group
-    k: 2000
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation target gene is removed from the expression-space comparison before distance, set, or rank scoring.
+    target_policy_details: The current perturbation target gene is removed from the expression-space comparison
+      before distance, set, or rank scoring.
     target_policy_evidence:
     - headline_metrics
     - preprocessing
@@ -295,7 +307,7 @@ protocols:
     - split_aggregation
     - cross_cell_reporting
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -305,10 +317,10 @@ protocols:
   reference_population: control
   code_review:
     outcome: no_verifiable_code
-    details: The paper-linked official repository was inspected at its sole immutable commit
-      fb4c9e121c782e556d49ecb093dfe44e3086d589. It contains the COMPASS model API and synthetic quickstart, but not
-      this benchmark metric, the reported split definitions, or the figure/table reproduction scripts; the paper
-      does not identify the exact upstream Virtual Cell Challenge revision used for scoring.
+    details: The paper-linked official repository was inspected at its sole immutable commit fb4c9e121c782e556d49ecb093dfe44e3086d589.
+      It contains the COMPASS model API and synthetic quickstart, but not this benchmark metric, the reported split
+      definitions, or the figure/table reproduction scripts; the paper does not identify the exact upstream Virtual
+      Cell Challenge revision used for scoring.
   evidence:
   - headline_metrics
   - preprocessing
@@ -337,18 +349,18 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Library-size normalization to 10,000 counts per cell followed by log1p; evaluation uses the relevant
       2,000-HVG readout panel.
   predicted_representation:
@@ -362,20 +374,20 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id005
+      evidence: &id004
       - data_and_tasks
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id005
+      evidence: *id004
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
+    evidence: *id004
     details: Library-size normalization to 10,000 counts per cell followed by log1p; evaluation uses the relevant
       2,000-HVG readout panel.
   comparison_features:
@@ -398,14 +410,17 @@ protocols:
       ranking_basis: effect_size
       details: Wilcoxon/BH significance defines eligibility; absolute log fold change ranks the eligible genes.
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - headline_metrics
     - preprocessing
     - exact_metric_definitions
     - de_overlap_reporting
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -415,10 +430,10 @@ protocols:
   reference_population: control
   code_review:
     outcome: no_verifiable_code
-    details: The paper-linked official repository was inspected at its sole immutable commit
-      fb4c9e121c782e556d49ecb093dfe44e3086d589. It contains the COMPASS model API and synthetic quickstart, but not
-      this benchmark metric, the reported split definitions, or the figure/table reproduction scripts; the paper
-      does not identify the exact upstream Virtual Cell Challenge revision used for scoring.
+    details: The paper-linked official repository was inspected at its sole immutable commit fb4c9e121c782e556d49ecb093dfe44e3086d589.
+      It contains the COMPASS model API and synthetic quickstart, but not this benchmark metric, the reported split
+      definitions, or the figure/table reproduction scripts; the paper does not identify the exact upstream Virtual
+      Cell Challenge revision used for scoring.
   evidence:
   - headline_metrics
   - preprocessing

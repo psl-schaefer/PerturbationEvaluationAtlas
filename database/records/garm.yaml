@@ -6,25 +6,31 @@ paper:
 coverage: complete_reported_within_screen_and_cross_screen_metric_panel; downstream_gene_predictability_enrichment_excluded
 contexts:
 - id: within_screen_unseen_gene
-  datasets: &id001
+  datasets:
   - nadig2025_hepg2
   - nadig2025_jurkat
   - replogle2022_k562_essential
   - replogle2022_rpe1_essential
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - evaluation_design
   details: Independent 75/25 perturbation splits repeated five times within each screen. K562 and RPE1 are additionally
     reported on processed strong-perturbation/5,000-HVG subsets of the same source screens.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: cross_screen_unseen_cell_line
-  datasets: *id001
-  perturbation_modality: single_gene
-  generalization_target: unseen_context
+  datasets:
+  - nadig2025_hepg2
+  - nadig2025_jurkat
+  - replogle2022_k562_essential
+  - replogle2022_rpe1_essential
   evidence:
   - evaluation_design
   details: Leave one cell-line screen out for testing, one of the remaining screens for validation, and two for
     training; every held-out screen is evaluated with three validation-screen choices.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: controls_only
 evidence:
 - id: evaluation_design
   source_type: paper
@@ -114,7 +120,8 @@ evidence:
   file_path: utils.py
   permalink: https://github.com/Jerby-Lab/GARM/blob/bfb96d818c420a9cbb930c0fbebc898cadd946a1/utils.py#L65-L110
   locator: utils.py lines 65-110 at commit bfb96d8
-  excerpt: 'mse_dict[perturbs[i]] = torch.nn.functional.mse_loss(pred[i,:], Y[i,:]).detach().numpy(); pearson_dict[perturbs[i]] = pearsonr(p.numpy(), Y[i,:].numpy())[0]'
+  excerpt: mse_dict[perturbs[i]] = torch.nn.functional.mse_loss(pred[i,:], Y[i,:]).detach().numpy(); pearson_dict[perturbs[i]]
+    = pearsonr(p.numpy(), Y[i,:].numpy())[0]
   interpretation: Resolves the per-perturbation MSE and GenR implementations and their perturbation reduction.
 - id: column_evaluator_code
   source_type: code
@@ -124,7 +131,8 @@ evidence:
   file_path: utils.py
   permalink: https://github.com/Jerby-Lab/GARM/blob/bfb96d818c420a9cbb930c0fbebc898cadd946a1/utils.py#L113-L182
   locator: utils.py lines 113-182 at commit bfb96d8
-  excerpt: 'up_thres = np.quantile(Y,0.8,axis=0); down_thres = np.quantile(Y,0.2,axis=0); aggregated_metrics["auroc_up"] = np.nanmean(col_auroc_up)'
+  excerpt: up_thres = np.quantile(Y,0.8,axis=0); down_thres = np.quantile(Y,0.2,axis=0); aggregated_metrics["auroc_up"]
+    = np.nanmean(col_auroc_up)
   interpretation: Resolves the PrtR and hit-retrieval implementations and gene-level reductions.
 - id: response_aggregation_code
   source_type: code
@@ -134,7 +142,7 @@ evidence:
   file_path: utils.py
   permalink: https://github.com/Jerby-Lab/GARM/blob/bfb96d818c420a9cbb930c0fbebc898cadd946a1/utils.py#L254-L292
   locator: utils.py lines 254-292 at commit bfb96d8
-  excerpt: 'dict_mean[pert[i]] += y[i,:]; dict_mean[pert] = dict_mean[pert]/dict_ct[pert]'
+  excerpt: dict_mean[pert[i]] += y[i,:]; dict_mean[pert] = dict_mean[pert]/dict_ct[pert]
   interpretation: Confirms the observed condition-level mean before control centering.
 - id: evaluation_driver_code
   source_type: code
@@ -144,7 +152,8 @@ evidence:
   file_path: main_GARM.py
   permalink: https://github.com/Jerby-Lab/GARM/blob/bfb96d818c420a9cbb930c0fbebc898cadd946a1/main_GARM.py#L50-L163
   locator: main_GARM.py lines 50-163 at commit bfb96d8; main_GARM_cross.py lines 41-154 is the cross-screen analogue
-  excerpt: 'truths, train_perts = train_Y-ctrl, train_perturbs; metrics, aggregated_metrics = aggregated_eval_row(preds, y, pert)'
+  excerpt: truths, train_perts = train_Y-ctrl, train_perturbs; metrics, aggregated_metrics = aggregated_eval_row(preds,
+    y, pert)
   interpretation: Establishes the observed/predicted representation asymmetry at evaluation time.
 - id: within_screen_preprocessing_code
   source_type: code
@@ -154,7 +163,8 @@ evidence:
   file_path: pertdata.py
   permalink: https://github.com/Jerby-Lab/GARM/blob/bfb96d818c420a9cbb930c0fbebc898cadd946a1/pertdata.py#L289-L317
   locator: pertdata.py lines 289-317 at commit bfb96d8
-  excerpt: 'self.adata.X = self.adata.X/self.adata.X.sum(axis=-1,keepdims=True); self.adata.X = self.adata.X*1e5; self.adata.X = np.log2(self.adata.X+1)'
+  excerpt: self.adata.X = self.adata.X/self.adata.X.sum(axis=-1,keepdims=True); self.adata.X = self.adata.X*1e5;
+    self.adata.X = np.log2(self.adata.X+1)
   interpretation: Conflicts with the paper's log1p-TPM description; the shared cross-screen pickle does not expose
     its upstream per-cell transform in this revision.
 protocols:
@@ -162,28 +172,37 @@ protocols:
   contexts:
   - within_screen_unseen_gene
   - cross_screen_unseen_cell_line
-  observed_representation: &garm_observed_representation
+  observed_representation: &id001
     input_state:
       population: SC
       space: GEX
       expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
-      group_by: [context, perturbation]
-      evidence: [response_aggregation_code]
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - response_aggregation_code
     - operation: subtract_reference
       reference_population: control
-      evidence: [response_construction, evaluation_driver_code]
+      evidence:
+      - response_construction
+      - evaluation_driver_code
       details: Matched non-targeting-control condition mean; the paper's prose states the opposite sign, while the
         released drivers evaluate the same response orientation for truth and prediction.
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: [response_construction, response_aggregation_code, evaluation_driver_code, within_screen_preprocessing_code]
+    evidence:
+    - response_construction
+    - response_aggregation_code
+    - evaluation_driver_code
+    - within_screen_preprocessing_code
     details: Condition mean followed by matched control centering. The paper says log1p TPM, released within-screen
       code uses 1e5 scaling and log2(+1), and the cross-screen pickle hides upstream normalization.
-  predicted_representation: &garm_predicted_representation
+  predicted_representation: &id002
     input_state:
       population: PBULK
       space: GEX
@@ -193,19 +212,23 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: [evaluation_driver_code]
+    evidence:
+    - evaluation_driver_code
     details: Evaluation receives the model's already control-centered condition-level response vector; no cell-level
       normalization or cell-mean operation is executed in the evaluator.
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - response_construction
     - cross_screen_design
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -215,7 +238,10 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [row_evaluator_code, response_aggregation_code, evaluation_driver_code]
+    evidence:
+    - row_evaluator_code
+    - response_aggregation_code
+    - evaluation_driver_code
   evidence:
   - evaluation_design
   - response_construction
@@ -228,19 +254,22 @@ protocols:
   contexts:
   - within_screen_unseen_gene
   - cross_screen_unseen_cell_line
-  observed_representation: *garm_observed_representation
-  predicted_representation: *garm_predicted_representation
+  observed_representation: *id001
+  predicted_representation: *id002
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - response_construction
     - gene_ranking_axis
     - cross_screen_design
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -250,7 +279,10 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [row_evaluator_code, response_aggregation_code, evaluation_driver_code]
+    evidence:
+    - row_evaluator_code
+    - response_aggregation_code
+    - evaluation_driver_code
   evidence:
   - evaluation_design
   - response_construction
@@ -265,19 +297,22 @@ protocols:
   contexts:
   - within_screen_unseen_gene
   - cross_screen_unseen_cell_line
-  observed_representation: *garm_observed_representation
-  predicted_representation: *garm_predicted_representation
+  observed_representation: *id001
+  predicted_representation: *id002
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - response_construction
     - gene_ranking_axis
     - cross_screen_design
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -287,7 +322,10 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [row_evaluator_code, response_aggregation_code, evaluation_driver_code]
+    evidence:
+    - row_evaluator_code
+    - response_aggregation_code
+    - evaluation_driver_code
   evidence:
   - evaluation_design
   - response_construction
@@ -302,12 +340,13 @@ protocols:
   contexts:
   - within_screen_unseen_gene
   - cross_screen_unseen_cell_line
-  observed_representation: *garm_observed_representation
-  predicted_representation: *garm_predicted_representation
+  observed_representation: *id001
+  predicted_representation: *id002
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - response_construction
@@ -315,7 +354,9 @@ protocols:
     - prtr_reporting
     - cross_screen_design
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -325,7 +366,10 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [column_evaluator_code, response_aggregation_code, evaluation_driver_code]
+    evidence:
+    - column_evaluator_code
+    - response_aggregation_code
+    - evaluation_driver_code
   evidence:
   - evaluation_design
   - response_construction
@@ -343,12 +387,13 @@ protocols:
   contexts:
   - within_screen_unseen_gene
   - cross_screen_unseen_cell_line
-  observed_representation: *garm_observed_representation
-  predicted_representation: *garm_predicted_representation
+  observed_representation: *id001
+  predicted_representation: *id002
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - response_construction
@@ -356,7 +401,9 @@ protocols:
     - prtr_reporting
     - cross_screen_design
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -366,7 +413,10 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [column_evaluator_code, response_aggregation_code, evaluation_driver_code]
+    evidence:
+    - column_evaluator_code
+    - response_aggregation_code
+    - evaluation_driver_code
   evidence:
   - evaluation_design
   - response_construction
@@ -384,19 +434,22 @@ protocols:
   contexts:
   - within_screen_unseen_gene
   - cross_screen_unseen_cell_line
-  observed_representation: *garm_observed_representation
-  predicted_representation: *garm_predicted_representation
+  observed_representation: *id001
+  predicted_representation: *id002
   comparison_features:
     feature_set: Other
     details: held-out perturbations ranked separately for every gene by predicted response effect
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - response_construction
     - hit_retrieval_reporting
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -406,7 +459,10 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [column_evaluator_code, response_aggregation_code, evaluation_driver_code]
+    evidence:
+    - column_evaluator_code
+    - response_aggregation_code
+    - evaluation_driver_code
   evidence:
   - evaluation_design
   - response_construction
@@ -421,7 +477,8 @@ protocols:
   hit_truth_score_method: direct_measurement
   hit_truth_resource: observed pseudobulk response effect for each gene
   hit_truth_rule: top_fraction
-  hit_truth_threshold: observed response strictly above the per-gene 0.8 quantile; predicted response is the ranking score
+  hit_truth_threshold: observed response strictly above the per-gene 0.8 quantile; predicted response is the ranking
+    score
   hit_truth_multiple_testing: not_applicable
   details: Binary hit retrieval of values strictly above the observed per-gene 0.8 quantile; AUROC failures become
     NaN and are omitted by nanmean.
@@ -429,19 +486,22 @@ protocols:
   contexts:
   - within_screen_unseen_gene
   - cross_screen_unseen_cell_line
-  observed_representation: *garm_observed_representation
-  predicted_representation: *garm_predicted_representation
+  observed_representation: *id001
+  predicted_representation: *id002
   comparison_features:
     feature_set: Other
     details: held-out perturbations ranked separately for every gene by predicted response effect
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - response_construction
     - hit_retrieval_reporting
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -451,7 +511,10 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [column_evaluator_code, response_aggregation_code, evaluation_driver_code]
+    evidence:
+    - column_evaluator_code
+    - response_aggregation_code
+    - evaluation_driver_code
   evidence:
   - evaluation_design
   - response_construction
@@ -466,26 +529,31 @@ protocols:
   hit_truth_score_method: direct_measurement
   hit_truth_resource: observed pseudobulk response effect for each gene
   hit_truth_rule: top_fraction
-  hit_truth_threshold: observed response strictly above the per-gene 0.8 quantile; predicted response is the ranking score
+  hit_truth_threshold: observed response strictly above the per-gene 0.8 quantile; predicted response is the ranking
+    score
   hit_truth_multiple_testing: not_applicable
-  details: Binary hit retrieval of values strictly above the observed per-gene 0.8 quantile using sklearn average precision.
+  details: Binary hit retrieval of values strictly above the observed per-gene 0.8 quantile using sklearn average
+    precision.
 - id: downregulation_hit_auroc
   contexts:
   - within_screen_unseen_gene
   - cross_screen_unseen_cell_line
-  observed_representation: *garm_observed_representation
-  predicted_representation: *garm_predicted_representation
+  observed_representation: *id001
+  predicted_representation: *id002
   comparison_features:
     feature_set: Other
     details: held-out perturbations ranked separately for every gene by predicted response effect
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - response_construction
     - hit_retrieval_reporting
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -495,7 +563,10 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [column_evaluator_code, response_aggregation_code, evaluation_driver_code]
+    evidence:
+    - column_evaluator_code
+    - response_aggregation_code
+    - evaluation_driver_code
   evidence:
   - evaluation_design
   - response_construction
@@ -510,7 +581,8 @@ protocols:
   hit_truth_score_method: direct_measurement
   hit_truth_resource: observed pseudobulk response effect for each gene
   hit_truth_rule: top_fraction
-  hit_truth_threshold: observed response strictly below the per-gene 0.2 quantile; negative predicted response is the ranking score
+  hit_truth_threshold: observed response strictly below the per-gene 0.2 quantile; negative predicted response is
+    the ranking score
   hit_truth_multiple_testing: not_applicable
   details: Binary hit retrieval of values strictly below the observed per-gene 0.2 quantile using negative predicted
     response; AUROC failures become NaN and are omitted by nanmean.
@@ -518,19 +590,22 @@ protocols:
   contexts:
   - within_screen_unseen_gene
   - cross_screen_unseen_cell_line
-  observed_representation: *garm_observed_representation
-  predicted_representation: *garm_predicted_representation
+  observed_representation: *id001
+  predicted_representation: *id002
   comparison_features:
     feature_set: Other
     details: held-out perturbations ranked separately for every gene by predicted response effect
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - response_construction
     - hit_retrieval_reporting
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -540,7 +615,10 @@ protocols:
   reference_population: control
   code_review:
     outcome: code_evidence_linked
-    evidence: [column_evaluator_code, response_aggregation_code, evaluation_driver_code]
+    evidence:
+    - column_evaluator_code
+    - response_aggregation_code
+    - evaluation_driver_code
   evidence:
   - evaluation_design
   - response_construction
@@ -555,7 +633,8 @@ protocols:
   hit_truth_score_method: direct_measurement
   hit_truth_resource: observed pseudobulk response effect for each gene
   hit_truth_rule: top_fraction
-  hit_truth_threshold: observed response strictly below the per-gene 0.2 quantile; negative predicted response is the ranking score
+  hit_truth_threshold: observed response strictly below the per-gene 0.2 quantile; negative predicted response is
+    the ranking score
   hit_truth_multiple_testing: not_applicable
   details: Binary hit retrieval of values strictly below the observed per-gene 0.2 quantile using negative predicted
     response and sklearn average precision.
@@ -570,7 +649,8 @@ reporting_pipelines:
     unit: perturbation
     function: mean
     weight_source: uniform
-    evidence: [row_evaluator_code]
+    evidence:
+    - row_evaluator_code
     confidence: code_backed
   - operation: aggregation
     unit: fold

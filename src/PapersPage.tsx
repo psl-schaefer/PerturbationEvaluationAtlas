@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react'
-import { formatToken, ROLE_LABELS, taskKey, taskLabel } from './model'
+import {
+  contextHasIntervention, formatToken, interventionCompositionKeys, interventionLabel,
+  ROLE_LABELS, taskKey, targetContextDataLabel,
+} from './model'
 import type { AtlasData, Paper, ProtocolContext, PublicationRole } from './types'
 import { useAtlasData } from './useAtlasData'
 
@@ -22,7 +25,7 @@ function PaperCard({ paper, contexts, datasetNames }: { paper: Paper; contexts: 
       <h2><a href={`#/papers/${encodeURIComponent(paper.paper)}`}>{paper.title}</a></h2>
       <p className="paper-authors">{paper.authors_display || 'Authorship not recorded'}</p>
       {paper.publication_role === 'model_release' ? <p>Public model release · {formatToken(paper.curation_status)}</p> : null}
-      <dl><div><dt>Datasets</dt><dd>{datasets.length}</dd></div><div><dt>Tasks</dt><dd>{tasks.length}</dd></div></dl>
+      <dl><div><dt>Datasets</dt><dd>{datasets.length}</dd></div><div><dt>Evaluation settings</dt><dd>{tasks.length}</dd></div></dl>
       <div className="tag-list" aria-label="Datasets">{datasets.slice(0, 4).map((dataset) => <span key={dataset}>{datasetNames.get(dataset) ?? formatToken(dataset)}</span>)}{datasets.length > 4 ? <span>+{datasets.length - 4}</span> : null}</div>
     </article>
   )
@@ -32,9 +35,8 @@ export function PapersPage() {
   const { data, error } = useAtlasData()
   const [role, setRole] = useState<'all' | PublicationRole>('all')
   const [dataset, setDataset] = useState('all')
-  const [task, setTask] = useState('all')
-  const [modality, setModality] = useState('all')
-  const [target, setTarget] = useState('all')
+  const [intervention, setIntervention] = useState('all')
+  const [targetContextData, setTargetContextData] = useState('all')
   const [year, setYear] = useState('all')
   const [query, setQuery] = useState('')
   const contextsByPaper = useMemo(() => data ? paperContexts(data) : new Map<string, ProtocolContext[]>(), [data])
@@ -43,9 +45,9 @@ export function PapersPage() {
     const contexts = data?.contexts ?? []
     return {
       datasets: [...new Set(contexts.map((item) => item.dataset))].sort((a, b) => (datasetNames.get(a) ?? a).localeCompare(datasetNames.get(b) ?? b)),
-      tasks: [...new Set(contexts.map(taskKey))].sort((a, b) => taskLabel(a).localeCompare(taskLabel(b))),
-      modalities: [...new Set(contexts.map((item) => item.perturbation_modality))].sort(),
-      targets: [...new Set(contexts.map((item) => item.generalization_target))].sort(),
+      interventions: [...new Set(contexts.flatMap(interventionCompositionKeys))]
+        .sort((a, b) => interventionLabel(a).localeCompare(interventionLabel(b))),
+      targetContextData: [...new Set(contexts.map((item) => item.target_context_data))].sort(),
       years: [...new Set((data?.papers ?? []).map((item) => item.year).filter(Boolean) as number[])].sort((a, b) => b - a),
     }
   }, [data, datasetNames])
@@ -55,13 +57,12 @@ export function PapersPage() {
       const contexts = contextsByPaper.get(paper.paper) ?? []
       return (role === 'all' || paper.publication_role === role)
         && (dataset === 'all' || contexts.some((item) => item.dataset === dataset))
-        && (task === 'all' || contexts.some((item) => taskKey(item) === task))
-        && (modality === 'all' || contexts.some((item) => item.perturbation_modality === modality))
-        && (target === 'all' || contexts.some((item) => item.generalization_target === target))
+        && (intervention === 'all' || contexts.some((item) => contextHasIntervention(item, intervention)))
+        && (targetContextData === 'all' || contexts.some((item) => item.target_context_data === targetContextData))
         && (year === 'all' || paper.year === Number(year))
         && (!term || `${paper.title} ${paper.authors_display} ${paper.citekey}`.toLowerCase().includes(term))
     }).sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || a.title.localeCompare(b.title))
-  }, [data, contextsByPaper, role, dataset, task, modality, target, year, query])
+  }, [data, contextsByPaper, role, dataset, intervention, targetContextData, year, query])
   if (error) return <div className="state-message"><h1>Could not load sources</h1><p>{error}</p></div>
   if (!data) return <div className="state-message"><p>Loading curated sources…</p></div>
   return (
@@ -71,12 +72,11 @@ export function PapersPage() {
         <label className="search-field wide"><span>Search sources</span><input type="search" placeholder="Title, author, or citekey…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
         <label><span>Publication role</span><select value={role} onChange={(event) => setRole(event.target.value as typeof role)}><option value="all">All roles</option><option value="model_paper">Model papers</option><option value="model_release">Model releases</option><option value="benchmark_paper">Independent benchmarks</option><option value="competition">Competitions</option></select></label>
         <label><span>Dataset</span><select value={dataset} onChange={(event) => setDataset(event.target.value)}><option value="all">All datasets</option>{options.datasets.map((value) => <option key={value} value={value}>{datasetNames.get(value) ?? formatToken(value)}</option>)}</select></label>
-        <label><span>Prediction task</span><select value={task} onChange={(event) => setTask(event.target.value)}><option value="all">All tasks</option>{options.tasks.map((value) => <option key={value} value={value}>{taskLabel(value)}</option>)}</select></label>
-        <label><span>Perturbation</span><select value={modality} onChange={(event) => setModality(event.target.value)}><option value="all">All modalities</option>{options.modalities.map((value) => <option key={value} value={value}>{formatToken(value)}</option>)}</select></label>
-        <label><span>Generalization</span><select value={target} onChange={(event) => setTarget(event.target.value)}><option value="all">All targets</option>{options.targets.map((value) => <option key={value} value={value}>{formatToken(value)}</option>)}</select></label>
+        <label><span>Intervention</span><select value={intervention} onChange={(event) => setIntervention(event.target.value)}><option value="all">All interventions</option>{options.interventions.map((value) => <option key={value} value={value}>{interventionLabel(value)}</option>)}</select></label>
+        <label><span>Target-context data</span><select value={targetContextData} onChange={(event) => setTargetContextData(event.target.value)}><option value="all">All settings</option>{options.targetContextData.map((value) => <option key={value} value={value}>{targetContextDataLabel(value)}</option>)}</select></label>
         <label><span>Year</span><select value={year} onChange={(event) => setYear(event.target.value)}><option value="all">All years</option>{options.years.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
       </section>
-      <div className="catalogue-result-heading"><p><strong>{papers.length}</strong> of {data.papers.length} sources</p><button type="button" onClick={() => { setRole('all'); setDataset('all'); setTask('all'); setModality('all'); setTarget('all'); setYear('all'); setQuery('') }}>Clear filters</button></div>
+      <div className="catalogue-result-heading"><p><strong>{papers.length}</strong> of {data.papers.length} sources</p><button type="button" onClick={() => { setRole('all'); setDataset('all'); setIntervention('all'); setTargetContextData('all'); setYear('all'); setQuery('') }}>Clear filters</button></div>
       <section className="paper-grid" aria-live="polite">{papers.map((paper) => <PaperCard key={paper.paper} paper={paper} contexts={contextsByPaper.get(paper.paper) ?? []} datasetNames={datasetNames} />)}</section>
     </div>
   )

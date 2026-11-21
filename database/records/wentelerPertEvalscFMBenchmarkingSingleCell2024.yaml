@@ -8,13 +8,14 @@ contexts:
 - id: norman_spectra_unseen_single_gene
   datasets:
   - norman2019
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - task_and_split
   details: The 105 Norman single-gene CRISPRa perturbations are partitioned into train and test subgraphs at SPECTRA
     sparsification probabilities 0.0 through 0.7; higher sparsification reduces train-test response similarity while
     also changing split size and perturbation-strength balance.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 evidence:
 - id: task_and_split
   source_type: paper
@@ -89,7 +90,15 @@ evidence:
   commit: d40952442a48aa791788d1b54ab0727ff29054bd
   file_path: src/data/perturb_dataset.py
   permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/src/data/perturb_dataset.py#L276-L311
-  excerpt: "sc.pp.normalize_total(adata)\nsc.pp.log1p(adata)\nsc.pp.highly_variable_genes(adata, n_top_genes=2000)\nmissing_perts = list(set(unique_perts_ensg) - set(highly_variable_genes))\ncombined_genes = list(set(highly_variable_genes) | set(missing_perts))\nsubset_size = 500\nrandom_cells = np.random.choice(ctrl_X.shape[0], subset_size)\nbasal_ctrl_X[cell, :] = subset_X.mean(axis=0)"
+  excerpt: |-
+    sc.pp.normalize_total(adata)
+    sc.pp.log1p(adata)
+    sc.pp.highly_variable_genes(adata, n_top_genes=2000)
+    missing_perts = list(set(unique_perts_ensg) - set(highly_variable_genes))
+    combined_genes = list(set(highly_variable_genes) | set(missing_perts))
+    subset_size = 500
+    random_cells = np.random.choice(ctrl_X.shape[0], subset_size)
+    basal_ctrl_X[cell, :] = subset_X.mean(axis=0)
   interpretation: The publication-era repository applies normalize_total and log1p once, constructs the 500-control-cell
     pseudobulk pairing, and reveals that missing perturbation targets are unioned with the 2,000 HVGs in the executed
     feature matrix.
@@ -99,7 +108,11 @@ evidence:
   commit: d40952442a48aa791788d1b54ab0727ff29054bd
   file_path: src/models/prediction_module.py
   permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/src/models/prediction_module.py#L63-L67
-  excerpt: "preds = self.forward(x)\npert_effect = y - input_expr\nloss = torch.sqrt(self.criterion(preds, pert_effect))\nreturn loss, preds, pert_effect"
+  excerpt: |-
+    preds = self.forward(x)
+    pert_effect = y - input_expr
+    loss = torch.sqrt(self.criterion(preds, pert_effect))
+    return loss, preds, pert_effect
   interpretation: The released model evaluates predicted perturbation effects against the paired measured-minus-control
     effect rather than against expression levels directly.
 - id: released_hvg_mse
@@ -108,7 +121,11 @@ evidence:
   commit: d40952442a48aa791788d1b54ab0727ff29054bd
   file_path: src/models/prediction_module.py
   permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/src/models/prediction_module.py#L107-L110
-  excerpt: "if not de_dict:\n    loss, preds, targets = self.model_step((x, y, input_expr))\n    self.test_mse(preds, targets)\n    self.log(\"test/mse\", self.test_mse, on_step=False, on_epoch=True, prog_bar=True)"
+  excerpt: |-
+    if not de_dict:
+        loss, preds, targets = self.model_step((x, y, input_expr))
+        self.test_mse(preds, targets)
+        self.log("test/mse", self.test_mse, on_step=False, on_epoch=True, prog_bar=True)
   interpretation: Without a DE dictionary, the released evaluator computes test MSE over the full preprocessed feature
     matrix.
 - id: released_deg_mse
@@ -117,7 +134,14 @@ evidence:
   commit: d40952442a48aa791788d1b54ab0727ff29054bd
   file_path: src/models/prediction_module.py
   permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/src/models/prediction_module.py#L112-L119
-  excerpt: "de_idx = de_dict['de_idx']\nloss, preds, targets = self.model_step((x, y, de_idx, input_expr))\nde_idx = torch.tensor([int(idx[0]) for idx in de_idx])\npreds = preds[:, de_idx]\ntargets = targets[:, de_idx]\nself.test_mse(preds, targets)\nself.log(\"test/mse\", self.test_mse, on_step=False, on_epoch=True, prog_bar=True)"
+  excerpt: |-
+    de_idx = de_dict['de_idx']
+    loss, preds, targets = self.model_step((x, y, de_idx, input_expr))
+    de_idx = torch.tensor([int(idx[0]) for idx in de_idx])
+    preds = preds[:, de_idx]
+    targets = targets[:, de_idx]
+    self.test_mse(preds, targets)
+    self.log("test/mse", self.test_mse, on_step=False, on_epoch=True, prog_bar=True)
   interpretation: The released evaluator restricts both predicted and observed perturbation effects to the supplied
     observed-DE gene indices before computing MSE; released_top20_selection establishes how that dictionary is built.
 - id: released_top20_selection
@@ -126,9 +150,16 @@ evidence:
   commit: d40952442a48aa791788d1b54ab0727ff29054bd
   file_path: notebooks/preprocessing/diff_exp_refactored.ipynb
   permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/notebooks/preprocessing/diff_exp_refactored.ipynb#L120-L153
-  excerpt: "sc.tl.rank_genes_groups(adata, groupby=group_by_col, reference=reference, groups=covariates, method='wilcoxon', use_raw=False, pts=True)\ndeg_df_unfiltered = sc.get.rank_genes_groups_df(adata, group=None)\ndef get_pert_gene_dict(deg_df, ntop_genes, adj_pval_cutoff=0.05):\n    deg_df['abs_scores'] = [abs(x) for x in list(deg_df['scores'])]\n    deg_df = deg_df[deg_df['pvals_adj'] <= adj_pval_cutoff]\n    df = df.nlargest(ntop_genes, 'abs_scores')"
-  interpretation: The released preprocessing notebook filters observed perturbation-versus-control Wilcoxon results at
-    adjusted p-value at most 0.05 and then takes up to the requested number of genes by descending absolute test score.
+  excerpt: |-
+    sc.tl.rank_genes_groups(adata, groupby=group_by_col, reference=reference, groups=covariates, method='wilcoxon', use_raw=False, pts=True)
+    deg_df_unfiltered = sc.get.rank_genes_groups_df(adata, group=None)
+    def get_pert_gene_dict(deg_df, ntop_genes, adj_pval_cutoff=0.05):
+        deg_df['abs_scores'] = [abs(x) for x in list(deg_df['scores'])]
+        deg_df = deg_df[deg_df['pvals_adj'] <= adj_pval_cutoff]
+        df = df.nlargest(ntop_genes, 'abs_scores')
+  interpretation: The released preprocessing notebook filters observed perturbation-versus-control Wilcoxon results
+    at adjusted p-value at most 0.05 and then takes up to the requested number of genes by descending absolute test
+    score.
 - id: released_scanpy_version
   source_type: code
   repo_url: https://github.com/aaronwtr/PertEval
@@ -143,36 +174,58 @@ evidence:
   commit: 214e05bdc54df61c520dc563ab39b7780e6d3358
   file_path: scanpy/tools/_rank_genes_groups.py
   permalink: https://github.com/scverse/scanpy/blob/214e05bdc54df61c520dc563ab39b7780e6d3358/scanpy/tools/_rank_genes_groups.py#L478-L493
-  excerpt: "def rank_genes_groups(\n    adata: AnnData,\n    groupby: str,\n    corr_method: _CorrMethod = \"benjamini-hochberg\",\n    tie_correct: bool = False"
-  interpretation: Scanpy 1.10.0 defaults rank_genes_groups to Benjamini-Hochberg correction when PertEval does not pass
-    corr_method.
+  excerpt: |-
+    def rank_genes_groups(
+        adata: AnnData,
+        groupby: str,
+        corr_method: _CorrMethod = "benjamini-hochberg",
+        tie_correct: bool = False
+  interpretation: Scanpy 1.10.0 defaults rank_genes_groups to Benjamini-Hochberg correction when PertEval does not
+    pass corr_method.
 - id: scanpy_bh_implementation
   source_type: code
   repo_url: https://github.com/scverse/scanpy
   commit: 214e05bdc54df61c520dc563ab39b7780e6d3358
   file_path: scanpy/tools/_rank_genes_groups.py
   permalink: https://github.com/scverse/scanpy/blob/214e05bdc54df61c520dc563ab39b7780e6d3358/scanpy/tools/_rank_genes_groups.py#L435-L444
-  excerpt: "if corr_method == \"benjamini-hochberg\":\n    from statsmodels.stats.multitest import multipletests\n    _, pvals_adj, _, _ = multipletests(\n        pvals, alpha=0.05, method=\"fdr_bh\"\n    )\nself.stats[group_name, \"pvals_adj\"] = pvals_adj[global_indices]"
-  interpretation: Scanpy 1.10.0 materializes pvals_adj with statsmodels fdr_bh, establishing the multiple-testing method
-    behind PertEval's adjusted-p-value filter.
+  excerpt: |-
+    if corr_method == "benjamini-hochberg":
+        from statsmodels.stats.multitest import multipletests
+        _, pvals_adj, _, _ = multipletests(
+            pvals, alpha=0.05, method="fdr_bh"
+        )
+    self.stats[group_name, "pvals_adj"] = pvals_adj[global_indices]
+  interpretation: Scanpy 1.10.0 materializes pvals_adj with statsmodels fdr_bh, establishing the multiple-testing
+    method behind PertEval's adjusted-p-value filter.
 - id: released_auspc
   source_type: code
   repo_url: https://github.com/aaronwtr/PertEval
   commit: d40952442a48aa791788d1b54ab0727ff29054bd
   file_path: notebooks/plots/aggregated_perturbation_results.ipynb
   permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/notebooks/plots/aggregated_perturbation_results.ipynb#L850-L877
-  excerpt: "spectral_params = ['0.0', '0.1', '0.2', '0.3', '0.4', '0.5', '0.6', '0.7']\ny = metric_df.mean()\nyerr = metric_df.std() / np.sqrt(3)\nreturn auc(x, y), mean_yerr"
-  interpretation: The released reporting notebook averages each split's three MSE runs and integrates those means over
-    the eight sparsification probabilities with sklearn.metrics.auc.
+  excerpt: |-
+    spectral_params = ['0.0', '0.1', '0.2', '0.3', '0.4', '0.5', '0.6', '0.7']
+    y = metric_df.mean()
+    yerr = metric_df.std() / np.sqrt(3)
+    return auc(x, y), mean_yerr
+  interpretation: The released reporting notebook averages each split's three MSE runs and integrates those means
+    over the eight sparsification probabilities with sklearn.metrics.auc.
 - id: released_delta_auspc
   source_type: code
   repo_url: https://github.com/aaronwtr/PertEval
   commit: d40952442a48aa791788d1b54ab0727ff29054bd
   file_path: notebooks/plots/individual_perturbation_results.ipynb
   permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/notebooks/plots/individual_perturbation_results.ipynb#L1755-L1772
-  excerpt: "def trapezoidal_auspc(phi, s, ste):\n    auspc = np.trapz(phi, s)\ndef calculate_delta_auspc(phi_b, phi_m, mean_ste, model_ste, s):\n    auspc_b, ste_b = trapezoidal_auspc(phi_b, s, mean_ste)\n    auspc_m, ste_m = trapezoidal_auspc(phi_m, s, model_ste)\n    delta_auspc = auspc_b - auspc_m\n    return delta_auspc, delta_auspc_ste"
-  interpretation: The released reporting notebook computes both baseline and model AUSPC by trapezoidal integration and
-    subtracts model from baseline, making larger Delta AUSPC better.
+  excerpt: |-
+    def trapezoidal_auspc(phi, s, ste):
+        auspc = np.trapz(phi, s)
+    def calculate_delta_auspc(phi_b, phi_m, mean_ste, model_ste, s):
+        auspc_b, ste_b = trapezoidal_auspc(phi_b, s, mean_ste)
+        auspc_m, ste_m = trapezoidal_auspc(phi_m, s, model_ste)
+        delta_auspc = auspc_b - auspc_m
+        return delta_auspc, delta_auspc_ste
+  interpretation: The released reporting notebook computes both baseline and model AUSPC by trapezoidal integration
+    and subtracts model from baseline, making larger Delta AUSPC better.
 protocols:
 - id: mse_hvg2000
   contexts:
@@ -226,10 +279,12 @@ protocols:
   comparison_features:
     feature_set: HVG
     k: 2000
-    details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing from that HVG
-      set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.
+    details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing from that
+      HVG set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.
     target_gene_policy: force_include_target
-    target_policy_details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing from that HVG set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.; the union is the actual evaluated feature matrix, not only a model-input vocabulary.
+    target_policy_details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing
+      from that HVG set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.;
+      the union is the actual evaluated feature matrix, not only a model-input vocabulary.
     target_policy_evidence:
     - task_and_split
     - effect_object
@@ -239,7 +294,7 @@ protocols:
     - released_effect_target
     - released_hvg_mse
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -253,9 +308,9 @@ protocols:
     - released_preprocessing_pairing
     - released_effect_target
     - released_hvg_mse
-    details: Publication-era code applies log1p once, forms paired perturbation effects, and computes full-matrix MSE.
-      The executed feature matrix may exceed the paper-labeled 2,000 HVGs because missing perturbation targets are
-      unioned into it.
+    details: Publication-era code applies log1p once, forms paired perturbation effects, and computes full-matrix
+      MSE. The executed feature matrix may exceed the paper-labeled 2,000 HVGs because missing perturbation targets
+      are unioned into it.
   evidence:
   - task_and_split
   - effect_object
@@ -341,7 +396,8 @@ protocols:
       details: Scanpy Wilcoxon p-values are BH-adjusted; eligible genes are ranked by descending absolute Wilcoxon
         score and nlargest requests 20, returning fewer if fewer genes pass the adjusted-p-value threshold.
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - task_and_split
     - effect_object
@@ -356,7 +412,9 @@ protocols:
     - scanpy_bh_default
     - scanpy_bh_implementation
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -374,8 +432,8 @@ protocols:
     - released_scanpy_version
     - scanpy_bh_default
     - scanpy_bh_implementation
-    details: Publication-era code applies log1p once, forms paired perturbation effects, and subsets both tensors to
-      observed-DE indices before MSE. The released preprocessing notebook constructs those indices using a BH-adjusted
+    details: Publication-era code applies log1p once, forms paired perturbation effects, and subsets both tensors
+      to observed-DE indices before MSE. The released preprocessing notebook constructs those indices using a BH-adjusted
       p-value cutoff and absolute Wilcoxon-score ranking.
   evidence:
   - task_and_split
@@ -445,10 +503,12 @@ protocols:
   comparison_features:
     feature_set: HVG
     k: 2000
-    details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing from that HVG
-      set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.
+    details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing from that
+      HVG set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.
     target_gene_policy: force_include_target
-    target_policy_details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing from that HVG set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.; the union is the actual evaluated feature matrix, not only a model-input vocabulary.
+    target_policy_details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing
+      from that HVG set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.;
+      the union is the actual evaluated feature matrix, not only a model-input vocabulary.
     target_policy_evidence:
     - task_and_split
     - effect_object
@@ -459,7 +519,7 @@ protocols:
     - released_effect_target
     - released_hvg_mse
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -561,7 +621,8 @@ protocols:
       details: Scanpy Wilcoxon p-values are BH-adjusted; eligible genes are ranked by descending absolute Wilcoxon
         score and nlargest requests 20, returning fewer if fewer genes pass the adjusted-p-value threshold.
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - task_and_split
     - effect_object
@@ -577,7 +638,9 @@ protocols:
     - scanpy_bh_default
     - scanpy_bh_implementation
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -596,8 +659,8 @@ protocols:
     - scanpy_bh_default
     - scanpy_bh_implementation
     details: Publication-era code establishes the observed-DE-index-restricted MSE. AUSPC is a ReportingPipeline
-      reduction documented by released_auspc; released_top20_selection and the pinned Scanpy dependency establish the
-      top-20 construction.
+      reduction documented by released_auspc; released_top20_selection and the pinned Scanpy dependency establish
+      the top-20 construction.
   evidence:
   - task_and_split
   - effect_object
@@ -667,10 +730,12 @@ protocols:
   comparison_features:
     feature_set: HVG
     k: 2000
-    details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing from that HVG
-      set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.
+    details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing from that
+      HVG set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.
     target_gene_policy: force_include_target
-    target_policy_details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing from that HVG set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.; the union is the actual evaluated feature matrix, not only a model-input vocabulary.
+    target_policy_details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing
+      from that HVG set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.;
+      the union is the actual evaluated feature matrix, not only a model-input vocabulary.
     target_policy_evidence:
     - task_and_split
     - effect_object
@@ -681,7 +746,7 @@ protocols:
     - released_effect_target
     - released_hvg_mse
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -783,7 +848,8 @@ protocols:
       details: Scanpy Wilcoxon p-values are BH-adjusted; eligible genes are ranked by descending absolute Wilcoxon
         score and nlargest requests 20, returning fewer if fewer genes pass the adjusted-p-value threshold.
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - task_and_split
     - effect_object
@@ -799,7 +865,9 @@ protocols:
     - scanpy_bh_default
     - scanpy_bh_implementation
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution

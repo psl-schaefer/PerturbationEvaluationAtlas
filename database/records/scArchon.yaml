@@ -8,23 +8,25 @@ contexts:
 - id: kang_unseen_cell_type
   datasets:
   - kang_cross_cell
-  perturbation_modality: cytokine
-  generalization_target: unseen_context
   evidence:
   - dataset_design
   - fold_aggregation
   details: Interferon-beta response is predicted for each held-out PBMC cell type; the seven cell types form the
     prediction folds.
+  intervention_compositions:
+  - biological: 1
+  target_context_data: controls_only
 - id: hpoly_unseen_cell_type
   datasets:
   - haber
-  perturbation_modality: other
-  generalization_target: unseen_context
   evidence:
   - dataset_design
   - fold_aggregation
   details: H. polygyrus infection response is predicted for held-out intestinal epithelial cell types retained above
     the paper's cell-count threshold.
+  intervention_compositions:
+  - biological: 1
+  target_context_data: controls_only
 - id: glioblastoma_unseen_patient
   datasets:
   - zhao2020_glioblastoma_drug_screen
@@ -32,12 +34,13 @@ contexts:
     zhao2020_glioblastoma_drug_screen:
       subset_scope: selected
       additional_subset_details: Panobinostat-treated and matched vehicle-control slices.
-  perturbation_modality: single_compound
-  generalization_target: unseen_context
   evidence:
   - dataset_design
   - fold_aggregation
   details: Panobinostat response is predicted for held-out patient-derived glioblastoma contexts.
+  intervention_compositions:
+  - chemical: 1
+  target_context_data: controls_only
 evidence:
 - id: dataset_design
   source_type: paper
@@ -81,11 +84,10 @@ evidence:
   commit: 42f6c2c202936966ae10c522f784881128b7efbb
   file_path: scripts/metrics/metrics.py
   permalink: https://github.com/hdsu-bioquant/scArchon/blob/42f6c2c202936966ae10c522f784881128b7efbb/scripts/metrics/metrics.py#L59-L80
-  excerpt: 'metric_names = ["mse", "wasserstein", "pearson_distance", "mmd", "t_test", "cosine_distance"]
-
+  excerpt: |-
+    metric_names = ["mse", "wasserstein", "pearson_distance", "mmd", "t_test", "cosine_distance"]
     distance = pertpy.tl.Distance(distance_metric)
-
-    distance.bootstrap(self.ground_truth.X.toarray(), self.predicted.X.toarray(), n_bootstrap=self.bootstrap)'
+    distance.bootstrap(self.ground_truth.X.toarray(), self.predicted.X.toarray(), n_bootstrap=self.bootstrap)
   interpretation: Confirms direct predicted-versus-observed evaluation through the named Pertpy distance implementations
     and a bootstrap mean for each prediction fold.
 - id: distance_centroid_definition
@@ -161,28 +163,52 @@ evidence:
   commit: f7438c140ff8c21708d66a0292a807ea8441308a
   file_path: src/pertpy/tools/_distances/_distances.py
   permalink: https://github.com/scverse/pertpy/blob/f7438c140ff8c21708d66a0292a807ea8441308a/src/pertpy/tools/_distances/_distances.py#L1083-L1127
-  excerpt: "def __call__(\n    self, X: np.ndarray, Y: np.ndarray, *, kernel: str = \"linear\", gamma: float = 1.0,\
-    \ degree: float = 2, **kwargs\n) -> float:\n    return self.from_cached_values(\n        self.compute_within_distance(X,\
-    \ kernel=kernel, gamma=gamma, degree=degree),\n        self.compute_within_distance(Y, kernel=kernel, gamma=gamma,\
-    \ degree=degree),\n        self.compute_between_distance(X, Y, kernel=kernel, gamma=gamma, degree=degree),\n\
-    \    )\n\ndef from_precomputed(self, P: np.ndarray, idx: np.ndarray, **kwargs) -> float:\n    raise NotImplementedError(\"\
-    MMD cannot be called on a pairwise distance matrix.\")\n\ndef supports_value_cache(self) -> bool:\n    \"\"\"\
-    MMD benefits from caching within and between kernel means.\"\"\"\n    return True\n\ndef compute_within_distance(\n\
-    \    self, X: np.ndarray, *, kernel: str = \"linear\", gamma: float = 1.0, degree: float = 2, **kwargs\n) ->\
-    \ float:\n    \"\"\"Compute within-group kernel mean (mean of kernel matrix within group).\"\"\"\n    return\
-    \ self._kernel_mean(X, None, kernel=kernel, gamma=gamma, degree=degree)\n\ndef compute_between_distance(\n \
-    \   self, X: np.ndarray, Y: np.ndarray, *, kernel: str = \"linear\", gamma: float = 1.0, degree: float = 2,\
-    \ **kwargs\n) -> float:\n    \"\"\"Compute between-group kernel mean (mean of kernel matrix between groups).\"\
-    \"\"\n    return self._kernel_mean(X, Y, kernel=kernel, gamma=gamma, degree=degree)\n\n@staticmethod\ndef _kernel_mean(X:\
-    \ np.ndarray, Y: np.ndarray | None, *, kernel: str, gamma: float, degree: float) -> float:\n    \"\"\"Mean of\
-    \ the kernel matrix between `X` and `Y`, or within `X` if `Y` is `None`.\"\"\"\n    X = np.asarray(to_dense(X),\
-    \ dtype=np.float64)\n    Y = X if Y is None else np.asarray(to_dense(Y), dtype=np.float64)\n    if kernel ==\
-    \ \"linear\":\n        return float(X.mean(axis=0) @ Y.mean(axis=0))\n    kernels = {\"rbf\": _RBF, \"poly\"\
-    : _POLYNOMIAL}\n    if kernel not in kernels:\n        raise ValueError(f\"Kernel {kernel} not recognized.\"\
-    )\n    if Y is X:\n        return _pairwise_kernel_sum_within(X, kernels[kernel], gamma, degree) / len(X) **\
-    \ 2\n    return _pairwise_kernel_sum_between(X, Y, kernels[kernel], gamma, degree) / (len(X) * len(Y))\n\ndef\
-    \ from_cached_values(self, within_X: float, within_Y: float, between: float, **kwargs) -> float:\n    \"\"\"\
-    Compute MMD using cached within and between kernel means.\"\"\"\n    return within_X + within_Y - 2 * between"
+  excerpt: |-
+    def __call__(
+        self, X: np.ndarray, Y: np.ndarray, *, kernel: str = "linear", gamma: float = 1.0, degree: float = 2, **kwargs
+    ) -> float:
+        return self.from_cached_values(
+            self.compute_within_distance(X, kernel=kernel, gamma=gamma, degree=degree),
+            self.compute_within_distance(Y, kernel=kernel, gamma=gamma, degree=degree),
+            self.compute_between_distance(X, Y, kernel=kernel, gamma=gamma, degree=degree),
+        )
+
+    def from_precomputed(self, P: np.ndarray, idx: np.ndarray, **kwargs) -> float:
+        raise NotImplementedError("MMD cannot be called on a pairwise distance matrix.")
+
+    def supports_value_cache(self) -> bool:
+        """MMD benefits from caching within and between kernel means."""
+        return True
+
+    def compute_within_distance(
+        self, X: np.ndarray, *, kernel: str = "linear", gamma: float = 1.0, degree: float = 2, **kwargs
+    ) -> float:
+        """Compute within-group kernel mean (mean of kernel matrix within group)."""
+        return self._kernel_mean(X, None, kernel=kernel, gamma=gamma, degree=degree)
+
+    def compute_between_distance(
+        self, X: np.ndarray, Y: np.ndarray, *, kernel: str = "linear", gamma: float = 1.0, degree: float = 2, **kwargs
+    ) -> float:
+        """Compute between-group kernel mean (mean of kernel matrix between groups)."""
+        return self._kernel_mean(X, Y, kernel=kernel, gamma=gamma, degree=degree)
+
+    @staticmethod
+    def _kernel_mean(X: np.ndarray, Y: np.ndarray | None, *, kernel: str, gamma: float, degree: float) -> float:
+        """Mean of the kernel matrix between `X` and `Y`, or within `X` if `Y` is `None`."""
+        X = np.asarray(to_dense(X), dtype=np.float64)
+        Y = X if Y is None else np.asarray(to_dense(Y), dtype=np.float64)
+        if kernel == "linear":
+            return float(X.mean(axis=0) @ Y.mean(axis=0))
+        kernels = {"rbf": _RBF, "poly": _POLYNOMIAL}
+        if kernel not in kernels:
+            raise ValueError(f"Kernel {kernel} not recognized.")
+        if Y is X:
+            return _pairwise_kernel_sum_within(X, kernels[kernel], gamma, degree) / len(X) ** 2
+        return _pairwise_kernel_sum_between(X, Y, kernels[kernel], gamma, degree) / (len(X) * len(Y))
+
+    def from_cached_values(self, within_X: float, within_Y: float, between: float, **kwargs) -> float:
+        """Compute MMD using cached within and between kernel means."""
+        return within_X + within_Y - 2 * between
   interpretation: Operational current-Pertpy reference for the default linear-kernel MMD; it is not evidence of
     scArchon's unrecoverable exact installed revision.
 - id: pertpy_current_wasserstein
@@ -191,15 +217,28 @@ evidence:
   commit: f7438c140ff8c21708d66a0292a807ea8441308a
   file_path: src/pertpy/tools/_distances/_distances.py
   permalink: https://github.com/scverse/pertpy/blob/f7438c140ff8c21708d66a0292a807ea8441308a/src/pertpy/tools/_distances/_distances.py#L1130-L1150
-  excerpt: "class WassersteinDistance(AbstractDistance):\n    def __init__(self) -> None:\n        super().__init__()\n\
-    \        self.accepts_precomputed = False\n        with jax_import(\"The 'wasserstein' distance metric\"):\n\
-    \            import jax\n            from ott.solvers.linear.sinkhorn import Sinkhorn\n        self.solver =\
-    \ jax.jit(Sinkhorn())\n\ndef __call__(self, X: np.ndarray, Y: np.ndarray, **kwargs) -> float:\n    import jax.numpy\
-    \ as jnp\n    from ott.geometry.pointcloud import PointCloud\n\n    X = np.asarray(X, dtype=np.float64)\n  \
-    \  Y = np.asarray(Y, dtype=np.float64)\n    epsilon = 0.05 * _sqeuclidean_std(X, Y)\n    a, b = _padded_uniform_weights(len(X)),\
-    \ _padded_uniform_weights(len(Y))\n    X = np.pad(X, ((0, len(a) - len(X)), (0, 0)))\n    Y = np.pad(Y, ((0,\
-    \ len(b) - len(Y)), (0, 0)))\n    geom = PointCloud(jnp.asarray(X), jnp.asarray(Y), epsilon=epsilon)\n    return\
-    \ self.solve_ot_problem(geom, a=jnp.asarray(a), b=jnp.asarray(b), **kwargs)"
+  excerpt: |-
+    class WassersteinDistance(AbstractDistance):
+        def __init__(self) -> None:
+            super().__init__()
+            self.accepts_precomputed = False
+            with jax_import("The 'wasserstein' distance metric"):
+                import jax
+                from ott.solvers.linear.sinkhorn import Sinkhorn
+            self.solver = jax.jit(Sinkhorn())
+
+    def __call__(self, X: np.ndarray, Y: np.ndarray, **kwargs) -> float:
+        import jax.numpy as jnp
+        from ott.geometry.pointcloud import PointCloud
+
+        X = np.asarray(X, dtype=np.float64)
+        Y = np.asarray(Y, dtype=np.float64)
+        epsilon = 0.05 * _sqeuclidean_std(X, Y)
+        a, b = _padded_uniform_weights(len(X)), _padded_uniform_weights(len(Y))
+        X = np.pad(X, ((0, len(a) - len(X)), (0, 0)))
+        Y = np.pad(Y, ((0, len(b) - len(Y)), (0, 0)))
+        geom = PointCloud(jnp.asarray(X), jnp.asarray(Y), epsilon=epsilon)
+        return self.solve_ot_problem(geom, a=jnp.asarray(a), b=jnp.asarray(b), **kwargs)
   interpretation: Operational current-Pertpy reference for joint entropy-regularized optimal transport with adaptive
     epsilon; it is not evidence of scArchon's exact installed revision.
 - id: pertpy_current_mse
@@ -232,12 +271,20 @@ evidence:
   commit: f7438c140ff8c21708d66a0292a807ea8441308a
   file_path: src/pertpy/tools/_distances/_distances.py
   permalink: https://github.com/scverse/pertpy/blob/f7438c140ff8c21708d66a0292a807ea8441308a/src/pertpy/tools/_distances/_distances.py#L1361-L1380
-  excerpt: "def __call__(self, X: np.ndarray, Y: np.ndarray, epsilon=1e-8, **kwargs) -> float:\n    t_test_all =\
-    \ []\n    n1 = X.shape[0]\n    n2 = Y.shape[0]\n    (x_means, x_stds), (y_means, y_stds) = _column_moments(X),\
-    \ _column_moments(Y)\n    for m1, s1, m2, s2 in zip(x_means, x_stds, y_means, y_stds, strict=True):\n      \
-    \  v1 = s1**2 * n1 / (n1 - 1) + epsilon\n        v2 = s2**2 * n2 / (n2 - 1) + epsilon\n        vn1 = v1 / n1\n\
-    \        vn2 = v2 / n2\n        t = (m1 - m2) / np.sqrt(vn1 + vn2)\n        t_test_all.append(abs(t))\n    return\
-    \ sum(t_test_all) / len(t_test_all)"
+  excerpt: |-
+    def __call__(self, X: np.ndarray, Y: np.ndarray, epsilon=1e-8, **kwargs) -> float:
+        t_test_all = []
+        n1 = X.shape[0]
+        n2 = Y.shape[0]
+        (x_means, x_stds), (y_means, y_stds) = _column_moments(X), _column_moments(Y)
+        for m1, s1, m2, s2 in zip(x_means, x_stds, y_means, y_stds, strict=True):
+            v1 = s1**2 * n1 / (n1 - 1) + epsilon
+            v2 = s2**2 * n2 / (n2 - 1) + epsilon
+            vn1 = v1 / n1
+            vn2 = v2 / n2
+            t = (m1 - m2) / np.sqrt(vn1 + vn2)
+            t_test_all.append(abs(t))
+        return sum(t_test_all) / len(t_test_all)
   interpretation: Operational reference confirming an equal mean of absolute gene-wise unequal-variance t statistics
     in current Pertpy.
 - id: bootstrap_code
@@ -246,9 +293,9 @@ evidence:
   commit: 42f6c2c202936966ae10c522f784881128b7efbb
   file_path: scripts/metrics/compute_metrics.py
   permalink: https://github.com/hdsu-bioquant/scArchon/blob/42f6c2c202936966ae10c522f784881128b7efbb/scripts/metrics/compute_metrics.py#L57-L67
-  excerpt: 'bootstrap_count = 10
-
-    metrics = Metrics(adata, keys, bootstrap=bootstrap_count, experiment_name=experiment_name)'
+  excerpt: |-
+    bootstrap_count = 10
+    metrics = Metrics(adata, keys, bootstrap=bootstrap_count, experiment_name=experiment_name)
   interpretation: Establishes ten resamples for the six Pertpy distances and for the squared-Pearson protocols.
 - id: r2_de_and_subsample_code
   source_type: code
@@ -256,15 +303,25 @@ evidence:
   commit: 42f6c2c202936966ae10c522f784881128b7efbb
   file_path: scripts/metrics/metrics.py
   permalink: https://github.com/hdsu-bioquant/scArchon/blob/42f6c2c202936966ae10c522f784881128b7efbb/scripts/metrics/metrics.py#L130-L166
-  excerpt: "sc.tl.rank_genes_groups(eval_adata, groupby=condition_key, reference=ctrl_key, method=\"wilcoxon\")\n\
-    degs = eval_adata.uns[\"rank_genes_groups\"][\"names\"][stim_key][:n_degs]\ndf_adata = eval_adata.to_df()\n\
-    df_adata = df_adata.loc[:, ~df_adata.columns.duplicated(keep='first')]\ndf_stim = df_adata.loc[eval_adata.obs[condition_key]\
-    \ == stim_key, :]\ndf_pred = df_adata.loc[eval_adata.obs[condition_key] == pred_key, :]\ndf_stim = df_stim[~df_stim.index.duplicated(keep='first')]\n\
-    df_pred = df_pred[~df_pred.index.duplicated(keep='first')]\ndata = np.zeros((times, 1))\nfor i in range(times):\n\
-    \    stim = df_stim.sample(frac=sample_ratio, random_state=i)\n    pred = df_pred.sample(frac=sample_ratio,\
-    \ random_state=i)\n    stim_degs_mean = stim.loc[:, degs].mean().values.reshape(1, -1)\n    pred_degs_mean =\
-    \ pred.loc[:, degs].mean().values.reshape(1, -1)\n    r2_degs_mean = (np.corrcoef(stim_degs_mean, pred_degs_mean)[0,\
-    \ 1]) ** 2\n    data[i, :] = [r2_degs_mean]\ndf = pd.DataFrame(data, columns=['r2_degs_mean'])\nreturn df"
+  excerpt: |-
+    sc.tl.rank_genes_groups(eval_adata, groupby=condition_key, reference=ctrl_key, method="wilcoxon")
+    degs = eval_adata.uns["rank_genes_groups"]["names"][stim_key][:n_degs]
+    df_adata = eval_adata.to_df()
+    df_adata = df_adata.loc[:, ~df_adata.columns.duplicated(keep='first')]
+    df_stim = df_adata.loc[eval_adata.obs[condition_key] == stim_key, :]
+    df_pred = df_adata.loc[eval_adata.obs[condition_key] == pred_key, :]
+    df_stim = df_stim[~df_stim.index.duplicated(keep='first')]
+    df_pred = df_pred[~df_pred.index.duplicated(keep='first')]
+    data = np.zeros((times, 1))
+    for i in range(times):
+        stim = df_stim.sample(frac=sample_ratio, random_state=i)
+        pred = df_pred.sample(frac=sample_ratio, random_state=i)
+        stim_degs_mean = stim.loc[:, degs].mean().values.reshape(1, -1)
+        pred_degs_mean = pred.loc[:, degs].mean().values.reshape(1, -1)
+        r2_degs_mean = (np.corrcoef(stim_degs_mean, pred_degs_mean)[0, 1]) ** 2
+        data[i, :] = [r2_degs_mean]
+    df = pd.DataFrame(data, columns=['r2_degs_mean'])
+    return df
   interpretation: Confirms observed-response Wilcoxon feature selection, separate deterministic 80% subsamples without
     replacement, condition means, and squared Pearson correlation.
 - id: r2_feature_panel_calls_code
@@ -273,13 +330,20 @@ evidence:
   commit: 42f6c2c202936966ae10c522f784881128b7efbb
   file_path: scripts/metrics/metrics.py
   permalink: https://github.com/hdsu-bioquant/scArchon/blob/42f6c2c202936966ae10c522f784881128b7efbb/scripts/metrics/metrics.py#L176-L190
-  excerpt: "df_deg_all = get_pearson2(\n    self.adata, key_dic=key_dict, n_degs=self.adata.shape[1], sample_ratio=0.8,\
-    \ times=self.bootstrap\n)\ndf_deg_20 = get_pearson2(\n    self.adata, key_dic=key_dict, n_degs=20, sample_ratio=0.8,\
-    \ times=self.bootstrap\n)\ndf_deg_100 = get_pearson2(\n    self.adata, key_dic=key_dict, n_degs=100, sample_ratio=0.8,\
-    \ times=self.bootstrap\n)\n\nself.distance_scores['r2_20_degs'] = [(float(df_deg_20.mean()['r2_degs_mean']),\
-    \ float(df_deg_20.var()['r2_degs_mean']))]\nself.distance_scores['r2_100_degs'] = [(float(df_deg_100.mean()['r2_degs_mean']),\
-    \ float(df_deg_100.var()['r2_degs_mean']))]\nself.distance_scores['r2_all_degs'] = [(float(df_deg_all.mean()['r2_degs_mean']),\
-    \ float(df_deg_all.var()['r2_degs_mean']))]"
+  excerpt: |-
+    df_deg_all = get_pearson2(
+        self.adata, key_dic=key_dict, n_degs=self.adata.shape[1], sample_ratio=0.8, times=self.bootstrap
+    )
+    df_deg_20 = get_pearson2(
+        self.adata, key_dic=key_dict, n_degs=20, sample_ratio=0.8, times=self.bootstrap
+    )
+    df_deg_100 = get_pearson2(
+        self.adata, key_dic=key_dict, n_degs=100, sample_ratio=0.8, times=self.bootstrap
+    )
+
+    self.distance_scores['r2_20_degs'] = [(float(df_deg_20.mean()['r2_degs_mean']), float(df_deg_20.var()['r2_degs_mean']))]
+    self.distance_scores['r2_100_degs'] = [(float(df_deg_100.mean()['r2_degs_mean']), float(df_deg_100.var()['r2_degs_mean']))]
+    self.distance_scores['r2_all_degs'] = [(float(df_deg_all.mean()['r2_degs_mean']), float(df_deg_all.var()['r2_degs_mean']))]
   interpretation: Establishes separate all-gene, observed top-20-DE, and observed top-100-DE squared-Pearson variants.
 - id: common_deg_code
   source_type: code
@@ -287,21 +351,15 @@ evidence:
   commit: 42f6c2c202936966ae10c522f784881128b7efbb
   file_path: scripts/metrics/metrics.py
   permalink: https://github.com/hdsu-bioquant/scArchon/blob/42f6c2c202936966ae10c522f784881128b7efbb/scripts/metrics/metrics.py#L85-L103
-  excerpt: 'degs_sti = self.adata.uns["rank_genes_groups"]["names"][self.keys[''stimulated'']]
-
-    degs_pred = self.adata.uns["rank_genes_groups"]["names"][self.keys[''predicted'']]
-
+  excerpt: |-
+    degs_sti = self.adata.uns["rank_genes_groups"]["names"][self.keys['stimulated']]
+    degs_pred = self.adata.uns["rank_genes_groups"]["names"][self.keys['predicted']]
     common_degs = list(set(degs_sti[0:100]) & set(degs_pred[0:100]))
-
     common_nums = len(common_degs)
-
     self.distance_scores["common_DEGs_top_100"] = common_nums
-
     common_degs_20 = list(set(degs_sti[0:20]) & set(degs_pred[0:20]))
-
     common_nums_20 = len(common_degs_20)
-
-    self.distance_scores["common_DEGs_top_20"] = common_nums_20'
+    self.distance_scores["common_DEGs_top_20"] = common_nums_20
   interpretation: Confirms separately ranked observed and predicted t-test DEG lists and fixed-k intersection counts.
 - id: enrichment_gene_lists_code
   source_type: code
@@ -309,16 +367,37 @@ evidence:
   commit: 42f6c2c202936966ae10c522f784881128b7efbb
   file_path: scripts/metrics/metrics.py
   permalink: https://github.com/hdsu-bioquant/scArchon/blob/42f6c2c202936966ae10c522f784881128b7efbb/scripts/metrics/metrics.py#L429-L460
-  excerpt: "def compute_differential_expression(adata):\n    sc.tl.rank_genes_groups(adata, groupby=self.keys[\"\
-    condition\"], reference=self.keys[\"control\"], method=\"t-test\")\n    degs_sti = list(adata.uns[\"rank_genes_groups\"\
-    ][\"names\"][self.keys[\"stimulated\"]][0:1000])\n    degs_pred = list(adata.uns[\"rank_genes_groups\"][\"names\"\
-    ][self.keys[\"predicted\"]][0:1000])\n    return degs_sti, degs_pred\n\ndef perform_enrichment_analysis(degs,\
-    \ adata):\n    msigdb_results = gp.enrichr(\n        gene_list=degs,\n        gene_sets=['MSigDB_Hallmark_2020'],\n\
-    \        organism='Human',\n        outdir=None,\n        background=list(adata.var.index)\n    )\n\n    go_results\
-    \ = gp.enrichr(\n        gene_list=degs,\n        gene_sets=['GO_Biological_Process_2021',\n               \
-    \ 'GO_Molecular_Function_2021',\n                'GO_Cellular_Component_2021'],\n        organism='Human',\n\
-    \        outdir=None)\n\n    kegg_results = gp.enrichr(\n        gene_list=degs,\n        gene_sets='KEGG_2021_Human',\n\
-    \        organism='Human',\n        outdir=None)\n\n    return msigdb_results, go_results, kegg_results"
+  excerpt: |-
+    def compute_differential_expression(adata):
+        sc.tl.rank_genes_groups(adata, groupby=self.keys["condition"], reference=self.keys["control"], method="t-test")
+        degs_sti = list(adata.uns["rank_genes_groups"]["names"][self.keys["stimulated"]][0:1000])
+        degs_pred = list(adata.uns["rank_genes_groups"]["names"][self.keys["predicted"]][0:1000])
+        return degs_sti, degs_pred
+
+    def perform_enrichment_analysis(degs, adata):
+        msigdb_results = gp.enrichr(
+            gene_list=degs,
+            gene_sets=['MSigDB_Hallmark_2020'],
+            organism='Human',
+            outdir=None,
+            background=list(adata.var.index)
+        )
+
+        go_results = gp.enrichr(
+            gene_list=degs,
+            gene_sets=['GO_Biological_Process_2021',
+                    'GO_Molecular_Function_2021',
+                    'GO_Cellular_Component_2021'],
+            organism='Human',
+            outdir=None)
+
+        kegg_results = gp.enrichr(
+            gene_list=degs,
+            gene_sets='KEGG_2021_Human',
+            organism='Human',
+            outdir=None)
+
+        return msigdb_results, go_results, kegg_results
   interpretation: Confirms separately ranked observed and predicted top-1,000 t-test gene lists for enrichment.
 - id: enrichment_significance_code
   source_type: code
@@ -353,15 +432,32 @@ evidence:
   commit: 42f6c2c202936966ae10c522f784881128b7efbb
   file_path: scripts/metrics/benchmark.py
   permalink: https://github.com/hdsu-bioquant/scArchon/blob/42f6c2c202936966ae10c522f784881128b7efbb/scripts/metrics/benchmark.py#L278-L305
-  excerpt: "if metrics is None:\n    metrics = [\n        'mse_mean', 'wasserstein_mean', 't_test_mean',\n     \
-    \   'common_DEGs_top_20_mean', 'common_enrichment_terms_mean'\n    ]\n\ndefault_metric_directions = {\n    'mse_mean':\
-    \ False,\n    'wasserstein_mean': False,\n    't_test_mean': False,\n    'common_DEGs_top_20_mean': True,\n\
-    \    'common_enrichment_terms_mean': True\n}\n\nall_ranks = []\nfor metric in metrics:\n    higher_is_better\
-    \ = default_metric_directions.get(metric, True)\n    metric_means = df[df['Tool'].isin(tools_to_plot)].groupby('Tool')[metric].mean().reset_index()\n\
-    \    metric_means['Rank'] = metric_means[metric].rank(ascending=not higher_is_better, method='min')\n    metric_means['Metric']\
-    \ = metric\n    all_ranks.append(metric_means[['Tool', 'Rank']])\n\nrankings_df = pd.concat(all_ranks)\navg_rank\
-    \ = rankings_df.groupby('Tool')['Rank'].mean().reset_index()\navg_rank['Score'] = 1 - (avg_rank['Rank'] - 1)\
-    \ / (len(tools_to_plot) - 1)"
+  excerpt: |-
+    if metrics is None:
+        metrics = [
+            'mse_mean', 'wasserstein_mean', 't_test_mean',
+            'common_DEGs_top_20_mean', 'common_enrichment_terms_mean'
+        ]
+
+    default_metric_directions = {
+        'mse_mean': False,
+        'wasserstein_mean': False,
+        't_test_mean': False,
+        'common_DEGs_top_20_mean': True,
+        'common_enrichment_terms_mean': True
+    }
+
+    all_ranks = []
+    for metric in metrics:
+        higher_is_better = default_metric_directions.get(metric, True)
+        metric_means = df[df['Tool'].isin(tools_to_plot)].groupby('Tool')[metric].mean().reset_index()
+        metric_means['Rank'] = metric_means[metric].rank(ascending=not higher_is_better, method='min')
+        metric_means['Metric'] = metric
+        all_ranks.append(metric_means[['Tool', 'Rank']])
+
+    rankings_df = pd.concat(all_ranks)
+    avg_rank = rankings_df.groupby('Tool')['Rank'].mean().reset_index()
+    avg_rank['Score'] = 1 - (avg_rank['Rank'] - 1) / (len(tools_to_plot) - 1)
   interpretation: 'Confirms the five-metric composite: average prediction-fold score, within-metric method rank,
     equal mean of five ranks, and linear inverse-rank scaling.'
 protocols:
@@ -410,7 +506,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -478,7 +574,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -546,7 +642,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -615,7 +711,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: marginal_distribution
@@ -689,7 +785,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -764,7 +860,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -840,7 +936,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -929,7 +1025,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1018,7 +1114,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1107,7 +1203,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1210,7 +1306,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1329,7 +1425,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression

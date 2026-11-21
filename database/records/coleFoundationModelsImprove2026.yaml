@@ -13,13 +13,14 @@ contexts:
   - replogle2022_rpe1_essential
   - nadig2025_hepg2
   - nadig2025_jurkat
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - benchmark_scope
   - datasets
   details: Norman contributes 105 single-gene CRISPRa perturbations; Essential combines four CRISPRi cell lines
     from Replogle and Nadig, evaluated with five-fold perturbation-disjoint cross-validation.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: unseen_single_compound
   datasets:
   - srivatsan2020_sciplex3
@@ -27,16 +28,16 @@ contexts:
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      additional_subset_details: >-
-        Chemical perturbations at the highest evaluated dose are held out while their embeddings support
-        response prediction in already represented cell lines.
-  perturbation_modality: single_compound
-  generalization_target: unseen_perturbation
+      additional_subset_details: Chemical perturbations at the highest evaluated dose are held out while their embeddings
+        support response prediction in already represented cell lines.
   evidence:
   - benchmark_scope
   - datasets
   details: Chemical perturbations at the highest evaluated dose are held out while their embeddings support response
     prediction in already represented cell lines.
+  intervention_compositions:
+  - chemical: 1
+  target_context_data: perturbation_responses_available
 evidence:
 - id: benchmark_scope
   source_type: paper
@@ -110,7 +111,12 @@ evidence:
   commit: 8f187eba244c74bca0f1106319dd3d842dfe5e29
   file_path: benchmark/benchmark/task/regression_evaluate.py
   permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/task/regression_evaluate.py#L31-L50
-  excerpt: "l2 = np.mean(np.linalg.norm(y_pred - y_true, ord=2, axis=1))\nmse = np.mean(np.square(y_pred - y_true))\nmae = np.mean(np.abs(y_pred - y_true))\nspearman = np.mean([spearmanr(y_true[i, :], y_pred[i, :])[0] for i in range(y_pred.shape[0])])\npearson = np.mean([pearsonr(y_true[i, :], y_pred[i, :])[0] for i in range(y_pred.shape[0])])"
+  excerpt: |-
+    l2 = np.mean(np.linalg.norm(y_pred - y_true, ord=2, axis=1))
+    mse = np.mean(np.square(y_pred - y_true))
+    mae = np.mean(np.abs(y_pred - y_true))
+    spearman = np.mean([spearmanr(y_true[i, :], y_pred[i, :])[0] for i in range(y_pred.shape[0])])
+    pearson = np.mean([pearsonr(y_true[i, :], y_pred[i, :])[0] for i in range(y_pred.shape[0])])
   interpretation: Confirms L2 as the equal perturbation mean of per-perturbation gene-vector norms, MAE and MSE
     as elementwise means across the perturbation-by-gene matrix, and correlations as per-perturbation gene-vector
     correlations followed by an equal perturbation mean.
@@ -120,7 +126,11 @@ evidence:
   commit: 8f187eba244c74bca0f1106319dd3d842dfe5e29
   file_path: benchmark/benchmark/task/metrics.py
   permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/task/metrics.py#L20-L45
-  excerpt: "result = torch.vmap(functools.partial(torchmetrics.functional.f1_score, num_classes=3, average=None, task=\"multiclass\"), in_dims=-1, out_dims=-1)(predictions, targets)\nclass_is_present = boolean_targets.any(dim=0).T\naveraged = (result * class_is_present).sum(dim=0) / class_is_present.sum(dim=0)\nreturn averaged.detach().cpu()"
+  excerpt: |-
+    result = torch.vmap(functools.partial(torchmetrics.functional.f1_score, num_classes=3, average=None, task="multiclass"), in_dims=-1, out_dims=-1)(predictions, targets)
+    class_is_present = boolean_targets.any(dim=0).T
+    averaged = (result * class_is_present).sum(dim=0) / class_is_present.sum(dim=0)
+    return averaged.detach().cpu()
   interpretation: Computes F1 separately for each gene and class across perturbations, then macro-averages only
     the ground-truth classes present for that gene, returning one value per gene.
 - id: deg_gene_aggregation_code
@@ -129,7 +139,10 @@ evidence:
   commit: 8f187eba244c74bca0f1106319dd3d842dfe5e29
   file_path: benchmark/benchmark/task/deg_evaluate.py
   permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/task/deg_evaluate.py#L65-L82
-  excerpt: "y_true = torch.LongTensor(labels + 1).to(device=device)\nresults_dict = {metric_name: metric(y_pred, y_true).mean().item() for metric_name, metric in metrics_to_compute.items()}\nresults_dict[\"primary_metric\"] = \"f1_score\""
+  excerpt: |-
+    y_true = torch.LongTensor(labels + 1).to(device=device)
+    results_dict = {metric_name: metric(y_pred, y_true).mean().item() for metric_name, metric in metrics_to_compute.items()}
+    results_dict["primary_metric"] = "f1_score"
   interpretation: Confirms the -1/0/+1 to 0/1/2 label mapping and the final equal mean across the per-gene macro-F1
     values returned by the metric implementation.
 protocols:
@@ -202,7 +215,8 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - benchmark_scope
     - ground_truth
@@ -211,7 +225,9 @@ protocols:
     - released_code_availability
     - regression_metrics_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -299,7 +315,8 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - benchmark_scope
     - ground_truth
@@ -308,7 +325,9 @@ protocols:
     - released_code_availability
     - regression_metrics_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -398,7 +417,8 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - benchmark_scope
     - ground_truth
@@ -407,7 +427,9 @@ protocols:
     - released_code_availability
     - regression_metrics_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -497,7 +519,8 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - benchmark_scope
     - ground_truth
@@ -506,7 +529,9 @@ protocols:
     - released_code_availability
     - regression_metrics_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -596,7 +621,8 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - benchmark_scope
     - ground_truth
@@ -605,7 +631,9 @@ protocols:
     - released_code_availability
     - regression_metrics_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -685,7 +713,8 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - benchmark_scope
     - deg_labels_and_metric
@@ -694,7 +723,9 @@ protocols:
     - deg_macro_f1_code
     - deg_gene_aggregation_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -707,7 +738,7 @@ protocols:
     evidence:
     - deg_macro_f1_code
     - deg_gene_aggregation_code
-  evidence: &id008
+  evidence:
   - benchmark_scope
   - deg_labels_and_metric
   - datasets

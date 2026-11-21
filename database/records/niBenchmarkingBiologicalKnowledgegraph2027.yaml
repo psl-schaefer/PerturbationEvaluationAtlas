@@ -10,23 +10,27 @@ contexts:
   - adamson2016
   - replogle2022_k562_essential
   - replogle2022_rpe1_essential
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - datasets_and_preprocessing
   - metric_and_aggregation
   details: A fixed panel of 50 eligible guide conditions per dataset is evaluated by leave-one-perturbation-out
     cross-validation; any training condition sharing a target with the held-out condition is excluded.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: norman_heldout_condition
   datasets:
   - norman2019
-  perturbation_modality: mixed
-  generalization_target: mixed
   evidence:
   - datasets_and_preprocessing
   - metric_and_aggregation
   details: The Norman panel includes single and two-gene CRISPRa conditions. Fifty eligible guide conditions are
     held out under the same target-resolution rule and reported together.
+  intervention_compositions:
+  - genetic: 1
+  - genetic: 2
+  target_context_data: perturbation_responses_available
+  composition_reporting: pooled
 evidence:
 - id: datasets_and_preprocessing
   source_type: paper
@@ -87,17 +91,13 @@ evidence:
   commit: 92d81452487005710bdbf60f4630a6e933fab3d5
   file_path: cbac_revision/artifacts.py
   permalink: https://github.com/Jie-Ni/turbognn-benchmark/blob/92d81452487005710bdbf60f4630a6e933fab3d5/cbac_revision/artifacts.py#L823-L862
-  excerpt: 'y_true = np.asarray(payload["y_true"], dtype=float)
-
+  excerpt: |-
+    y_true = np.asarray(payload["y_true"], dtype=float)
     y_pred = np.asarray(payload["y_pred"], dtype=float)
-
     pearson = _pearson_r(y_true, y_pred)
-
     spearman = _spearman_r(y_true, y_pred)
-
     mse = float(np.mean(np.square(y_true - y_pred)))
-
-    top20_jaccard = _top_absolute_jaccard(y_true, y_pred, payload["gene_names"], top_k=20)'
+    top20_jaccard = _top_absolute_jaccard(y_true, y_pred, payload["gene_names"], top_k=20)
   interpretation: Confirms that all metrics are recomputed from saved condition-level observed and predicted vectors
     within each native HVG panel.
 - id: jaccard_code
@@ -106,13 +106,29 @@ evidence:
   commit: 92d81452487005710bdbf60f4630a6e933fab3d5
   file_path: cbac_revision/artifacts.py
   permalink: https://github.com/Jie-Ni/turbognn-benchmark/blob/92d81452487005710bdbf60f4630a6e933fab3d5/cbac_revision/artifacts.py#L971-L992
-  excerpt: "def _top_absolute_jaccard(\n    left: Sequence[float],\n    right: Sequence[float],\n    gene_names:\
-    \ Sequence[str],\n    *,\n    top_k: int,\n) -> float:\n    if top_k <= 0:\n        raise ArtifactValidationError(\"\
-    top_k must be positive\")\n    names = tuple(str(name) for name in gene_names)\n    count = min(top_k, len(names))\n\
-    \n    def selected(values: Sequence[float]) -> set[str]:\n        ordered = sorted(\n            zip(names,\
-    \ np.asarray(values, dtype=float), strict=True),\n            key=lambda item: (-abs(float(item[1])), item[0]),\n\
-    \        )\n        return {name for name, _ in ordered[:count]}\n\n    left_genes = selected(left)\n    right_genes\
-    \ = selected(right)\n    return float(len(left_genes & right_genes) / len(left_genes | right_genes))"
+  excerpt: |-
+    def _top_absolute_jaccard(
+        left: Sequence[float],
+        right: Sequence[float],
+        gene_names: Sequence[str],
+        *,
+        top_k: int,
+    ) -> float:
+        if top_k <= 0:
+            raise ArtifactValidationError("top_k must be positive")
+        names = tuple(str(name) for name in gene_names)
+        count = min(top_k, len(names))
+
+        def selected(values: Sequence[float]) -> set[str]:
+            ordered = sorted(
+                zip(names, np.asarray(values, dtype=float), strict=True),
+                key=lambda item: (-abs(float(item[1])), item[0]),
+            )
+            return {name for name, _ in ordered[:count]}
+
+        left_genes = selected(left)
+        right_genes = selected(right)
+        return float(len(left_genes & right_genes) / len(left_genes | right_genes))
   interpretation: Defines separate top-k sets from the two supplied vectors by absolute magnitude, deterministic
     gene-name tie breaking, and intersection-over-union Jaccard; linked response-construction evidence establishes
     that the supplied vectors are control deltas.
@@ -122,20 +138,40 @@ evidence:
   commit: 92d81452487005710bdbf60f4630a6e933fab3d5
   file_path: protocol.yaml
   permalink: https://github.com/Jie-Ni/turbognn-benchmark/blob/92d81452487005710bdbf60f4630a6e933fab3d5/protocol.yaml#L276-L308
-  excerpt: "evaluation:\n  split: leave_one_perturbation_out\n  condition_key: [dataset, hvg, arm, condition, seed]\n\
-    \  held_out_condition_cells_used_for_training: false\n  minimum_cells_per_condition: 20\n  unencodable_target_policy:\
-    \ reason_coded_failure\n  metrics_recomputed_from_saved_vectors: true\n  secondary_metrics: [spearman_r, mse,\
-    \ top20_absolute_delta_jaccard]\n  top20_tie_break: descending_absolute_delta_then_ascending_gene_identifier\n\
-    \nstatistics:\n  aggregation_and_resampling_unit: held_out_condition\n  primary_analysis_unit: guide_condition_identifier\n\
-    \  primary_unit_interpretation: guide_conditions_are_not_unique_genes_or_target_sets\n  expected_seeds: [42,\
-    \ 43, 44]\n  seed_handling: average_within_condition_before_inference\n  primary_estimand: fixed_protocol_equal_benchmark_dataset_mean_string_go_minus_dense_pearson_r\n\
-    \  primary_contrast: string_go_minus_dense\n  fixed_protocol_not_per_arm_optimum: true\n  archived_optimisation_repeatability_reference:\
-    \ 0.010\n  archived_reference_role: descriptive_precision_context_without_success_authority\n  primary_interval:\
-    \ 95pct_conditional_bootstrap_uncertainty_interval\n  nominal_coverage_claim: prohibited\n  bootstrap_replicates:\
-    \ 20000\n  bootstrap_random_seed: 20260806\n  cross_dataset_summary: equal_benchmark_dataset_mean_with_condition_resampling_within_dataset\n\
-    \  dataset_composition_statement: three_of_four_benchmark_datasets_are_K562\n  equal_cell_line_sensitivity:\n\
-    \    enabled: true\n    cell_line_groups:\n      K562: [adamson, norman, replogle_k562]\n      RPE1: [replogle_rpe1]\n\
-    \    weighting: equal_cell_line_after_equal_dataset_mean_within_cell_line"
+  excerpt: |-
+    evaluation:
+      split: leave_one_perturbation_out
+      condition_key: [dataset, hvg, arm, condition, seed]
+      held_out_condition_cells_used_for_training: false
+      minimum_cells_per_condition: 20
+      unencodable_target_policy: reason_coded_failure
+      metrics_recomputed_from_saved_vectors: true
+      secondary_metrics: [spearman_r, mse, top20_absolute_delta_jaccard]
+      top20_tie_break: descending_absolute_delta_then_ascending_gene_identifier
+
+    statistics:
+      aggregation_and_resampling_unit: held_out_condition
+      primary_analysis_unit: guide_condition_identifier
+      primary_unit_interpretation: guide_conditions_are_not_unique_genes_or_target_sets
+      expected_seeds: [42, 43, 44]
+      seed_handling: average_within_condition_before_inference
+      primary_estimand: fixed_protocol_equal_benchmark_dataset_mean_string_go_minus_dense_pearson_r
+      primary_contrast: string_go_minus_dense
+      fixed_protocol_not_per_arm_optimum: true
+      archived_optimisation_repeatability_reference: 0.010
+      archived_reference_role: descriptive_precision_context_without_success_authority
+      primary_interval: 95pct_conditional_bootstrap_uncertainty_interval
+      nominal_coverage_claim: prohibited
+      bootstrap_replicates: 20000
+      bootstrap_random_seed: 20260806
+      cross_dataset_summary: equal_benchmark_dataset_mean_with_condition_resampling_within_dataset
+      dataset_composition_statement: three_of_four_benchmark_datasets_are_K562
+      equal_cell_line_sensitivity:
+        enabled: true
+        cell_line_groups:
+          K562: [adamson, norman, replogle_k562]
+          RPE1: [replogle_rpe1]
+        weighting: equal_cell_line_after_equal_dataset_mean_within_cell_line
   interpretation: Code-level protocol contract confirms the secondary metric identities, three-seed mean, held-out-condition
     unit, and equal-dataset headline aggregation.
 - id: preprocessing_contract
@@ -144,21 +180,19 @@ evidence:
   commit: 92d81452487005710bdbf60f4630a6e933fab3d5
   file_path: protocol.yaml
   permalink: https://github.com/Jie-Ni/turbognn-benchmark/blob/92d81452487005710bdbf60f4630a6e933fab3d5/protocol.yaml#L124-L139
-  excerpt: 'preprocessing: input_scale: counts; per_cell_transform: library_size_10000_then_log1p;
-    fit_scope: control_only; hvg_method: control_variance; hvg_scales: [200, 500, 1000]; nested_gene_panels_required:
-    true; scaling_center: control_only_mean; scaling_scale: control_only_sample_standard_deviation;
-    held_out_condition_used_for_fit: false'
-  interpretation: Establishes the already log-transformed and control-standardized starting scale, the nested
-    200/500/1000-HVG panels derived without held-out-condition cells, and the control-only scaling population.
+  excerpt: 'preprocessing: input_scale: counts; per_cell_transform: library_size_10000_then_log1p; fit_scope: control_only;
+    hvg_method: control_variance; hvg_scales: [200, 500, 1000]; nested_gene_panels_required: true; scaling_center:
+    control_only_mean; scaling_scale: control_only_sample_standard_deviation; held_out_condition_used_for_fit: false'
+  interpretation: Establishes the already log-transformed and control-standardized starting scale, the nested 200/500/1000-HVG
+    panels derived without held-out-condition cells, and the control-only scaling population.
 - id: response_vector_contract
   source_type: code
   repo_url: https://github.com/Jie-Ni/turbognn-benchmark
   commit: 92d81452487005710bdbf60f4630a6e933fab3d5
   file_path: protocol.yaml
   permalink: https://github.com/Jie-Ni/turbognn-benchmark/blob/92d81452487005710bdbf60f4630a6e933fab3d5/protocol.yaml#L210-L235
-  excerpt: 'input_features: [control_only_log_normalized_mean_expression, binary_perturbation_indicator]
-    ... prediction_target: standardized_condition_mean_expression ... reported_vector:
-    standardized_condition_minus_standardized_control_expression'
+  excerpt: 'input_features: [control_only_log_normalized_mean_expression, binary_perturbation_indicator] ... prediction_target:
+    standardized_condition_mean_expression ... reported_vector: standardized_condition_minus_standardized_control_expression'
   interpretation: Defines the condition-mean prediction target and the matched-control subtraction that produces
     each observed and predicted response vector.
 protocols:
@@ -206,15 +240,16 @@ protocols:
     - datasets_and_preprocessing
     - preprocessing_contract
     - response_vector_contract
-    details: Predicted standardized condition-mean expression restricted to the same nested 200-HVG panel;
-      matched-control subtraction produces the predicted response vector.
+    details: Predicted standardized condition-mean expression restricted to the same nested 200-HVG panel; matched-control
+      subtraction produces the predicted response vector.
   comparison_features:
     feature_set: HVG
-    details: Nested 200-HVG native evaluation panel selected on training-fold control cells; held-out-condition cells
-      are excluded from fitting and the panel is shared by observed and predicted vectors.
+    details: Nested 200-HVG native evaluation panel selected on training-fold control cells; held-out-condition
+      cells are excluded from fitting and the panel is shared by observed and predicted vectors.
     k: 200
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - datasets_and_preprocessing
     - metric_and_aggregation
@@ -222,7 +257,9 @@ protocols:
     - metric_code
     - aggregation_contract
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -289,15 +326,16 @@ protocols:
     - datasets_and_preprocessing
     - preprocessing_contract
     - response_vector_contract
-    details: Predicted standardized condition-mean expression restricted to the same nested 500-HVG panel;
-      matched-control subtraction produces the predicted response vector.
+    details: Predicted standardized condition-mean expression restricted to the same nested 500-HVG panel; matched-control
+      subtraction produces the predicted response vector.
   comparison_features:
     feature_set: HVG
-    details: Nested 500-HVG native evaluation panel selected on training-fold control cells; held-out-condition cells
-      are excluded from fitting and the panel is shared by observed and predicted vectors.
+    details: Nested 500-HVG native evaluation panel selected on training-fold control cells; held-out-condition
+      cells are excluded from fitting and the panel is shared by observed and predicted vectors.
     k: 500
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - datasets_and_preprocessing
     - metric_and_aggregation
@@ -305,7 +343,9 @@ protocols:
     - metric_code
     - aggregation_contract
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -372,15 +412,16 @@ protocols:
     - datasets_and_preprocessing
     - preprocessing_contract
     - response_vector_contract
-    details: Predicted standardized condition-mean expression restricted to the same nested 1000-HVG panel;
-      matched-control subtraction produces the predicted response vector.
+    details: Predicted standardized condition-mean expression restricted to the same nested 1000-HVG panel; matched-control
+      subtraction produces the predicted response vector.
   comparison_features:
     feature_set: HVG
-    details: Nested 1000-HVG native evaluation panel selected on training-fold control cells; held-out-condition cells
-      are excluded from fitting and the panel is shared by observed and predicted vectors.
+    details: Nested 1000-HVG native evaluation panel selected on training-fold control cells; held-out-condition
+      cells are excluded from fitting and the panel is shared by observed and predicted vectors.
     k: 1000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - datasets_and_preprocessing
     - metric_and_aggregation
@@ -388,7 +429,9 @@ protocols:
     - metric_code
     - aggregation_contract
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -455,22 +498,25 @@ protocols:
     - datasets_and_preprocessing
     - preprocessing_contract
     - response_vector_contract
-    details: Predicted standardized condition-mean expression restricted to the same nested 200-HVG panel;
-      matched-control subtraction produces the predicted response vector.
+    details: Predicted standardized condition-mean expression restricted to the same nested 200-HVG panel; matched-control
+      subtraction produces the predicted response vector.
   comparison_features:
     feature_set: HVG
-    details: Nested 200-HVG native evaluation panel selected on training-fold control cells; held-out-condition cells
-      are excluded from fitting and the panel is shared by observed and predicted vectors.
+    details: Nested 200-HVG native evaluation panel selected on training-fold control cells; held-out-condition
+      cells are excluded from fitting and the panel is shared by observed and predicted vectors.
     k: 200
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - datasets_and_preprocessing
     - metric_and_aggregation
     - metric_code
     - aggregation_contract
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -536,22 +582,25 @@ protocols:
     - datasets_and_preprocessing
     - preprocessing_contract
     - response_vector_contract
-    details: Predicted standardized condition-mean expression restricted to the same nested 500-HVG panel;
-      matched-control subtraction produces the predicted response vector.
+    details: Predicted standardized condition-mean expression restricted to the same nested 500-HVG panel; matched-control
+      subtraction produces the predicted response vector.
   comparison_features:
     feature_set: HVG
-    details: Nested 500-HVG native evaluation panel selected on training-fold control cells; held-out-condition cells
-      are excluded from fitting and the panel is shared by observed and predicted vectors.
+    details: Nested 500-HVG native evaluation panel selected on training-fold control cells; held-out-condition
+      cells are excluded from fitting and the panel is shared by observed and predicted vectors.
     k: 500
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - datasets_and_preprocessing
     - metric_and_aggregation
     - metric_code
     - aggregation_contract
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -617,22 +666,25 @@ protocols:
     - datasets_and_preprocessing
     - preprocessing_contract
     - response_vector_contract
-    details: Predicted standardized condition-mean expression restricted to the same nested 1000-HVG panel;
-      matched-control subtraction produces the predicted response vector.
+    details: Predicted standardized condition-mean expression restricted to the same nested 1000-HVG panel; matched-control
+      subtraction produces the predicted response vector.
   comparison_features:
     feature_set: HVG
-    details: Nested 1000-HVG native evaluation panel selected on training-fold control cells; held-out-condition cells
-      are excluded from fitting and the panel is shared by observed and predicted vectors.
+    details: Nested 1000-HVG native evaluation panel selected on training-fold control cells; held-out-condition
+      cells are excluded from fitting and the panel is shared by observed and predicted vectors.
     k: 1000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - datasets_and_preprocessing
     - metric_and_aggregation
     - metric_code
     - aggregation_contract
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -698,22 +750,25 @@ protocols:
     - datasets_and_preprocessing
     - preprocessing_contract
     - response_vector_contract
-    details: Predicted standardized condition-mean expression restricted to the same nested 200-HVG panel;
-      matched-control subtraction produces the predicted response vector.
+    details: Predicted standardized condition-mean expression restricted to the same nested 200-HVG panel; matched-control
+      subtraction produces the predicted response vector.
   comparison_features:
     feature_set: HVG
-    details: Nested 200-HVG native evaluation panel selected on training-fold control cells; held-out-condition cells
-      are excluded from fitting and the panel is shared by observed and predicted vectors.
+    details: Nested 200-HVG native evaluation panel selected on training-fold control cells; held-out-condition
+      cells are excluded from fitting and the panel is shared by observed and predicted vectors.
     k: 200
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - datasets_and_preprocessing
     - metric_and_aggregation
     - metric_code
     - aggregation_contract
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -779,22 +834,25 @@ protocols:
     - datasets_and_preprocessing
     - preprocessing_contract
     - response_vector_contract
-    details: Predicted standardized condition-mean expression restricted to the same nested 500-HVG panel;
-      matched-control subtraction produces the predicted response vector.
+    details: Predicted standardized condition-mean expression restricted to the same nested 500-HVG panel; matched-control
+      subtraction produces the predicted response vector.
   comparison_features:
     feature_set: HVG
-    details: Nested 500-HVG native evaluation panel selected on training-fold control cells; held-out-condition cells
-      are excluded from fitting and the panel is shared by observed and predicted vectors.
+    details: Nested 500-HVG native evaluation panel selected on training-fold control cells; held-out-condition
+      cells are excluded from fitting and the panel is shared by observed and predicted vectors.
     k: 500
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - datasets_and_preprocessing
     - metric_and_aggregation
     - metric_code
     - aggregation_contract
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -860,22 +918,25 @@ protocols:
     - datasets_and_preprocessing
     - preprocessing_contract
     - response_vector_contract
-    details: Predicted standardized condition-mean expression restricted to the same nested 1000-HVG panel;
-      matched-control subtraction produces the predicted response vector.
+    details: Predicted standardized condition-mean expression restricted to the same nested 1000-HVG panel; matched-control
+      subtraction produces the predicted response vector.
   comparison_features:
     feature_set: HVG
-    details: Nested 1000-HVG native evaluation panel selected on training-fold control cells; held-out-condition cells
-      are excluded from fitting and the panel is shared by observed and predicted vectors.
+    details: Nested 1000-HVG native evaluation panel selected on training-fold control cells; held-out-condition
+      cells are excluded from fitting and the panel is shared by observed and predicted vectors.
     k: 1000
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - datasets_and_preprocessing
     - metric_and_aggregation
     - metric_code
     - aggregation_contract
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -941,16 +1002,16 @@ protocols:
     - datasets_and_preprocessing
     - preprocessing_contract
     - response_vector_contract
-    details: Predicted standardized condition-mean expression restricted to the same nested 200-HVG panel;
-      matched-control subtraction produces the predicted response vector.
+    details: Predicted standardized condition-mean expression restricted to the same nested 200-HVG panel; matched-control
+      subtraction produces the predicted response vector.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
     feature_universe_set: HVG
     feature_universe_k: 200
     feature_universe_ranking: control_variance
-    details: Separate observed and predicted top-20 sets selected within the outer 200-HVG panel by descending
-      absolute control-centered effect; ascending gene identifier breaks ties.
+    details: Separate observed and predicted top-20 sets selected within the outer 200-HVG panel by descending absolute
+      control-centered effect; ascending gene identifier breaks ties.
     k: 20
     de_definition:
       method: other
@@ -967,7 +1028,8 @@ protocols:
       details: Deterministic absolute-effect ranking is applied independently to observed and predicted vectors;
         this is a top-K construction, not a significance-thresholded DE call.
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - datasets_and_preprocessing
     - metric_and_aggregation
@@ -976,7 +1038,9 @@ protocols:
     - jaccard_code
     - aggregation_contract
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1063,16 +1127,16 @@ protocols:
     - datasets_and_preprocessing
     - preprocessing_contract
     - response_vector_contract
-    details: Predicted standardized condition-mean expression restricted to the same nested 500-HVG panel;
-      matched-control subtraction produces the predicted response vector.
+    details: Predicted standardized condition-mean expression restricted to the same nested 500-HVG panel; matched-control
+      subtraction produces the predicted response vector.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
     feature_universe_set: HVG
     feature_universe_k: 500
     feature_universe_ranking: control_variance
-    details: Separate observed and predicted top-20 sets selected within the outer 500-HVG panel by descending
-      absolute control-centered effect; ascending gene identifier breaks ties.
+    details: Separate observed and predicted top-20 sets selected within the outer 500-HVG panel by descending absolute
+      control-centered effect; ascending gene identifier breaks ties.
     k: 20
     de_definition:
       method: other
@@ -1089,7 +1153,8 @@ protocols:
       details: Deterministic absolute-effect ranking is applied independently to observed and predicted vectors;
         this is a top-K construction, not a significance-thresholded DE call.
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - datasets_and_preprocessing
     - metric_and_aggregation
@@ -1098,7 +1163,9 @@ protocols:
     - jaccard_code
     - aggregation_contract
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1185,8 +1252,8 @@ protocols:
     - datasets_and_preprocessing
     - preprocessing_contract
     - response_vector_contract
-    details: Predicted standardized condition-mean expression restricted to the same nested 1000-HVG panel;
-      matched-control subtraction produces the predicted response vector.
+    details: Predicted standardized condition-mean expression restricted to the same nested 1000-HVG panel; matched-control
+      subtraction produces the predicted response vector.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -1211,7 +1278,8 @@ protocols:
       details: Deterministic absolute-effect ranking is applied independently to observed and predicted vectors;
         this is a top-K construction, not a significance-thresholded DE call.
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - datasets_and_preprocessing
     - metric_and_aggregation
@@ -1220,7 +1288,9 @@ protocols:
     - jaccard_code
     - aggregation_contract
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression

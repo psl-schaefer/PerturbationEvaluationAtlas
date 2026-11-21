@@ -37,7 +37,7 @@ class EvaluationProtocolReportingTest(unittest.TestCase):
         }
         self.assertEqual(tiers, {"main", "supplementary"})
 
-    def test_every_k562_anchor_record_has_a_reporting_tier(self) -> None:
+    def test_every_configured_k562_anchor_record_has_a_reporting_tier(self) -> None:
         output = (
             Path(__file__).resolve().parents[1]
             .parent / "data"
@@ -45,12 +45,12 @@ class EvaluationProtocolReportingTest(unittest.TestCase):
         )
         with output.open(newline="") as handle:
             rows = list(csv.DictReader(handle))
+        configured = set(load_reporting_tier_rules())
         scoped = [
             row
             for row in rows
-            if row["dataset"] == "replogle2022_k562_essential"
-            and row["perturbation_modality"] == "single_gene"
-            and row["generalization_target"] == "unseen_perturbation"
+            if (row["paper"], row["context_id"].split("__", 1)[1], row["dataset"])
+            in configured
         ]
         self.assertTrue(scoped)
         self.assertEqual(

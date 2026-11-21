@@ -8,28 +8,31 @@ contexts:
 - id: kang_unseen_cell_type
   datasets:
   - kang_cross_cell
-  perturbation_modality: cytokine
-  generalization_target: unseen_context
   evidence:
   - kang_design
   details: IFN-beta-stimulated cells of one PBMC cell type are held out and predicted from that cell type's control
     cells plus responses observed in other cell types.
+  intervention_compositions:
+  - biological: 1
+  target_context_data: controls_only
 - id: hpoly_unseen_cell_type
   datasets:
   - haber
-  perturbation_modality: other
-  generalization_target: unseen_context
   evidence:
   - haber_design
   details: H. polygyrus infection response is predicted for held-out intestinal epithelial cell types.
+  intervention_compositions:
+  - biological: 1
+  target_context_data: controls_only
 - id: salmonella_unseen_cell_type
   datasets:
   - haber_salmonella
-  perturbation_modality: other
-  generalization_target: unseen_context
   evidence:
   - haber_design
   details: Salmonella infection response is predicted for held-out intestinal epithelial cell types.
+  intervention_compositions:
+  - biological: 1
+  target_context_data: controls_only
 evidence:
 - id: kang_design
   source_type: paper
@@ -83,7 +86,14 @@ evidence:
   file_path: Jupyter Notebooks/scgen/models/util.py
   permalink: https://github.com/theislab/scGen_reproducibility/blob/5e6fbc22bfaf17c6e1460e5fde3d24629cd62605/Jupyter%20Notebooks/scgen/models/util.py#L370-L399
   locator: visualize_trained_network_results, lines 370-399
-  excerpt: "cell_type_data = train[train.obs[cell_type_key] == cell_type]\npred, delta = network.predict(adata=cell_type_data, conditions=conditions, cell_type_key=cell_type_key, condition_key=condition_key, celltype_to_predict=cell_type)\npred_adata = anndata.AnnData(pred, obs={condition_key: [\"pred\"] * len(pred)}, var={\"var_names\": cell_type_data.var_names})\nall_adata = cell_type_data.concatenate(pred_adata)\nsc.tl.rank_genes_groups(cell_type_data, groupby=condition_key, n_genes=100)\ndiff_genes = cell_type_data.uns[\"rank_genes_groups\"][\"names\"][conditions[\"stim\"]]\nall_adata_top_100_genes = all_adata.copy()[:, diff_genes.tolist()]"
+  excerpt: |-
+    cell_type_data = train[train.obs[cell_type_key] == cell_type]
+    pred, delta = network.predict(adata=cell_type_data, conditions=conditions, cell_type_key=cell_type_key, condition_key=condition_key, celltype_to_predict=cell_type)
+    pred_adata = anndata.AnnData(pred, obs={condition_key: ["pred"] * len(pred)}, var={"var_names": cell_type_data.var_names})
+    all_adata = cell_type_data.concatenate(pred_adata)
+    sc.tl.rank_genes_groups(cell_type_data, groupby=condition_key, n_genes=100)
+    diff_genes = cell_type_data.uns["rank_genes_groups"]["names"][conditions["stim"]]
+    all_adata_top_100_genes = all_adata.copy()[:, diff_genes.tolist()]
   interpretation: The released helper selects the observed cell type, predicts a cell population, asks Scanpy for
     100 ranked genes, and applies that observed list to both observed and predicted populations. Unlike the paper,
     this call does not explicitly pass method="wilcoxon", so the executed method depends on the installed Scanpy
@@ -96,7 +106,17 @@ evidence:
   file_path: Jupyter Notebooks/scgen/plotting.py
   permalink: https://github.com/theislab/scGen_reproducibility/blob/5e6fbc22bfaf17c6e1460e5fde3d24629cd62605/Jupyter%20Notebooks/scgen/plotting.py#L60-L80
   locator: reg_mean_plot, lines 60-80
-  excerpt: "stim = adata[adata.obs[condition_key] == axis_keys[\"y\"]]\nctrl = adata[adata.obs[condition_key] == axis_keys[\"x\"]]\nx_diff = numpy.average(ctrl_diff.X, axis=0)\ny_diff = numpy.average(stim_diff.X, axis=0)\nm, b, r_value_diff, p_value_diff, std_err_diff = stats.linregress(x_diff, y_diff)\nprint(r_value_diff ** 2)\nx = numpy.average(ctrl.X, axis=0)\ny = numpy.average(stim.X, axis=0)\nm, b, r_value, p_value, std_err = stats.linregress(x, y)\nprint(r_value ** 2)"
+  excerpt: |-
+    stim = adata[adata.obs[condition_key] == axis_keys["y"]]
+    ctrl = adata[adata.obs[condition_key] == axis_keys["x"]]
+    x_diff = numpy.average(ctrl_diff.X, axis=0)
+    y_diff = numpy.average(stim_diff.X, axis=0)
+    m, b, r_value_diff, p_value_diff, std_err_diff = stats.linregress(x_diff, y_diff)
+    print(r_value_diff ** 2)
+    x = numpy.average(ctrl.X, axis=0)
+    y = numpy.average(stim.X, axis=0)
+    m, b, r_value, p_value, std_err = stats.linregress(x, y)
+    print(r_value ** 2)
   interpretation: The released evaluator averages the predicted and observed cell populations across cells, then
     reports the squared linear-regression correlation across genes for the all-gene and selected-gene panels.
 protocols:
@@ -112,7 +132,9 @@ protocols:
       expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
-      group_by: [context, condition]
+      group_by:
+      - context
+      - condition
       evidence: &id001
       - preprocessing
       - scgen_mean_metric_code
@@ -129,7 +151,9 @@ protocols:
       expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
-      group_by: [context, condition]
+      group_by:
+      - context
+      - condition
       evidence: &id002
       - preprocessing
       - scgen_mean_metric_code
@@ -146,7 +170,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -156,7 +180,8 @@ protocols:
   reference_population: none
   code_review:
     outcome: code_evidence_linked
-    evidence: [scgen_mean_metric_code]
+    evidence:
+    - scgen_mean_metric_code
   evidence:
   - kang_design
   - haber_design
@@ -177,7 +202,9 @@ protocols:
       expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
-      group_by: [context, condition]
+      group_by:
+      - context
+      - condition
       evidence: *id001
     output:
       population: PBULK
@@ -192,7 +219,9 @@ protocols:
       expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
-      group_by: [context, condition]
+      group_by:
+      - context
+      - condition
       evidence: &id003
       - preprocessing
       - scgen_mean_metric_code
@@ -225,7 +254,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -235,7 +264,9 @@ protocols:
   reference_population: none
   code_review:
     outcome: code_evidence_linked
-    evidence: [scgen_de_selection_code, scgen_mean_metric_code]
+    evidence:
+    - scgen_de_selection_code
+    - scgen_mean_metric_code
   evidence:
   - kang_design
   - statistics

@@ -31,8 +31,11 @@ function context(id: string, protocolId: string, evidenceIds = ''): ProtocolCont
     role: 'benchmark_paper', context_id: 'context-1', dataset: 'dataset-1',
     dataset_reported: 'Dataset One', dataset_identity_relation: 'canonical',
     dataset_identity_details: '', subset_scope: 'unknown', subset_ids: '',
-    additional_subset_details: '', perturbation_modality: 'single_gene',
-    generalization_target: 'unseen_perturbation', evaluation_sampling: '',
+    additional_subset_details: '', intervention_compositions: '[{"genetic":1}]',
+    target_context_data: 'perturbation_responses_available',
+    target_context_combination_component_support: '', dose_generalization: '',
+    time_generalization: '', composition_reporting: '', split_provenance: '',
+    external_training_provenance: '', evaluation_sampling: '',
     reporting_tier: 'main', reporting_tier_evidence_ids: '', reporting_tier_details: '',
     evidence_ids: evidenceIds, details: '',
   }

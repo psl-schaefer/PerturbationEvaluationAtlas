@@ -6,15 +6,13 @@ paper:
 coverage: complete_reported_transfer_benchmark_panel_for_all_cell_and_knocked_down_cell_ground_truth
 contexts:
 - id: hesc_transfer_all_guide_assigned_ground_truth
-  datasets: &id001
+  datasets:
   - pan2026_hesc_crispri
   - replogle2022_k562_essential
   - replogle2022_k562_gwps
   - replogle2022_rpe1_essential
   - nadig2025_jurkat
   - nadig2025_hepg2
-  perturbation_modality: single_gene
-  generalization_target: unseen_context
   evidence:
   - benchmark_question
   - response_construction
@@ -22,16 +20,26 @@ contexts:
   details: Each source-cell-type total response is used directly as a prediction of the hESC response for the same
     perturbation. Ground truth averages the two hESC guide-half effects over all guide-assigned cells. Results are
     stratified by DepMap essentiality and foreground the most-essential stratum.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: controls_only
 - id: hesc_transfer_knocked_down_cell_ground_truth
-  datasets: *id001
-  perturbation_modality: single_gene
-  generalization_target: unseen_context
+  datasets:
+  - pan2026_hesc_crispri
+  - replogle2022_k562_essential
+  - replogle2022_k562_gwps
+  - replogle2022_rpe1_essential
+  - nadig2025_jurkat
+  - nadig2025_hepg2
   evidence:
   - benchmark_question
   - response_construction
   - dataset_sources
   details: The prediction is unchanged, but hESC ground truth is recomputed after per-cell target-count mixture
     classification and restricted to effectively knocked-down cells in each guide half.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: controls_only
 evidence:
 - id: benchmark_question
   source_type: paper
@@ -93,22 +101,15 @@ evidence:
   commit: 575e6ff2e307d18444c5f027c8a855ccc0c4f3de
   file_path: code/fate_benchmark_denoised.py
   permalink: https://github.com/xuanruihuang/which-cells-are-measured/blob/575e6ff2e307d18444c5f027c8a855ccc0c4f3de/code/fate_benchmark_denoised.py#L9-L79
-  excerpt: 'denoised truth energy  S = A . B ;  denoised predictor energy  Q = PA . PB ;  cross  X = mean(P) . mean(T)
-
-    denoised scale = sqrt(S / Q) ;  denoised relative MSE = (Q - 2X + S) / S ;  de-attenuated cosine = X / sqrt(Q
-    S)
-
+  excerpt: |-
+    denoised truth energy  S = A . B ;  denoised predictor energy  Q = PA . PB ;  cross  X = mean(P) . mean(T)
+    denoised scale = sqrt(S / Q) ;  denoised relative MSE = (Q - 2X + S) / S ;  de-attenuated cosine = X / sqrt(Q S)
     ...
-
     ok = (Sv > 0) & (Qv > 0)
-
     ...
-
     denoised_scale=float(np.median(np.sqrt(Sv[ok] / Qv[ok]))
-
     denoised_rel_mse=float(np.median((Qv[ok] - 2 * Xv[ok] + Sv[ok]) / Sv[ok]))
-
-    deatt_cosine=float(np.median(Xv[ok] / np.sqrt(Qv[ok] * Sv[ok])))'
+    deatt_cosine=float(np.median(Xv[ok] / np.sqrt(Qv[ok] * Sv[ok])))
   interpretation: Confirms filtering to positive observed and predicted split-half energy estimates (S>0 and Q>0),
     the three formulas, and equal median aggregation across eligible perturbations within each essentiality stratum.
     The filter is not on cross-signal X.
@@ -117,6 +118,37 @@ protocols:
   contexts:
   - hesc_transfer_all_guide_assigned_ground_truth
   observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence: &id001
+      - response_construction
+    - operation: log_transform
+      base: 2
+      pseudocount: 1
+      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: same-replicate non-targeting control cells; hESC ground truth uses all guide-assigned cells
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence: *id001
+    details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
+      controls from the same replicate.
+  predicted_representation:
     input_state:
       population: SC
       space: GEX
@@ -147,49 +179,19 @@ protocols:
     evidence: *id002
     details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
       controls from the same replicate.
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id003
-      - response_construction
-    - operation: log_transform
-      base: 2
-      pseudocount: 1
-      evidence: *id003
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-    - operation: subtract_reference
-      reference_population: control
-      details: same-replicate non-targeting control cells; hESC ground truth uses all guide-assigned cells
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id003
-    details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
-      controls from the same replicate.
   comparison_features:
     feature_set: HEG
     details: genes reaching at least 1 CP10K in controls of all three hESC/K562 screens; target gene zeroed
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation target's response coordinate is set to zero before the cross-signal, normalized-error, or de-attenuated-cosine calculation, making it functionally excluded.
+    target_policy_details: The current perturbation target's response coordinate is set to zero before the cross-signal,
+      normalized-error, or de-attenuated-cosine calculation, making it functionally excluded.
     target_policy_evidence:
     - benchmark_question
     - response_construction
     - metric_definitions
     - metric_code
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -224,11 +226,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: 2
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -240,7 +242,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
       controls from the same replicate.
   predicted_representation:
@@ -254,12 +256,12 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id004
+      evidence: &id003
       - response_construction
     - operation: log_transform
       base: 2
       pseudocount: 1
-      evidence: *id004
+      evidence: *id003
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -271,21 +273,22 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
+    evidence: *id003
     details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
       controls from the same replicate.
   comparison_features:
     feature_set: HEG
     details: genes reaching at least 1 CP10K in controls of all three hESC/K562 screens; target gene zeroed
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation target's response coordinate is set to zero before the cross-signal, normalized-error, or de-attenuated-cosine calculation, making it functionally excluded.
+    target_policy_details: The current perturbation target's response coordinate is set to zero before the cross-signal,
+      normalized-error, or de-attenuated-cosine calculation, making it functionally excluded.
     target_policy_evidence:
     - benchmark_question
     - response_construction
     - metric_definitions
     - metric_code
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -321,11 +324,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: 2
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -337,7 +340,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
       controls from the same replicate.
   predicted_representation:
@@ -351,12 +354,12 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id005
+      evidence: &id004
       - response_construction
     - operation: log_transform
       base: 2
       pseudocount: 1
-      evidence: *id005
+      evidence: *id004
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -368,21 +371,22 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
+    evidence: *id004
     details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
       controls from the same replicate.
   comparison_features:
     feature_set: HEG
     details: genes reaching at least 1 CP10K in controls of all three hESC/K562 screens; target gene zeroed
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation target's response coordinate is set to zero before the cross-signal, normalized-error, or de-attenuated-cosine calculation, making it functionally excluded.
+    target_policy_details: The current perturbation target's response coordinate is set to zero before the cross-signal,
+      normalized-error, or de-attenuated-cosine calculation, making it functionally excluded.
     target_policy_evidence:
     - benchmark_question
     - response_construction
     - metric_definitions
     - metric_code
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -415,11 +419,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: 2
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -431,7 +435,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
       controls from the same replicate.
   predicted_representation:
@@ -445,12 +449,12 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id006
+      evidence: &id005
       - response_construction
     - operation: log_transform
       base: 2
       pseudocount: 1
-      evidence: *id006
+      evidence: *id005
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -462,21 +466,22 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id006
+    evidence: *id005
     details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
       controls from the same replicate.
   comparison_features:
     feature_set: HEG
     details: genes reaching at least 1 CP10K in controls of all three hESC/K562 screens; target gene zeroed
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation target's response coordinate is set to zero before the cross-signal, normalized-error, or de-attenuated-cosine calculation, making it functionally excluded.
+    target_policy_details: The current perturbation target's response coordinate is set to zero before the cross-signal,
+      normalized-error, or de-attenuated-cosine calculation, making it functionally excluded.
     target_policy_evidence:
     - benchmark_question
     - response_construction
     - metric_definitions
     - metric_code
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -510,11 +515,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: 2
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -526,7 +531,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
       controls from the same replicate.
   predicted_representation:
@@ -540,12 +545,12 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id007
+      evidence: &id006
       - response_construction
     - operation: log_transform
       base: 2
       pseudocount: 1
-      evidence: *id007
+      evidence: *id006
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -557,20 +562,21 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id007
+    evidence: *id006
     details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
       controls from the same replicate.
   comparison_features:
     feature_set: HEG
     details: genes reaching at least 1 CP10K in controls of all three hESC/K562 screens; target gene zeroed
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation target's response coordinate is set to zero before the cross-signal, normalized-error, or de-attenuated-cosine calculation, making it functionally excluded.
+    target_policy_details: The current perturbation target's response coordinate is set to zero before the cross-signal,
+      normalized-error, or de-attenuated-cosine calculation, making it functionally excluded.
     target_policy_evidence:
     - response_construction
     - metric_definitions
     - metric_code
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -604,11 +610,11 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id002
+      evidence: *id001
     - operation: log_transform
       base: 2
       pseudocount: 1
-      evidence: *id002
+      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -620,7 +626,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
       controls from the same replicate.
   predicted_representation:
@@ -634,12 +640,12 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id008
+      evidence: &id007
       - response_construction
     - operation: log_transform
       base: 2
       pseudocount: 1
-      evidence: *id008
+      evidence: *id007
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -651,20 +657,21 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id008
+    evidence: *id007
     details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
       controls from the same replicate.
   comparison_features:
     feature_set: HEG
     details: genes reaching at least 1 CP10K in controls of all three hESC/K562 screens; target gene zeroed
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation target's response coordinate is set to zero before the cross-signal, normalized-error, or de-attenuated-cosine calculation, making it functionally excluded.
+    target_policy_details: The current perturbation target's response coordinate is set to zero before the cross-signal,
+      normalized-error, or de-attenuated-cosine calculation, making it functionally excluded.
     target_policy_evidence:
     - response_construction
     - metric_definitions
     - metric_code
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid

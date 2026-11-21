@@ -17,16 +17,16 @@ export async function loadAtlasData(): Promise<AtlasData> {
       json<AtlasData['datasets']>('datasets.json'),
       json<AtlasData['manifest']>('manifest.json'),
     ])
-  if (manifest.schema_version !== 3) {
-    throw new Error(`Unsupported atlas schema ${manifest.schema_version}; expected v3`)
+  if (manifest.schema_version !== 4) {
+    throw new Error(`Unsupported atlas schema ${manifest.schema_version}; expected v4`)
   }
   return { papers, protocols, contexts, evidence, reportingPipelines, datasets, manifest }
 }
 
 export async function loadAtlasManifest(): Promise<Manifest> {
   const manifest = await json<Manifest>('manifest.json')
-  if (manifest.schema_version !== 3) {
-    throw new Error(`Unsupported atlas schema ${manifest.schema_version}; expected v3`)
+  if (manifest.schema_version !== 4) {
+    throw new Error(`Unsupported atlas schema ${manifest.schema_version}; expected v4`)
   }
   return manifest
 }

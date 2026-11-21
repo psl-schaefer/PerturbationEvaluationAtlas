@@ -8,14 +8,15 @@ contexts:
 - id: vcc2025_h1_cross_context_test100
   datasets:
   - arc2025_virtual_cell_challenge_h1
-  perturbation_modality: single_gene
-  generalization_target: unseen_context
   evidence:
   - challenge_task
   - official_wrap_metric_panel
   details: The final leaderboard evaluates 100 CRISPRi perturbations withheld in H1 hESCs. Responses to the same
     perturbation identities were available in other cellular contexts, while 150 H1 perturbations were released
     for adaptation; this is cross-context transfer under the current task ontology.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 evidence:
 - id: challenge_task
   source_work_id: lit_01M5Y5BQYZ0YDHE3NNFJ7RFZWD
@@ -72,7 +73,12 @@ evidence:
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/_pipeline/_runner.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/_pipeline/_runner.py#L11-L25
-  excerpt: "VCC_METRICS = [\n    \"mae\",\n    \"discrimination_score_l1\",\n    \"overlap_at_N\",\n]"
+  excerpt: |-
+    VCC_METRICS = [
+        "mae",
+        "discrimination_score_l1",
+        "overlap_at_N",
+    ]
   interpretation: Confirms the three atomic metrics in the official challenge profile at the final-leaderboard-era
     v0.6.6 release.
 - id: cell_eval_pds
@@ -82,11 +88,22 @@ evidence:
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/metrics/_anndata.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/metrics/_anndata.py#L129-L198
-  excerpt: "real_effects = np.vstack([\n    d.perturbation_effect(which=\"real\", abs=False)\n    for d in data.iter_bulk_arrays(embed_key=embed_key)\n\
-    ])\npred_effects = np.vstack([\n    d.perturbation_effect(which=\"pred\", abs=False)\n    for d in data.iter_bulk_arrays(embed_key=embed_key)\n\
-    ])\ndistances = skm.pairwise_distances(\n    real_effects[:, include_mask],\n    pred_effects[p_idx, include_mask].reshape(1,\
-    \ -1),\n    metric=metric,\n).flatten()\nrank = np.flatnonzero(np.argsort(distances) == p_index)[0]\nnorm_ranks[str(p)]\
-    \ = 1 - rank / data.perts.size"
+  excerpt: |-
+    real_effects = np.vstack([
+        d.perturbation_effect(which="real", abs=False)
+        for d in data.iter_bulk_arrays(embed_key=embed_key)
+    ])
+    pred_effects = np.vstack([
+        d.perturbation_effect(which="pred", abs=False)
+        for d in data.iter_bulk_arrays(embed_key=embed_key)
+    ])
+    distances = skm.pairwise_distances(
+        real_effects[:, include_mask],
+        pred_effects[p_idx, include_mask].reshape(1, -1),
+        metric=metric,
+    ).flatten()
+    rank = np.flatnonzero(np.argsort(distances) == p_index)[0]
+    norm_ranks[str(p)] = 1 - rank / data.perts.size
   interpretation: Defines signed control-delta predicted-query retrieval, L1 distance through the registered profile,
     target-gene exclusion, and normalized inverse rank.
 - id: cell_eval_mae_and_aggregation
@@ -96,8 +113,11 @@ evidence:
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/metrics/_anndata.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/metrics/_anndata.py#L45-L51
-  excerpt: "def mae(data, embed_key=None):\n    return _generic_evaluation(\n        data, skm.mean_absolute_error,\
-    \ use_delta=False, embed_key=embed_key\n    )"
+  excerpt: |-
+    def mae(data, embed_key=None):
+        return _generic_evaluation(
+            data, skm.mean_absolute_error, use_delta=False, embed_key=embed_key
+        )
   interpretation: Defines uncentered all-gene MAE on condition means; the pipeline's aggregated `mean` row averages
     perturbation-specific values equally.
 - id: cell_eval_aggregation
@@ -107,11 +127,22 @@ evidence:
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/_pipeline/_runner.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/_pipeline/_runner.py#L222-L238
-  excerpt: "def get_results(self) -> pl.DataFrame:\n    if self._results_df is None:\n        self._results_df =\
-    \ (\n            pl.DataFrame()\n            if not self._results\n            else pl.DataFrame([r.to_dict()\
-    \ for r in self._results]).pivot(\n                index=\"perturbation\",\n                on=\"metric\",\n\
-    \                values=\"value\",\n            )\n        )\n    return self._results_df\n\ndef get_agg_results(self)\
-    \ -> pl.DataFrame:\n    return self.get_results().drop(\"perturbation\").describe()"
+  excerpt: |-
+    def get_results(self) -> pl.DataFrame:
+        if self._results_df is None:
+            self._results_df = (
+                pl.DataFrame()
+                if not self._results
+                else pl.DataFrame([r.to_dict() for r in self._results]).pivot(
+                    index="perturbation",
+                    on="metric",
+                    values="value",
+                )
+            )
+        return self._results_df
+
+    def get_agg_results(self) -> pl.DataFrame:
+        return self.get_results().drop("perturbation").describe()
   interpretation: Establishes that perturbation-specific values are reduced with the unweighted arithmetic mean
     exposed by the `mean` row consumed by the scorer.
 - id: cell_eval_des
@@ -121,11 +152,19 @@ evidence:
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/_types/_de.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/_types/_de.py#L217-L278
-  excerpt: "real_genes = real_sig_rank_matrix[pert].drop_nulls().to_numpy()\npred_genes = pred_sig_rank_matrix[pert].drop_nulls().to_numpy()\n\
-    match metric:\n    case \"overlap\":\n        k_eff = real_genes.size if not k else k\n        k_eff = min(k_eff,\
-    \ real_genes.size)\nif k_eff == 0:\n    overlaps[pert] = 0.0\nelse:\n    real_subset = real_genes[:k_eff]\n\
-    \    pred_subset = pred_genes[:k_eff]\n    overlaps[pert] = np.intersect1d(real_subset, pred_subset).size /\
-    \ k_eff"
+  excerpt: |-
+    real_genes = real_sig_rank_matrix[pert].drop_nulls().to_numpy()
+    pred_genes = pred_sig_rank_matrix[pert].drop_nulls().to_numpy()
+    match metric:
+        case "overlap":
+            k_eff = real_genes.size if not k else k
+            k_eff = min(k_eff, real_genes.size)
+    if k_eff == 0:
+        overlaps[pert] = 0.0
+    else:
+        real_subset = real_genes[:k_eff]
+        pred_subset = pred_genes[:k_eff]
+        overlaps[pert] = np.intersect1d(real_subset, pred_subset).size / k_eff
   interpretation: Defines the truth-sized significant-gene overlap used as DES.
 - id: cell_eval_composite
   source_type: code
@@ -134,11 +173,20 @@ evidence:
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/_score.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/_score.py#L73-L124
-  excerpt: "all_scores = np.concatenate([norm_by_zero, norm_by_one])\nall_scores[np.isnan(all_scores)] = 0.0\nall_scores\
-    \ = np.clip(all_scores, 0, None)\nresults = pl.DataFrame({\n    \"metric\": np.concatenate(\n        [metrics_by_zero,\
-    \ metrics_by_one, np.array([\"avg_score\"])]\n    ),\n    \"from_baseline\": np.concatenate([all_scores, [all_scores.mean()]]),\n\
-    })\ndef _calc_norm_by_zero(user, base):\n    return 1.0 - (user / base)\ndef _calc_norm_by_one(user, base):\n\
-    \    return (user - base) / (1 - base)"
+  excerpt: |-
+    all_scores = np.concatenate([norm_by_zero, norm_by_one])
+    all_scores[np.isnan(all_scores)] = 0.0
+    all_scores = np.clip(all_scores, 0, None)
+    results = pl.DataFrame({
+        "metric": np.concatenate(
+            [metrics_by_zero, metrics_by_one, np.array(["avg_score"])]
+        ),
+        "from_baseline": np.concatenate([all_scores, [all_scores.mean()]]),
+    })
+    def _calc_norm_by_zero(user, base):
+        return 1.0 - (user / base)
+    def _calc_norm_by_one(user, base):
+        return (user - base) / (1 - base)
   interpretation: Defines baseline normalization, score orientation, lower clipping, and equal metric averaging
     in the official scorer.
 - id: cell_eval_effect_size_spearman
@@ -148,10 +196,19 @@ evidence:
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/metrics/_de.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/metrics/_de.py#L31-L75
-  excerpt: "filt_real = (\n    data.real.filter_to_significant(fdr_threshold=self.fdr_threshold)\n    .group_by(data.real.target_col).len()\n\
-    )\nfilt_pred = (\n    data.pred.filter_to_significant(fdr_threshold=self.fdr_threshold)\n    .group_by(data.pred.target_col).len()\n\
-    )\nmerged = filt_real.join(filt_pred, suffix=\"_pred\", how=\"left\").fill_null(0)\nreturn float(merged.select(pl.corr(\n\
-    \    pl.col(\"len\"), pl.col(\"len_pred\"), method=\"spearman\"\n)).to_numpy().flatten()[0])"
+  excerpt: |-
+    filt_real = (
+        data.real.filter_to_significant(fdr_threshold=self.fdr_threshold)
+        .group_by(data.real.target_col).len()
+    )
+    filt_pred = (
+        data.pred.filter_to_significant(fdr_threshold=self.fdr_threshold)
+        .group_by(data.pred.target_col).len()
+    )
+    merged = filt_real.join(filt_pred, suffix="_pred", how="left").fill_null(0)
+    return float(merged.select(pl.corr(
+        pl.col("len"), pl.col("len_pred"), method="spearman"
+    )).to_numpy().flatten()[0])
   interpretation: Defines the cross-perturbation Spearman correlation between observed and predicted counts of significant
     genes.
 - id: cell_eval_spearman_lfc
@@ -161,10 +218,20 @@ evidence:
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/metrics/_de.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/metrics/_de.py#L109-L141
-  excerpt: "merged = data.real.filter_to_significant(fdr_threshold=self.fdr_threshold).join(\n    data.pred.data,\n\
-    \    on=[data.real.target_col, data.real.feature_col],\n    suffix=\"_pred\",\n    how=\"inner\",\n)\nmerged.group_by(data.real.target_col).agg(\n\
-    \    pl.corr(\n        pl.col(data.real.fold_change_col),\n        pl.col(f\"{data.real.fold_change_col}_pred\"\
-    ),\n        method=\"spearman\",\n    ).alias(\"spearman_corr\")\n)"
+  excerpt: |-
+    merged = data.real.filter_to_significant(fdr_threshold=self.fdr_threshold).join(
+        data.pred.data,
+        on=[data.real.target_col, data.real.feature_col],
+        suffix="_pred",
+        how="inner",
+    )
+    merged.group_by(data.real.target_col).agg(
+        pl.corr(
+            pl.col(data.real.fold_change_col),
+            pl.col(f"{data.real.fold_change_col}_pred"),
+            method="spearman",
+        ).alias("spearman_corr")
+    )
   interpretation: Defines per-perturbation Spearman fold-change agreement on genes significant in the observed data.
 - id: cell_eval_auprc
   source_type: code
@@ -173,12 +240,17 @@ evidence:
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/metrics/_de.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/metrics/_de.py#L202-L261
-  excerpt: "labeled_real = data.real.data.with_columns(\n    (pl.col(real_fdr_col) < 0.05).cast(pl.Float32).alias(\"\
-    label\")\n).select([target_col, feature_col, \"label\"])\nmerged = data.pred.data.select([target_col, feature_col,\
-    \ pred_fdr_col]).join(\n    labeled_real, on=[target_col, feature_col], how=\"inner\"\n).with_columns((-pl.col(pred_fdr_col).replace(0,\
-    \ 1e-10).log10()).alias(\"nlp\"))\nfor pert in data.iter_perturbations():\n    labels = pert_data[\"label\"\
-    ].to_numpy()\n    scores = pert_data[\"nlp\"].to_numpy()\n    results[pert] = float(average_precision_score(labels,\
-    \ scores))"
+  excerpt: |-
+    labeled_real = data.real.data.with_columns(
+        (pl.col(real_fdr_col) < 0.05).cast(pl.Float32).alias("label")
+    ).select([target_col, feature_col, "label"])
+    merged = data.pred.data.select([target_col, feature_col, pred_fdr_col]).join(
+        labeled_real, on=[target_col, feature_col], how="inner"
+    ).with_columns((-pl.col(pred_fdr_col).replace(0, 1e-10).log10()).alias("nlp"))
+    for pert in data.iter_perturbations():
+        labels = pert_data["label"].to_numpy()
+        scores = pert_data["nlp"].to_numpy()
+        results[pert] = float(average_precision_score(labels, scores))
   interpretation: Defines per-perturbation average precision for observed significant-gene labels ranked by predicted
     significance.
 - id: cell_eval_pearson_delta
@@ -188,9 +260,15 @@ evidence:
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/metrics/_anndata.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/metrics/_anndata.py#L24-L33
-  excerpt: "def pearson_delta(data, embed_key=None):\n    \"\"\"Compute Pearson correlation between mean differences\
-    \ from control.\"\"\"\n    return _generic_evaluation(\n        data,\n        pearsonr,\n        use_delta=True,\n\
-    \        embed_key=embed_key,\n    )"
+  excerpt: |-
+    def pearson_delta(data, embed_key=None):
+        """Compute Pearson correlation between mean differences from control."""
+        return _generic_evaluation(
+            data,
+            pearsonr,
+            use_delta=True,
+            embed_key=embed_key,
+        )
   interpretation: Defines per-perturbation Pearson correlation between predicted and observed control-delta condition
     means.
 protocols:
@@ -276,7 +354,8 @@ protocols:
       ranking_basis: effect_size
       details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - official_wrap_metric_panel
     - archived_leaderboard
@@ -286,7 +365,9 @@ protocols:
     - official_score_derivation
     - cell_eval_composite
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -403,7 +484,8 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation target gene is removed from the expression-space comparison before distance, set, or rank scoring.
+    target_policy_details: The current perturbation target gene is removed from the expression-space comparison
+      before distance, set, or rank scoring.
     target_policy_evidence:
     - official_wrap_metric_panel
     - archived_leaderboard
@@ -413,7 +495,7 @@ protocols:
     - official_score_derivation
     - cell_eval_composite
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -508,7 +590,8 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - official_wrap_metric_panel
     - archived_leaderboard
@@ -518,7 +601,9 @@ protocols:
     - official_score_derivation
     - cell_eval_composite
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -622,14 +707,17 @@ protocols:
       ranking_basis: effect_size
       details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - official_wrap_metric_panel
     - archived_leaderboard
     - cell_eval_des
     - cell_eval_aggregation
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -741,13 +829,14 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation target gene is removed from the expression-space comparison before distance, set, or rank scoring.
+    target_policy_details: The current perturbation target gene is removed from the expression-space comparison
+      before distance, set, or rank scoring.
     target_policy_evidence:
     - official_wrap_metric_panel
     - archived_leaderboard
     - cell_eval_pds
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -835,13 +924,16 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - official_wrap_metric_panel
     - archived_leaderboard
     - cell_eval_mae_and_aggregation
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -932,13 +1024,16 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - official_wrap_metric_panel
     - archived_leaderboard
     - cell_eval_pearson_delta
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1036,13 +1131,16 @@ protocols:
       ranking_basis: significance
       details: observed BH-FDR below 0.05
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - official_wrap_metric_panel
     - archived_leaderboard
     - cell_eval_spearman_lfc
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1135,13 +1233,16 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - official_wrap_metric_panel
     - archived_leaderboard
     - cell_eval_auprc
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1243,13 +1344,16 @@ protocols:
       ranking_basis: significance
       details: The v2 record identified a DEG feature panel but did not fully structure its calling pipeline.
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - official_wrap_metric_panel
     - archived_leaderboard
     - cell_eval_effect_size_spearman
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression

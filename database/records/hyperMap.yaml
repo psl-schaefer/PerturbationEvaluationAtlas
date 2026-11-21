@@ -8,47 +8,53 @@ contexts:
 - id: ipsc_unseen_donor
   datasets:
   - hypermap2026_ipsc_ten_donors
-  perturbation_modality: single_gene
-  generalization_target: unseen_context
   evidence:
   - dataset_designs
   details: Leave one donor out, adapt on 10 seed perturbations, and evaluate the remaining 426 perturbations that
     were observed in the training donors.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: sciplex_unseen_cell_line
   datasets:
   - sciplex3
   dataset_selections:
     sciplex3:
       subset_scope: selected
-      subset_ids: [a549, k562, mcf7]
-      additional_subset_details: >-
-        Leave one of A549, K562, and MCF-7 out, adapt on 20 seed compounds, and evaluate the remaining
-        168 compounds at 10 micromolar.
-  perturbation_modality: single_compound
-  generalization_target: unseen_context
+      subset_ids:
+      - a549
+      - k562
+      - mcf7
+      additional_subset_details: Leave one of A549, K562, and MCF-7 out, adapt on 20 seed compounds, and evaluate
+        the remaining 168 compounds at 10 micromolar.
   evidence:
   - dataset_designs
   details: Leave one of A549, K562, and MCF-7 out, adapt on 20 seed compounds, and evaluate the remaining 168 compounds
     at 10 micromolar.
+  intervention_compositions:
+  - chemical: 1
+  target_context_data: perturbation_responses_available
 - id: genetic_unseen_cell_line
   datasets:
   - replogle_nadig_four_cell_lines
-  perturbation_modality: single_gene
-  generalization_target: unseen_context
   evidence:
   - dataset_designs
   details: Leave one of RPE1, K562, HepG2, and Jurkat out, adapt on 20 seed perturbations, and evaluate the remaining
     1,722 shared gene perturbations.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: ipsc_jointly_unseen_donor_and_perturbation
   datasets:
   - hypermap2026_ipsc_ten_donors
-  perturbation_modality: single_gene
-  generalization_target: mixed
   evidence:
   - unseen_perturbation_design
   details: The donor is held out and all models train on only 200 perturbations in the other nine donors; adaptation
     uses 10 seeds from those 200 and evaluation uses 236 perturbations absent from every training donor. The frozen
     v1 task vocabulary represents the joint unseen-context and unseen-perturbation target as mixed.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 evidence:
 - id: evaluation_design
   source_type: paper
@@ -95,10 +101,16 @@ evidence:
   file_path: hypermap/hypermap/evaluate.py
   permalink: https://github.com/bhavya1929/HyperMap/blob/d15e11ff349a257c51957e77b537c091c744ebd5/hypermap/hypermap/evaluate.py#L135-L156
   locator: evaluate.py lines 135-156
-  excerpt: "def _topk_recall(pred: np.ndarray, true: np.ndarray, k: int = 20) -> float:\n    \"\"\"\n    Fraction\
-    \ of true top-k genes (by abs delta) that appear in predicted top-k.\n    Range [0, 1]. No threshold needed.\n\
-    \    \"\"\"\n    k       = min(k, len(true))\n    true_top = set(np.argpartition(np.abs(true), -k)[-k:])\n \
-    \   pred_top = set(np.argpartition(np.abs(pred), -k)[-k:])\n    return float(len(true_top & pred_top) / k)"
+  excerpt: |-
+    def _topk_recall(pred: np.ndarray, true: np.ndarray, k: int = 20) -> float:
+        """
+        Fraction of true top-k genes (by abs delta) that appear in predicted top-k.
+        Range [0, 1]. No threshold needed.
+        """
+        k       = min(k, len(true))
+        true_top = set(np.argpartition(np.abs(true), -k)[-k:])
+        pred_top = set(np.argpartition(np.abs(pred), -k)[-k:])
+        return float(len(true_top & pred_top) / k)
   interpretation: Confirms that recall independently selects the observed and predicted top-k genes by absolute
     control-delta magnitude and divides their intersection size by k.
 - id: donor_averaged_metric_code
@@ -109,23 +121,61 @@ evidence:
   file_path: hypermap/hypermap/evaluate.py
   permalink: https://github.com/bhavya1929/HyperMap/blob/d15e11ff349a257c51957e77b537c091c744ebd5/hypermap/hypermap/evaluate.py#L239-L292
   locator: evaluate.py lines 239-292
-  excerpt: "def get_donor_averaged_metrics(\n    obj:            Dict,\n    k:              int            = 20,\n\
-    \    top_genes_dict: Optional[Dict] = None,\n) -> Dict[str, Dict[str, float]]:\n    \"\"\"\n    Per-perturbation\
-    \ metrics averaged across all donors.\n\n    Metrics\n    -------\n        Top-k Pearson : Pearson r on top-k\
-    \ genes\n        Top-k Recall  : fraction of true top-k genes in predicted top-k\n        Top-k MSE     : MSE\
-    \ on top-k genes\n\n    Parameters\n    ----------\n    obj            : unified result dict (from prepare_result_dict)\n\
-    \    k              : number of top genes. Default 20\n    top_genes_dict : optional donor -> pert -> [gene_names]\
-    \ to override\n                     abs-delta gene selection. Falls back to abs-delta if\n                 \
-    \    a donor/pert key is missing.\n\n    Returns\n    -------\n    { pert_name -> { metric_name -> mean_value\
-    \ } }\n    \"\"\"\n    gene_list  = obj.get('gene_list', [])\n    collector: Dict[str, list] = {}\n\n    for\
-    \ donor, pert, pred, true in _iter_results(obj):\n        mask = np.isfinite(pred) & np.isfinite(true)\n   \
-    \     pred, true = pred[mask], true[mask]\n        if pred.size < 2:\n            continue\n\n        idx  \
-    \  = _resolve_idx(donor, pert, true, gene_list, top_genes_dict, k)\n        pred_k = pred[idx]\n        true_k\
-    \ = true[idx]\n\n        r_top, p_top = _pearson(pred_k, true_k)\n        collector.setdefault(pert, []).append({\n\
-    \            f'Top-{k} Pearson':   r_top,\n            f'Top-{k} Pearson p': p_top,\n            f'Top-{k} Recall':\
-    \    _topk_recall(pred, true, k),\n            f'Top-{k} MSE':       float(np.mean((pred_k - true_k) ** 2)),\n\
-    \        })\n\n    return {\n        pert: {\n            metric: float(np.nanmean([v[metric] for v in vals]))\n\
-    \            for metric in vals[0]\n        }\n        for pert, vals in collector.items()\n    }"
+  excerpt: |-
+    def get_donor_averaged_metrics(
+        obj:            Dict,
+        k:              int            = 20,
+        top_genes_dict: Optional[Dict] = None,
+    ) -> Dict[str, Dict[str, float]]:
+        """
+        Per-perturbation metrics averaged across all donors.
+
+        Metrics
+        -------
+            Top-k Pearson : Pearson r on top-k genes
+            Top-k Recall  : fraction of true top-k genes in predicted top-k
+            Top-k MSE     : MSE on top-k genes
+
+        Parameters
+        ----------
+        obj            : unified result dict (from prepare_result_dict)
+        k              : number of top genes. Default 20
+        top_genes_dict : optional donor -> pert -> [gene_names] to override
+                         abs-delta gene selection. Falls back to abs-delta if
+                         a donor/pert key is missing.
+
+        Returns
+        -------
+        { pert_name -> { metric_name -> mean_value } }
+        """
+        gene_list  = obj.get('gene_list', [])
+        collector: Dict[str, list] = {}
+
+        for donor, pert, pred, true in _iter_results(obj):
+            mask = np.isfinite(pred) & np.isfinite(true)
+            pred, true = pred[mask], true[mask]
+            if pred.size < 2:
+                continue
+
+            idx    = _resolve_idx(donor, pert, true, gene_list, top_genes_dict, k)
+            pred_k = pred[idx]
+            true_k = true[idx]
+
+            r_top, p_top = _pearson(pred_k, true_k)
+            collector.setdefault(pert, []).append({
+                f'Top-{k} Pearson':   r_top,
+                f'Top-{k} Pearson p': p_top,
+                f'Top-{k} Recall':    _topk_recall(pred, true, k),
+                f'Top-{k} MSE':       float(np.mean((pred_k - true_k) ** 2)),
+            })
+
+        return {
+            pert: {
+                metric: float(np.nanmean([v[metric] for v in vals]))
+                for metric in vals[0]
+            }
+            for pert, vals in collector.items()
+        }
   interpretation: Confirms that supplied top-gene lists can determine Pearson and MSE features, recall independently
     selects both top-k sets, and finite donor/context values are averaged equally for each perturbation.
 - id: figure_reporting
@@ -216,14 +266,17 @@ protocols:
       top_k_rule: fixed
       details: observed Wilcoxon perturbed-versus-control test ranked by absolute statistic
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - dataset_designs
     - donor_averaged_metric_code
     - figure_reporting
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -316,14 +369,17 @@ protocols:
       top_k_rule: fixed
       details: top 20 genes by absolute observed or predicted control-delta magnitude
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - topk_recall_code
     - donor_averaged_metric_code
     - figure_reporting
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -435,13 +491,16 @@ protocols:
       top_k_rule: fixed
       details: observed Wilcoxon perturbed-versus-control test ranked by absolute statistic
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - donor_averaged_metric_code
     - figure_reporting
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -535,12 +594,15 @@ protocols:
       top_k_rule: fixed
       details: observed Wilcoxon perturbed-versus-control test ranked by absolute statistic
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - figure_reporting
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -631,13 +693,16 @@ protocols:
       top_k_rule: fixed
       details: observed Wilcoxon perturbed-versus-control test ranked by absolute statistic
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - unseen_perturbation_design
     - figure_reporting
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -727,14 +792,17 @@ protocols:
       top_k_rule: fixed
       details: top 20 genes by absolute observed or predicted control-delta magnitude
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - unseen_perturbation_design
     - topk_recall_code
     - donor_averaged_metric_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -841,13 +909,16 @@ protocols:
       top_k_rule: fixed
       details: observed Wilcoxon perturbed-versus-control test ranked by absolute statistic
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - unseen_perturbation_design
     - donor_averaged_metric_code
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -938,12 +1009,15 @@ protocols:
       top_k_rule: fixed
       details: observed Wilcoxon perturbed-versus-control test ranked by absolute statistic
     target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+    target_policy_details: The available sources identify the comparison feature construction but do not resolve
+      a target-specific inclusion or exclusion operation.
     target_policy_evidence:
     - evaluation_design
     - unseen_perturbation_design
     target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were not treated as evaluation evidence.
+    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
+      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
+      were not treated as evaluation evidence.
   feature_weighting:
     weighting: uniform
   metric_family: centroid

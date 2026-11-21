@@ -8,31 +8,34 @@ contexts:
 - id: corrected_adamson_upr_unseen_gene
   datasets:
   - adamson_upr_corrected
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - dataset_preprocessing
   - perturbation_split
   details: The corrected Adamson UPR experiment is the paper's primary Adamson analysis; perturbations are assigned
     disjointly to train, validation, and test sets.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 - id: norman_unseen_genetic
   datasets:
   - norman2019
-  perturbation_modality: gene_combination
-  generalization_target: unseen_combination
   evidence:
   - dataset_preprocessing
   - perturbation_split
   details: The evaluation includes Norman single- and multi-target conditions; every complete perturbation condition,
     including a gene combination, is assigned to only one split.
+  intervention_compositions:
+  - genetic: 2
+  target_context_data: perturbation_responses_available
 - id: replogle_k562_essential_unseen_gene
   datasets:
   - replogle2022_k562_essential
-  perturbation_modality: single_gene
-  generalization_target: unseen_perturbation
   evidence:
   - dataset_preprocessing
   - perturbation_split
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 evidence:
 - id: dataset_preprocessing
   source_type: paper
@@ -74,8 +77,10 @@ evidence:
   line_start: 69
   line_end: 128
   locator: Methods, CRISPR-informed mean and performance metrics
-  excerpt: The CRISPR-informed mean sets the predicted target coordinate to zero for CRISPRi or twice its training-set mean for CRISPRa; the evaluation then defines G as all transcriptome genes and G_DE_t as the top 20 DE genes.
-  interpretation: Distinguishes a target-coordinate change in one baseline predictor from evaluation-feature selection; the published all-gene and top-20 panels do not describe target removal.
+  excerpt: The CRISPR-informed mean sets the predicted target coordinate to zero for CRISPRi or twice its training-set
+    mean for CRISPRa; the evaluation then defines G as all transcriptome genes and G_DE_t as the top 20 DE genes.
+  interpretation: Distinguishes a target-coordinate change in one baseline predictor from evaluation-feature selection;
+    the published all-gene and top-20 panels do not describe target removal.
 - id: pearson_definitions
   source_type: paper
   source_url: https://doi.org/10.1093/bioinformatics/btaf317
@@ -103,14 +108,11 @@ evidence:
   commit: 41f70980b481b9c854772cd8b8c5a4753c1c3eac
   file_path: library.py
   permalink: https://github.com/pfizer-opensource/perturb_seq/blob/41f70980b481b9c854772cd8b8c5a4753c1c3eac/library.py#L338-L361
-  excerpt: 'pert_pred = np.mean(results["pred"][pert_indices, :], axis=0)
-
+  excerpt: |-
+    pert_pred = np.mean(results["pred"][pert_indices, :], axis=0)
     pert_truth = np.mean(results["truth"][pert_indices, :], axis=0)
-
     pearson_delta = scipy.stats.pearsonr(pert_pred - mean_ctrl, pert_truth - mean_ctrl)[0]
-
-    pearson_de_delta = scipy.stats.pearsonr(pert_pred[pert_de_idx] - mean_ctrl[pert_de_idx], pert_truth[pert_de_idx]
-    - mean_ctrl[pert_de_idx])[0]'
+    pearson_de_delta = scipy.stats.pearsonr(pert_pred[pert_de_idx] - mean_ctrl[pert_de_idx], pert_truth[pert_de_idx] - mean_ctrl[pert_de_idx])[0]
   interpretation: Confirms pseudobulk construction, control centering, observed DE indexing, and per-perturbation
     computation.
 - id: rank_code
@@ -119,11 +121,10 @@ evidence:
   commit: 41f70980b481b9c854772cd8b8c5a4753c1c3eac
   file_path: library.py
   permalink: https://github.com/pfizer-opensource/perturb_seq/blob/41f70980b481b9c854772cd8b8c5a4753c1c3eac/library.py#L1077-L1097
-  excerpt: 'rank_map[query1][query2] = 1.0 - scipy.spatial.distance.cosine(pert_map[query1][0], pert_map[query2][1])
-
+  excerpt: |-
+    rank_map[query1][query2] = 1.0 - scipy.spatial.distance.cosine(pert_map[query1][0], pert_map[query2][1])
     sorted_items = sorted(rank_map[query].items(), key=lambda x: x[1], reverse=True)
-
-    rank = my_index / float(length)'
+    rank = my_index / float(length)
   interpretation: Confirms that each observed response queries the set of predictions and that rank is normalized
     by the number of candidates.
 - id: rank_aggregation_code
@@ -132,7 +133,9 @@ evidence:
   commit: 41f70980b481b9c854772cd8b8c5a4753c1c3eac
   file_path: analysis.py
   permalink: https://github.com/pfizer-opensource/perturb_seq/blob/41f70980b481b9c854772cd8b8c5a4753c1c3eac/analysis.py#L867-L872
-  excerpt: "for model_type in model_to_rank_map:\n    avg_rank = np.mean(list(model_to_rank_map[model_type].values()))"
+  excerpt: |-
+    for model_type in model_to_rank_map:
+        avg_rank = np.mean(list(model_to_rank_map[model_type].values()))
   interpretation: Confirms equal-weight averaging of normalized ranks across held-out perturbations.
 protocols:
 - id: pearson_all
@@ -164,20 +167,21 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: &id002
+    evidence:
     - dataset_preprocessing
     details: log-transformed expression matrices supplied through the GEARS data interface; no additional expression
       preprocessing
   comparison_features:
     feature_set: All
     target_gene_policy: ordinary
-    target_policy_details: The metric uses all genes or the source-defined top-DE panel without target removal. The CRISPR-informed mean changes the predictor's target coordinate; it is not an evaluation-feature exclusion.
+    target_policy_details: The metric uses all genes or the source-defined top-DE panel without target removal.
+      The CRISPR-informed mean changes the predictor's target coordinate; it is not an evaluation-feature exclusion.
     target_policy_evidence:
     - target_coordinate_is_predictor_only
     - pearson_definitions
     - pearson_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -221,7 +225,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: &id003
+    evidence:
     - dataset_preprocessing
     details: log-transformed expression matrices supplied through the GEARS data interface; no additional expression
       preprocessing
@@ -244,14 +248,15 @@ protocols:
       top_k_rule: fixed
       details: observed Scanpy t-test score against all controls
     target_gene_policy: ordinary
-    target_policy_details: The metric uses all genes or the source-defined top-DE panel without target removal. The CRISPR-informed mean changes the predictor's target coordinate; it is not an evaluation-feature exclusion.
+    target_policy_details: The metric uses all genes or the source-defined top-DE panel without target removal.
+      The CRISPR-informed mean changes the predictor's target coordinate; it is not an evaluation-feature exclusion.
     target_policy_evidence:
     - target_coordinate_is_predictor_only
     - deg_selection
     - pearson_definitions
     - pearson_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -302,20 +307,21 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: &id004
+    evidence:
     - dataset_preprocessing
     details: log-transformed expression matrices supplied through the GEARS data interface; no additional expression
       preprocessing
   comparison_features:
     feature_set: All
     target_gene_policy: ordinary
-    target_policy_details: The metric uses all genes or the source-defined top-DE panel without target removal. The CRISPR-informed mean changes the predictor's target coordinate; it is not an evaluation-feature exclusion.
+    target_policy_details: The metric uses all genes or the source-defined top-DE panel without target removal.
+      The CRISPR-informed mean changes the predictor's target coordinate; it is not an evaluation-feature exclusion.
     target_policy_evidence:
     - target_coordinate_is_predictor_only
     - pearson_definitions
     - pearson_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -366,7 +372,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: &id005
+    evidence:
     - dataset_preprocessing
     details: log-transformed expression matrices supplied through the GEARS data interface; no additional expression
       preprocessing
@@ -389,14 +395,15 @@ protocols:
       top_k_rule: fixed
       details: observed Scanpy t-test score against all controls
     target_gene_policy: ordinary
-    target_policy_details: The metric uses all genes or the source-defined top-DE panel without target removal. The CRISPR-informed mean changes the predictor's target coordinate; it is not an evaluation-feature exclusion.
+    target_policy_details: The metric uses all genes or the source-defined top-DE panel without target removal.
+      The CRISPR-informed mean changes the predictor's target coordinate; it is not an evaluation-feature exclusion.
     target_policy_evidence:
     - target_coordinate_is_predictor_only
     - deg_selection
     - pearson_definitions
     - pearson_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -442,21 +449,22 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: &id006
+    evidence:
     - dataset_preprocessing
     details: log-transformed expression matrices supplied through the GEARS data interface; no additional expression
       preprocessing
   comparison_features:
     feature_set: All
     target_gene_policy: ordinary
-    target_policy_details: The metric uses all genes or the source-defined top-DE panel without target removal. The CRISPR-informed mean changes the predictor's target coordinate; it is not an evaluation-feature exclusion.
+    target_policy_details: The metric uses all genes or the source-defined top-DE panel without target removal.
+      The CRISPR-informed mean changes the predictor's target coordinate; it is not an evaluation-feature exclusion.
     target_policy_evidence:
     - target_coordinate_is_predictor_only
     - rank_definition
     - rank_code
     - rank_aggregation_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid

@@ -5,48 +5,56 @@ paper:
   record_type: paper
 coverage: complete_reported_single_cell_expression_metric_panel_excluding_bulk_cross_species_representation_diagnostics_and_code_only_metrics
 contexts:
-- id: kang_known_cell_type
-  datasets: &id001
+- id: kang_unseen_cell_type__no_target_data
+  datasets:
   - kang2018_pbmc_ifnb
-  perturbation_modality: cytokine
-  generalization_target: mixed
-  evidence:
-  - dataset_and_task_design
-  details: Control and IFN-beta-stimulated cells from each of seven PBMC cell types are split within the same observed
-    cell-type-by-perturbation context; the benchmark holds out cells, not a perturbation or biological context.
-- id: kang_unseen_cell_type
-  datasets: *id001
-  perturbation_modality: cytokine
-  generalization_target: unseen_context
   evidence:
   - dataset_and_task_design
   details: Each PBMC cell type is held out in turn. The fully OOD protocol removes all target-cell-type cells, whereas
     the partially shared protocol supplies 0%, 25%, or 50% of its control cells while retaining its IFN-beta cells
     for testing.
+  intervention_compositions:
+  - biological: 1
+  target_context_data: no_target_context_data
+- id: kang_unseen_cell_type__controls_available
+  datasets:
+  - kang2018_pbmc_ifnb
+  evidence:
+  - dataset_and_task_design
+  details: Each PBMC cell type is held out in turn. The fully OOD protocol removes all target-cell-type cells, whereas
+    the partially shared protocol supplies 0%, 25%, or 50% of its control cells while retaining its IFN-beta cells
+    for testing.
+  intervention_compositions:
+  - biological: 1
+  target_context_data: controls_only
 - id: sciplex_unseen_drug
   datasets:
   - srivatsan2020_sciplex3
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      additional_subset_details: >-
-        Held-out compounds are evaluated either within each of 15 mechanism-of-action groups or under
-        leave-one-MOA-out training; the latter withholds the entire mechanism group.
-  perturbation_modality: single_compound
-  generalization_target: unseen_perturbation
+      additional_subset_details: Held-out compounds are evaluated either within each of 15 mechanism-of-action groups
+        or under leave-one-MOA-out training; the latter withholds the entire mechanism group.
   evidence:
   - dataset_and_task_design
   details: Held-out compounds are evaluated either within each of 15 mechanism-of-action groups or under leave-one-MOA-out
     training; the latter withholds the entire mechanism group.
+  intervention_compositions:
+  - chemical: 1
+  target_context_data: perturbation_responses_available
+  split_provenance: Held-out compounds are evaluated either within each of 15 mechanism-of-action groups or under
+    leave-one-MOA-out training; the latter withholds the entire mechanism group.
 - id: cao_a549_unseen_time
   datasets:
   - cao2020_a549_dex_timecourse
-  perturbation_modality: single_compound
-  generalization_target: unseen_time
   evidence:
   - dataset_and_task_design
   details: A549 cells treated with dexamethasone at 0, 2, 8, and 10 hours train the models; intermediate 4- and
     6-hour response states are held out for temporal imputation.
+  intervention_compositions:
+  - chemical: 1
+  target_context_data: perturbation_responses_available
+  time_generalization: interpolation
 evidence:
 - id: reported_panel
   source_type: paper
@@ -104,13 +112,11 @@ evidence:
   commit: ca2c62810befc430bec76a6b4e4ec65e01daf371
   file_path: utils/metrics.py
   permalink: https://github.com/ZijunSong/PertDiffBench/blob/ca2c62810befc430bec76a6b4e4ec65e01daf371/utils/metrics.py#L362-L405
-  excerpt: 'term1 = np.sum(d_pred_true) / (n * m)
-
+  excerpt: |-
+    term1 = np.sum(d_pred_true) / (n * m)
     term2 = np.sum(d_pred_pred) / (m * m) if m > 1 else 0
-
     term3 = np.sum(d_true_true) / (n * n) if n > 1 else 0
-
-    e_distance = 2 * term1 - term2 - term3'
+    e_distance = 2 * term1 - term2 - term3
   interpretation: Exposes that the released E-distance uses upper-triangle within-sample sums without doubling them
     before division by squared sample sizes, unlike standard empirical energy distance.
 - id: rbf_mmd_implementation_code
@@ -119,9 +125,9 @@ evidence:
   commit: ca2c62810befc430bec76a6b4e4ec65e01daf371
   file_path: utils/metrics.py
   permalink: https://github.com/ZijunSong/PertDiffBench/blob/ca2c62810befc430bec76a6b4e4ec65e01daf371/utils/metrics.py#L446-L499
-  excerpt: 'median_dist = np.median(dists[np.triu_indices_from(dists, k=1)]) + 1e-6
-
-    gamma = 1.0 / (2 * median_dist**2)'
+  excerpt: |-
+    median_dist = np.median(dists[np.triu_indices_from(dists, k=1)]) + 1e-6
+    gamma = 1.0 / (2 * median_dist**2)
   interpretation: Resolves the observed-sample median-distance RBF bandwidth used by the biased empirical MMD implementation.
 - id: pearson_delta_code
   source_type: code
@@ -129,11 +135,18 @@ evidence:
   commit: ca2c62810befc430bec76a6b4e4ec65e01daf371
   file_path: utils/metrics.py
   permalink: https://github.com/ZijunSong/PertDiffBench/blob/ca2c62810befc430bec76a6b4e4ec65e01daf371/utils/metrics.py#L501-L511
-  excerpt: "def compute_pearson_delta(y_true: np.ndarray, y_pred: np.ndarray, y_control: np.ndarray) -> float:\n\
-    \    \"\"\"\n    Computes the Pearson correlation of the *change* in expression (delta).\n    Delta is calculated\
-    \ as post-perturbation minus control expression.\n    \"\"\"\n    # Calculate deltas\n    delta_true = y_true\
-    \ - y_control\n    delta_pred = y_pred - y_control\n\n    # Reuse the main pearson function for the actual calculation\n\
-    \    return compute_pearson(delta_true, delta_pred)"
+  excerpt: |-
+    def compute_pearson_delta(y_true: np.ndarray, y_pred: np.ndarray, y_control: np.ndarray) -> float:
+        """
+        Computes the Pearson correlation of the *change* in expression (delta).
+        Delta is calculated as post-perturbation minus control expression.
+        """
+        # Calculate deltas
+        delta_true = y_true - y_control
+        delta_pred = y_pred - y_control
+
+        # Reuse the main pearson function for the actual calculation
+        return compute_pearson(delta_true, delta_pred)
   interpretation: Uses the same observed-control centroid for observed and predicted response deltas before Pearson
     correlation.
 - id: observed_effect_selection_code
@@ -142,11 +155,19 @@ evidence:
   commit: ca2c62810befc430bec76a6b4e4ec65e01daf371
   file_path: utils/metrics.py
   permalink: https://github.com/ZijunSong/PertDiffBench/blob/ca2c62810befc430bec76a6b4e4ec65e01daf371/utils/metrics.py#L513-L524
-  excerpt: "def _get_top_k_de_indices(y_true: np.ndarray, y_control: np.ndarray, k: int) -> np.ndarray:\n    \"\"\
-    \"Helper to find indices of top k differentially expressed genes.\"\"\"\n    if k <= 0:\n        return np.array([],\
-    \ dtype=int)\n\n    delta_true = y_true.flatten() - y_control.flatten()\n\n    # Get indices that would sort\
-    \ the absolute deltas in descending order\n    sorted_indices = np.argsort(np.abs(delta_true))[::-1]\n\n   \
-    \ # Return the top k indices\n    return sorted_indices[:k]"
+  excerpt: |-
+    def _get_top_k_de_indices(y_true: np.ndarray, y_control: np.ndarray, k: int) -> np.ndarray:
+        """Helper to find indices of top k differentially expressed genes."""
+        if k <= 0:
+            return np.array([], dtype=int)
+
+        delta_true = y_true.flatten() - y_control.flatten()
+
+        # Get indices that would sort the absolute deltas in descending order
+        sorted_indices = np.argsort(np.abs(delta_true))[::-1]
+
+        # Return the top k indices
+        return sorted_indices[:k]
   interpretation: Selects top-K genes by absolute observed control-centered effect without a significance test.
 - id: reported_metric_calls_code
   source_type: code
@@ -154,28 +175,18 @@ evidence:
   commit: ca2c62810befc430bec76a6b4e4ec65e01daf371
   file_path: scripts/baseline_exp/eval_scrna_ddpm_scrna.py
   permalink: https://github.com/ZijunSong/PertDiffBench/blob/ca2c62810befc430bec76a6b4e4ec65e01daf371/scripts/baseline_exp/eval_scrna_ddpm_scrna.py#L213-L231
-  excerpt: 'true_pert_pb = np.mean(true_pert, axis=0)
-
+  excerpt: |-
+    true_pert_pb = np.mean(true_pert, axis=0)
     pred_pert_pb = np.mean(pred_pert, axis=0)
-
     ctrl_pb = np.mean(ctrl_X_data, axis=0)
-
     metrics_results["mae"].append(compute_mae(true_pert_pb, pred_pert_pb))
-
     metrics_results["edistance"].append(compute_edistance(true_pert, pred_pert))
-
     metrics_results["mmd"].append(compute_mmd(true_pert, pred_pert))
-
     metrics_results["pearson_all"].append(compute_pearson(true_pert_pb, pred_pert_pb))
-
     metrics_results["pearson_delta_all"].append(compute_pearson_delta(true_pert_pb, pred_pert_pb, ctrl_pb))
-
     metrics_results["pearson_delta_de20"].append(compute_pearson_delta_de(true_pert_pb, pred_pert_pb, ctrl_pb, k=20))
-
     metrics_results["pearson_delta_de50"].append(compute_pearson_delta_de(true_pert_pb, pred_pert_pb, ctrl_pb, k=50))
-
-    metrics_results["pearson_delta_de100"].append(compute_pearson_delta_de(true_pert_pb, pred_pert_pb, ctrl_pb,
-    k=100))'
+    metrics_results["pearson_delta_de100"].append(compute_pearson_delta_de(true_pert_pb, pred_pert_pb, ctrl_pb, k=100))
   interpretation: Confirms centroid inputs for MAE/Pearson protocols and joint cell-population inputs for E-distance
     and MMD.
 - id: reported_metric_reduction_code
@@ -184,32 +195,24 @@ evidence:
   commit: ca2c62810befc430bec76a6b4e4ec65e01daf371
   file_path: scripts/baseline_exp/eval_scrna_ddpm_scrna.py
   permalink: https://github.com/ZijunSong/PertDiffBench/blob/ca2c62810befc430bec76a6b4e4ec65e01daf371/scripts/baseline_exp/eval_scrna_ddpm_scrna.py#L251-L272
-  excerpt: 'print(f"Mean Absolute Error (MAE): {np.mean(metrics_results[''mae'']):.4f}")
-
-    print(f"Differential Expression Score (DES): {np.mean(metrics_results[''des'']):.4f}")
-
-    print(f"E-Distance: {np.mean(metrics_results[''edistance'']):.4f}")
-
-    print(f"Maximum Mean Discrepancy (MMD): {np.mean(metrics_results[''mmd'']):.4f}")
-
-    print(f"R-squared (R2): {np.mean(metrics_results[''r2'']):.4f}")
-
-    print(f"Pearson (all genes): {np.mean(metrics_results[''pearson_all'']):.4f}")
-
-    print(f"Pearson Delta (all genes): {np.mean(metrics_results[''pearson_delta_all'']):.4f}")
-
-    print(f"Pearson Delta (top 20 DE genes): {np.mean(metrics_results[''pearson_delta_de20'']):.4f}")
-
-    print(f"Pearson Delta (top 50 DE genes): {np.mean(metrics_results[''pearson_delta_de50'']):.4f}")
-
-    print(f"Pearson Delta (top 100 DE genes): {np.mean(metrics_results[''pearson_delta_de100'']):.4f}")'
+  excerpt: |-
+    print(f"Mean Absolute Error (MAE): {np.mean(metrics_results['mae']):.4f}")
+    print(f"Differential Expression Score (DES): {np.mean(metrics_results['des']):.4f}")
+    print(f"E-Distance: {np.mean(metrics_results['edistance']):.4f}")
+    print(f"Maximum Mean Discrepancy (MMD): {np.mean(metrics_results['mmd']):.4f}")
+    print(f"R-squared (R2): {np.mean(metrics_results['r2']):.4f}")
+    print(f"Pearson (all genes): {np.mean(metrics_results['pearson_all']):.4f}")
+    print(f"Pearson Delta (all genes): {np.mean(metrics_results['pearson_delta_all']):.4f}")
+    print(f"Pearson Delta (top 20 DE genes): {np.mean(metrics_results['pearson_delta_de20']):.4f}")
+    print(f"Pearson Delta (top 50 DE genes): {np.mean(metrics_results['pearson_delta_de50']):.4f}")
+    print(f"Pearson Delta (top 100 DE genes): {np.mean(metrics_results['pearson_delta_de100']):.4f}")
   interpretation: Confirms an equal arithmetic mean over the eligible held-out evaluation units stored for each
     reported metric.
 protocols:
 - id: pearson_delta_all
   contexts:
-  - kang_known_cell_type
-  - kang_unseen_cell_type
+  - kang_unseen_cell_type__no_target_data
+  - kang_unseen_cell_type__controls_available
   - sciplex_unseen_drug
   - cao_a549_unseen_time
   observed_representation:
@@ -226,7 +229,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: &id002
+    evidence: &id001
     - dataset_and_task_design
     details: expression matrices were centered and log-normalized before model training and evaluation; exact gene
       counts and task-specific transformations vary by benchmark setting
@@ -244,7 +247,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: &id003
+    evidence:
     - dataset_and_task_design
     details: expression matrices were centered and log-normalized before model training and evaluation; exact gene
       counts and task-specific transformations vary by benchmark setting
@@ -254,7 +257,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -282,8 +285,8 @@ protocols:
     the same sampled observed-control centroid from both sides.
 - id: pearson_delta_top20_effect
   contexts:
-  - kang_known_cell_type
-  - kang_unseen_cell_type
+  - kang_unseen_cell_type__no_target_data
+  - kang_unseen_cell_type__controls_available
   - sciplex_unseen_drug
   - cao_a549_unseen_time
   observed_representation:
@@ -300,7 +303,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: expression matrices were centered and log-normalized before model training and evaluation; exact gene
       counts and task-specific transformations vary by benchmark setting
   predicted_representation:
@@ -317,7 +320,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: &id004
+    evidence:
     - dataset_and_task_design
     details: expression matrices were centered and log-normalized before model training and evaluation; exact gene
       counts and task-specific transformations vary by benchmark setting
@@ -342,7 +345,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -371,8 +374,8 @@ protocols:
   details: Top genes are the 20 largest absolute observed control-centered effects; no statistical DEG test is used.
 - id: pearson_delta_top50_effect
   contexts:
-  - kang_known_cell_type
-  - kang_unseen_cell_type
+  - kang_unseen_cell_type__no_target_data
+  - kang_unseen_cell_type__controls_available
   - sciplex_unseen_drug
   - cao_a549_unseen_time
   observed_representation:
@@ -389,7 +392,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: expression matrices were centered and log-normalized before model training and evaluation; exact gene
       counts and task-specific transformations vary by benchmark setting
   predicted_representation:
@@ -406,7 +409,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: &id005
+    evidence:
     - dataset_and_task_design
     details: expression matrices were centered and log-normalized before model training and evaluation; exact gene
       counts and task-specific transformations vary by benchmark setting
@@ -431,7 +434,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -461,8 +464,8 @@ protocols:
     top-DE subset when one is shown.
 - id: pearson_delta_top100_effect
   contexts:
-  - kang_known_cell_type
-  - kang_unseen_cell_type
+  - kang_unseen_cell_type__no_target_data
+  - kang_unseen_cell_type__controls_available
   - sciplex_unseen_drug
   - cao_a549_unseen_time
   observed_representation:
@@ -479,7 +482,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: expression matrices were centered and log-normalized before model training and evaluation; exact gene
       counts and task-specific transformations vary by benchmark setting
   predicted_representation:
@@ -496,7 +499,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: &id006
+    evidence:
     - dataset_and_task_design
     details: expression matrices were centered and log-normalized before model training and evaluation; exact gene
       counts and task-specific transformations vary by benchmark setting
@@ -521,7 +524,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -551,8 +554,8 @@ protocols:
     used.
 - id: pearson_mean_profile
   contexts:
-  - kang_known_cell_type
-  - kang_unseen_cell_type
+  - kang_unseen_cell_type__no_target_data
+  - kang_unseen_cell_type__controls_available
   - sciplex_unseen_drug
   - cao_a549_unseen_time
   observed_representation:
@@ -565,7 +568,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: expression matrices were centered and log-normalized before model training and evaluation; exact gene
       counts and task-specific transformations vary by benchmark setting
   predicted_representation:
@@ -578,7 +581,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: &id007
+    evidence:
     - dataset_and_task_design
     details: expression matrices were centered and log-normalized before model training and evaluation; exact gene
       counts and task-specific transformations vary by benchmark setting
@@ -588,7 +591,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -610,8 +613,8 @@ protocols:
   confidence: code_backed
 - id: mae_mean_profile
   contexts:
-  - kang_known_cell_type
-  - kang_unseen_cell_type
+  - kang_unseen_cell_type__no_target_data
+  - kang_unseen_cell_type__controls_available
   - sciplex_unseen_drug
   - cao_a549_unseen_time
   observed_representation:
@@ -624,7 +627,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: expression matrices were centered and log-normalized before model training and evaluation; exact gene
       counts and task-specific transformations vary by benchmark setting
   predicted_representation:
@@ -637,7 +640,7 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: &id008
+    evidence:
     - dataset_and_task_design
     details: expression matrices were centered and log-normalized before model training and evaluation; exact gene
       counts and task-specific transformations vary by benchmark setting
@@ -647,7 +650,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -669,8 +672,8 @@ protocols:
   confidence: code_backed
 - id: mmd_rbf
   contexts:
-  - kang_known_cell_type
-  - kang_unseen_cell_type
+  - kang_unseen_cell_type__no_target_data
+  - kang_unseen_cell_type__controls_available
   - sciplex_unseen_drug
   - cao_a549_unseen_time
   observed_representation:
@@ -683,7 +686,7 @@ protocols:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: expression matrices were centered and log-normalized before model training and evaluation; exact gene
       counts and task-specific transformations vary by benchmark setting
   predicted_representation:
@@ -696,7 +699,7 @@ protocols:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: &id009
+    evidence:
     - dataset_and_task_design
     details: expression matrices were centered and log-normalized before model training and evaluation; exact gene
       counts and task-specific transformations vary by benchmark setting
@@ -706,7 +709,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -733,8 +736,8 @@ protocols:
     most 8,000 cells with seed 42 when necessary.
 - id: reported_energy_distance
   contexts:
-  - kang_known_cell_type
-  - kang_unseen_cell_type
+  - kang_unseen_cell_type__no_target_data
+  - kang_unseen_cell_type__controls_available
   - sciplex_unseen_drug
   - cao_a549_unseen_time
   observed_representation:
@@ -747,7 +750,7 @@ protocols:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence: *id001
     details: expression matrices were centered and log-normalized before model training and evaluation; exact gene
       counts and task-specific transformations vary by benchmark setting
   predicted_representation:
@@ -760,7 +763,7 @@ protocols:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: &id010
+    evidence:
     - dataset_and_task_design
     details: expression matrices were centered and log-normalized before model training and evaluation; exact gene
       counts and task-specific transformations vary by benchmark setting
@@ -770,7 +773,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason: null
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
