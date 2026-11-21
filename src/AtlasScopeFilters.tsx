@@ -162,11 +162,6 @@ export function AtlasScopeFilters({
           onChange={() => onToggleTargetContext(value)}
         >{targetContextDataLabel(value)}</CheckOption>)}</div>
       </FilterMenu>
-      <span className="asf-scope-note">
-        {selectedDatasetIds.size === datasets.length
-          ? 'All matching datasets included'
-          : `${selectedDatasetIds.size} matching datasets selected`}
-      </span>
     </div>
   </section>
 }
