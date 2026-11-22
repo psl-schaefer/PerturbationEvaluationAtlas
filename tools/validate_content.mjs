@@ -78,16 +78,20 @@ for (const filename of pageFiles) {
 }
 
 const expectedSoftware = [
-  'scPertEval', 'cell-eval', 'GGE', 'pertpy', 'PertEval',
+  'scPertEval', 'cell-eval', 'cell-eval2', 'GGE', 'pertpy', 'PertEval',
   'PerturBench', 'Systema', 'scArchon', 'CellSimBench',
 ]
 if (JSON.stringify(software.map((item) => item.name)) !== JSON.stringify(expectedSoftware)) {
-  fail(`Software registry must contain the agreed nine entries in order: ${expectedSoftware.join(', ')}`)
+  fail(`Software registry must contain the agreed ten entries in order: ${expectedSoftware.join(', ')}`)
 }
 for (const item of software) {
-  if (!item.category || !item.summary || !item.repository || !item.citekey || !item.paper_url) fail(`Software entry is incomplete: ${item.name ?? JSON.stringify(item)}`)
+  if (!item.name || !item.category || !item.summary || !item.repository || !item.status) fail(`Software entry is incomplete: ${item.name ?? JSON.stringify(item)}`)
   if (!/^https:\/\/github\.com\//.test(item.repository)) fail(`Software repository is not a GitHub URL: ${item.name}`)
-  if (!/^https:\/\//.test(item.paper_url)) fail(`Software paper URL is invalid: ${item.name}`)
+  if (item.documentation && !/^https:\/\//.test(item.documentation)) fail(`Software documentation URL is invalid: ${item.name}`)
+  if (item.paper_url && !/^https:\/\//.test(item.paper_url)) fail(`Software paper URL is invalid: ${item.name}`)
+  if ((item.citekey && !item.paper_url) || (!item.citekey && item.paper_url)) {
+    fail(`Software paper metadata must provide both citekey and paper_url when present: ${item.name}`)
+  }
   if (item.atlas_paper_id) {
     const paper = papers.find((candidate) => candidate.paper === item.atlas_paper_id)
     if (!paper) fail(`Software Atlas paper does not exist: ${item.name} -> ${item.atlas_paper_id}`)

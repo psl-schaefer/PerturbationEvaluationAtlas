@@ -30,8 +30,9 @@ function ContentImage({ src = '', alt = '', ...props }: ComponentPropsWithoutRef
   return <img src={resolved} alt={alt} {...props} />
 }
 
-export function MarkdownContent({ markdown, showReferences = true }: { markdown: string; showReferences?: boolean }) {
+export function MarkdownContent({ markdown, showReferences = true, referenceMarkdown }: { markdown: string; showReferences?: boolean; referenceMarkdown?: string }) {
   const prepared = linkedCitations(markdown)
+  const references = referenceMarkdown ? linkedCitations(referenceMarkdown).references : prepared.references
   return (
     <>
       <ReactMarkdown
@@ -41,11 +42,11 @@ export function MarkdownContent({ markdown, showReferences = true }: { markdown:
       >
         {prepared.markdown}
       </ReactMarkdown>
-      {showReferences && prepared.references.length ? (
+      {showReferences && references.length ? (
         <section className="page-references" aria-labelledby="page-references-heading">
           <h2 id="page-references-heading">References</h2>
           <ol>
-            {prepared.references.map((reference) => (
+            {references.map((reference) => (
               <li key={reference.citekey} id={`reference-${reference.citekey}`}>
                 {reference.authors} ({reference.year}). <a href={reference.url} target="_blank" rel="noreferrer"><em>{reference.title}</em></a>. {reference.venue}.
               </li>
