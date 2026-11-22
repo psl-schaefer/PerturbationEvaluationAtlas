@@ -499,8 +499,27 @@ specific implementation or unavailable revision can be named directly.
 - `component_perturbations`
 - `other`
 
-`reference_details` retains exact weighting and construction. “Population” is
-used broadly enough to include component responses used as a reference.
+`reference_details` is optional and should be populated **only** when the
+reference construction adds non-obvious methodological information beyond
+`reference_population` — for example:
+
+- batch-, plate-, replicate-, donor-, or time-point matching (e.g., batch-matched
+  controls, same-plate DMSO pseudobulks);
+- subsampling or fixed reference sizes (e.g., 100 randomly sampled training
+  cells, 500-control-cell pseudobulks);
+- shared observed control vs. separate predicted/observed controls vs. disjoint
+  control halves;
+- non-standard weighting, pairing, synthetic/predicted controls, or reversed
+  delta signs;
+- any `component_perturbations` or `other` reference, where the category alone
+  does not specify the construction (required for `other` and
+  `component_perturbations`).
+
+Leave `reference_details` omitted for ordinary, self-explanatory `control` or
+`training_perturbations` references rather than writing boilerplate restatements
+such as `"controls"`, `"control cells"`, `"mean control-cell expression"`, or
+`"training perturbations"`. “Population” is used broadly enough to include
+component responses used as a reference.
 
 ### Structured DE construction
 
