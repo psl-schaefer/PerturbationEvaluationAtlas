@@ -568,7 +568,7 @@ def metric_family(protocol: dict[str, Any]) -> str:
         return explicit
     return {
         "PBULK": "centroid",
-        "VAR": "marginal_distribution",
+        "VAR": "centroid",
         "DE": "differential_expression",
         "COMP": "composition",
     }[protocol["population"]]
@@ -1270,7 +1270,7 @@ def validate_protocol(
         )
     expected_family = {
         "PBULK": "centroid",
-        "VAR": "marginal_distribution",
+        "VAR": "centroid",
         "DE": "differential_expression",
         "COMP": "composition",
     }.get(protocol["population"])

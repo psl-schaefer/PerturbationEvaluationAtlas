@@ -42,10 +42,6 @@ const BAND_CONFIG: Record<MatrixBandKey, {
     label: 'Feature weighting', colorKey: 'weighting',
     description: 'Whether features contribute uniformly or receive unequal weights.',
   },
-  metricFamily: {
-    label: 'Evaluated object', colorKey: 'metricGroup',
-    description: 'Biological or statistical object compared by the metric.',
-  },
   metric: {
     label: 'Metric', colorKey: 'metricGroup',
     description: 'Readable metric identity used for the matrix column.',
@@ -125,7 +121,7 @@ export function Matrix({
                 <th
                   key={`${run.value}-${index}`}
                   colSpan={run.length}
-                  className={`band-cell ${band.key === 'metricFamily' ? 'major-band' : ''}`}
+                  className={`band-cell ${band.key === 'metric' ? 'major-band' : ''}`}
                   style={{ top: bandIndex * 23, backgroundColor }}
                   title={expandedValue}
                   onMouseMove={(event) => onHover({

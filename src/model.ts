@@ -26,7 +26,7 @@ export const POPULATION_REPRESENTATION_ORDER = [
   'PBULK', 'DE', 'SC', 'COMP', 'MASS', 'VAR',
 ] as const
 export const METRIC_BAND_ORDER = [
-  'metricFamily', 'deObject', 'metric',
+  'deObject', 'metric',
 ] as const satisfies ReadonlyArray<keyof WideProtocol>
 export const MATRIX_BAND_ORDER = [
   ...REPRESENTATION_BAND_ORDER, ...METRIC_BAND_ORDER,
@@ -652,7 +652,7 @@ export function sortWideProtocols(protocols: WideProtocol[]): WideProtocol[] {
     }
     const group = (groupIndex.get(left.metricFamily) ?? 99) - (groupIndex.get(right.metricFamily) ?? 99)
     if (group) return group
-    for (const field of METRIC_BAND_ORDER.slice(1)) {
+    for (const field of METRIC_BAND_ORDER) {
       const comparison = left[field].localeCompare(right[field])
       if (comparison) return comparison
     }

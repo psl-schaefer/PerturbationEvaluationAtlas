@@ -3,9 +3,8 @@ paper:
   citekey: grape
   role: model_paper
   record_type: paper
-coverage: complete_reported_transcriptomic_response_metric_panel; observed single-cell versus predicted condition-profile
-  scoring provenance linked; anonymous released repository unavailable and unpinned; DE20/DE40 construction and
-  reported aggregation remain source-limited
+coverage: complete_reported_transcriptomic_response_metric_panel; pseudobulk observed-versus-predicted scoring and
+  precomputed DE20/DE40 slicing verified in released public GitHub code (ChangxiChi/GRAPE)
 contexts:
 - id: adamson_norman_unseen_single_gene
   datasets:
@@ -88,8 +87,31 @@ evidence:
   line_end: 8
   locator: Abstract code statement
   excerpt: 'The code for reproducing the results can be seen at the anonymous link: https://anonymous.4open.science/r/GRAPE-EB39.'
-  interpretation: The paper links a mutable anonymous snapshot but gives no repository origin, commit, tag, release,
-    archive hash, or file-level revision. The linked snapshot is no longer connected, so exact code cannot be inspected.
+  interpretation: The preprint linked an anonymous snapshot, while the authors subsequently published the canonical
+    repository at https://github.com/ChangxiChi/GRAPE.
+- id: released_predict_eval
+  source_type: code
+  repo_url: https://github.com/ChangxiChi/GRAPE
+  commit: 6c78395f72e981844940be08b7a415c45e0bfbbd
+  file_path: predict.py
+  permalink: https://github.com/ChangxiChi/GRAPE/blob/6c78395f72e981844940be08b7a415c45e0bfbbd/predict.py#L53-L133
+  excerpt: |-
+    id_list = pertdata.adata.uns['rank_genes_groups_cov_all'][de_key]
+    gene_name = pertdata.get_id_gene(list(id_list))
+    gene_name_20 = [gene for gene in gene_name if gene in pertdata.gene_name][:20]
+    gene_name_40 = [gene for gene in gene_name if gene in pertdata.gene_name][:40]
+    control = np.mean(ctrl.X.toarray(), axis=0)
+    true_direction = np.sign(np.mean(GT, axis=0) - control)
+    pred_direction = np.sign(pred - control)
+    accuracy = np.mean(pred_direction == true_direction)
+    mse = np.mean((pred - np.mean(GT, axis=0)) ** 2)
+    sum_1.append(np.sqrt(mse))
+    corr, _ = pearsonr(pred.squeeze() - control, np.mean(GT, axis=0) - control)
+    corr, _ = pearsonr(pred_de_20.squeeze() - control_de_20, np.mean(GT_de_20, axis=0) - control_de_20)
+    corr, _ = pearsonr(pred_de_40.squeeze() - control_de_40, np.mean(GT_de_40, axis=0) - control_de_40)
+  interpretation: Verifies that observed perturbation cells are averaged into pseudobulk mean vectors (np.mean(GT, axis=0))
+    before computing RMSE, DAC (All/DE20/DE40), and control-centered PCC_delta (All/DE20/DE40) against the condition-level
+    prediction vector, slicing GEARS precomputed rank_genes_groups_cov_all without removing perturbed target genes.
 protocols:
 - id: rmse_all
   contexts:
@@ -99,17 +121,23 @@ protocols:
       population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: average observed perturbation cells via np.mean(GT, axis=0)
+      evidence:
+      - released_predict_eval
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - control_reference
-    - sample_level_metrics
-    details: The scoring target is the observed gene-expression vector sampled under perturbation condition c. The
-      manuscript and unavailable supplement do not specify its normalization, count scale, filtering, or whether
-      any additional evaluation-time preprocessing is applied.
+    - released_predict_eval
+    details: Observed perturbation cells are averaged into a condition-level pseudobulk vector via np.mean(GT, axis=0)
+      in predict.py over the 5,000-gene panel loaded from the preprocessed h5ad file.
   predicted_representation:
     input_state:
       population: PBULK
@@ -117,31 +145,23 @@ protocols:
       expression_scale: unknown
     steps: []
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - control_reference
-    - sample_level_metrics
-    details: GRAPE deterministically maps perturbation condition c to one gene-expression profile and adds the expected
-      non-knockout control profile. It has no sampled-cell input; the exact normalization and interpretation of
-      the resulting condition profile cannot be checked because the linked code is unavailable.
+    - released_predict_eval
+    details: GRAPE deterministically maps perturbation condition c to one condition-level gene-expression vector
+      (model.prediction(idx)), compared directly against the observed pseudobulk mean vector.
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: predict.py computes RMSE over all retained panel genes without removing or masking the
+      perturbed target gene.
     target_policy_evidence:
-    - datasets_and_split
-    - metric_table
-    - metric_interpretation
-    - control_reference
-    - sample_level_metrics
-    - code_availability
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - released_predict_eval
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -150,22 +170,20 @@ protocols:
   ranking_equivalence_family: MSE
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The paper links https://anonymous.4open.science/r/GRAPE-EB39 but supplies no origin repository, commit,
-      tag, release, archive hash, or file revision. On 2026-11-13 the public page and API returned `not_connected`;
-      the arXiv v1 source bundle contains only manuscript assets and no evaluator or referenced supplement. Exact
-      implementation evidence is therefore unavailable.
+    outcome: code_evidence_linked
+    evidence:
+    - released_predict_eval
+    details: Verified in ChangxiChi/GRAPE predict.py (commit 6c78395f72e981844940be08b7a415c45e0bfbbd), which computes
+      np.sqrt(np.mean((pred - np.mean(GT, axis=0)) ** 2)) per perturbation and averages across test perturbations.
   evidence:
   - datasets_and_split
   - metric_table
   - metric_interpretation
   - control_reference
-  - sample_level_metrics
-  - code_availability
-  confidence: explicit
-  details: RMSE compares the predicted condition-level absolute gene-expression profile with sampled observed perturbation-cell
-    profiles across all genes. Exact sample aggregation, normalization, repeat count, and the mean/dispersion reduction
-    shown in Table 1 are not stated.
+  - released_predict_eval
+  confidence: code_backed
+  details: RMSE compares the predicted condition-level gene-expression profile with the observed pseudobulk mean
+    profile (np.mean(GT, axis=0)) across all retained genes in predict.py.
 - id: dac_all
   contexts:
   - adamson_norman_unseen_single_gene
@@ -175,21 +193,28 @@ protocols:
       space: GEX
       expression_scale: unknown
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: average observed perturbation cells via np.mean(GT, axis=0)
+      evidence:
+      - released_predict_eval
     - operation: subtract_reference
       reference_population: control
-      details: expected gene-expression profile of non-knockout control cells
+      details: mean expression of control cells via np.mean(ctrl.X.toarray(), axis=0)
       evidence:
       - control_reference
-      - sample_level_metrics
+      - released_predict_eval
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
     evidence:
     - control_reference
-    - sample_level_metrics
-    details: Subtract the expected non-knockout control profile from each sampled observed perturbation-cell expression
-      vector. The input normalization and exact zero handling are not documented in the manuscript.
+    - released_predict_eval
+    details: Averages observed perturbation cells via np.mean(GT, axis=0) and subtracts the mean control profile
+      before taking np.sign.
   predicted_representation:
     input_state:
       population: PBULK
@@ -198,34 +223,27 @@ protocols:
     steps:
     - operation: subtract_reference
       reference_population: control
-      details: same expected non-knockout control profile added by the model output equation
+      details: mean expression of control cells via np.mean(ctrl.X.toarray(), axis=0)
       evidence:
       - control_reference
-      - sample_level_metrics
+      - released_predict_eval
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
     evidence:
     - control_reference
-    - sample_level_metrics
-    details: Subtract the same expected non-knockout control profile that is added in the GRAPE output equation,
-      recovering the model's condition-level predicted change vector. Exact scale and implementation cannot be checked.
+    - released_predict_eval
+    details: Subtracts the mean control profile from the condition-level predicted vector before taking np.sign.
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: predict.py evaluates direction agreement over all retained panel genes without removing
+      the perturbed target gene.
     target_policy_evidence:
-    - metric_table
-    - metric_interpretation
-    - control_reference
-    - sample_level_metrics
-    - code_availability
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - released_predict_eval
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -234,21 +252,20 @@ protocols:
   ranking_equivalence_family: direction-agreement
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The paper links https://anonymous.4open.science/r/GRAPE-EB39 but supplies no origin repository, commit,
-      tag, release, archive hash, or file revision. On 2026-11-13 the public page and API returned `not_connected`;
-      the arXiv v1 source bundle contains only manuscript assets and no evaluator or referenced supplement. Exact
-      implementation evidence is therefore unavailable.
+    outcome: code_evidence_linked
+    evidence:
+    - released_predict_eval
+    details: Verified in ChangxiChi/GRAPE predict.py (commit 6c78395f72e981844940be08b7a415c45e0bfbbd), which compares
+      np.sign(pred - control) == np.sign(np.mean(GT, axis=0) - control) and averages across all genes.
   evidence:
   - metric_table
   - metric_interpretation
   - control_reference
-  - sample_level_metrics
-  - code_availability
-  confidence: explicit
+  - released_predict_eval
+  confidence: code_backed
   reference_details: mean expression of non-knockout control cells
-  details: Compare signs of observed and predicted control-centered expression changes over all genes. The paper
-    does not define the zero-change rule, denominator, sample reduction, or repeated-split aggregation.
+  details: Exact sign agreement (np.mean(np.sign(pred - control) == np.sign(np.mean(GT, axis=0) - control))) over
+    all retained genes in predict.py.
   de_definition:
     method: unknown
     reference_population: control
@@ -257,8 +274,7 @@ protocols:
     evaluated_object: signed_classes
     thresholds: []
     applies_to: both
-    details: Signed expression changes are formed relative to the expected non-knockout control profile; the source
-      does not define a statistical test or zero-change rule.
+    details: Signed pseudobulk expression changes are formed relative to the mean control profile via np.sign.
 - id: dac_de20
   contexts:
   - adamson_norman_unseen_single_gene
@@ -268,21 +284,28 @@ protocols:
       space: GEX
       expression_scale: unknown
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: average observed perturbation cells via np.mean(GT_de_20, axis=0)
+      evidence:
+      - released_predict_eval
     - operation: subtract_reference
       reference_population: control
-      details: expected gene-expression profile of non-knockout control cells
+      details: mean expression of control cells on the DE20 slice
       evidence:
       - control_reference
-      - sample_level_metrics
+      - released_predict_eval
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
     evidence:
     - control_reference
-    - sample_level_metrics
-    details: Subtract the expected non-knockout control profile from each sampled observed perturbation-cell expression
-      vector. The input normalization and exact zero handling are not documented in the manuscript.
+    - released_predict_eval
+    details: Averages observed perturbation cells and subtracts mean control expression on the top-20 precomputed
+      GEARS DE genes.
   predicted_representation:
     input_state:
       population: PBULK
@@ -291,24 +314,23 @@ protocols:
     steps:
     - operation: subtract_reference
       reference_population: control
-      details: same expected non-knockout control profile added by the model output equation
+      details: mean expression of control cells on the DE20 slice
       evidence:
       - control_reference
-      - sample_level_metrics
+      - released_predict_eval
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
     evidence:
     - control_reference
-    - sample_level_metrics
-    details: Subtract the same expected non-knockout control profile that is added in the GRAPE output equation,
-      recovering the model's condition-level predicted change vector. Exact scale and implementation cannot be checked.
+    - released_predict_eval
+    details: Subtracts mean control expression from the condition-level prediction on the top-20 precomputed DE genes.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: other
-    details: Paper-reported DE20 panel. The manuscript refers to absent supplementary material and does not define
-      the DE method, selection side, ranking statistic, ties, or whether fewer than k genes can be returned.
+    details: First 20 genes from precomputed adata.uns['rank_genes_groups_cov_all'][de_key] intersecting pertdata.gene_name
+      in predict.py.
     k: 20
     de_definition:
       method: unknown
@@ -321,21 +343,15 @@ protocols:
       ranking_basis: other
       top_k: 20
       top_k_rule: fixed
-      details: Paper-reported DE20 panel. The manuscript refers to absent supplementary material and does not define
-        the DE method, selection side, ranking statistic, ties, or whether fewer than k genes can be returned.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+      details: First 20 genes from precomputed adata.uns['rank_genes_groups_cov_all'][de_key] intersecting pertdata.gene_name
+        in predict.py.
+    target_gene_policy: ordinary
+    target_policy_details: predict.py slices the first 20 ranked DE genes present in pertdata.gene_name without removing
+      the perturbed target gene.
     target_policy_evidence:
-    - metric_table
-    - metric_interpretation
-    - control_reference
-    - sample_level_metrics
-    - code_availability
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - released_predict_eval
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -344,22 +360,19 @@ protocols:
   ranking_equivalence_family: direction-agreement
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The paper links https://anonymous.4open.science/r/GRAPE-EB39 but supplies no origin repository, commit,
-      tag, release, archive hash, or file revision. On 2026-11-13 the public page and API returned `not_connected`;
-      the arXiv v1 source bundle contains only manuscript assets and no evaluator or referenced supplement. Exact
-      implementation evidence is therefore unavailable.
+    outcome: code_evidence_linked
+    evidence:
+    - released_predict_eval
+    details: Verified in ChangxiChi/GRAPE predict.py (commit 6c78395f72e981844940be08b7a415c45e0bfbbd), which evaluates
+      np.sign agreement on the top-20 slice of adata.uns['rank_genes_groups_cov_all'][de_key].
   evidence:
   - metric_table
   - metric_interpretation
   - control_reference
-  - sample_level_metrics
-  - code_availability
-  confidence: uncertain
+  - released_predict_eval
+  confidence: code_backed
   reference_details: mean expression of non-knockout control cells
-  details: Direction agreement restricted to the paper-reported DE20 panel. The source does not define that panel
-    or the exact score reduction; the structured observed-side top-k interpretation is retained with uncertain confidence
-    rather than promoted to source verification.
+  details: Direction agreement restricted to the top-20 precomputed DE genes in predict.py.
   de_definition:
     method: unknown
     reference_population: control
@@ -370,9 +383,8 @@ protocols:
     applies_to: both
     top_k: 20
     top_k_rule: fixed
-    ranking_details: Paper-reported DE20 panel; selection statistic and tie handling are not available.
-    details: Direction classes are defined from control-centered expression changes on the source-underdetermined
-      DE20 panel.
+    ranking_details: First 20 entries of adata.uns['rank_genes_groups_cov_all'][de_key] present in pertdata.gene_name.
+    details: Direction classes are defined from control-centered pseudobulk changes on the DE20 panel.
 - id: dac_de40
   contexts:
   - adamson_norman_unseen_single_gene
@@ -382,21 +394,28 @@ protocols:
       space: GEX
       expression_scale: unknown
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: average observed perturbation cells via np.mean(GT_de_40, axis=0)
+      evidence:
+      - released_predict_eval
     - operation: subtract_reference
       reference_population: control
-      details: expected gene-expression profile of non-knockout control cells
+      details: mean expression of control cells on the DE40 slice
       evidence:
       - control_reference
-      - sample_level_metrics
+      - released_predict_eval
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
     evidence:
     - control_reference
-    - sample_level_metrics
-    details: Subtract the expected non-knockout control profile from each sampled observed perturbation-cell expression
-      vector. The input normalization and exact zero handling are not documented in the manuscript.
+    - released_predict_eval
+    details: Averages observed perturbation cells and subtracts mean control expression on the top-40 precomputed
+      GEARS DE genes.
   predicted_representation:
     input_state:
       population: PBULK
@@ -405,24 +424,23 @@ protocols:
     steps:
     - operation: subtract_reference
       reference_population: control
-      details: same expected non-knockout control profile added by the model output equation
+      details: mean expression of control cells on the DE40 slice
       evidence:
       - control_reference
-      - sample_level_metrics
+      - released_predict_eval
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
     evidence:
     - control_reference
-    - sample_level_metrics
-    details: Subtract the same expected non-knockout control profile that is added in the GRAPE output equation,
-      recovering the model's condition-level predicted change vector. Exact scale and implementation cannot be checked.
+    - released_predict_eval
+    details: Subtracts mean control expression from the condition-level prediction on the top-40 precomputed DE genes.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: other
-    details: Paper-reported DE40 panel. The manuscript refers to absent supplementary material and does not define
-      the DE method, selection side, ranking statistic, ties, or whether fewer than k genes can be returned.
+    details: First 40 genes from precomputed adata.uns['rank_genes_groups_cov_all'][de_key] intersecting pertdata.gene_name
+      in predict.py.
     k: 40
     de_definition:
       method: unknown
@@ -435,21 +453,15 @@ protocols:
       ranking_basis: other
       top_k: 40
       top_k_rule: fixed
-      details: Paper-reported DE40 panel. The manuscript refers to absent supplementary material and does not define
-        the DE method, selection side, ranking statistic, ties, or whether fewer than k genes can be returned.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+      details: First 40 genes from precomputed adata.uns['rank_genes_groups_cov_all'][de_key] intersecting pertdata.gene_name
+        in predict.py.
+    target_gene_policy: ordinary
+    target_policy_details: predict.py slices the first 40 ranked DE genes present in pertdata.gene_name without removing
+      the perturbed target gene.
     target_policy_evidence:
-    - metric_table
-    - metric_interpretation
-    - control_reference
-    - sample_level_metrics
-    - code_availability
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - released_predict_eval
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -458,22 +470,19 @@ protocols:
   ranking_equivalence_family: direction-agreement
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The paper links https://anonymous.4open.science/r/GRAPE-EB39 but supplies no origin repository, commit,
-      tag, release, archive hash, or file revision. On 2026-11-13 the public page and API returned `not_connected`;
-      the arXiv v1 source bundle contains only manuscript assets and no evaluator or referenced supplement. Exact
-      implementation evidence is therefore unavailable.
+    outcome: code_evidence_linked
+    evidence:
+    - released_predict_eval
+    details: Verified in ChangxiChi/GRAPE predict.py (commit 6c78395f72e981844940be08b7a415c45e0bfbbd), which evaluates
+      np.sign agreement on the top-40 slice of adata.uns['rank_genes_groups_cov_all'][de_key].
   evidence:
   - metric_table
   - metric_interpretation
   - control_reference
-  - sample_level_metrics
-  - code_availability
-  confidence: uncertain
+  - released_predict_eval
+  confidence: code_backed
   reference_details: mean expression of non-knockout control cells
-  details: Direction agreement restricted to the paper-reported DE40 panel. The source does not define that panel
-    or the exact score reduction; the structured observed-side top-k interpretation is retained with uncertain confidence
-    rather than promoted to source verification.
+  details: Direction agreement restricted to the top-40 precomputed DE genes in predict.py.
   de_definition:
     method: unknown
     reference_population: control
@@ -484,9 +493,8 @@ protocols:
     applies_to: both
     top_k: 40
     top_k_rule: fixed
-    ranking_details: Paper-reported DE40 panel; selection statistic and tie handling are not available.
-    details: Direction classes are defined from control-centered expression changes on the source-underdetermined
-      DE40 panel.
+    ranking_details: First 40 entries of adata.uns['rank_genes_groups_cov_all'][de_key] present in pertdata.gene_name.
+    details: Direction classes are defined from control-centered pseudobulk changes on the DE40 panel.
 - id: pcc_delta_all
   contexts:
   - adamson_norman_unseen_single_gene
@@ -496,21 +504,28 @@ protocols:
       space: GEX
       expression_scale: unknown
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: average observed perturbation cells via np.mean(GT, axis=0)
+      evidence:
+      - released_predict_eval
     - operation: subtract_reference
       reference_population: control
-      details: expected gene-expression profile of non-knockout control cells
+      details: mean expression of control cells via np.mean(ctrl.X.toarray(), axis=0)
       evidence:
       - control_reference
-      - sample_level_metrics
+      - released_predict_eval
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - control_reference
-    - sample_level_metrics
-    details: Subtract the expected non-knockout control profile from each sampled observed perturbation-cell expression
-      vector. The input normalization and exact zero handling are not documented in the manuscript.
+    - released_predict_eval
+    details: Averages observed perturbation cells into a pseudobulk mean vector (np.mean(GT, axis=0)) and subtracts
+      the mean control expression profile.
   predicted_representation:
     input_state:
       population: PBULK
@@ -519,34 +534,27 @@ protocols:
     steps:
     - operation: subtract_reference
       reference_population: control
-      details: same expected non-knockout control profile added by the model output equation
+      details: mean expression of control cells via np.mean(ctrl.X.toarray(), axis=0)
       evidence:
       - control_reference
-      - sample_level_metrics
+      - released_predict_eval
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - control_reference
-    - sample_level_metrics
-    details: Subtract the same expected non-knockout control profile that is added in the GRAPE output equation,
-      recovering the model's condition-level predicted change vector. Exact scale and implementation cannot be checked.
+    - released_predict_eval
+    details: Subtracts the mean control profile from the condition-level predicted vector (pred.squeeze() - control).
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: predict.py computes pearsonr over all retained panel genes without removing the perturbed
+      target gene.
     target_policy_evidence:
-    - metric_table
-    - metric_interpretation
-    - control_reference
-    - sample_level_metrics
-    - code_availability
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - released_predict_eval
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -555,21 +563,20 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The paper links https://anonymous.4open.science/r/GRAPE-EB39 but supplies no origin repository, commit,
-      tag, release, archive hash, or file revision. On 2026-11-13 the public page and API returned `not_connected`;
-      the arXiv v1 source bundle contains only manuscript assets and no evaluator or referenced supplement. Exact
-      implementation evidence is therefore unavailable.
+    outcome: code_evidence_linked
+    evidence:
+    - released_predict_eval
+    details: Verified in ChangxiChi/GRAPE predict.py (commit 6c78395f72e981844940be08b7a415c45e0bfbbd), which computes
+      pearsonr(pred.squeeze() - control, np.mean(GT, axis=0) - control) over all retained genes.
   evidence:
   - metric_table
   - metric_interpretation
   - control_reference
-  - sample_level_metrics
-  - code_availability
-  confidence: explicit
+  - released_predict_eval
+  confidence: code_backed
   reference_details: mean expression of non-knockout control cells
-  details: Pearson correlation between observed and predicted control-centered change vectors over all genes. The
-    paper does not define constant-vector behavior, sample reduction, or repeated-split aggregation.
+  details: Pearson correlation between predicted and observed control-centered pseudobulk delta vectors over all
+    retained genes in predict.py.
 - id: pcc_delta_de20
   contexts:
   - adamson_norman_unseen_single_gene
@@ -579,21 +586,28 @@ protocols:
       space: GEX
       expression_scale: unknown
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: average observed perturbation cells via np.mean(GT_de_20, axis=0)
+      evidence:
+      - released_predict_eval
     - operation: subtract_reference
       reference_population: control
-      details: expected gene-expression profile of non-knockout control cells
+      details: mean expression of control cells on the DE20 slice
       evidence:
       - control_reference
-      - sample_level_metrics
+      - released_predict_eval
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - control_reference
-    - sample_level_metrics
-    details: Subtract the expected non-knockout control profile from each sampled observed perturbation-cell expression
-      vector. The input normalization and exact zero handling are not documented in the manuscript.
+    - released_predict_eval
+    details: Averages observed perturbation cells and subtracts mean control expression on the top-20 precomputed
+      DE genes.
   predicted_representation:
     input_state:
       population: PBULK
@@ -602,24 +616,24 @@ protocols:
     steps:
     - operation: subtract_reference
       reference_population: control
-      details: same expected non-knockout control profile added by the model output equation
+      details: mean expression of control cells on the DE20 slice
       evidence:
       - control_reference
-      - sample_level_metrics
+      - released_predict_eval
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - control_reference
-    - sample_level_metrics
-    details: Subtract the same expected non-knockout control profile that is added in the GRAPE output equation,
-      recovering the model's condition-level predicted change vector. Exact scale and implementation cannot be checked.
+    - released_predict_eval
+    details: Subtracts mean control expression from the condition-level predicted vector on the top-20 precomputed
+      DE genes.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: other
-    details: Paper-reported DE20 panel. The manuscript refers to absent supplementary material and does not define
-      the DE method, selection side, ranking statistic, ties, or whether fewer than k genes can be returned.
+    details: First 20 genes from precomputed adata.uns['rank_genes_groups_cov_all'][de_key] intersecting pertdata.gene_name
+      in predict.py.
     k: 20
     de_definition:
       method: unknown
@@ -632,21 +646,15 @@ protocols:
       ranking_basis: other
       top_k: 20
       top_k_rule: fixed
-      details: Paper-reported DE20 panel. The manuscript refers to absent supplementary material and does not define
-        the DE method, selection side, ranking statistic, ties, or whether fewer than k genes can be returned.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+      details: First 20 genes from precomputed adata.uns['rank_genes_groups_cov_all'][de_key] intersecting pertdata.gene_name
+        in predict.py.
+    target_gene_policy: ordinary
+    target_policy_details: predict.py slices the first 20 ranked DE genes present in pertdata.gene_name without removing
+      the perturbed target gene.
     target_policy_evidence:
-    - metric_table
-    - metric_interpretation
-    - control_reference
-    - sample_level_metrics
-    - code_availability
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - released_predict_eval
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -655,22 +663,20 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The paper links https://anonymous.4open.science/r/GRAPE-EB39 but supplies no origin repository, commit,
-      tag, release, archive hash, or file revision. On 2026-11-13 the public page and API returned `not_connected`;
-      the arXiv v1 source bundle contains only manuscript assets and no evaluator or referenced supplement. Exact
-      implementation evidence is therefore unavailable.
+    outcome: code_evidence_linked
+    evidence:
+    - released_predict_eval
+    details: Verified in ChangxiChi/GRAPE predict.py (commit 6c78395f72e981844940be08b7a415c45e0bfbbd), which computes
+      pearsonr(pred_de_20.squeeze() - control_de_20, np.mean(GT_de_20, axis=0) - control_de_20).
   evidence:
   - metric_table
   - metric_interpretation
   - control_reference
-  - sample_level_metrics
-  - code_availability
-  confidence: uncertain
+  - released_predict_eval
+  confidence: code_backed
   reference_details: mean expression of non-knockout control cells
-  details: Delta Pearson correlation restricted to the paper-reported DE20 panel. The source does not define that
-    panel or the exact score reduction; the structured observed-side top-k interpretation is retained with uncertain
-    confidence rather than promoted to source verification.
+  details: Delta Pearson correlation between predicted and observed pseudobulk delta vectors restricted to the top-20
+    precomputed DE genes in predict.py.
 - id: pcc_delta_de40
   contexts:
   - adamson_norman_unseen_single_gene
@@ -680,21 +686,28 @@ protocols:
       space: GEX
       expression_scale: unknown
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: average observed perturbation cells via np.mean(GT_de_40, axis=0)
+      evidence:
+      - released_predict_eval
     - operation: subtract_reference
       reference_population: control
-      details: expected gene-expression profile of non-knockout control cells
+      details: mean expression of control cells on the DE40 slice
       evidence:
       - control_reference
-      - sample_level_metrics
+      - released_predict_eval
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - control_reference
-    - sample_level_metrics
-    details: Subtract the expected non-knockout control profile from each sampled observed perturbation-cell expression
-      vector. The input normalization and exact zero handling are not documented in the manuscript.
+    - released_predict_eval
+    details: Averages observed perturbation cells and subtracts mean control expression on the top-40 precomputed
+      DE genes.
   predicted_representation:
     input_state:
       population: PBULK
@@ -703,24 +716,24 @@ protocols:
     steps:
     - operation: subtract_reference
       reference_population: control
-      details: same expected non-knockout control profile added by the model output equation
+      details: mean expression of control cells on the DE40 slice
       evidence:
       - control_reference
-      - sample_level_metrics
+      - released_predict_eval
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - control_reference
-    - sample_level_metrics
-    details: Subtract the same expected non-knockout control profile that is added in the GRAPE output equation,
-      recovering the model's condition-level predicted change vector. Exact scale and implementation cannot be checked.
+    - released_predict_eval
+    details: Subtracts mean control expression from the condition-level predicted vector on the top-40 precomputed
+      DE genes.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: other
-    details: Paper-reported DE40 panel. The manuscript refers to absent supplementary material and does not define
-      the DE method, selection side, ranking statistic, ties, or whether fewer than k genes can be returned.
+    details: First 40 genes from precomputed adata.uns['rank_genes_groups_cov_all'][de_key] intersecting pertdata.gene_name
+      in predict.py.
     k: 40
     de_definition:
       method: unknown
@@ -733,21 +746,15 @@ protocols:
       ranking_basis: other
       top_k: 40
       top_k_rule: fixed
-      details: Paper-reported DE40 panel. The manuscript refers to absent supplementary material and does not define
-        the DE method, selection side, ranking statistic, ties, or whether fewer than k genes can be returned.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+      details: First 40 genes from precomputed adata.uns['rank_genes_groups_cov_all'][de_key] intersecting pertdata.gene_name
+        in predict.py.
+    target_gene_policy: ordinary
+    target_policy_details: predict.py slices the first 40 ranked DE genes present in pertdata.gene_name without removing
+      the perturbed target gene.
     target_policy_evidence:
-    - metric_table
-    - metric_interpretation
-    - control_reference
-    - sample_level_metrics
-    - code_availability
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - released_predict_eval
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -756,22 +763,20 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The paper links https://anonymous.4open.science/r/GRAPE-EB39 but supplies no origin repository, commit,
-      tag, release, archive hash, or file revision. On 2026-11-13 the public page and API returned `not_connected`;
-      the arXiv v1 source bundle contains only manuscript assets and no evaluator or referenced supplement. Exact
-      implementation evidence is therefore unavailable.
+    outcome: code_evidence_linked
+    evidence:
+    - released_predict_eval
+    details: Verified in ChangxiChi/GRAPE predict.py (commit 6c78395f72e981844940be08b7a415c45e0bfbbd), which computes
+      pearsonr(pred_de_40.squeeze() - control_de_40, np.mean(GT_de_40, axis=0) - control_de_40).
   evidence:
   - metric_table
   - metric_interpretation
   - control_reference
-  - sample_level_metrics
-  - code_availability
-  confidence: uncertain
+  - released_predict_eval
+  confidence: code_backed
   reference_details: mean expression of non-knockout control cells
-  details: Delta Pearson correlation restricted to the paper-reported DE40 panel. The source does not define that
-    panel or the exact score reduction; the structured observed-side top-k interpretation is retained with uncertain
-    confidence rather than promoted to source verification.
+  details: Delta Pearson correlation between predicted and observed pseudobulk delta vectors restricted to the top-40
+    precomputed DE genes in predict.py.
 reporting_pipelines:
 - id: rmse_all__reported
   label: Reported RMSE

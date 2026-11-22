@@ -671,7 +671,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
     def test_metric_family_tracks_evaluated_object(self) -> None:
         self.assertEqual(metric_family({"population": "PBULK"}), "centroid")
         self.assertEqual(
-            metric_family({"population": "VAR"}), "marginal_distribution"
+            metric_family({"population": "VAR"}), "centroid"
         )
         self.assertEqual(
             metric_family(

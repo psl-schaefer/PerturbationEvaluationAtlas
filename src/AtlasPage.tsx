@@ -35,7 +35,7 @@ function emptyFilters(): ProtocolFilters {
 }
 
 const FILTER_LABELS: Record<ProtocolFilterKey, string> = {
-  metricFamily: 'Evaluated object', metric: 'Metric', population: 'Representation',
+  metricFamily: 'Metric family', metric: 'Metric', population: 'Representation',
   referencePopulation: 'Reference population', featureSet: 'Feature set',
   size: 'Feature number', targetPolicy: 'Target-gene policy', space: 'Feature space', weighting: 'Feature weighting',
   deObject: 'DE object',
@@ -53,7 +53,6 @@ const GUIDE_PROTOCOL_ROWS = [
   { label: 'Feature number', first: '51–250', second: '51–250', colorKey: 'size', colorValue: '51-250', darkText: true },
   { label: 'Target-gene policy', first: 'Ordinary', second: 'Own target excluded', colorKey: 'targetPolicy', colorValue: 'ordinary', changed: true },
   { label: 'Feature weighting', first: 'Uniform', second: 'Uniform', colorKey: 'weighting', colorValue: 'uniform', darkText: true },
-  { label: 'Evaluated object', first: 'Expression centroid', second: 'Expression centroid', colorKey: 'metricGroup', colorValue: 'Expression centroid' },
   { label: 'DE object', first: 'N/A', second: 'N/A', colorKey: 'deObject', colorValue: 'N/A', darkText: true },
   { label: 'Metric', first: 'Pearson', second: 'Cosine', colorKey: 'metricGroup', colorValue: 'Expression centroid', changed: true },
 ]

@@ -40,8 +40,8 @@ FIELDS = [
 ]
 
 FAMILY_POPULATIONS = {
-    "centroid": {"PBULK", "SC"},
-    "marginal_distribution": {"SC", "VAR"},
+    "centroid": {"PBULK", "VAR"},
+    "marginal_distribution": {"SC"},
     "joint_distribution": {"SC"},
     "differential_expression": {"DE"},
     "composition": {"COMP"},

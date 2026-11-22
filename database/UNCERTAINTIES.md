@@ -41,9 +41,9 @@ The public challenge page establishes the adipocyte CRISPR resource but does not
 
 ## Record-level uncertainty index
 
-Generated from **47 records** containing **258 flagged objects**:
+Generated from **47 records** containing **254 flagged objects**:
 
-- `confidence=uncertain`: 172
+- `confidence=uncertain`: 168
 - `status=not_publicly_documented`: 32
 - `status=unresolved`: 82
 
@@ -143,10 +143,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [grape.yaml](records/grape.yaml)
 
-- `protocols[2]` — **confidence=uncertain** — Direction agreement restricted to the paper-reported DE20 panel. The source does not define that panel or the exact score reduction; the structured observed-side top-k interpretation is retained with uncertain confidence rather than promoted to source verification.
-- `protocols[3]` — **confidence=uncertain** — Direction agreement restricted to the paper-reported DE40 panel. The source does not define that panel or the exact score reduction; the structured observed-side top-k interpretation is retained with uncertain confidence rather than promoted to source verification.
-- `protocols[5]` — **confidence=uncertain** — Delta Pearson correlation restricted to the paper-reported DE20 panel. The source does not define that panel or the exact score reduction; the structured observed-side top-k interpretation is retained with uncertain confidence rather than promoted to source verification.
-- `protocols[6]` — **confidence=uncertain** — Delta Pearson correlation restricted to the paper-reported DE40 panel. The source does not define that panel or the exact score reduction; the structured observed-side top-k interpretation is retained with uncertain confidence rather than promoted to source verification.
 - `reporting_pipelines[0]` — **status=unresolved** — Table 1 reports mean plus/minus a dispersion and Figure 4 shows sample-level DAC/PCC distributions, but the number of random 70/30 splits, within-sample and across-sample reduction, repeat weighting, dispersion identity, and missing/degenerate-case handling are not stated. No aggregation step is guessed.
 - `reporting_pipelines[1]` — **status=unresolved** — Table 1 reports mean plus/minus a dispersion and Figure 4 shows sample-level DAC/PCC distributions, but the number of random 70/30 splits, within-sample and across-sample reduction, repeat weighting, dispersion identity, and missing/degenerate-case handling are not stated. No aggregation step is guessed.
 - `reporting_pipelines[2]` — **status=unresolved, confidence=uncertain** — Table 1 reports mean plus/minus a dispersion and Figure 4 shows sample-level DAC/PCC distributions, but the number of random 70/30 splits, within-sample and across-sample reduction, repeat weighting, dispersion identity, and missing/degenerate-case handling are not stated. No aggregation step is guessed.

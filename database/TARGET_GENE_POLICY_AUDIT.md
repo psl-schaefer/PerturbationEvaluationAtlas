@@ -12,8 +12,8 @@ handling unless the source establishes that the same matrix is scored.
 | `exclude_own_target` | 65 | 21 |
 | `force_include_target` | 39 | 11 |
 | `not_applicable` | 294 | 58 |
-| `ordinary` | 58 | 7 |
-| `unspecified` | 904 | 148 |
+| `ordinary` | 65 | 8 |
+| `unspecified` | 897 | 147 |
 
 ## Global family replication
 
@@ -23,23 +23,23 @@ target policy; the ‘after’ identity includes it.
 
 | Distinct-work threshold | Families before | Families after | Change |
 | ---: | ---: | ---: | ---: |
-| 1 | 535 | 671 | +136 |
-| 2 | 152 | 152 | +0 |
+| 1 | 534 | 672 | +138 |
+| 2 | 151 | 151 | +0 |
 | 3 | 89 | 82 | -7 |
 | 5 | 45 | 34 | -11 |
 
 For the current global-eligibility threshold of two independent works,
-the eligible-family count changes from **152**
-to **152**.
+the eligible-family count changes from **151**
+to **151**.
 
 ## Families split by target policy
 
-**99** pre-policy families split into multiple target-policy families.
+**100** pre-policy families split into multiple target-policy families.
 The complete mapping is in `audit_outputs/target_gene_policy_family_splits.csv`.
 
 ## Unresolved cases
 
-**904 protocols across 148 works** remain unresolved.
+**897 protocols across 147 works** remain unresolved.
 They are retained as `unspecified`, never silently treated as ordinary.
 The machine-readable audit contains the evidence reviewed and the reason for
 each unresolved row. Work-level counts are:
@@ -91,7 +91,6 @@ each unresolved row. Work-level counts are:
 - `gears`: 6
 - `genePert`: 2
 - `gijsenPredictingUnseenScientific2026`: 4
-- `grape`: 7
 - `graphVCI`: 2
 - `hasanajMultimodalBenchmarkingFoundation2025`: 5
 - `hoEMBERContextualizedGene2026`: 12
