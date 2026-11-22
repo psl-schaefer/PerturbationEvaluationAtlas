@@ -281,9 +281,13 @@ describe('exported public snapshot', () => {
   const contexts = JSON.parse(readFileSync(resolve(dataRoot, 'contexts.json'), 'utf8')) as ProtocolContext[]
   const datasets = JSON.parse(readFileSync(resolve(dataRoot, 'datasets.json'), 'utf8')) as Dataset[]
 
-  it('contains the five challenge records in the audited v3 database', () => {
-    expect(papers.filter((paper) => paper.publication_role === 'competition')).toHaveLength(5)
-    expect(papers.filter((paper) => paper.publication_role === 'competition').every((paper) => paper.year)).toBe(true)
+  it('contains the six challenge records in the audited v3 database', () => {
+    const competitions = papers.filter((paper) => paper.publication_role === 'competition')
+    expect(competitions).toHaveLength(6)
+    expect(competitions.every((paper) => paper.year)).toBe(true)
+    const vcc2025 = competitions.find((paper) => paper.citekey === 'arcVirtualCellChallengeWrapUp2025')
+    expect(vcc2025).toBeDefined()
+    expect(matrixPaperLabel(vcc2025!)).toBe('Virtual Cell Challenge (2025)')
   })
 
   it('keeps CellularAI searchable without inventing protocol rows', () => {

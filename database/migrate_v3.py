@@ -47,6 +47,7 @@ POOLED_RESPONSE_PROTOCOLS = {
 
 CHALLENGE_RECORDS = {
     "VirtualCellChallenge",
+    "arcVirtualCellChallengeWrapUp2025",
     "broad_obesity_ml_competition_2025",
     "burkhardtOpenProblemsSingleCell2023",
     "mylliaEchoesSilencedGenes2026",
