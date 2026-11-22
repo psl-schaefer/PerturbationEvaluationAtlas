@@ -1,6 +1,6 @@
 // Selected evaluation-taxonomy layout on the existing framework route.
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
-import { COLORS } from './palette'
+import { TAXONOMY_COLORS } from './palette'
 import './TaxonomyRelationshipsPrototype.css'
 
 type RouteId = 'single-cell' | 'centroid' | 'composition' | 'delta' | 'de' | 'enrichment'
@@ -317,7 +317,7 @@ function measureSlotCenters(container: Element | null, count: number, svgTop: nu
 
 function CrossPerturbationStage({ cardRef, labelRef }: { cardRef?: RefObject<HTMLElement | null>; labelRef?: RefObject<HTMLAnchorElement | null> }) {
   return (
-    <section className="trp-downstream-cross" ref={cardRef} style={{ '--trp-color': COLORS.crossPerturbation['Relational Structure'] } as CSSProperties}>
+    <section className="trp-downstream-cross" ref={cardRef} style={{ '--trp-color': TAXONOMY_COLORS.crossPerturbation } as CSSProperties}>
       <a className="trp-downstream-domain-label" href="#/framework/cross-perturbation" ref={labelRef}><span>Cross-perturbation</span><span>evaluation</span></a>
       <div className="trp-downstream-links-stacked"><a href="#/framework/retrieval-based-evaluation">Retrieval-based evaluation</a><a href="#/framework/effect-size-evaluation">Effect-size evaluation</a></div>
     </section>
@@ -326,7 +326,7 @@ function CrossPerturbationStage({ cardRef, labelRef }: { cardRef?: RefObject<HTM
 
 function ReportingStage({ cardRef, labelRef }: { cardRef?: RefObject<HTMLElement | null>; labelRef?: RefObject<HTMLAnchorElement | null> }) {
   return (
-    <section className="trp-downstream-reporting" ref={cardRef} style={{ '--trp-color': COLORS.featureSet.Curated } as CSSProperties}>
+    <section className="trp-downstream-reporting" ref={cardRef} style={{ '--trp-color': TAXONOMY_COLORS.reporting } as CSSProperties}>
       <a className="trp-downstream-domain-label" href="#/framework/reporting" ref={labelRef}><span>Score transformation</span><span>&amp; reporting</span></a>
       <div className="trp-downstream-links-stacked">
         <a href="#/framework/baseline-normalization">Baseline normalization</a>
@@ -1331,8 +1331,8 @@ function Variant({ current }: { current: VariantId }) {
 
 export function TaxonomyRelationshipsPrototype() {
   const style = useMemo(() => ({
-    '--trp-representation': COLORS.population.PBULK,
-    '--trp-metric': COLORS.metricGroup['Expression centroid'],
+    '--trp-representation': TAXONOMY_COLORS.representation,
+    '--trp-metric': TAXONOMY_COLORS.metric,
   }) as CSSProperties, [])
 
   return (

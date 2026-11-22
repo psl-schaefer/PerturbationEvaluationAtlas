@@ -1,23 +1,22 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { AtlasScopeFilters } from './AtlasScopeFilters'
 import { loadAtlasData } from './data'
 import { CellDetails, HoverCard, PaperDetails } from './Details'
 import { Matrix } from './Matrix'
-import { colorFor } from './palette'
+import { bandValueTone, colorFor } from './palette'
 import {
-  availableInterventionKeys, buildCells, contextHasIntervention, DEFAULT_REPORTING_TIER,
-  eligibleDatasetsForInterventions, ROLE_LABELS, ROLE_ORDER, sortPapers,
-  sortWideProtocols, tierMatches, wideProtocol,
+  availableInterventionKeys, bandOrderForGrouping, bandValueExpandedLabel, buildCells,
+  compareBandValues, contextHasIntervention, DEFAULT_COLUMN_GROUPING, DEFAULT_REPORTING_TIER,
+  eligibleDatasetsForInterventions, formatToken, METRIC_FAMILY_ORDER, ROLE_LABELS, sortPapers,
+  sortWideProtocols, TARGET_CONTEXT_ORDER, tierMatches, VISIBLE_ROLE_ORDER,
+  visiblePublicationRole, wideProtocol, type ColumnGrouping, type VisiblePublicationRole,
 } from './model'
 import type {
-  AtlasData, PublicationRole, ReportingTier, WideProtocol,
+  AtlasData, ReportingTier, WideProtocol,
 } from './types'
 import type { Hover, Selection } from './ui-types'
 
 const DEFAULT_INTERVENTION = 'genetic:1'
-const TARGET_CONTEXT_ORDER = [
-  'no_target_context_data', 'controls_only', 'perturbation_responses_available',
-]
 const DEFAULT_YEAR_TO = new Date().getFullYear()
 
 type ProtocolFilterKey =
@@ -40,21 +39,21 @@ const FILTER_LABELS: Record<ProtocolFilterKey, string> = {
   size: 'Feature number', targetPolicy: 'Target-gene policy', space: 'Feature space', weighting: 'Feature weighting',
   deObject: 'DE object',
 }
-const PRIMARY_PROTOCOL_FILTERS: ProtocolFilterKey[] = ['metricFamily', 'deObject', 'metric']
+const PRIMARY_PROTOCOL_FILTERS: ProtocolFilterKey[] = ['population', 'metric']
 const SECONDARY_PROTOCOL_FILTERS: ProtocolFilterKey[] = [
-  'population', 'referencePopulation', 'featureSet', 'size', 'targetPolicy', 'space', 'weighting',
+  'space', 'referencePopulation', 'featureSet', 'size', 'targetPolicy', 'weighting', 'deObject', 'metricFamily',
 ]
 
 const GUIDE_PROTOCOL_ROWS = [
-  { label: 'Representation', first: 'PBULK', second: 'PBULK', colorKey: 'population', colorValue: 'PBULK' },
-  { label: 'Feature space', first: 'GEX', second: 'GEX', colorKey: 'space', colorValue: 'GEX' },
-  { label: 'Reference population', first: 'Control', second: 'Control', colorKey: 'referencePopulation', colorValue: 'controls' },
-  { label: 'Feature set', first: 'DEG', second: 'DEG', colorKey: 'featureSet', colorValue: 'DEG' },
-  { label: 'Feature number', first: '51–250', second: '51–250', colorKey: 'size', colorValue: '51-250', darkText: true },
-  { label: 'Target-gene policy', first: 'Ordinary', second: 'Own target excluded', colorKey: 'targetPolicy', colorValue: 'ordinary', changed: true },
-  { label: 'Feature weighting', first: 'Uniform', second: 'Uniform', colorKey: 'weighting', colorValue: 'uniform', darkText: true },
-  { label: 'DE object', first: 'N/A', second: 'N/A', colorKey: 'deObject', colorValue: 'N/A', darkText: true },
-  { label: 'Metric', first: 'Pearson', second: 'Cosine', colorKey: 'metricGroup', colorValue: 'Expression centroid', changed: true },
+  { key: 'population', label: 'Representation', first: 'PBULK', second: 'PBULK', colorKey: 'population', colorValue: 'PBULK' },
+  { key: 'space', label: 'Feature space', first: 'GEX', second: 'GEX', colorKey: 'space', colorValue: 'GEX' },
+  { key: 'referencePopulation', label: 'Reference population', first: 'Control', second: 'Control', colorKey: 'referencePopulation', colorValue: 'controls' },
+  { key: 'featureSet', label: 'Feature set', first: 'DEG', second: 'DEG', colorKey: 'featureSet', colorValue: 'DEG', focal: true },
+  { key: 'size', label: 'Feature number', first: '51–250', second: '51–250', colorKey: 'size', colorValue: '51-250' },
+  { key: 'targetPolicy', label: 'Target-gene policy', first: 'Ordinary', second: 'Own target excluded', colorKey: 'targetPolicy', colorValue: 'ordinary', secondColorValue: 'exclude_own_target', focal: true, changed: true },
+  { key: 'weighting', label: 'Feature weighting', first: 'Uniform', second: 'Uniform', colorKey: 'weighting', colorValue: 'uniform' },
+  { key: 'deObject', label: 'DE object', first: 'N/A', second: 'N/A', colorKey: 'deObject', colorValue: 'N/A' },
+  { key: 'metric', label: 'Metric', first: 'Pearson', second: 'Cosine', colorKey: 'metricGroup', colorValue: 'Expression centroid', changed: true },
 ]
 
 function MultiFilter({
@@ -70,17 +69,20 @@ function MultiFilter({
     <details className="filter-menu">
       <summary>{FILTER_LABELS[filterKey]}{selected.size ? <span>{selected.size}</span> : null}</summary>
       <div className="filter-popover">
-        {values.map((value) => (
-          <label key={value}>
-            <input
-              type="checkbox"
-              aria-label={`${FILTER_LABELS[filterKey]}: ${value}`}
-              checked={selected.has(value)}
-              onChange={() => onChange(filterKey, value)}
-            />
-            {value}
-          </label>
-        ))}
+        {values.map((value) => {
+          const displayLabel = bandValueExpandedLabel(filterKey, value)
+          return (
+            <label key={value}>
+              <input
+                type="checkbox"
+                aria-label={`${FILTER_LABELS[filterKey]}: ${displayLabel}`}
+                checked={selected.has(value)}
+                onChange={() => onChange(filterKey, value)}
+              />
+              {displayLabel}
+            </label>
+          )
+        })}
       </div>
     </details>
   )
@@ -98,7 +100,8 @@ export function AtlasPage() {
   )
   const [tier, setTier] = useState<ReportingTier>(DEFAULT_REPORTING_TIER)
   const [evaluationScope, setEvaluationScope] = useState<EvaluationScope>('per-condition')
-  const [roles, setRoles] = useState<Set<PublicationRole>>(new Set(ROLE_ORDER))
+  const [columnGrouping, setColumnGrouping] = useState<ColumnGrouping>(DEFAULT_COLUMN_GROUPING)
+  const [roles, setRoles] = useState<Set<VisiblePublicationRole>>(new Set(VISIBLE_ROLE_ORDER))
   const [yearFrom, setYearFrom] = useState(2019)
   const [yearTo, setYearTo] = useState(DEFAULT_YEAR_TO)
   const [protocolFilters, setProtocolFilters] = useState<ProtocolFilters>(emptyFilters)
@@ -124,6 +127,9 @@ export function AtlasPage() {
   const evidenceById = useMemo(
     () => new Map(data?.evidence.map((value) => [value.evidence_id, value]) ?? []), [data],
   )
+  const datasetNamesById = useMemo(
+    () => new Map(data?.datasets.map((value) => [value.id, value.name]) ?? []), [data],
+  )
 
   const interventionOptions = useMemo(() => {
     if (!data) return []
@@ -147,7 +153,11 @@ export function AtlasPage() {
         && [...selectedInterventions].some((value) => contextHasIntervention(context, value))
         && Boolean(protocolsById.get(context.protocol_id)?.matrix_column))
       .map((context) => context.target_context_data))]
-      .sort((left, right) => TARGET_CONTEXT_ORDER.indexOf(left) - TARGET_CONTEXT_ORDER.indexOf(right))
+      .sort((left, right) => {
+        const leftIndex = TARGET_CONTEXT_ORDER.indexOf(left as (typeof TARGET_CONTEXT_ORDER)[number])
+        const rightIndex = TARGET_CONTEXT_ORDER.indexOf(right as (typeof TARGET_CONTEXT_ORDER)[number])
+        return (leftIndex === -1 ? 99 : leftIndex) - (rightIndex === -1 ? 99 : rightIndex)
+      })
   }, [data, selectedDatasetIds, selectedInterventions, protocolsById])
   const effectiveTargetContexts = useMemo(
     () => new Set(targetContextDataOptions.filter((value) => selectedTargetContexts.has(value))),
@@ -182,8 +192,21 @@ export function AtlasPage() {
 
   const protocolFilterValues = useMemo(() => {
     const output = {} as Record<ProtocolFilterKey, string[]>
+    const familyIndex = new Map(METRIC_FAMILY_ORDER.map((group, index) => [group, index]))
     for (const key of Object.keys(FILTER_LABELS) as ProtocolFilterKey[]) {
-      output[key] = [...new Set(allContextProtocols.map((item) => item[key]))].sort()
+      const unique = [...new Set(allContextProtocols.map((item) => item[key]))]
+      if (key === 'metricFamily') {
+        unique.sort((left, right) =>
+          (familyIndex.get(left) ?? 99) - (familyIndex.get(right) ?? 99) || left.localeCompare(right),
+        )
+      } else if (key === 'metric') {
+        unique.sort((left, right) =>
+          bandValueExpandedLabel('metric', left).localeCompare(bandValueExpandedLabel('metric', right)),
+        )
+      } else {
+        unique.sort((left, right) => compareBandValues(key, left, right))
+      }
+      output[key] = unique
     }
     return output
   }, [allContextProtocols])
@@ -199,7 +222,7 @@ export function AtlasPage() {
   const roleAndYearPapers = useMemo(() => {
     if (!data) return []
     return data.papers.filter((paper) =>
-      roles.has(paper.publication_role) &&
+      roles.has(visiblePublicationRole(paper.publication_role)) &&
       (paper.year ?? 9999) >= yearFrom && (paper.year ?? 9999) <= yearTo,
     )
   }, [data, roles, yearFrom, yearTo])
@@ -217,6 +240,7 @@ export function AtlasPage() {
     () => sortPapers(roleAndYearPapers.filter((paper) => visiblePaperIds.has(paper.paper))),
     [roleAndYearPapers, visiblePaperIds],
   )
+  const bandOrder = useMemo(() => bandOrderForGrouping(columnGrouping), [columnGrouping])
   const visibleProtocols = useMemo(() => {
     const metadata = new Map(allContextProtocols.map((item) => [item.id, item]))
     const prevalence = new Map<string, Set<string>>()
@@ -228,8 +252,8 @@ export function AtlasPage() {
     }
     return sortWideProtocols([...prevalence].map(([id, papers]) => ({
       ...metadata.get(id)!, prevalence: papers.size,
-    })))
-  }, [allContextProtocols, cells, filteredProtocolIds, visiblePaperIds])
+    })), columnGrouping)
+  }, [allContextProtocols, cells, columnGrouping, filteredProtocolIds, visiblePaperIds])
   const visibleCountByPaper = useMemo(() => {
     const counts = new Map<string, number>()
     for (const cell of cells.values()) {
@@ -238,7 +262,7 @@ export function AtlasPage() {
     return counts
   }, [cells, filteredProtocolIds])
 
-  function toggleRole(role: PublicationRole) {
+  function toggleRole(role: VisiblePublicationRole) {
     setRoles((current) => {
       const next = new Set(current)
       if (next.has(role)) next.delete(role)
@@ -345,7 +369,7 @@ export function AtlasPage() {
         {selectedCollection ? <p className="collection-notice">
           <strong>Dataset collection.</strong> {selectedCollection.collection_details}
           {selectedCollection.constituent_dataset_ids.length
-            ? ` Registered members (${selectedCollection.constituent_scope}): ${selectedCollection.constituent_dataset_ids.join(', ')}.`
+            ? ` Registered members (${selectedCollection.constituent_scope}): ${selectedCollection.constituent_dataset_ids.map((id) => datasetNamesById.get(id) ?? formatToken(id)).join(', ')}.`
             : ` Registered membership is ${selectedCollection.constituent_scope}; no local constituent records are listed yet.`}
         </p> : null}
         <div className="protocol-controls"><span className="protocol-filter-label">Protocol filters</span>
@@ -379,7 +403,7 @@ export function AtlasPage() {
                 <option value="per-condition">Per-condition</option>
                 <option value="cross-condition">Cross-condition</option>
               </select></label>
-              <fieldset><legend>Publication role</legend>{ROLE_ORDER.map((role) => <label key={role}>
+              <fieldset><legend>Publication role</legend>{VISIBLE_ROLE_ORDER.map((role) => <label key={role}>
                 <input type="checkbox" checked={roles.has(role)} onChange={() => toggleRole(role)} />
                 {ROLE_LABELS[role]}
               </label>)}</fieldset>
@@ -390,6 +414,23 @@ export function AtlasPage() {
               </span></label>
             </div>
           </details>
+          <div className="column-grouping-control" role="group" aria-label="Column grouping">
+            <span className="protocol-filter-label">Group by</span>
+            <div className="segmented-control">
+              <button
+                type="button"
+                aria-pressed={columnGrouping === 'representation-first'}
+                className={columnGrouping === 'representation-first' ? 'is-active' : ''}
+                onClick={() => setColumnGrouping('representation-first')}
+              >Representation</button>
+              <button
+                type="button"
+                aria-pressed={columnGrouping === 'metric-grouped'}
+                className={columnGrouping === 'metric-grouped' ? 'is-active' : ''}
+                onClick={() => setColumnGrouping('metric-grouped')}
+              >Metric</button>
+            </div>
+          </div>
           <div className="matrix-intro">
             <p><strong>{visiblePapers.length}</strong> sources · <strong>{visibleProtocols.length}</strong> protocols</p>
             <p className="matrix-use-key"><span className="matrix-use-swatch" aria-hidden="true" /><span className="sr-only">Filled cell means </span>reported use</p>
@@ -423,21 +464,34 @@ export function AtlasPage() {
 
         <figure className="atlas-guide-example">
           <figcaption>Changing one component creates a different evaluation protocol.</figcaption>
-          <div className="atlas-guide-grid" aria-label="Two example protocol columns that differ only in their metric">
+          <div className="atlas-guide-grid" aria-label="Two example protocol columns that differ in target-gene policy and metric">
             <span className="atlas-guide-grid-corner">Protocol component</span>
             <strong>Protocol A</strong>
             <strong>Protocol B</strong>
-            {GUIDE_PROTOCOL_ROWS.map((row) => <div className="atlas-guide-grid-row" key={row.label}>
-              <span className="atlas-guide-component">{row.label}</span>
-              <span
-                className={`atlas-guide-value ${row.darkText ? 'dark-text' : ''}`}
-                style={{ backgroundColor: colorFor(row.colorKey, row.colorValue) }}
-              >{row.first}</span>
-              <span
-                className={`atlas-guide-value ${row.darkText ? 'dark-text' : ''} ${row.changed ? 'changed' : ''}`}
-                style={{ backgroundColor: colorFor(row.colorKey, row.colorValue) }}
-              >{row.second}</span>
-            </div>)}
+            {bandOrder.map((key) => {
+              const row = GUIDE_PROTOCOL_ROWS.find((item) => item.key === key)!
+              const recessed = bandValueTone(row.colorValue) === 'recessed'
+              const colored = !recessed
+              const firstStyle = colored
+                ? ({ '--band-accent': colorFor(row.colorKey, row.colorValue) } as CSSProperties)
+                : undefined
+              const secondStyle = colored
+                ? ({ '--band-accent': colorFor(row.colorKey, row.secondColorValue ?? row.colorValue) } as CSSProperties)
+                : undefined
+              return (
+                <div className="atlas-guide-grid-row" key={row.label}>
+                  <span className="atlas-guide-component">{row.label}</span>
+                  <span
+                    className={`atlas-guide-value ${recessed ? 'recessed' : ''} ${colored ? 'colored' : ''}`}
+                    style={firstStyle}
+                  >{row.first}</span>
+                  <span
+                    className={`atlas-guide-value ${recessed ? 'recessed' : ''} ${colored ? 'colored' : ''} ${row.changed ? 'changed' : ''}`}
+                    style={secondStyle}
+                  >{row.second}</span>
+                </div>
+              )
+            })}
           </div>
         </figure>
 
@@ -448,6 +502,7 @@ export function AtlasPage() {
           <Matrix
             papers={visiblePapers} protocols={visibleProtocols} cells={cells}
             visibleCountByPaper={visibleCountByPaper} onHover={setHover} onSelect={setSelection}
+            bandOrder={bandOrder}
             emptyTitle={selectedInterventions.size === 0 || selectedDatasetIds.size === 0 || effectiveTargetContexts.size === 0
               ? 'No evaluation scope selected'
               : undefined}

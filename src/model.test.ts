@@ -3,11 +3,11 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   availableInterventionKeys, bandValueDescription, bandValueExpandedLabel, bandValueLabel, buildCells,
-  DEFAULT_REPORTING_TIER, eligibleDatasets, eligibleDatasetsForInterventions,
-  hasProtocolDisplayLabel, MATRIX_BAND_ORDER,
-  matrixPaperLabel, MIN_DATASET_PAPERS, protocolValueLabel, sortPapers, sortWideProtocols,
-  interventionLabel, targetContextDataLabel, tierMatches,
-  visibleIdentity, wideProtocol, wideProtocolTitle,
+  compareBandValues, DEFAULT_REPORTING_TIER, displayToken, eligibleDatasets,
+  eligibleDatasetsForInterventions, formatCoverageNote, hasProtocolDisplayLabel, itemTypeLabel,
+  MATRIX_BAND_ORDER, matrixPaperLabel, MIN_DATASET_PAPERS, protocolValueLabel, sortPapers,
+  sortWideProtocols, interventionLabel, targetContextDataLabel, tierMatches,
+  visibleIdentity, visiblePublicationRole, wideProtocol, wideProtocolTitle,
 } from './model'
 import type { Dataset, Paper, Protocol, ProtocolContext, WideProtocol } from './types'
 
@@ -270,6 +270,39 @@ describe('wide protocol model', () => {
     expect([...cells.values()][0].protocolIds).toEqual(['protocol-1', 'protocol-2'])
   })
 
+  it('groups unspecified target-gene policy with ordinary in the visible matrix while preserving other policies', () => {
+    const ordinary = protocol({
+      protocol_id: 'protocol-ordinary',
+      target_gene_policy: 'ordinary',
+      matrix_column: 'PBULK__GEX__control-centered__DEG-1-50__target-ordinary__uniform__pearson',
+    })
+    const unspecified = protocol({
+      protocol_id: 'protocol-unspecified',
+      target_gene_policy: 'unspecified',
+      matrix_column: 'PBULK__GEX__control-centered__DEG-1-50__target-unspecified__uniform__pearson',
+    })
+    const excluded = protocol({
+      protocol_id: 'protocol-excluded',
+      target_gene_policy: 'exclude_own_target',
+      matrix_column: 'PBULK__GEX__control-centered__DEG-1-50__target-exclude_own_target__uniform__pearson',
+    })
+
+    expect(wideProtocol(unspecified).targetPolicy).toBe('ordinary')
+    expect(visibleIdentity(unspecified)).toBe(visibleIdentity(ordinary))
+    expect(wideProtocol(excluded).targetPolicy).toBe('exclude_own_target')
+    expect(visibleIdentity(excluded)).not.toBe(visibleIdentity(ordinary))
+
+    const cells = buildCells(
+      [
+        context({ protocol_context_id: 'ctx-1', protocol_id: 'protocol-ordinary' }),
+        context({ protocol_context_id: 'ctx-2', protocol_id: 'protocol-unspecified' }),
+      ],
+      new Map([ordinary, unspecified].map((item) => [item.protocol_id, item])),
+    )
+    expect(cells.size).toBe(1)
+    expect([...cells.values()][0].protocolIds).toEqual(['protocol-ordinary', 'protocol-unspecified'])
+  })
+
   it('orders matrix columns by representation before metric identity', () => {
     const base: WideProtocol = {
       id: '', population: 'PBULK', space: 'GEX', referencePopulation: 'Control',
@@ -287,6 +320,62 @@ describe('wide protocol model', () => {
     expect(sortWideProtocols(protocols).map((item) => item.id)).toEqual([
       'representation-sorts-first', 'space-breaks-tie', 'de-follows-pbulk',
       'metric-would-sort-first', 'composition-follows-sc',
+    ])
+  })
+
+  it('orders feature space, feature set, feature number, and target-gene policy semantically', () => {
+    const base: WideProtocol = {
+      id: '', population: 'PBULK', space: 'GEX', referencePopulation: 'Control',
+      featureSet: 'DEG', size: '1-50', targetPolicy: 'ordinary', weighting: 'uniform',
+      metricFamily: 'Expression centroid', metric: 'pearson', deObject: 'N/A',
+      crossPerturbation: 'Per condition', prevalence: 1,
+    }
+
+    expect(sortWideProtocols([
+      { ...base, id: 'nr', space: 'NR' },
+      { ...base, id: 'bio', space: 'BIO' },
+      { ...base, id: 'gex', space: 'GEX' },
+      { ...base, id: 'pca', space: 'PCA' },
+      { ...base, id: 'nle', space: 'NLE' },
+    ]).map((item) => item.id)).toEqual(['gex', 'pca', 'nle', 'bio', 'nr'])
+
+    expect(sortWideProtocols([
+      { ...base, id: 'gt1000', size: '>1000' },
+      { ...base, id: '51-250', size: '51-250' },
+      { ...base, id: 'na', size: 'N/A' },
+      { ...base, id: '251-1000', size: '251-1000' },
+      { ...base, id: '1-50', size: '1-50' },
+    ]).map((item) => item.id)).toEqual(['na', '1-50', '51-250', '251-1000', 'gt1000'])
+
+    expect(sortWideProtocols([
+      { ...base, id: 'excl', targetPolicy: 'exclude_own_target' },
+      { ...base, id: 'force', targetPolicy: 'force_include_target' },
+      { ...base, id: 'ord', targetPolicy: 'ordinary' },
+    ]).map((item) => item.id)).toEqual(['ord', 'excl', 'force'])
+
+    expect(sortWideProtocols([
+      { ...base, id: 'ctrl', referencePopulation: 'Control' },
+      { ...base, id: 'none', referencePopulation: 'None' },
+      { ...base, id: 'train', referencePopulation: 'Training Perturbations' },
+    ]).map((item) => item.id)).toEqual(['none', 'ctrl', 'train'])
+  })
+
+  it('groups columns by Representation then Metric (most prevalent first) in metric-grouped mode', () => {
+    const base: WideProtocol = {
+      id: '', population: 'PBULK', space: 'GEX', referencePopulation: 'Control',
+      featureSet: 'DEG', size: '1-50', targetPolicy: 'ordinary', weighting: 'uniform',
+      metricFamily: 'Expression centroid', metric: 'pearson', deObject: 'N/A',
+      crossPerturbation: 'Per condition', prevalence: 1,
+    }
+    const sorted = sortWideProtocols([
+      { ...base, id: 'rare-cosine', metric: 'cosine', featureSet: 'All', prevalence: 1 },
+      { ...base, id: 'pearson-deg', metric: 'pearson', featureSet: 'DEG', prevalence: 5 },
+      { ...base, id: 'pearson-all', metric: 'pearson', featureSet: 'All', prevalence: 4 },
+      { ...base, id: 'sc-pearson', population: 'SC', metric: 'pearson', prevalence: 10 },
+    ], 'metric-grouped')
+
+    expect(sorted.map((item) => item.id)).toEqual([
+      'pearson-all', 'pearson-deg', 'rare-cosine', 'sc-pearson',
     ])
   })
 
@@ -405,5 +494,32 @@ describe('exported public snapshot', () => {
   it('contains no local filesystem provenance', () => {
     const serialized = JSON.stringify({ papers, protocols, contexts })
     expect(serialized).not.toMatch(/\/Users\/|file:\/\/|\\\\Users\\\\/)
+  })
+
+  it('formats snake_case canonical metrics, statistical methods, item types, and coverage notes cleanly', () => {
+    expect(displayToken('adjusted_rand_index')).toBe('Adjusted Rand index')
+    expect(displayToken('frechet_distance')).toBe('Fréchet distance')
+    expect(displayToken('importance_weighted_elbo')).toBe('Importance weighted ELBO')
+    expect(displayToken('earth_movers_distance')).toBe("Earth mover's distance")
+    expect(displayToken('cosine_similarity_matrix_frobenius')).toBe('Cosine similarity matrix Frobenius')
+    expect(displayToken('deseq2')).toBe('DESeq2')
+    expect(displayToken('mann_whitney_u')).toBe('Mann–Whitney U')
+    expect(displayToken('wilcoxon_rank_sum')).toBe('Wilcoxon rank-sum')
+    expect(displayToken('benjamini_hochberg')).toBe('Benjamini–Hochberg')
+    expect(displayToken('adjusted_p_value')).toBe('Adjusted p-value')
+    expect(displayToken('t_test')).toBe('t-test')
+    expect(displayToken('z_score_features')).toBe('Z-score features')
+
+    expect(itemTypeLabel('journalArticle')).toBe('Journal article')
+    expect(itemTypeLabel('conferencePaper')).toBe('Conference paper')
+    expect(formatCoverageNote('complete_reported_eight_metric_Cell_Eval_panel')).toBe(
+      'Complete reported eight metric Cell Eval panel',
+    )
+    expect(interventionLabel('chemical:1+genetic:1')).toBe('1 compound + 1 gene')
+    expect(bandValueDescription('size', '51-250')).toContain('51–250 range')
+    expect(bandValueDescription('size', 'truth-set-sized')).not.toContain('truth-set-sized range')
+    expect(bandValueDescription('size', 'variable')).not.toContain('variable range')
+    expect(compareBandValues('metric', 'squared-error', 'pearson')).toBeLessThan(0)
+    expect(visiblePublicationRole('model_release')).toBe('model_paper')
   })
 })

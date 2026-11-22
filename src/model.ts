@@ -6,6 +6,8 @@ import type {
 export const MIN_DATASET_PAPERS = 10
 export const DEFAULT_REPORTING_TIER: ReportingTier = 'main_and_supplementary'
 
+export type VisiblePublicationRole = Exclude<PublicationRole, 'model_release'>
+
 export const ROLE_LABELS: Record<PublicationRole, string> = {
   benchmark_paper: 'Benchmark Papers',
   model_paper: 'Model Papers',
@@ -15,22 +17,53 @@ export const ROLE_LABELS: Record<PublicationRole, string> = {
 export const ROLE_ORDER: PublicationRole[] = [
   'benchmark_paper', 'model_paper', 'model_release', 'competition',
 ]
+export const VISIBLE_ROLE_ORDER: VisiblePublicationRole[] = [
+  'benchmark_paper', 'model_paper', 'competition',
+]
+
+export function visiblePublicationRole(role: PublicationRole): VisiblePublicationRole {
+  return role === 'model_release' ? 'model_paper' : role
+}
 export const METRIC_FAMILY_ORDER = [
   'Expression centroid', 'Marginal distribution', 'Joint distribution',
   'Differential expression', 'Cell composition', 'Other',
 ]
+export const TARGET_CONTEXT_ORDER = [
+  'no_target_context_data', 'controls_only', 'perturbation_responses_available',
+] as const
 export const REPRESENTATION_BAND_ORDER = [
   'population', 'space', 'referencePopulation', 'featureSet', 'size', 'targetPolicy', 'weighting',
 ] as const satisfies ReadonlyArray<keyof WideProtocol>
 export const POPULATION_REPRESENTATION_ORDER = [
   'PBULK', 'DE', 'SC', 'COMP', 'MASS', 'VAR',
 ] as const
+export const BAND_VALUE_ORDER: Partial<Record<keyof WideProtocol, readonly string[]>> = {
+  population: POPULATION_REPRESENTATION_ORDER,
+  space: ['GEX', 'PCA', 'NLE', 'BIO', 'OTHER', 'NR'],
+  referencePopulation: ['None', 'Control', 'Training Perturbations', 'Component Perturbations', 'Other'],
+  featureSet: ['All', 'HVG', 'HEG', 'DEG', 'Curated', 'Other'],
+  size: ['N/A', '1-50', '51-250', '251-1000', '>1000', 'truth-set-sized', 'variable'],
+  targetPolicy: ['ordinary', 'exclude_own_target', 'exclude_all_panel_targets', 'force_include_target', 'not_applicable'],
+  weighting: ['uniform', 'weighted'],
+  deObject: ['N/A', 'DEG set', 'DEG direction', 'DE ranking', 'DE score', 'Pending evidence review'],
+}
 export const METRIC_BAND_ORDER = [
   'deObject', 'metric',
 ] as const satisfies ReadonlyArray<keyof WideProtocol>
 export const MATRIX_BAND_ORDER = [
   ...REPRESENTATION_BAND_ORDER, ...METRIC_BAND_ORDER,
 ] as const
+export type MatrixBandKey = (typeof MATRIX_BAND_ORDER)[number]
+export const METRIC_GROUPED_BAND_ORDER: readonly MatrixBandKey[] = [
+  'population', 'metric', 'space', 'referencePopulation', 'featureSet',
+  'size', 'targetPolicy', 'weighting', 'deObject',
+]
+export type ColumnGrouping = 'metric-grouped' | 'representation-first'
+export const DEFAULT_COLUMN_GROUPING: ColumnGrouping = 'representation-first'
+
+export function bandOrderForGrouping(grouping: ColumnGrouping): readonly MatrixBandKey[] {
+  return grouping === 'metric-grouped' ? METRIC_GROUPED_BAND_ORDER : MATRIX_BAND_ORDER
+}
 
 export function splitIds(value: string): string[] {
   return value ? value.split(';').map((item) => item.trim()).filter(Boolean) : []
@@ -40,19 +73,46 @@ export function formatToken(value = ''): string {
   return value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
+const ITEM_TYPE_LABELS: Record<string, string> = {
+  journalArticle: 'Journal article',
+  conferencePaper: 'Conference paper',
+  preprint: 'Preprint',
+  webpage: 'Webpage',
+}
+
+export function itemTypeLabel(value = ''): string {
+  if (!value) return 'Not recorded'
+  if (ITEM_TYPE_LABELS[value]) return ITEM_TYPE_LABELS[value]
+  const spaced = value
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replaceAll('_', ' ')
+    .trim()
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase()
+}
+
+export function formatCoverageNote(value = ''): string {
+  const spaced = value.replaceAll('_', ' ').replace(/\s+/g, ' ').trim()
+  if (!spaced) return ''
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
+}
+
 const DISPLAY_TOKENS: Record<string, string> = {
-  auc: 'AUC', auprc: 'AUPRC', auroc: 'AUROC', bio: 'BIO', de: 'DE', deg: 'DEG',
-  f1: 'F1', fdr: 'FDR', fm: 'FM', gaussian: 'Gaussian', gex: 'GEX', gsea: 'GSEA',
-  heg: 'HEG', hvg: 'HVG', k: 'K', kl: 'KL', l1: 'L1', l2: 'L2', mae: 'MAE',
-  mmd: 'MMD', mse: 'MSE', n: 'N', nle: 'NLE', nll: 'NLL', pbulk: 'PBULK',
-  pca: 'PCA', pearson: 'Pearson', pr: 'PR', r2: 'R²', rbf: 'RBF', rbo: 'RBO',
-  rmse: 'RMSE', sc: 'SC', sinkhorn: 'Sinkhorn', spearman: 'Spearman',
-  top1: 'Top-1', top5: 'Top-5', top10: 'Top-10', topk: 'Top-K', var: 'VAR',
-  wasserstein: 'Wasserstein',
+  auc: 'AUC', auprc: 'AUPRC', auroc: 'AUROC', benjamini: 'Benjamini', bio: 'BIO',
+  de: 'DE', deg: 'DEG', deseq2: 'DESeq2', elbo: 'ELBO', euclidean: 'Euclidean',
+  f1: 'F1', fdr: 'FDR', fm: 'FM', frechet: 'Fréchet', frobenius: 'Frobenius',
+  gaussian: 'Gaussian', gex: 'GEX', gsea: 'GSEA', heg: 'HEG', hochberg: 'Hochberg',
+  hvg: 'HVG', k: 'K', kl: 'KL', l1: 'L1', l2: 'L2', mae: 'MAE', mann: 'Mann',
+  manhattan: 'Manhattan', mmd: 'MMD', mse: 'MSE', n: 'N', nle: 'NLE', nll: 'NLL',
+  pbulk: 'PBULK', pca: 'PCA', pearson: 'Pearson', pr: 'PR', r2: 'R²', rand: 'Rand',
+  rbf: 'RBF', rbo: 'RBO', rmse: 'RMSE', sc: 'SC', sinkhorn: 'Sinkhorn',
+  spearman: 'Spearman', top1: 'Top-1', top5: 'Top-5', top10: 'Top-10',
+  topk: 'Top-K', var: 'VAR', wasserstein: 'Wasserstein', whitney: 'Whitney',
 }
 
 const DISPLAY_LABELS: Record<string, string> = {
+  'adjusted-p-value': 'Adjusted p-value',
   'adjusted-rand-index': 'Adjusted Rand index',
+  'benjamini-hochberg': 'Benjamini–Hochberg',
   biased_multibandwidth_rbf_mmd_squared: 'Biased multi-bandwidth RBF MMD²',
   biased_singlebandwidth_rbf_mmd: 'Biased single-bandwidth RBF MMD',
   'classifier-two-sample-error': 'Classifier two-sample error',
@@ -65,18 +125,24 @@ const DISPLAY_LABELS: Record<string, string> = {
   'deg-set-overlap': 'DEG-set overlap',
   'deg-set-precision': 'DEG-set precision',
   'direction-reach-at-90-percent-purity': 'Direction reach at 90% purity',
+  'earth-movers-distance': "Earth mover's distance",
   'entropy-regularized-wasserstein': 'Entropy-regularized Wasserstein',
+  'exact-wasserstein-2': 'Exact Wasserstein-2',
   'frechet-distance': 'Fréchet distance',
   'log-likelihood': 'Importance-weighted ELBO',
+  'mann-whitney-u': 'Mann–Whitney U',
   'marginal-nll': 'Per-gene marginal NLL',
+  'mean-marginal-wasserstein-1': 'Mean marginal Wasserstein-1',
   mean_marginal_biased_singlebandwidth_rbf_mmd_squared: 'Mean marginal biased single-bandwidth RBF MMD²',
   'mean-rowwise-rmse': 'Mean row-wise RMSE',
   'mmd-rbf': 'MMD (Gaussian/RBF)',
   'normalized-frobenius-error': 'Normalized Frobenius error',
   normalized_frobenius_error: 'Normalized Frobenius error',
   'neighborhood-agreement-rbo': 'Neighborhood agreement (RBO)',
+  'p-value': 'p-value',
   'pr-auc-trapezoidal': 'PR-AUC (trapezoidal)',
   pr_auc_trapezoidal: 'PR-AUC (trapezoidal)',
+  'r2-clipped-at-zero': 'R² (clipped at 0)',
   'recall-at-fdr': 'Recall at empirical FDR',
   'recall-at-k': 'Recall@K',
   'relative-error-within-5-percent': 'Within 5% relative error',
@@ -95,6 +161,7 @@ const DISPLAY_LABELS: Record<string, string> = {
   'squared-error': 'MSE',
   sum_marginal_wasserstein_1: 'Sum marginal Wasserstein-1',
   'symmetric-gaussian-kl': 'Symmetric Gaussian KL',
+  't-test': 't-test',
   't-test-distance': 't-test distance',
   'three-class-down-f1': 'Three-class F1: down',
   'three-class-down-precision': 'Three-class precision: down',
@@ -126,7 +193,16 @@ const DISPLAY_LABELS: Record<string, string> = {
   'wasserstein-2': 'Wasserstein-2',
   wasserstein_2: 'Wasserstein-2',
   'weighted-program-proportion-L1': 'Weighted program-proportion L1',
+  'wilcoxon-rank-sum': 'Wilcoxon rank-sum',
+  'z-score-features': 'Z-score features',
 }
+
+const NORMALIZED_DISPLAY_LABELS = new Map(
+  Object.entries(DISPLAY_LABELS).map(([key, labelValue]) => [
+    key.toLowerCase().replaceAll('_', '-'),
+    labelValue,
+  ]),
+)
 
 const METRIC_DESCRIPTIONS: Record<string, string> = {
   auprc: 'Area under the precision–recall curve. Groups average precision (step-function area), trapezoidal PR-AUC, and unpinned AUPRC under one heading; open a filled cell for the exact estimator and evidence.',
@@ -145,7 +221,8 @@ const METRIC_DESCRIPTIONS: Record<string, string> = {
 }
 
 export function displayToken(value = ''): string {
-  if (DISPLAY_LABELS[value]) return DISPLAY_LABELS[value]
+  const direct = DISPLAY_LABELS[value] ?? NORMALIZED_DISPLAY_LABELS.get(value.toLowerCase().replaceAll('_', '-'))
+  if (direct) return direct
   return value
     .replaceAll('_', ' ')
     .replaceAll('-', ' ')
@@ -387,12 +464,21 @@ export function bandValueDescription(field: keyof WideProtocol, value: string): 
   if (field === 'crossPerturbation') return value === 'Per condition'
     ? 'Scores each perturbation condition independently before any reporting aggregation.'
     : `${bandValueLabel(field, value)} jointly relates responses from multiple perturbations.`
-  if (field === 'size') return value === 'N/A'
-    ? 'No top-K feature count defines this display bin.'
-    : `Groups evaluations whose selected feature count falls in the ${value} range. Open a filled cell for the exact count and selection rule.`
+  if (field === 'size') {
+    if (value === 'N/A') return 'No top-K feature count defines this display bin.'
+    if (value === 'truth-set-sized') {
+      return 'Uses the observed truth-set size (number of observed differentially expressed genes) as the comparison feature count. Open a filled cell for the exact selection rule.'
+    }
+    if (value === 'variable') {
+      return 'Uses a variable feature count across perturbations or datasets. Open a filled cell for the exact count and selection rule.'
+    }
+    return `Groups evaluations whose selected feature count falls in the ${bandValueLabel(field, value)} range. Open a filled cell for the exact count and selection rule.`
+  }
   if (field === 'referencePopulation') return `Uses ${bandValueExpandedLabel(field, value).toLowerCase()} as the response reference population.`
   if (field === 'featureSet') return `Evaluates the ${bandValueExpandedLabel(field, value)} feature-set family. Open a filled cell for the exact selection rule.`
-  if (field === 'targetPolicy') return `Uses the ${bandValueExpandedLabel(field, value).toLowerCase()} target-gene policy. Open a filled cell for scope, ordering, and evidence.`
+  if (field === 'targetPolicy') return value === 'ordinary'
+    ? 'Target genes enter the comparison feature panel ordinarily without special exclusion or forced inclusion; protocols with unspecified target-gene handling are grouped here in the matrix. Open a filled cell for paper-level evidence.'
+    : `Uses the ${bandValueExpandedLabel(field, value).toLowerCase()} target-gene policy. Open a filled cell for scope, ordering, and evidence.`
   if (field === 'space') return `Compares responses in ${bandValueExpandedLabel(field, value)}.`
   if (field === 'weighting') return value === 'uniform'
     ? 'Every evaluated feature contributes equally.'
@@ -418,7 +504,14 @@ export function interventionLabel(key: string): string {
     return [kind, Number(count)]
   }))
   const entries = Object.entries(components)
-  if (entries.length > 1) return entries.map(([kind, count]) => `${count} ${kind}`).join(' + ')
+  if (entries.length > 1) {
+    return entries.map(([kind, count]) => {
+      if (kind === 'chemical') return `${count} ${count === 1 ? 'compound' : 'compounds'}`
+      if (kind === 'genetic') return `${count} ${count === 1 ? 'gene' : 'genes'}`
+      if (kind === 'biological') return `${count} biological`
+      return `${count} ${kind}`
+    }).join(' + ')
+  }
   const [kind, count] = entries[0] ?? ['intervention', 1]
   if (kind === 'genetic') return count === 1 ? 'Single-gene perturbation' : count === 2 ? 'Two-gene perturbation' : `${count}-gene perturbation`
   if (kind === 'chemical') return count === 1 ? 'Single compound' : count === 2 ? 'Two-compound combination' : `${count}-compound combination`
@@ -527,8 +620,12 @@ export function tierMatches(value: string, tier: ReportingTier): boolean {
   return true
 }
 
+function visibleTargetPolicy(value: string): string {
+  return !value || value === 'unspecified' ? 'ordinary' : value
+}
+
 export function visibleIdentity(protocol: Protocol): string {
-  return protocol.matrix_column
+  return protocol.matrix_column.replace(/(^|__)target-unspecified(?=__|$)/, '$1target-ordinary')
 }
 
 function visibleFeatureSet(value: string): string {
@@ -570,10 +667,12 @@ export function wideProtocol(protocol: Protocol): WideProtocol {
     population: protocol.population,
     referencePopulation: formatToken(protocol.reference_population || 'none'),
     featureSet,
-    targetPolicy: protocol.target_gene_policy,
+    targetPolicy: visibleTargetPolicy(protocol.target_gene_policy),
     size: featureSet === 'All' ? 'N/A' : (protocol.feature_k_bin || 'N/A'),
     space: protocol.space === 'FM' ? 'NLE' : protocol.space,
-    weighting: protocol.weighting === 'uniform' ? 'uniform' : 'weighted',
+    weighting: !protocol.weighting || protocol.weighting === 'uniform' || protocol.weighting === 'unspecified'
+      ? 'uniform'
+      : 'weighted',
     deObject: deObject(protocol),
     crossPerturbation: protocol.cross_perturbation_group
       ? formatToken(protocol.cross_perturbation_group)
@@ -632,9 +731,10 @@ export function buildCells(
 }
 
 export function sortPapers(papers: Paper[]): Paper[] {
-  const roleIndex = new Map(ROLE_ORDER.map((role, index) => [role, index]))
+  const roleIndex = new Map(VISIBLE_ROLE_ORDER.map((role, index) => [role, index]))
   return [...papers].sort((left, right) => {
-    const role = (roleIndex.get(left.publication_role) ?? 99) - (roleIndex.get(right.publication_role) ?? 99)
+    const role = (roleIndex.get(visiblePublicationRole(left.publication_role)) ?? 99)
+      - (roleIndex.get(visiblePublicationRole(right.publication_role)) ?? 99)
     if (role) return role
     const date = left.sort_date.localeCompare(right.sort_date)
     if (date) return date
@@ -642,24 +742,51 @@ export function sortPapers(papers: Paper[]): Paper[] {
   })
 }
 
-export function sortWideProtocols(protocols: WideProtocol[]): WideProtocol[] {
+export function compareBandValues(field: keyof WideProtocol, left: string, right: string): number {
+  if (field === 'metric') {
+    return bandValueExpandedLabel('metric', left).localeCompare(bandValueExpandedLabel('metric', right))
+      || left.localeCompare(right)
+  }
+  const order = BAND_VALUE_ORDER[field]
+  if (order) {
+    const leftIndex = order.indexOf(left)
+    const rightIndex = order.indexOf(right)
+    const leftRank = leftIndex === -1 ? order.length : leftIndex
+    const rightRank = rightIndex === -1 ? order.length : rightIndex
+    if (leftRank !== rightRank) return leftRank - rightRank
+  }
+  return left.localeCompare(right)
+}
+
+export function sortWideProtocols(
+  protocols: WideProtocol[],
+  grouping: ColumnGrouping = 'representation-first',
+): WideProtocol[] {
   const groupIndex = new Map(METRIC_FAMILY_ORDER.map((group, index) => [group, index]))
-  const populationIndex = new Map<string, number>(
-    POPULATION_REPRESENTATION_ORDER.map((value, index) => [value, index]),
-  )
-  return [...protocols].sort((left, right) => {
-    const population = (populationIndex.get(left.population) ?? 99)
-      - (populationIndex.get(right.population) ?? 99)
-    if (population) return population
-    if (left.population !== right.population) return left.population.localeCompare(right.population)
-    for (const field of REPRESENTATION_BAND_ORDER.slice(1)) {
-      const comparison = left[field].localeCompare(right[field])
-      if (comparison) return comparison
+  const order = bandOrderForGrouping(grouping)
+  const metricPopularity = new Map<string, number>()
+  if (grouping === 'metric-grouped') {
+    for (const protocol of protocols) {
+      const key = `${protocol.population}\u0000${protocol.metricFamily}\u0000${protocol.metric}`
+      metricPopularity.set(key, (metricPopularity.get(key) ?? 0) + Math.max(1, protocol.prevalence))
     }
-    const group = (groupIndex.get(left.metricFamily) ?? 99) - (groupIndex.get(right.metricFamily) ?? 99)
-    if (group) return group
-    for (const field of METRIC_BAND_ORDER) {
-      const comparison = left[field].localeCompare(right[field])
+  }
+  return [...protocols].sort((left, right) => {
+    for (const field of order) {
+      if (field === 'metric') {
+        const group = (groupIndex.get(left.metricFamily) ?? 99) - (groupIndex.get(right.metricFamily) ?? 99)
+        if (group) return group
+        if (grouping === 'metric-grouped') {
+          const leftKey = `${left.population}\u0000${left.metricFamily}\u0000${left.metric}`
+          const rightKey = `${right.population}\u0000${right.metricFamily}\u0000${right.metric}`
+          const popDiff = (metricPopularity.get(rightKey) ?? 0) - (metricPopularity.get(leftKey) ?? 0)
+          if (popDiff) return popDiff
+        }
+      } else if (field === 'deObject' && grouping === 'representation-first') {
+        const group = (groupIndex.get(left.metricFamily) ?? 99) - (groupIndex.get(right.metricFamily) ?? 99)
+        if (group) return group
+      }
+      const comparison = compareBandValues(field, String(left[field]), String(right[field]))
       if (comparison) return comparison
     }
     if (left.prevalence !== right.prevalence) return right.prevalence - left.prevalence

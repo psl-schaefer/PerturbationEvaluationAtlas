@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { COLORS } from './palette'
+import { TAXONOMY_COLORS } from './palette'
 import './EvaluationTaxonomy.css'
 
 interface TaxonomyLink {
@@ -13,8 +13,8 @@ interface EvaluatedObject {
   metrics: TaxonomyLink[]
 }
 
-const representationColor = COLORS.population.PBULK
-const metricColor = COLORS.metricGroup['Expression centroid']
+const representationColor = TAXONOMY_COLORS.representation
+const metricColor = TAXONOMY_COLORS.metric
 
 const featureChoices: TaxonomyLink[] = [
   { label: 'Normalization', href: '#/framework/normalization' },
@@ -79,11 +79,11 @@ function InputStage() {
   return (
     <section className="evaluation-taxonomy-stage evaluation-taxonomy-input" aria-labelledby="taxonomy-input-heading">
       <StageHeading eyebrow="Within one condition" id="taxonomy-input-heading">Observed and predicted responses</StageHeading>
-      <div className="evaluation-taxonomy-input-node" style={colorStyle(COLORS.population.SC)}>
+      <div className="evaluation-taxonomy-input-node" style={colorStyle(TAXONOMY_COLORS.representationInput)}>
         <strong>Observed response</strong>
         <span>Experimental single-cell perturbation data.</span>
       </div>
-      <div className="evaluation-taxonomy-input-node" style={colorStyle(COLORS.population.SC)}>
+      <div className="evaluation-taxonomy-input-node" style={colorStyle(TAXONOMY_COLORS.representationInput)}>
         <strong>Predicted response</strong>
         <span>A model prediction in any supported form.</span>
       </div>
@@ -139,12 +139,12 @@ function MetricStage() {
 function DownstreamStages() {
   return (
     <div className="evaluation-taxonomy-downstream">
-      <section style={colorStyle(COLORS.crossPerturbation['Relational Structure'])}>
+      <section style={colorStyle(TAXONOMY_COLORS.crossPerturbation)}>
         <p>Across perturbations</p>
         <h2><a href="#/framework/cross-perturbation">Cross-perturbation evaluation</a></h2>
         <div><a href="#/framework/retrieval-based-evaluation">Retrieval-based</a><a href="#/framework/effect-size-evaluation">Effect-size</a></div>
       </section>
-      <section style={colorStyle(COLORS.featureSet.Curated)}>
+      <section style={colorStyle(TAXONOMY_COLORS.reporting)}>
         <p>From scores to results</p>
         <h2><a href="#/framework/reporting">Score transformation & reporting</a></h2>
         <div><a href="#/framework/baseline-normalization">Baseline normalization</a><a href="#/framework/aggregation-reporting">Aggregation & stratification</a></div>

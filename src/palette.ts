@@ -1,52 +1,120 @@
+// Small, cohesive 5-hue translucent palette designed to stay calm in both light
+// and dark themes so the matrix cells remain the visual focal point.
+const BLUE = '#5B8DB8'
+const TEAL = '#4F9A88'
+const AMBER = '#C68B4B'
+const CORAL = '#C56B6B'
+const CORAL_STRONG = '#D45A5A'
+const PLUM = '#8B74A8'
+const NEUTRAL = '#7C8E9B'
+
 export const COLORS: Record<string, Record<string, string>> = {
   metricGroup: {
-    'Expression centroid': '#0072B2', 'Marginal distribution': '#CC79A7',
-    'Joint distribution': '#9C4F96', 'Differential expression': '#D55E00',
-    'Cell composition': '#009E73', Other: '#8C8C8C',
-    correlation: '#0072B2', error: '#E69F00',
-    'direction/classification': '#009E73', 'DE retrieval': '#D55E00',
-    distribution: '#CC79A7', 'identity retrieval': '#56B4E9',
-    'cross-perturbation': '#6F4E7C', other: '#8C8C8C',
+    'Expression centroid': BLUE,
+    'Marginal distribution': PLUM,
+    'Joint distribution': CORAL,
+    'Differential expression': AMBER,
+    'Cell composition': TEAL,
+    Other: NEUTRAL,
+    correlation: BLUE,
+    error: AMBER,
+    'direction/classification': TEAL,
+    'DE retrieval': CORAL,
+    distribution: PLUM,
+    'identity retrieval': BLUE,
+    'cross-perturbation': PLUM,
+    other: NEUTRAL,
   },
   population: {
-    PBULK: '#6A51A3', DE: '#9E9AC8', SC: '#3F007D',
-    COMP: '#807DBA', VAR: '#B3A2D2', other: '#BDBDBD',
+    PBULK: BLUE,
+    DE: AMBER,
+    SC: TEAL,
+    COMP: PLUM,
+    VAR: CORAL,
+    other: NEUTRAL,
   },
   referencePopulation: {
-    none: '#B3CDE3', controls: '#01665E', perturbations: '#5AB4AC', other: '#BDBDBD',
+    none: NEUTRAL,
+    None: NEUTRAL,
+    controls: BLUE,
+    Control: BLUE,
+    perturbations: TEAL,
+    'Training Perturbations': TEAL,
+    'Component Perturbations': PLUM,
+    other: NEUTRAL,
+    Other: NEUTRAL,
   },
   featureSet: {
-    All: '#C2E699', DEG: '#E6550D', HVG: '#FDAE6B', HEG: '#FDD0A2',
-    Curated: '#8C6D31', Other: '#BDBDBD',
+    All: TEAL,
+    DEG: AMBER,
+    HVG: BLUE,
+    HEG: PLUM,
+    Curated: CORAL,
+    Other: NEUTRAL,
   },
   deObject: {
-    'N/A': '#ECEFF1', 'DE score': '#FDD49E', 'DE ranking': '#FDBB84',
-    'DEG set': '#FC8D59', 'DEG direction': '#D7301F',
-    'Pending evidence review': '#BDBDBD',
+    'N/A': NEUTRAL,
+    'DE score': AMBER,
+    'DE ranking': TEAL,
+    'DEG set': BLUE,
+    'DEG direction': CORAL,
+    'Pending evidence review': NEUTRAL,
   },
   crossPerturbation: {
-    'Per condition': '#D9F0D3', 'Identity Matching': '#7B3294',
-    'Relational Structure': '#C2A5CF', 'Effect Size Agreement': '#A6DBA0',
-    'Hit Retrieval': '#5AAE61', 'Pooled Response': '#1B7837',
+    'Per condition': BLUE,
+    'Identity Matching': PLUM,
+    'Relational Structure': TEAL,
+    'Effect Size Agreement': AMBER,
+    'Hit Retrieval': CORAL,
+    'Pooled Response': NEUTRAL,
   },
   size: {
-    'N/A': '#ECEFF1', '1-50': '#D9D9D9', '51-250': '#BDBDBD',
-    '251-1000': '#969696', '>1000': '#636363', variable: '#7D7D7D',
-    'truth-set-sized': '#8A8A8A',
+    'N/A': NEUTRAL,
+    '1-50': '#8A9CA8',
+    '51-250': '#778B99',
+    '251-1000': '#647988',
+    '>1000': '#516777',
+    variable: '#6E8290',
+    'truth-set-sized': '#6E8290',
   },
   space: {
-    GEX: '#7A0177', PCA: '#C51B8A', NLE: '#E7298A', FM: '#F768A1',
-    BIO: '#FA9FB5', OTHER: '#FCC5C0',
+    GEX: BLUE,
+    PCA: PLUM,
+    NLE: CORAL,
+    FM: TEAL,
+    BIO: AMBER,
+    OTHER: NEUTRAL,
   },
-  weighting: { uniform: '#D2C4E8', weighted: '#252525' },
+  weighting: {
+    uniform: NEUTRAL,
+    weighted: AMBER,
+  },
   targetPolicy: {
-    ordinary: '#80B1D3', exclude_own_target: '#FB8072',
-    exclude_all_panel_targets: '#E31A1C', force_include_target: '#33A02C',
-    not_applicable: '#ECEFF1', unspecified: '#BDBDBD',
+    ordinary: BLUE,
+    exclude_own_target: CORAL,
+    exclude_all_panel_targets: CORAL_STRONG,
+    force_include_target: TEAL,
+    not_applicable: NEUTRAL,
+    unspecified: NEUTRAL,
   },
+}
+
+export const TAXONOMY_COLORS = {
+  representation: '#6A51A3',
+  representationInput: '#3F007D',
+  metric: '#0072B2',
+  crossPerturbation: '#C2A5CF',
+  reporting: '#8C6D31',
+} as const
+
+export type BandTone = 'normal' | 'recessed' | 'unspecified'
+
+export function bandValueTone(value: string): BandTone {
+  if (value === 'N/A' || value === 'not_applicable' || value === 'NR') return 'recessed'
+  if (value === 'unspecified' || value === 'Pending evidence review') return 'unspecified'
+  return 'normal'
 }
 
 export function colorFor(field: string, value: string): string {
-  return COLORS[field]?.[value] ?? '#9CA3AF'
+  return COLORS[field]?.[value] ?? NEUTRAL
 }
-

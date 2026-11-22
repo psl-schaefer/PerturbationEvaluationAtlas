@@ -34,7 +34,7 @@ export function ContributePage() {
       <header className="page-hero compact">
         <p className="page-kicker">Contribute</p>
         <h1>Help shape the Evaluation Atlas</h1>
-        <p>The Atlas is a living resource. We welcome additions, corrections, proposals, evidence, and discussion from everyone who develops, benchmarks, studies, or seeks to use virtual-cell models.</p>
+        <p>The Atlas is a living resource.</p>
       </header>
 
       <section className="contribution-routes" aria-labelledby="contribution-routes-heading">
@@ -62,7 +62,7 @@ export function ContributePage() {
         <div>
           <p className="page-kicker">Direct contact</p>
           <h2>Prefer to reach out directly?</h2>
-          <p>You can also send feedback, evidence, or ideas by email. During the private-repository preview, GitHub issue links may return a 404 unless you have repository access.</p>
+          <p>You can also send feedback, evidence, or ideas by email.</p>
         </div>
         <a href={`mailto:${site.contact}`}>{site.contact}</a>
       </section>

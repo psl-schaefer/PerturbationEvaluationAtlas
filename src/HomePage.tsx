@@ -22,8 +22,7 @@ export function HomePage() {
       {body ? <PageContainer className="home-body"><MarkdownContent markdown={body} showReferences={false} /></PageContainer> : null}
       <section className="home-snapshot" aria-label="Atlas snapshot">
         <div className="page-width">
-          <div><strong>{manifest?.counts.model_papers ?? '—'}</strong><span>model papers</span></div>
-          <div><strong>{manifest?.counts.model_releases ?? '—'}</strong><span>model releases</span></div>
+          <div><strong>{manifest ? manifest.counts.model_papers + manifest.counts.model_releases : '—'}</strong><span>model papers</span></div>
           <div><strong>{manifest?.counts.benchmark_papers ?? '—'}</strong><span>benchmark papers</span></div>
           <div><strong>{manifest?.counts.competitions ?? '—'}</strong><span>community challenges</span></div>
           <div><strong>{manifest?.counts.protocols.toLocaleString() ?? '—'}</strong><span>atomic protocols</span></div>

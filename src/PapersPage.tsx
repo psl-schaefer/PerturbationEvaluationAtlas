@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import {
   contextHasIntervention, formatToken, interventionCompositionKeys, interventionLabel,
-  ROLE_LABELS, taskKey, targetContextDataLabel,
+  ROLE_LABELS, TARGET_CONTEXT_ORDER, taskKey, targetContextDataLabel, visiblePublicationRole,
+  type VisiblePublicationRole,
 } from './model'
-import type { AtlasData, Paper, ProtocolContext, PublicationRole } from './types'
+import type { AtlasData, Paper, ProtocolContext } from './types'
 import { useAtlasData } from './useAtlasData'
 
 function paperContexts(data: AtlasData) {
@@ -33,7 +34,7 @@ function PaperCard({ paper, contexts, datasetNames }: { paper: Paper; contexts: 
 
 export function PapersPage() {
   const { data, error } = useAtlasData()
-  const [role, setRole] = useState<'all' | PublicationRole>('all')
+  const [role, setRole] = useState<'all' | VisiblePublicationRole>('all')
   const [dataset, setDataset] = useState('all')
   const [intervention, setIntervention] = useState('all')
   const [targetContextData, setTargetContextData] = useState('all')
@@ -47,7 +48,12 @@ export function PapersPage() {
       datasets: [...new Set(contexts.map((item) => item.dataset))].sort((a, b) => (datasetNames.get(a) ?? a).localeCompare(datasetNames.get(b) ?? b)),
       interventions: [...new Set(contexts.flatMap(interventionCompositionKeys))]
         .sort((a, b) => interventionLabel(a).localeCompare(interventionLabel(b))),
-      targetContextData: [...new Set(contexts.map((item) => item.target_context_data))].sort(),
+      targetContextData: [...new Set(contexts.map((item) => item.target_context_data))]
+        .sort((left, right) => {
+          const leftIndex = TARGET_CONTEXT_ORDER.indexOf(left as (typeof TARGET_CONTEXT_ORDER)[number])
+          const rightIndex = TARGET_CONTEXT_ORDER.indexOf(right as (typeof TARGET_CONTEXT_ORDER)[number])
+          return (leftIndex === -1 ? 99 : leftIndex) - (rightIndex === -1 ? 99 : rightIndex) || left.localeCompare(right)
+        }),
       years: [...new Set((data?.papers ?? []).map((item) => item.year).filter(Boolean) as number[])].sort((a, b) => b - a),
     }
   }, [data, datasetNames])
@@ -55,7 +61,7 @@ export function PapersPage() {
     const term = query.trim().toLowerCase()
     return (data?.papers ?? []).filter((paper) => {
       const contexts = contextsByPaper.get(paper.paper) ?? []
-      return (role === 'all' || paper.publication_role === role)
+      return (role === 'all' || visiblePublicationRole(paper.publication_role) === role)
         && (dataset === 'all' || contexts.some((item) => item.dataset === dataset))
         && (intervention === 'all' || contexts.some((item) => contextHasIntervention(item, intervention)))
         && (targetContextData === 'all' || contexts.some((item) => item.target_context_data === targetContextData))
@@ -70,7 +76,7 @@ export function PapersPage() {
       <header className="page-hero compact"><p className="page-kicker">Sources</p><h1>Browse the evaluation evidence</h1><p>Filter model papers, public model releases, independent benchmarks, and competitions by their curated evaluation contexts.</p></header>
       <section className="catalogue-filters" aria-label="Source filters">
         <label className="search-field wide"><span>Search sources</span><input type="search" placeholder="Title, author, or citekey…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-        <label><span>Publication role</span><select value={role} onChange={(event) => setRole(event.target.value as typeof role)}><option value="all">All roles</option><option value="model_paper">Model papers</option><option value="model_release">Model releases</option><option value="benchmark_paper">Independent benchmarks</option><option value="competition">Competitions</option></select></label>
+        <label><span>Publication role</span><select value={role} onChange={(event) => setRole(event.target.value as typeof role)}><option value="all">All roles</option><option value="model_paper">Model papers</option><option value="benchmark_paper">Benchmark papers</option><option value="competition">Competitions</option></select></label>
         <label><span>Dataset</span><select value={dataset} onChange={(event) => setDataset(event.target.value)}><option value="all">All datasets</option>{options.datasets.map((value) => <option key={value} value={value}>{datasetNames.get(value) ?? formatToken(value)}</option>)}</select></label>
         <label><span>Intervention</span><select value={intervention} onChange={(event) => setIntervention(event.target.value)}><option value="all">All interventions</option>{options.interventions.map((value) => <option key={value} value={value}>{interventionLabel(value)}</option>)}</select></label>
         <label><span>Target-context data</span><select value={targetContextData} onChange={(event) => setTargetContextData(event.target.value)}><option value="all">All settings</option>{options.targetContextData.map((value) => <option key={value} value={value}>{targetContextDataLabel(value)}</option>)}</select></label>

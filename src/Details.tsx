@@ -1,6 +1,6 @@
 import {
-  displayToken, formatToken, paperLabel, protocolValueLabel, ROLE_LABELS, splitIds,
-  wideProtocolTitle,
+  displayToken, formatToken, itemTypeLabel, paperLabel, protocolValueLabel, ROLE_LABELS,
+  splitIds, wideProtocolTitle,
 } from './model'
 import type { Evidence, MatrixCell, Paper, Protocol, ProtocolContext } from './types'
 import type { Hover } from './ui-types'
@@ -121,7 +121,7 @@ export function PaperDetails({ paper, visibleCount }: { paper: Paper; visibleCou
       <p className="authors">{paper.authors_display || 'Authorship not recorded'}</p>
       <dl className="metadata-list">
         <div><dt>Date</dt><dd>{paper.date || 'Not recorded'}</dd></div>
-        <div><dt>Venue</dt><dd>{paper.venue || formatToken(paper.item_type)}</dd></div>
+        <div><dt>Venue</dt><dd>{paper.venue || itemTypeLabel(paper.item_type)}</dd></div>
         <div><dt>Visible protocols</dt><dd>{visibleCount}</dd></div>
         {paper.citation_count !== null ? (
           <div><dt>Citations</dt><dd>{paper.citation_count} · {paper.citation_source}</dd></div>
