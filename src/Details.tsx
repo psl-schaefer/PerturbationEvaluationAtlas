@@ -140,8 +140,9 @@ export function CellDetails({
               <dl className="compact-list">
                 <div><dt>Canonical metric</dt><dd>{displayToken(protocol.metric_canonical)}</dd></div>
                 <div><dt>Representation</dt><dd>{protocolValueLabel('population', protocol.population)}</dd></div>
-                <div><dt>Centering</dt><dd>{protocolValueLabel('centering', protocol.centering)}</dd></div>
+                <div><dt>Centering</dt><dd>{protocol.centering && protocol.centering !== 'uncentered' ? 'Yes' : 'No'}</dd></div>
                 <div><dt>Reference population</dt><dd>{protocolValueLabel('referencePopulation', protocol.reference_population || 'none')}</dd></div>
+                {protocol.reference_details ? <div><dt>Reference details</dt><dd>{protocol.reference_details}</dd></div> : null}
                 <div><dt>Feature set</dt><dd>{protocolValueLabel('featureSet', protocol.feature_set)}{protocol.feature_k ? ` · ${protocol.feature_k}` : ''}</dd></div>
                 {protocol.feature_details ? <div><dt>Feature selection</dt><dd>{protocol.feature_details}</dd></div> : null}
                 <div><dt>Target-gene policy</dt><dd>{protocolValueLabel('targetPolicy', protocol.target_gene_policy)} · {protocol.target_policy_confidence}</dd></div>

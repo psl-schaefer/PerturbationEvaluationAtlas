@@ -171,6 +171,8 @@ describe('CellDetails evidence hierarchy', () => {
     expect(html).toContain('Reported metric')
     expect(html).toContain('rho_fwd (gene space)')
     expect(html).toContain('Pseudobulk (PBULK)')
+    expect(html).toContain('<dt>Centering</dt><dd>Yes</dd>')
+    expect(html).toContain('<dt>Reference population</dt><dd>Control population</dd>')
     expect(html).toContain('Highly variable genes (HVGs)')
     expect(html).toContain('Gene expression (GEX)')
     expect(html).toContain('Cross-condition · Pooled response')
@@ -212,5 +214,24 @@ describe('CellDetails evidence hierarchy', () => {
     expect(html).not.toContain('{&quot;strategy&quot;')
     expect(html).not.toContain('total_count')
     expect(html).not.toContain('library-size-10000 + log1p')
+  })
+
+  it('shows Centering as No when uncentered while preserving the reference population and details', () => {
+    const protocolA = protocol('protocol-a', 'Wilcoxon overlap', '')
+    protocolA.population = 'DE'
+    protocolA.centering = 'uncentered'
+    protocolA.reference_population = 'control'
+    protocolA.reference_details = 'Non-targeting control cells'
+
+    const html = renderToStaticMarkup(<CellDetails
+      cell={{ ...cell, protocolIds: ['protocol-a'], contextIds: ['context-a'] }}
+      protocolsById={new Map([[protocolA.protocol_id, protocolA]])}
+      contextsById={new Map([['context-a', context('context-a', 'protocol-a')]])}
+      evidenceById={new Map()}
+    />)
+
+    expect(html).toContain('<dt>Centering</dt><dd>No</dd>')
+    expect(html).toContain('<dt>Reference population</dt><dd>Control population</dd>')
+    expect(html).toContain('<dt>Reference details</dt><dd>Non-targeting control cells</dd>')
   })
 })
