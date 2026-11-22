@@ -756,8 +756,8 @@ protocols:
       space: GEX
     pipeline_completeness: complete
     evidence: *id003
-    details: The released evaluator uses the curated relation as the observed class; the manuscript equations instead
-      reference observed Hedges' g direction.
+    details: The released evaluator uses the curated UP/DOWN/NS relation as the observed class; manuscript Eq. (S4)
+      instead compares predicted and observed Hedges' g signs.
   predicted_representation:
     input_state:
       population: SC
@@ -765,21 +765,23 @@ protocols:
       expression_scale: linear_normalized_expression
     steps:
     - operation: other
-      details: Compute small-sample-corrected Hedges' g from predicted perturbed cells versus matched observed control
-        cells using the pooled sample standard deviation.
+      details: Aggregate cells into sample-level or k=20 random cell-group pseudobulk replicates (minimum 30 cells
+        per group) and compute small-sample-corrected Hedges' g for predicted perturbed replicates versus matched
+        observed control replicates using the pooled sample standard deviation.
       evidence: *id003
     - operation: other
-      details: Map the 95% bootstrap interval to UP, DOWN, or NS; 2,000 bootstrap resamples.
+      details: Map the 95% bootstrap confidence interval across 2,000 replicate resamples to UP, DOWN, or NS.
       evidence: *id003
     output:
       population: DE
       space: GEX
     pipeline_completeness: complete
     evidence: *id003
-    details: Released code treats intervals crossing zero as predicted NS rather than excluding them.
+    details: Released code computes Hedges' g across pseudobulk replicates and treats 95% bootstrap intervals crossing
+      zero as predicted NS rather than excluding them.
   comparison_features:
     feature_set: Curated
-    details: literature-curated directionally annotated key-gene and dose units
+    details: literature-curated directionally annotated key-gene and dose units (UP, DOWN, or NS)
     target_gene_policy: not_applicable
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
@@ -798,8 +800,10 @@ protocols:
     - pcs_code
     - pcs_case_code
     - pcs_benchmark_code
-    details: Pinned code verifies a three-class UP/DOWN/NS implementation, strict case pass, and weighted benchmark
-      mean; it materially conflicts with the manuscript confidence-exclusion rule.
+    details: Pinned pcs_calculator.py and pcs_hierarchical.py compute Hedges' g across k=20 (or sample-grouped) pseudobulk
+      replicates, score 95% bootstrap CIs crossing zero as predicted NS against curated UP/DOWN/NS labels (scoring
+      0 on UP/DOWN units and failing strict case pass), and weight cases by n_evaluable rather than the manuscript's
+      confident-unit count |C_i|.
   evidence:
   - benchmark_design
   - mechanism_definitions
@@ -808,8 +812,10 @@ protocols:
   - pcs_case_code
   - pcs_benchmark_code
   confidence: uncertain
-  details: 'Paper/code discrepancy: manuscript equations exclude predicted intervals crossing zero, while released
-    code scores them as NS and uses curated UP/DOWN/NS relations as ground truth.'
+  details: 'Paper/code discrepancy: manuscript Eq. (S4)-(S10) exclude units whose predicted 95% bootstrap CI crosses
+    zero (C_i) and weight valid cases by |C_i|, whereas pinned pcs_calculator.py and pcs_hierarchical.py map zero-crossing
+    CIs to predicted NS, score all evaluable units against curated UP/DOWN/NS relations (causing zero-crossing UP/DOWN
+    units to fail strict case pass), and weight cases by n_evaluable.'
   de_definition:
     method: other
     reference_population: control
@@ -818,8 +824,9 @@ protocols:
     evaluated_object: signed_classes
     thresholds: []
     applies_to: both
-    details: Compare curated UP/DOWN/NS labels with predicted bootstrap-CI classes. This executable three-class
-      rule conflicts with the manuscript's stated exclusion of intervals crossing zero.
+    details: Compare curated UP/DOWN/NS labels with predicted pseudobulk-replicate Hedges' g 95% bootstrap-CI classes.
+      This executable three-class rule and n_evaluable case weighting conflict with manuscript Eq. (S4)-(S10), which
+      exclude intervals crossing zero and weight cases by |C_i|.
     ranking_details: literature-curated key-gene/dose units
 - id: effect_size_recovery
   contexts:
@@ -832,8 +839,9 @@ protocols:
       expression_scale: linear_normalized_expression
     steps:
     - operation: other
-      details: Compute small-sample-corrected Hedges' g from observed perturbed cells versus matched observed control
-        cells using the pooled sample standard deviation.
+      details: Aggregate cells into sample-level or k=20 random cell-group pseudobulk replicates (minimum 30 cells
+        per group) and compute small-sample-corrected Hedges' g for observed perturbed replicates versus matched
+        observed control replicates using the pooled sample standard deviation.
       evidence: &id004
       - mechanism_definitions
       - mechanism_aggregation
@@ -845,8 +853,8 @@ protocols:
       space: GEX
     pipeline_completeness: complete
     evidence: *id004
-    details: Small-sample-corrected standardized mean difference for observed perturbed cells versus matched observed
-      controls.
+    details: Small-sample-corrected standardized mean difference across pseudobulk replicates for observed perturbed
+      cells versus matched observed controls.
   predicted_representation:
     input_state:
       population: SC
@@ -854,19 +862,21 @@ protocols:
       expression_scale: linear_normalized_expression
     steps:
     - operation: other
-      details: Compute small-sample-corrected Hedges' g from predicted perturbed cells versus matched observed control
-        cells using the pooled sample standard deviation.
+      details: Aggregate cells into sample-level or k=20 random cell-group pseudobulk replicates (minimum 30 cells
+        per group) and compute small-sample-corrected Hedges' g for predicted perturbed replicates versus matched
+        observed control replicates using the pooled sample standard deviation.
       evidence: *id004
     output:
       population: DE
       space: GEX
     pipeline_completeness: complete
     evidence: *id004
-    details: Small-sample-corrected standardized mean difference for predicted perturbed cells versus matched observed
-      controls.
+    details: Small-sample-corrected standardized mean difference across pseudobulk replicates for predicted perturbed
+      cells versus matched observed controls.
   comparison_features:
     feature_set: Curated
-    details: confident directionally correct key-gene/dose units with absolute observed Hedges' g above 0.2
+    details: curated UP/DOWN key-gene/dose units with non-zero-crossing 95% bootstrap CI matching the curated direction
+      (pcs_value == 1.0) and absolute observed Hedges' g > 0.2
     target_gene_policy: not_applicable
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
@@ -885,8 +895,10 @@ protocols:
     - pcs_code
     - esr_code
     - esr_aggregation_code
-    details: Pinned code verifies the ratio, threshold, and ordered reductions; the upstream eligibility set inherits
-      the PCS paper/code discrepancy.
+    details: Pinned esr_calculator.py explicitly filters to expected_dir in ('up', 'down') with pcs_value == 1.0
+      (which for UP/DOWN units requires a non-zero-crossing 95% bootstrap CI matching the curated direction) and
+      |delta_true| > 0.2, avoiding PCS's NS-unit and case-weighting discrepancies and verifying the exact delta_pred
+      / delta_true ratio and hierarchical median/IQR reductions.
   evidence:
   - benchmark_design
   - mechanism_definitions
@@ -894,7 +906,7 @@ protocols:
   - pcs_code
   - esr_code
   - esr_aggregation_code
-  confidence: uncertain
+  confidence: code_backed
   de_definition:
     method: other
     reference_population: control
@@ -906,11 +918,11 @@ protocols:
       operator: gt
       value: 0.2
     applies_to: both
-    details: Use predicted/observed Hedges' g only for directionally correct UP/DOWN units with |observed Hedges'
-      g| > 0.2; eligibility inherits the PCS paper/code discrepancy.
-    ranking_details: curated gene-dose units passing PCS and the observed-effect threshold
-  details: Exact ESR formula and reductions; unresolved only because PCS-derived eligibility differs between manuscript
-    and code.
+    details: Compute delta_pred / delta_true on curated UP/DOWN units where pcs_value == 1.0 (non-zero-crossing 95%
+      bootstrap CI matching the curated direction) and |delta_true| > 0.2; NS units are explicitly excluded in esr_calculator.py.
+    ranking_details: curated UP/DOWN gene-dose units passing directional confidence and |observed Hedges' g| > 0.2
+  details: Ratio of predicted to observed pseudobulk-replicate Hedges' g on confident, directionally concordant UP/DOWN
+    key-gene/dose units with |observed Hedges' g| > 0.2.
 - id: gene_set_coherence
   contexts:
   - scdrugperturb_cell_line_generalization
@@ -922,8 +934,9 @@ protocols:
       expression_scale: linear_normalized_expression
     steps:
     - operation: other
-      details: Compute small-sample-corrected Hedges' g from observed perturbed cells versus matched observed control
-        cells using the pooled sample standard deviation.
+      details: Aggregate cells into sample-level or k=20 random cell-group pseudobulk replicates (minimum 30 cells
+        per group) and compute small-sample-corrected Hedges' g for observed perturbed replicates versus matched
+        observed control replicates using the pooled sample standard deviation.
       evidence: &id005
       - mechanism_definitions
       - mechanism_aggregation
@@ -934,8 +947,8 @@ protocols:
       space: GEX
     pipeline_completeness: complete
     evidence: *id005
-    details: Small-sample-corrected standardized mean difference for observed perturbed cells versus matched observed
-      controls.
+    details: Small-sample-corrected standardized mean difference across pseudobulk replicates for observed perturbed
+      cells versus matched observed controls.
   predicted_representation:
     input_state:
       population: SC
@@ -943,19 +956,21 @@ protocols:
       expression_scale: linear_normalized_expression
     steps:
     - operation: other
-      details: Compute small-sample-corrected Hedges' g from predicted perturbed cells versus matched observed control
-        cells using the pooled sample standard deviation.
+      details: Aggregate cells into sample-level or k=20 random cell-group pseudobulk replicates (minimum 30 cells
+        per group) and compute small-sample-corrected Hedges' g for predicted perturbed replicates versus matched
+        observed control replicates using the pooled sample standard deviation.
       evidence: *id005
     output:
       population: DE
       space: GEX
     pipeline_completeness: complete
     evidence: *id005
-    details: Small-sample-corrected standardized mean difference for predicted perturbed cells versus matched observed
-      controls.
+    details: Small-sample-corrected standardized mean difference across pseudobulk replicates for predicted perturbed
+      cells versus matched observed controls.
   comparison_features:
     feature_set: Curated
-    details: literature-curated mechanism gene set for each case
+    details: literature-curated mechanism gene set for each case (manuscript) or pooled by UP/DOWN direction across
+      cases within each benchmark with m_min=5 units (pinned code)
     target_gene_policy: not_applicable
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
@@ -973,8 +988,10 @@ protocols:
     evidence:
     - gcs_code
     - gcs_aggregation_code
-    details: Pinned run_all_metrics code implements direction-stratified pooled dGCS by benchmark, not the manuscript's
-      case-level GCS.
+    details: Pinned gcs_calculator.py replaces manuscript Eq. (S20)-(S23) case-level GCS with direction-stratified
+      pooled dGCS within each benchmark (pooling all UP units and all DOWN units across test cases with sign normalization
+      s_u * delta_u and m_min=5 before computing Spearman correlation, then taking the median of UP and DOWN scores
+      per benchmark while routing NS units to a separate NCS metric).
   evidence:
   - benchmark_design
   - mechanism_definitions
@@ -982,8 +999,10 @@ protocols:
   - gcs_code
   - gcs_aggregation_code
   confidence: uncertain
-  details: The reported manuscript metric is case-level Spearman on curated Hedges-g vectors; released code instead
-    pools UP and DOWN units separately within each benchmark before correlation.
+  details: 'Paper/code discrepancy: manuscript Eq. (S20)-(S23) define within-test-case Spearman correlation across
+    curated gene sets G_i reduced by median across test cases and datasets, whereas pinned gcs_calculator.py pools
+    all valid UP units and all valid DOWN units across test cases within each benchmark (m_min=5) after sign normalization
+    (s_u * delta_u), computes pooled Spearman correlations dGCS_UP and dGCS_DOWN, and takes their median per benchmark.'
   de_definition:
     method: other
     reference_population: control
@@ -992,8 +1011,11 @@ protocols:
     evaluated_object: continuous_evidence
     thresholds: []
     applies_to: both
-    details: Manuscript protocol compares observed and predicted Hedges' g within each curated case-level gene set.
-    ranking_details: case-specific literature-curated mechanism gene set
+    details: Manuscript Eq. (S20)-(S23) compare observed and predicted Hedges' g within each curated case-level gene
+      set, whereas pinned gcs_calculator.py pools sign-normalized UP and DOWN units separately across cases within
+      each benchmark (m_min=5).
+    ranking_details: case-specific literature-curated mechanism gene set (manuscript) vs benchmark-pooled UP/DOWN
+      units (code)
 - id: mechanism_specificity
   contexts:
   - scdrugperturb_cell_line_generalization
@@ -1459,20 +1481,26 @@ reporting_pipelines:
     evidence:
     - mechanism_definitions
     - mechanism_aggregation
+    - pcs_case_code
+    - pcs_benchmark_code
     confidence: explicit
-    details: A case passes only when every confident annotated unit has the correct Hedges-g sign; valid cases are
-      weighted by their number of confident units.
+    details: A case passes only when every evaluated unit has pcs_value == 1; manuscript Eq. (S10) weights valid cases
+      by confident unit count |C_i|, whereas pinned pcs_hierarchical.py weights cases by total evaluable unit count
+      n_evaluable.
   - operation: aggregation
     unit: dataset
     function: median
     evidence:
     - mechanism_aggregation
+    - pcs_benchmark_code
     confidence: explicit
     details: Median across constituent datasets for the benchmark-wide PCS.
   evidence:
   - benchmark_design
   - mechanism_aggregation
   - mechanism_definitions
+  - pcs_case_code
+  - pcs_benchmark_code
   confidence: explicit
 - id: effect_size_recovery__reported
   label: Reported Effect Size Recovery
@@ -1485,22 +1513,25 @@ reporting_pipelines:
     function: median
     evidence:
     - mechanism_aggregation
-    confidence: explicit
-    details: Median predicted/observed Hedges-g ratio over evaluable key-gene/dose units, followed by the median
-      across valid cases within each dataset.
+    - esr_aggregation_code
+    confidence: code_backed
+    details: Median predicted/observed Hedges-g ratio over eligible UP/DOWN key-gene/dose units within each case,
+      followed by the median across valid cases within each dataset/benchmark.
   - operation: aggregation
     unit: dataset
     function: other
     evidence:
     - mechanism_aggregation
-    confidence: explicit
+    - esr_aggregation_code
+    confidence: code_backed
     details: Benchmark score is -|median(dataset ESR)-1| - 0.5*IQR(dataset ESR), rewarding calibration near one
       and stability across datasets.
   evidence:
   - benchmark_design
   - mechanism_aggregation
   - mechanism_definitions
-  confidence: explicit
+  - esr_aggregation_code
+  confidence: code_backed
 - id: gene_set_coherence__reported
   label: Reported Gene-set Coherence Score
   inputs:
@@ -1512,20 +1543,24 @@ reporting_pipelines:
     function: median
     evidence:
     - expression_aggregation
+    - gcs_aggregation_code
     confidence: explicit
-    details: Median across valid study/context/drug/dose/time test cases within each constituent dataset.
+    details: Manuscript Eq. (S22) takes the median across valid test cases within each dataset, whereas pinned gcs_calculator.py
+      takes the median across pooled UP and DOWN Spearman correlations within each benchmark.
   - operation: aggregation
     unit: dataset
     function: median
     evidence:
     - expression_aggregation
+    - gcs_aggregation_code
     confidence: explicit
-    details: Median across constituent datasets for the benchmark-wide result.
+    details: Median across constituent datasets/benchmarks for the benchmark-wide result.
   evidence:
   - benchmark_design
   - expression_aggregation
   - mechanism_aggregation
   - mechanism_definitions
+  - gcs_aggregation_code
   confidence: explicit
 - id: mechanism_specificity__reported
   label: Reported Mechanism Specificity Score

@@ -38,6 +38,36 @@ evidence:
   excerpt: mean_score_de_mean.append(r2_score(yt_m[de_idx], yp_m[de_idx]))
   interpretation: Confirms R2 on condition centroids for all genes and supplied DE indices, averaged over evaluated
     cases.
+- id: marson_hvg_plus_target_code
+  source_type: code
+  repo_url: https://github.com/jingfengou/scCADE
+  commit: d2d97bddebb073319b2701a8b620c4b2072c2fdb
+  file_path: datasets/MarsonPrep.ipynb
+  permalink: https://github.com/jingfengou/scCADE/blob/d2d97bddebb073319b2701a8b620c4b2072c2fdb/datasets/MarsonPrep.ipynb#L1965-L1978
+  section: Marson HVG plus targeted gene union
+  excerpt: '"sc.pp.highly_variable_genes(adata, n_top_genes=2000, flavor=''cell_ranger'')"
+
+    "gene_targeted = [n in adata.obs[''target''].cat.categories for n in adata.var[''name'']]\n",
+
+    "adata = adata[:, [a or b for a, b in zip(gene_targeted, adata.var.highly_variable)]]"'
+  interpretation: Establishes that the genetic Marson/Schmidt dataset evaluated by scCADE explicitly unions the
+    2,000 cell_ranger HVGs with all perturbed target genes into the saved AnnData matrix scored by evaluate/evaluate.py.
+- id: de50_ranking_code
+  source_type: code
+  repo_url: https://github.com/jingfengou/scCADE
+  commit: d2d97bddebb073319b2701a8b620c4b2072c2fdb
+  file_path: utils/data_utils.py
+  permalink: https://github.com/jingfengou/scCADE/blob/d2d97bddebb073319b2701a8b620c4b2072c2fdb/utils/data_utils.py#L281-L306
+  section: rank_genes_groups
+  excerpt: "gene_dict = {}\nfor cov_cat in np.unique(adata.obs[reference].values):\n    adata_cov = adata[adata.obs[reference]\
+    \ == cov_cat]\n    control_group_cov = (\n        adata_cov[adata_cov.obs[control_key] == 1].obs[groupby].values[0]\n\
+    \    )\n    sc.tl.rank_genes_groups(\n        adata_cov,\n        groupby=groupby,\n        reference=control_group_cov,\n\
+    \        rankby_abs=rankby_abs,\n        n_genes=n_genes,\n        method='t-test'\n    )\n    de_genes = pd.DataFrame(adata_cov.uns[\"\
+    rank_genes_groups\"][\"names\"])\n    for group in de_genes:\n        gene_dict[group] = de_genes[group].tolist()\n\
+    adata.uns[key_added] = gene_dict"
+  interpretation: Confirms that the top-50 DEG sets used by evaluate/evaluate.py are generated directly by Scanpy
+    rank_genes_groups (method='t-test', rankby_abs=True, n_genes=50) without excluding or force-including perturbed
+    target genes.
 protocols:
 - id: r2_all
   contexts:
@@ -79,16 +109,17 @@ protocols:
   comparison_features:
     feature_set: All
     details: The source-reported evaluation feature universe is retained.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: force_include_target
+    target_policy_details: In datasets/MarsonPrep.ipynb (lines 1965-1978), the genetic Marson/Schmidt dataset explicitly
+      unions the 2,000 cell_ranger HVGs with all targeted genes ([a or b for a, b in zip(gene_targeted, adata.var.highly_variable)])
+      into marson_prepped.h5ad, and evaluate/evaluate.py (lines 121-149) scores r2_score(yt_m, yp_m) over that complete
+      matrix. The sciPlex3 chemical context has no genetic target gene and uses 2,000 HVGs.
     target_policy_evidence:
     - panel_split_metrics
     - r2_code
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - marson_hvg_plus_target_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -159,16 +190,17 @@ protocols:
       top_k: 50
       top_k_rule: fixed
     details: The source-reported evaluation feature universe is retained.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: In utils/data_utils.py (lines 281-306), rank_genes_groups selects the covariate-specific
+      top-50 DEGs via sc.tl.rank_genes_groups(..., n_genes=50, rankby_abs=True, method='t-test'), and evaluate/evaluate.py
+      (lines 96-149) evaluates r2_score(yt_m[de_idx], yp_m[de_idx]) directly without dropping or force-including
+      perturbed target genes in the top-50 DEG set. The sciPlex3 chemical context has no genetic target gene.
     target_policy_evidence:
     - panel_split_metrics
     - r2_code
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - de50_ranking_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid

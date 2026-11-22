@@ -117,6 +117,19 @@ evidence:
   locator: reduce_score_dict_list
   excerpt: 'scores = {score_key: np.mean([i[score_key] for i in score_dict_list]) for score_key in score_keys}'
   interpretation: Confirms equal arithmetic averaging of each condition-level score over held-out perturbation conditions.
+- id: gears_de_ranking_code
+  source_type: code
+  repo_url: https://github.com/CrystalStar00/DC-DSB
+  commit: d2b750c205e6cf04cd268b722d1758d1b3784810
+  file_path: ext/gears/data_utils.py
+  permalink: https://github.com/CrystalStar00/DC-DSB/blob/d2b750c205e6cf04cd268b722d1758d1b3784810/ext/gears/data_utils.py#L15-L54
+  section: rank_genes_groups_by_cov
+  excerpt: "sc.tl.rank_genes_groups(\n    adata_cov,\n    groupby=groupby,\n    reference=control_group_cov,\n \
+    \   rankby_abs=rankby_abs,\n    n_genes=n_genes,\n    use_raw=False\n)\n\n#add entries to dictionary of gene\
+    \ sets\nde_genes = pd.DataFrame(adata_cov.uns['rank_genes_groups']['names'])\nfor group in de_genes:\n    gene_dict[group]\
+    \ = de_genes[group].tolist()"
+  interpretation: Per-perturbation DE gene rankings in the bundled GEARS data pipeline are computed over all genes
+    in adata_cov via Scanpy rank_genes_groups (rankby_abs=True) without excluding the perturbed target gene.
 protocols:
 - id: mse_top20_de
   contexts:
@@ -173,17 +186,17 @@ protocols:
       top_k_rule: fixed
       details: stored observed DE ranking supplied by the GEARS-style dataset/evaluator; upstream test unresolved
         in this source
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: In ext/gears/data_utils.py (lines 18-67) and util/evaluate.py (lines 84-92), top-20 DE
+      gene indices (idx = de_idx[:20]) are sliced directly from Scanpy rank_genes_groups rankings and scored via
+      de_eval without excluding or force-including the perturbed target gene(s).
     target_policy_evidence:
     - metric_panel
     - evaluation_code
     - aggregation_code
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - gears_de_ranking_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -238,17 +251,15 @@ protocols:
       predicted and observed cell means
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: In util/evaluate.py (lines 69-82), PearsonCorr1d(pred_mean, true_mean) is computed across
+      all panel genes without excluding the perturbed target gene(s).
     target_policy_evidence:
     - metric_panel
     - evaluation_code
     - aggregation_code
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -319,15 +330,16 @@ protocols:
       top_k: 20
       top_k_rule: fixed
       details: observed perturbed-versus-control Wilcoxon ranking
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: In util/evaluate.py (lines 50-53) and ext/gears/data_utils.py (lines 18-67), top-20 DE
+      genes per condition are ranked across all panel genes via Scanpy rank_genes_groups without excluding or force-including
+      the perturbed target gene(s).
     target_policy_evidence:
     - relative_error_metric
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - evaluation_code
+    - gears_de_ranking_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid

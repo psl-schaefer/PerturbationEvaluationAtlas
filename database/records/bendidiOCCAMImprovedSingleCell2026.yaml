@@ -142,6 +142,34 @@ evidence:
     block into the prediction file, and invokes the shared cell-eval v1 runner.
   interpretation: Code-backs the log1p-CP2000 evaluation space, matched gene axis, real B controls, and common scorer
     used for Pearson delta, MAE, L1 discrimination, and Overlap@N.
+- id: cell_eval_anndata_metrics_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/Cell-eval
+  commit: 44f9009d6f3d4a4f944cba333c96ed258dd0d973
+  file_path: src/cell_eval/metrics/_anndata.py
+  permalink: https://github.com/ArcInstitute/Cell-eval/blob/44f9009d6f3d4a4f944cba333c96ed258dd0d973/src/cell_eval/metrics/_anndata.py#L24-L52
+  section: pearson_delta and mae
+  excerpt: "def pearson_delta(\n    data: PerturbationAnndataPair, embed_key: str | None = None\n) -> dict[str,\
+    \ float]:\n    return _generic_evaluation(\n        data,\n        pearsonr,\n        use_delta=True,\n    \
+    \    embed_key=embed_key,\n    )\ndef mae(\n    data: PerturbationAnndataPair, embed_key: str | None = None\n\
+    ) -> dict[str, float]:\n    return _generic_evaluation(\n        data, skm.mean_absolute_error, use_delta=False,\
+    \ embed_key=embed_key\n    )"
+  interpretation: In ArcInstitute/cell-eval v1, pearson_delta and mae delegate to _generic_evaluation across all
+    features in bulk_array without excluding the perturbed target gene.
+- id: cell_eval_de_metrics_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/Cell-eval
+  commit: 44f9009d6f3d4a4f944cba333c96ed258dd0d973
+  file_path: src/cell_eval/metrics/_de.py
+  permalink: https://github.com/ArcInstitute/Cell-eval/blob/44f9009d6f3d4a4f944cba333c96ed258dd0d973/src/cell_eval/metrics/_de.py#L11-L28
+  section: de_overlap_metric
+  excerpt: "def de_overlap_metric(\n    data: DEComparison,\n    k: int | None,\n    metric: Literal[\"precision\"\
+    , \"overlap\"] = \"overlap\",\n    fdr_threshold: float = 0.05,\n    sort_by: DESortBy = DESortBy.ABS_LOG2_FOLD_CHANGE,\n\
+    ) -> dict[str, float]:\n    return data.compute_overlap(\n        k=k,\n        metric=metric,\n        fdr_threshold=fdr_threshold,\n\
+    \        sort_by=sort_by,\n    )"
+  interpretation: In ArcInstitute/cell-eval v1, de_overlap_metric delegates to DEComparison.compute_overlap and
+    computes truth-sized Wilcoxon FDR < 0.05 DEG overlap across the evaluated panel genes without excluding the
+    perturbed target gene.
 protocols:
 - id: pearson_delta
   contexts:
@@ -215,9 +243,10 @@ protocols:
     feature_set: All
     details: Dataset-specific measured-gene intersection; 6,640 genes for the full K562 panel and 6,535 for H1,
       with the frozen RHJ and Norman axes recorded by the released benchmark artifacts.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: In src/occam/vcell/panel/celleval_v1.py (lines 145-253) and ArcInstitute/cell-eval src/cell_eval/metrics/_anndata.py
+      (lines 24-52), pearson_delta and mae delegate to _generic_evaluation across all panel genes on the shared
+      measured-gene axis without dropping the perturbed target gene(s).
     target_policy_evidence:
     - benchmark_design
     - split_half_scoring
@@ -226,10 +255,9 @@ protocols:
     - headline_results
     - split_half_runner_code
     - cell_eval_adapter_code
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - cell_eval_anndata_metrics_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting: &id001
     weighting: uniform
   metric_family: centroid
@@ -319,9 +347,10 @@ protocols:
     feature_set: All
     details: Dataset-specific measured-gene intersection; 6,640 genes for the full K562 panel and 6,535 for H1,
       with the frozen RHJ and Norman axes recorded by the released benchmark artifacts.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: In src/occam/vcell/panel/celleval_v1.py (lines 145-253) and ArcInstitute/cell-eval src/cell_eval/metrics/_anndata.py
+      (lines 24-52), pearson_delta and mae delegate to _generic_evaluation across all panel genes on the shared
+      measured-gene axis without dropping the perturbed target gene(s).
     target_policy_evidence:
     - benchmark_design
     - split_half_scoring
@@ -330,10 +359,9 @@ protocols:
     - headline_results
     - split_half_runner_code
     - cell_eval_adapter_code
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - cell_eval_anndata_metrics_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting: *id001
   metric_family: centroid
   metric_reported: Mean absolute error
@@ -370,7 +398,7 @@ protocols:
     - split_half_runner_code
     - cell_eval_adapter_code
     target_policy_confidence: code_backed
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting: *id001
   metric_family: centroid
   metric_reported: L1 discrimination
@@ -463,9 +491,10 @@ protocols:
       top_k_rule: other
       details: N is the number of significant genes in half A; comparison-side significant genes are ranked by absolute
         fold change and truncated to N.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: In src/occam/vcell/panel/celleval_v1.py (lines 145-253) and ArcInstitute/cell-eval src/cell_eval/metrics/_de.py
+      (lines 11-28), de_overlap_metric computes truth-sized Wilcoxon FDR < 0.05 DEG overlap across the panel gene
+      axis without excluding or force-including the perturbed target gene(s).
     target_policy_evidence:
     - benchmark_design
     - split_half_scoring
@@ -474,10 +503,9 @@ protocols:
     - headline_results
     - split_half_runner_code
     - cell_eval_adapter_code
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - cell_eval_de_metrics_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting: *id001
   metric_family: differential_expression
   metric_reported: Overlap@N

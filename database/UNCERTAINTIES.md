@@ -41,9 +41,9 @@ The public challenge page establishes the adipocyte CRISPR resource but does not
 
 ## Record-level uncertainty index
 
-Generated from **42 records** containing **212 flagged objects**:
+Generated from **40 records** containing **199 flagged objects**:
 
-- `confidence=uncertain`: 136
+- `confidence=uncertain`: 123
 - `status=not_publicly_documented`: 30
 - `status=unresolved`: 66
 
@@ -93,24 +93,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[3]` — **confidence=uncertain** — Pearson agreement of perturbation effects is explicit, while the precise effect, correlation, and reduction axes are not reported.
 - `protocols[5]` — **confidence=uncertain** — Maximum mean discrepancy compares generated and observed A549 cell populations; the evaluation kernel, estimator, and aggregation order are not reported.
 - `protocols[8]` — **confidence=uncertain** — F1 compares predicted and observed top-k interaction-associated gene sets, but K and the residual-ranking implementation are not reported.
-
-### [depatures.yaml](records/depatures.yaml)
-
-- `protocols[1]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `protocols[2]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `protocols[4]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `protocols[5]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `protocols[7]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `protocols[8]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-
-### [doloris.yaml](records/doloris.yaml)
-
-- `protocols[1]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `protocols[2]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `protocols[4]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `protocols[5]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `protocols[7]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `protocols[8]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
 
 ### [dspin.yaml](records/dspin.yaml)
 
@@ -174,9 +156,8 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [liMechanismannotatedBenchmarkReveals2026.yaml](records/liMechanismannotatedBenchmarkReveals2026.yaml)
 
-- `protocols[7]` — **confidence=uncertain** — Paper/code discrepancy: manuscript equations exclude predicted intervals crossing zero, while released code scores them as NS and uses curated UP/DOWN/NS relations as ground truth.
-- `protocols[8]` — **confidence=uncertain** — Exact ESR formula and reductions; unresolved only because PCS-derived eligibility differs between manuscript and code.
-- `protocols[9]` — **confidence=uncertain** — The reported manuscript metric is case-level Spearman on curated Hedges-g vectors; released code instead pools UP and DOWN units separately within each benchmark before correlation.
+- `protocols[7]` — **confidence=uncertain** — Paper/code discrepancy: manuscript Eq. (S4)-(S10) exclude units whose predicted 95% bootstrap CI crosses zero (C_i) and weight valid cases by |C_i|, whereas pinned pcs_calculator.py and pcs_hierarchical.py map zero-crossing CIs to predicted NS, score all evaluable units against curated UP/DOWN/NS relations (causing zero-crossing UP/DOWN units to fail strict case pass), and weight cases by n_evaluable.
+- `protocols[9]` — **confidence=uncertain** — Paper/code discrepancy: manuscript Eq. (S20)-(S23) define within-test-case Spearman correlation across curated gene sets G_i reduced by median across test cases and datasets, whereas pinned gcs_calculator.py pools all valid UP units and all valid DOWN units across test cases within each benchmark (m_min=5) after sign normalization (s_u * delta_u), computes pooled Spearman correlations dGCS_UP and dGCS_DOWN, and takes their median per benchmark.
 
 ### [lingshuCell.yaml](records/lingshuCell.yaml)
 
@@ -246,14 +227,14 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [scLambda.yaml](records/scLambda.yaml)
 
-- `protocols[3]` — **confidence=uncertain** — The paper reports a top-20-DE W2 variant, but the available Jurkat code evaluates a measured nonzero-variance gene panel rather than top-20 DE genes; the exact executed top-20 implementation is not publicly documented.
-- `reporting_pipelines[3]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `reporting_pipelines[3].steps[0]` — **confidence=uncertain** — The exact executed reduction for the reported top-20-DE W2 variant is not present in the released notebook.
+- `protocols[3]` — **confidence=uncertain** — The paper reports a top-20-DE W2 variant using Scanpy's t-test pipeline per perturbation, but the released repository (inspected at commit a5be849797eb26e098c7002b819a5261f51dbead) only implements W2 on the measured nonzero-variance gene panel in demos/multi_cell_line_for_jurkat_eval.ipynb and omits top-20 DEG selection and evaluation code.
+- `reporting_pipelines[3]` — **confidence=uncertain** — Equal-weight mean across test perturbations and ten random splits as stated in prose; the released repository omits the top-20-DE W2 evaluation script.
+- `reporting_pipelines[3].steps[0]` — **confidence=uncertain** — The paper reports average W2 on the top 20 DE genes across test perturbations, while released notebooks only execute W2 perturbation averaging on the nonzero-variance gene panel.
 
 ### [scPerb.yaml](records/scPerb.yaml)
 
-- `protocols[3]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `reporting_pipelines[3]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
+- `protocols[3]` — **confidence=uncertain** — Three-way code conflict on top-100 DEG selection for variance R2: utils/utils.py passes the full unsliced Wilcoxon-ranked gene list to reg_plot(..., type="variance"), jupyters/scatter_violin.ipynb slices diff_genes[:100] from a 3-group (control/pred/stimulated) Wilcoxon call with the variance plot commented out, and utils/draw_csv.py uses 50 stimulated + 50 control Wilcoxon genes only for resampled mean-expression R2.
+- `reporting_pipelines[3]` — **confidence=uncertain** — Equal-weight mean across held-out cell types; remains uncertain because the underlying top-100 DEG panel for variance R2 conflicts across utils/utils.py, jupyters/scatter_violin.ipynb, and utils/draw_csv.py.
 
 ### [sccausalvi.yaml](records/sccausalvi.yaml)
 

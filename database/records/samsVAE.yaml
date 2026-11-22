@@ -62,14 +62,19 @@ evidence:
   file_path: eval.py
   permalink: https://github.com/insitro/sams-vae/blob/10d781c9595b38e434f00b5670c1deb15ffaf632/eval.py#L65-L130
   locator: evaluate_checkpoint and get_ate_metrics, lines 65-130
-  excerpt: |-
-    test_iwelbo_df = predictor.compute_predictive_iwelbo(loaders=test_loader, n_particles=100)
+  excerpt: 'test_iwelbo_df = predictor.compute_predictive_iwelbo(loaders=test_loader, n_particles=100)
+
     test_iwelbo = test_iwelbo_df["IWELBO"].mean()
+
     metrics["test/IWELBO"] = test_iwelbo
+
     data_ate, model_ate = align_adatas(data_ate, model_ate)
+
     x = data_ate.X.flatten()
+
     y = model_ate.X.flatten()
-    metrics["ATE_pearsonr"] = pearsonr(x, y)[0]
+
+    metrics["ATE_pearsonr"] = pearsonr(x, y)[0]'
   interpretation: The exact evaluator averages 100-particle IWELBO over the complete test-cell loader and computes
     one ATE Pearson correlation after flattening aligned perturbation-by-gene observed and model-effect matrices.
 - id: relative_iwelbo_implementation_code
@@ -80,14 +85,31 @@ evidence:
   file_path: paper/experiments/norman_ood/figures.ipynb
   permalink: https://github.com/insitro/sams-vae/blob/10d781c9595b38e434f00b5670c1deb15ffaf632/paper/experiments/norman_ood/figures.ipynb#L943-L1000
   locator: Norman OOD relative-IWELBO table, lines 943-1000
-  excerpt: |-
-    df = df[["split_seed", "n_layers", "val/IWELBO", "test/IWELBO"]]
+  excerpt: 'df = df[["split_seed", "n_layers", "val/IWELBO", "test/IWELBO"]]
+
     results = results.merge(baseline_df, on=["split_seed", "n_layers"])
+
     results["test/IWELBO_relative"] = results["test/IWELBO"] - results["test/IWELBO_baseline"]
-    aggregated_results = curr.groupby(["encode_unique", "mean_field_encoder", "model", "guide", "n_layers", "frac_combinations_train", "mask_prior_prob", "mask_beta_concentration_2", "n_latent"], dropna=False)[["val/IWELBO", "val/IWELBO_relative", "test/IWELBO", "test/IWELBO_relative", "ATE_pearsonr-test", "ATE_pearsonr_top20-test"]].agg(["mean", "std", "count"])
+
+    aggregated_results = curr.groupby(["encode_unique", "mean_field_encoder", "model", "guide", "n_layers", "frac_combinations_train",
+    "mask_prior_prob", "mask_beta_concentration_2", "n_latent"], dropna=False)[["val/IWELBO", "val/IWELBO_relative",
+    "test/IWELBO", "test/IWELBO_relative", "ATE_pearsonr-test", "ATE_pearsonr_top20-test"]].agg(["mean", "std",
+    "count"])'
   interpretation: Relative IWELBO is same-split subtraction from the zero-training-combination SAMS-VAE baseline,
     followed by grouped mean, standard deviation, and count across random split seeds; the ATE metrics are reduced
     in the same table.
+- id: norman_hvg_selection_code
+  source_type: code
+  repo_url: https://github.com/insitro/sams-vae
+  commit: 10d781c9595b38e434f00b5670c1deb15ffaf632
+  file_path: sams_vae/data/norman/data_module.py
+  permalink: https://github.com/insitro/sams-vae/blob/10d781c9595b38e434f00b5670c1deb15ffaf632/sams_vae/data/norman/data_module.py#L52-L60
+  section: BaseNormanDataModule.__init__
+  excerpt: "if data_path is None:\n    data_path = download_norman_dataset()\nself.adata = anndata.read_h5ad(data_path)\n\
+    if highly_variable_genes_only:\n    self.adata = self.adata[:, self.adata.var[\"highly_variable\"].to_numpy()]\n\
+    self.adata.X = self.adata.layers[\"counts\"]\ndel self.adata.layers"
+  interpretation: Confirms that the Norman data module slices directly by the precomputed sc-pert highly_variable
+    mask (or retains all genes) without dropping or force-including perturbed target genes.
 protocols:
 - id: relative_iwelbo_norman
   contexts:
@@ -118,18 +140,19 @@ protocols:
       retained genes; Norman preprocessing is inherited from the published dataset pipeline.
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: In sams_vae/data/norman/data_module.py (lines 52-60), sams_vae/data/replogle/replogle_filtered_preprocessing.ipynb,
+      and eval.py (lines 65-130), test-set IWELBO and flattened ATE Pearson correlation (pearsonr(data_ate.X.flatten(),
+      model_ate.X.flatten())[0]) are evaluated directly across all retained genes in the HVG (Norman) or HDBSCAN
+      cluster-filtered (Replogle) panel without excluding or force-including perturbed target genes.
     target_policy_evidence:
     - metric_definitions
     - norman_design
     - evaluation_implementation_code
     - relative_iwelbo_implementation_code
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - norman_hvg_selection_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -180,19 +203,20 @@ protocols:
       retained genes; Norman preprocessing is inherited from the published dataset pipeline.
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: In sams_vae/data/norman/data_module.py (lines 52-60), sams_vae/data/replogle/replogle_filtered_preprocessing.ipynb,
+      and eval.py (lines 65-130), test-set IWELBO and flattened ATE Pearson correlation (pearsonr(data_ate.X.flatten(),
+      model_ate.X.flatten())[0]) are evaluated directly across all retained genes in the HVG (Norman) or HDBSCAN
+      cluster-filtered (Replogle) panel without excluding or force-including perturbed target genes.
     target_policy_evidence:
     - metric_definitions
     - replogle_design
     - norman_design
     - evaluation_implementation_code
     - relative_iwelbo_implementation_code
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - norman_hvg_selection_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression

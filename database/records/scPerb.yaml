@@ -149,6 +149,27 @@ evidence:
     self.diff_genes = cell_type_data.uns["rank_genes_groups"]["names"][opt.stim_key]
   interpretation: The executed plot path omits `n_genes=100`; under pinned Scanpy 1.9.6 the default returns all
     genes, creating a released-code conflict with the paper's top-100 label.
+- id: released_scatter_notebook_top100
+  source_type: code
+  repo_url: https://github.com/QSong-github/scPerb
+  commit: 9253f10300cfbcb687384083ffdb14f4223ed931
+  file_path: jupyters/scatter_violin.ipynb
+  permalink: https://github.com/QSong-github/scPerb/blob/9253f10300cfbcb687384083ffdb14f4223ed931/jupyters/scatter_violin.ipynb#L247-L285
+  excerpt: |-
+    sc.tl.rank_genes_groups(excluded_celltype, groupby="condition", method="wilcoxon")
+    diff_genes = excluded_celltype.uns["rank_genes_groups"]["names"][conditions["stim_key"]]
+    reg_plot(
+        top_100_genes=diff_genes[:100],
+        type = 'mean',
+    )
+    # reg_plot(
+    #     top_100_genes=diff_genes[:100],
+    #     type = 'variance',
+    # )
+  interpretation: The standalone scatter/violin notebook slices `diff_genes[:100]` from the stimulated-group Wilcoxon
+    names on a three-group (`control`, `pred`, `stimulated`) AnnData and comments out the `type='variance'` call,
+    differing from both `utils/utils.py` (unsliced `self.diff_genes`) and `utils/draw_csv.py` (50 stimulated + 50
+    control Wilcoxon genes for mean R2 only).
 - id: released_context_reporting
   source_type: code
   repo_url: https://github.com/QSong-github/scPerb
@@ -434,8 +455,10 @@ protocols:
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: other
-    details: paper-reported top 100 DEGs; released code computes Wilcoxon ranks but passes the full unsliced ranked
-      list into the variance plot, so the executed top-100 feature construction remains unresolved
+    details: Paper reports top 100 DEGs, while pinned repository contains three conflicting definitions across utils/utils.py
+      (unsliced stimulated-group Wilcoxon list), jupyters/scatter_violin.ipynb (commented-out diff_genes[:100] on
+      stimulated-group Wilcoxon ranks from a 3-group control/pred/stimulated AnnData), and utils/draw_csv.py (50
+      stimulated + 50 control Wilcoxon genes, implemented only for mean R2).
     k: 100
     de_definition:
       method: unknown
@@ -448,8 +471,9 @@ protocols:
       ranking_basis: other
       top_k: 100
       top_k_rule: fixed
-      details: the paper specifies top 100 DEGs, but released code passes an unsliced Wilcoxon-ranked list; exact
-        paper-run selection remains unknown
+      details: Paper specifies top 100 DEGs, but pinned code conflicts between utils/utils.py (passes unsliced self.diff_genes),
+        jupyters/scatter_violin.ipynb (slices diff_genes[:100] on stim_key with type='variance' commented out), and
+        utils/draw_csv.py (50 stimulated + 50 control Wilcoxon genes for mean R2 only).
     target_gene_policy: not_applicable
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
@@ -468,18 +492,26 @@ protocols:
     - released_variance_r2
     - released_panel_call
     - released_rank_call
+    - released_scatter_notebook_top100
     - released_dependencies
-    details: 'Publication-era code verifies the variance-R2 formula but exposes a material conflict: the plot path
-      labels a top-100 panel while passing the complete unsliced Wilcoxon-ranked gene list. The canonical feature
-      panel follows the paper and retains this execution uncertainty.'
+    details: 'Publication-era code verifies the variance-R2 formula (linregress r_value**2 on per-gene np.var vectors)
+      but exposes a three-way conflict on top-100 DEG selection: utils/utils.py passes unsliced self.diff_genes to
+      reg_plot(..., type="variance"), jupyters/scatter_violin.ipynb slices diff_genes[:100] from stimulated-group
+      Wilcoxon ranks on a 3-group (control/pred/stimulated) AnnData with the type="variance" call commented out,
+      and utils/draw_csv.py selects 50 stimulated + 50 control Wilcoxon genes for mean R2 only.'
   evidence:
   - datasets
   - leaveout_design
   - released_variance_r2
   - released_panel_call
   - released_rank_call
+  - released_scatter_notebook_top100
   - released_dependencies
   confidence: uncertain
+  details: 'Three-way code conflict on top-100 DEG selection for variance R2: utils/utils.py passes the full unsliced
+    Wilcoxon-ranked gene list to reg_plot(..., type="variance"), jupyters/scatter_violin.ipynb slices diff_genes[:100]
+    from a 3-group (control/pred/stimulated) Wilcoxon call with the variance plot commented out, and utils/draw_csv.py
+    uses 50 stimulated + 50 control Wilcoxon genes only for resampled mean-expression R2.'
 reporting_pipelines:
 - id: mean_r2_all__reported
   label: Reported R2 of gene means (all genes)
@@ -571,3 +603,5 @@ reporting_pipelines:
   - datasets
   - leaveout_design
   confidence: uncertain
+  details: Equal-weight mean across held-out cell types; remains uncertain because the underlying top-100 DEG panel
+    for variance R2 conflicts across utils/utils.py, jupyters/scatter_violin.ipynb, and utils/draw_csv.py.

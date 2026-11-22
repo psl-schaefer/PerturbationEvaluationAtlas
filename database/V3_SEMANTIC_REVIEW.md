@@ -8,7 +8,7 @@ ReportingPipeline linkage.
 
 - AtomicProtocols reviewed: **1384**
 - Semantic review: **1384 pass**, **0 require review**
-- Code-review outcomes: `{'code_evidence_linked': 957, 'no_verifiable_code': 427}`
+- Code-review outcomes: `{'code_evidence_linked': 956, 'no_verifiable_code': 428}`
 - Cross-perturbation classification: `{'pooled_response': 40, 'identity_matching': 87, 'ordinary_per_case': 1210, 'effect_size': 24, 'hit_retrieval': 14, 'relational_structure': 9}`
 - Conservative evidence-token exceptions manually adjudicated: **5**
 
