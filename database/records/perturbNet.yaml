@@ -159,6 +159,51 @@ evidence:
     as the reference.'
   interpretation: Defines centroid construction, exact predictive R-squared, top-50 observed t-test ranking, large-effect
     filtering, and evaluation normalization.
+- id: perturbnet_r2_util_code
+  source_type: code
+  repo_url: https://github.com/welch-lab/PerturbNet
+  commit: e1375b2ca71c87d5b7277c45648ed06fe335a38d
+  file_path: perturbnet/util.py
+  permalink: https://github.com/welch-lab/PerturbNet/blob/e1375b2ca71c87d5b7277c45648ed06fe335a38d/perturbnet/util.py#L147-L167
+  excerpt: "    def calculate_r_square(self, real_data, fake_data):\n        real_data_norm = real_data / real_data.sum(axis\
+    \ = 1)[:, None] * self.targetSize\n        fake_data_norm = fake_data / fake_data.sum(axis = 1)[:, None] * self.targetSize\n\
+    \        real_data_norm, fake_data_norm = np.log1p(real_data_norm), np.log1p(fake_data_norm)\n        x = np.average(real_data_norm,\
+    \ axis = 0)\n        y = np.average(fake_data_norm, axis = 0)\n        r2_value = r2_score(x, y)\n        return\
+    \ r2_value, real_data_norm , fake_data_norm"
+  interpretation: Verifies per-cell total-count normalization to targetSize=1e4, natural log1p, condition mean via
+    np.average(..., axis=0), and true sklearn.metrics.r2_score(x, y).
+- id: perturbnet_norman_eval_code
+  source_type: code
+  repo_url: https://github.com/welch-lab/PerturbNet
+  commit: e1375b2ca71c87d5b7277c45648ed06fe335a38d
+  file_path: notebooks/Benchmark_Norman_Example.ipynb
+  permalink: https://github.com/welch-lab/PerturbNet/blob/e1375b2ca71c87d5b7277c45648ed06fe335a38d/notebooks/Benchmark_Norman_Example.ipynb#L270-L315
+  excerpt: "    real_data = usedata_count[idx_trt_type]\n    _, fake_data = perturbnet_model.sample_data(trt_onehot,\
+    \ library_trt_latent)\n    r2_value, real_norm, rfake_norm = normModel.calculate_r_square(real_data, fake_data)\n\
+    \    real_data_deg = real_data[:,DEG_idx]\n    fake_data_deg = fake_data[:,DEG_idx]\n    r2_deg_value,_,_ =\
+    \ normModel.calculate_r_square(real_data_deg, fake_data_deg)\n    large_effect_idx =   DEG_idx[abs(adata.uns[\"\
+    rank_genes_groups_t_test\"][\"logfoldchanges\"][pert])>=1]\n    num_large =  sum(abs(adata.uns[\"rank_genes_groups_t_test\"\
+    ][\"logfoldchanges\"][pert])>=1)\n    if num_large <=1:\n        r2_large_value = 1.5\n    else:\n        real_data_large\
+    \ = real_data[:,large_effect_idx ]\n        fake_data_large = fake_data[:,large_effect_idx ]\n        r2_large_value,_\
+    \ ,_  = normModel.calculate_r_square(real_data_large, fake_data_large)\nresults_PerturbNet = pd.DataFrame({\"\
+    perturbation\":perturb, \"number_real_cells_used\":ncell,\"n_large\":n_large,"
+  interpretation: Verifies all-gene, top-50 t-test DEG, and large-effect (|logFC|>=1 subset of top-50 DEGs) R^2
+    evaluation on Norman without target-gene removal (noting sentinel 1.5 when <=1 large-effect gene).
+- id: perturbnet_sciplex_eval_code
+  source_type: code
+  repo_url: https://github.com/welch-lab/PerturbNet
+  commit: e1375b2ca71c87d5b7277c45648ed06fe335a38d
+  file_path: notebooks/Benchmark_Sciplex_Example.ipynb
+  permalink: https://github.com/welch-lab/PerturbNet/blob/e1375b2ca71c87d5b7277c45648ed06fe335a38d/notebooks/Benchmark_Sciplex_Example.ipynb#L288-L316
+  excerpt: "    real_data_all = adata_test.layers[\"counts\"][idx_trt_type].A\n    _, fake_data_all = perturbnet_model.sample_data(embdata_np,\
+    \ library_trt_latent)\n    r2_value, real_norm, rfake_norm = normModel.calculate_r_square(real_data_all, fake_data_all)\n\
+    \    DEG_gene = adata.uns[\"rank_genes_groups\"][\"names\"][treatment]\n    DEG_idx = np.array(adata.var.loc[DEG_gene][\"\
+    gene_idx\"])\n    real_data_deg = real_data_all[:,DEG_idx]\n    fake_data_deg = fake_data_all[:,DEG_idx]\n \
+    \   r2_deg_value,_,_ = normModel.calculate_r_square(real_data_deg, fake_data_deg)\n    large_effect_idx =  \
+    \ DEG_idx[abs(adata.uns[\"rank_genes_groups\"][\"logfoldchanges\"][treatment])>=1]\n    r2_large_value,_ ,_\
+    \  = normModel.calculate_r_square(real_data_large, fake_data_large)"
+  interpretation: Verifies SciPlex all-gene, top-50 DEG, and large-effect R^2 evaluation using the same normModel.calculate_r_square
+    routine.
 protocols:
 - id: r2_all_mean
   contexts:
@@ -177,13 +222,15 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id001
+      evidence:
       - single_cell_preprocessing
       - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -192,7 +239,9 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - single_cell_preprocessing
+    - metric_definitions
     details: Single-cell evaluations compare condition centroids after total-count normalization to 10,000 counts
       per cell and log transformation; the cell-state model itself uses raw counts with a ZINB likelihood.
   predicted_representation:
@@ -206,13 +255,15 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id002
+      evidence:
       - single_cell_preprocessing
       - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -221,24 +272,25 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence:
+    - single_cell_preprocessing
+    - metric_definitions
     details: Single-cell evaluations compare condition centroids after total-count normalization to 10,000 counts
       per cell and log transformation; the cell-state model itself uses raw counts with a ZINB likelihood.
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned Benchmark_Norman_Example.ipynb slices all genes, rank_genes_groups_t_test DEGs,
+      and |logFC|>=1 subsets without removing perturbed target genes.
     target_policy_evidence:
     - single_cell_preprocessing
     - sciplex_results
     - genetic_dataset_design
     - norman_results
     - metric_definitions
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - perturbnet_norman_eval_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -247,16 +299,22 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - perturbnet_r2_util_code
+    - perturbnet_norman_eval_code
+    - perturbnet_sciplex_eval_code
+    details: Pinned to welch-lab/PerturbNet perturbnet/util.py and benchmark notebooks.
   evidence:
   - single_cell_preprocessing
   - sciplex_results
   - genetic_dataset_design
   - norman_results
   - metric_definitions
-  confidence: explicit
+  - perturbnet_r2_util_code
+  - perturbnet_norman_eval_code
+  - perturbnet_sciplex_eval_code
+  confidence: code_backed
 - id: r2_all_median
   contexts:
   - sciplex3_unseen_compound
@@ -274,11 +332,15 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -287,7 +349,9 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - single_cell_preprocessing
+    - metric_definitions
     details: Single-cell evaluations compare condition centroids after total-count normalization to 10,000 counts
       per cell and log transformation; the cell-state model itself uses raw counts with a ZINB likelihood.
   predicted_representation:
@@ -301,13 +365,15 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id003
+      evidence:
       - single_cell_preprocessing
       - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id003
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -316,24 +382,25 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
+    evidence:
+    - single_cell_preprocessing
+    - metric_definitions
     details: Single-cell evaluations compare condition centroids after total-count normalization to 10,000 counts
       per cell and log transformation; the cell-state model itself uses raw counts with a ZINB likelihood.
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned Benchmark_Norman_Example.ipynb slices all genes, rank_genes_groups_t_test DEGs,
+      and |logFC|>=1 subsets without removing perturbed target genes.
     target_policy_evidence:
     - single_cell_preprocessing
     - sciplex_results
     - genetic_dataset_design
     - norman_results
     - metric_definitions
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - perturbnet_norman_eval_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -342,16 +409,22 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - perturbnet_r2_util_code
+    - perturbnet_norman_eval_code
+    - perturbnet_sciplex_eval_code
+    details: Pinned to welch-lab/PerturbNet perturbnet/util.py and benchmark notebooks.
   evidence:
   - single_cell_preprocessing
   - sciplex_results
   - genetic_dataset_design
   - norman_results
   - metric_definitions
-  confidence: explicit
+  - perturbnet_r2_util_code
+  - perturbnet_norman_eval_code
+  - perturbnet_sciplex_eval_code
+  confidence: code_backed
 - id: r2_top50_de_mean
   contexts:
   - sciplex3_unseen_compound
@@ -371,11 +444,15 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -384,7 +461,9 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - single_cell_preprocessing
+    - metric_definitions
     details: Single-cell evaluations compare condition centroids after total-count normalization to 10,000 counts
       per cell and log transformation; the cell-state model itself uses raw counts with a ZINB likelihood.
   predicted_representation:
@@ -398,13 +477,15 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id004
+      evidence:
       - single_cell_preprocessing
       - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id004
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -413,7 +494,9 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
+    evidence:
+    - single_cell_preprocessing
+    - metric_definitions
     details: Single-cell evaluations compare condition centroids after total-count normalization to 10,000 counts
       per cell and log transformation; the cell-state model itself uses raw counts with a ZINB likelihood.
   comparison_features:
@@ -433,18 +516,17 @@ protocols:
       top_k: 50
       top_k_rule: fixed
       details: observed condition-specific Scanpy t-test ranking versus control with Benjamini-Hochberg correction
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned Benchmark_Norman_Example.ipynb slices all genes, rank_genes_groups_t_test DEGs,
+      and |logFC|>=1 subsets without removing perturbed target genes.
     target_policy_evidence:
     - sciplex_results
     - norman_results
     - coding_variant_results
     - metric_definitions
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - perturbnet_norman_eval_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -453,15 +535,21 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - perturbnet_r2_util_code
+    - perturbnet_norman_eval_code
+    - perturbnet_sciplex_eval_code
+    details: Pinned to welch-lab/PerturbNet perturbnet/util.py and benchmark notebooks.
   evidence:
   - sciplex_results
   - norman_results
   - coding_variant_results
   - metric_definitions
-  confidence: explicit
+  - perturbnet_r2_util_code
+  - perturbnet_norman_eval_code
+  - perturbnet_sciplex_eval_code
+  confidence: code_backed
 - id: r2_top50_de_median
   contexts:
   - sciplex3_unseen_compound
@@ -481,11 +569,15 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -494,7 +586,9 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - single_cell_preprocessing
+    - metric_definitions
     details: Single-cell evaluations compare condition centroids after total-count normalization to 10,000 counts
       per cell and log transformation; the cell-state model itself uses raw counts with a ZINB likelihood.
   predicted_representation:
@@ -508,13 +602,15 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id005
+      evidence:
       - single_cell_preprocessing
       - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id005
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -523,7 +619,9 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
+    evidence:
+    - single_cell_preprocessing
+    - metric_definitions
     details: Single-cell evaluations compare condition centroids after total-count normalization to 10,000 counts
       per cell and log transformation; the cell-state model itself uses raw counts with a ZINB likelihood.
   comparison_features:
@@ -543,18 +641,17 @@ protocols:
       top_k: 50
       top_k_rule: fixed
       details: observed condition-specific Scanpy t-test ranking versus control with Benjamini-Hochberg correction
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned Benchmark_Norman_Example.ipynb slices all genes, rank_genes_groups_t_test DEGs,
+      and |logFC|>=1 subsets without removing perturbed target genes.
     target_policy_evidence:
     - sciplex_results
     - norman_results
     - coding_variant_results
     - metric_definitions
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - perturbnet_norman_eval_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -563,15 +660,21 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - perturbnet_r2_util_code
+    - perturbnet_norman_eval_code
+    - perturbnet_sciplex_eval_code
+    details: Pinned to welch-lab/PerturbNet perturbnet/util.py and benchmark notebooks.
   evidence:
   - sciplex_results
   - norman_results
   - coding_variant_results
   - metric_definitions
-  confidence: explicit
+  - perturbnet_r2_util_code
+  - perturbnet_norman_eval_code
+  - perturbnet_sciplex_eval_code
+  confidence: code_backed
 - id: r2_large_effect_mean
   contexts:
   - norman_unseen_single_gene__support_0_of_1
@@ -590,11 +693,15 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -603,7 +710,9 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - single_cell_preprocessing
+    - metric_definitions
     details: Single-cell evaluations compare condition centroids after total-count normalization to 10,000 counts
       per cell and log transformation; the cell-state model itself uses raw counts with a ZINB likelihood.
   predicted_representation:
@@ -617,13 +726,15 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id006
+      evidence:
       - single_cell_preprocessing
       - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id006
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -632,7 +743,9 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id006
+    evidence:
+    - single_cell_preprocessing
+    - metric_definitions
     details: Single-cell evaluations compare condition centroids after total-count normalization to 10,000 counts
       per cell and log transformation; the cell-state model itself uses raw counts with a ZINB likelihood.
   comparison_features:
@@ -655,17 +768,16 @@ protocols:
       top_k_rule: fixed
       details: observed top-50 Scanpy t-test DEGs filtered to absolute log-fold change greater than or equal to
         1
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned Benchmark_Norman_Example.ipynb slices all genes, rank_genes_groups_t_test DEGs,
+      and |logFC|>=1 subsets without removing perturbed target genes.
     target_policy_evidence:
     - norman_results
     - coding_variant_results
     - metric_definitions
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - perturbnet_norman_eval_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -674,14 +786,20 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - perturbnet_r2_util_code
+    - perturbnet_norman_eval_code
+    - perturbnet_sciplex_eval_code
+    details: Pinned to welch-lab/PerturbNet perturbnet/util.py and benchmark notebooks.
   evidence:
   - norman_results
   - coding_variant_results
   - metric_definitions
-  confidence: explicit
+  - perturbnet_r2_util_code
+  - perturbnet_norman_eval_code
+  - perturbnet_sciplex_eval_code
+  confidence: code_backed
 - id: r2_large_effect_median
   contexts:
   - norman_unseen_single_gene__support_0_of_1
@@ -700,11 +818,15 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -713,7 +835,9 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - single_cell_preprocessing
+    - metric_definitions
     details: Single-cell evaluations compare condition centroids after total-count normalization to 10,000 counts
       per cell and log transformation; the cell-state model itself uses raw counts with a ZINB likelihood.
   predicted_representation:
@@ -727,13 +851,15 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id007
+      evidence:
       - single_cell_preprocessing
       - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id007
+      evidence:
+      - single_cell_preprocessing
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -742,7 +868,9 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id007
+    evidence:
+    - single_cell_preprocessing
+    - metric_definitions
     details: Single-cell evaluations compare condition centroids after total-count normalization to 10,000 counts
       per cell and log transformation; the cell-state model itself uses raw counts with a ZINB likelihood.
   comparison_features:
@@ -765,17 +893,16 @@ protocols:
       top_k_rule: fixed
       details: observed top-50 Scanpy t-test DEGs filtered to absolute log-fold change greater than or equal to
         1
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned Benchmark_Norman_Example.ipynb slices all genes, rank_genes_groups_t_test DEGs,
+      and |logFC|>=1 subsets without removing perturbed target genes.
     target_policy_evidence:
     - norman_results
     - coding_variant_results
     - metric_definitions
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - perturbnet_norman_eval_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -784,14 +911,20 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - perturbnet_r2_util_code
+    - perturbnet_norman_eval_code
+    - perturbnet_sciplex_eval_code
+    details: Pinned to welch-lab/PerturbNet perturbnet/util.py and benchmark notebooks.
   evidence:
   - norman_results
   - coding_variant_results
   - metric_definitions
-  confidence: explicit
+  - perturbnet_r2_util_code
+  - perturbnet_norman_eval_code
+  - perturbnet_sciplex_eval_code
+  confidence: code_backed
 reporting_pipelines:
 - id: r2_all_mean__reported
   label: Reported Mean R2

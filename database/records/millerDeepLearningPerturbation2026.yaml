@@ -94,11 +94,13 @@ evidence:
   commit: cd6467649ef0924dd25d200e05bb8b2bc8ab2de3
   file_path: src/cellsimbench/core/data_manager.py
   permalink: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines/blob/cd6467649ef0924dd25d200e05bb8b2bc8ab2de3/src/cellsimbench/core/data_manager.py#L151-L179
-  excerpt: |-
-    abs_scores = np.abs(scores)
+  excerpt: 'abs_scores = np.abs(scores)
+
     normalized_weights = (abs_scores - min_val) / (max_val - min_val)
+
     normalized_weights = np.nan_to_num(normalized_weights, nan=0.0)
-    normalized_weights = np.square(normalized_weights)
+
+    normalized_weights = np.square(normalized_weights)'
   interpretation: The released repository cited by the final article takes absolute observed DE scores, min-max
     normalizes them within a perturbation, squares them, and replaces missing values with zero.
 - id: weighted_metric_code
@@ -107,11 +109,13 @@ evidence:
   commit: cd6467649ef0924dd25d200e05bb8b2bc8ab2de3
   file_path: src/cellsimbench/core/data_manager.py
   permalink: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines/blob/cd6467649ef0924dd25d200e05bb8b2bc8ab2de3/src/cellsimbench/core/data_manager.py#L29-L76
-  excerpt: |-
-    normalized_weights = weights_arr / np.sum(weights_arr)
+  excerpt: 'normalized_weights = weights_arr / np.sum(weights_arr)
+
     return np.sum(normalized_weights * ((x1_arr - x2_arr) ** 2))
+
     ...
-    return r2_score(delta_true, delta_pred, sample_weight=weights)
+
+    return r2_score(delta_true, delta_pred, sample_weight=weights)'
   interpretation: WMSE sum-normalizes gene weights; weighted R2 passes the same weights as feature-level sample
     weights. The article states that weighted MAE uses the same DE-derived weighting principle, but its exact function
     is not present at this pinned commit.
@@ -148,6 +152,88 @@ evidence:
   excerpt: each perturbation contributed one summary value per condition ... summary statistics are reported as
     the mean +/- s.e.m. across perturbations.
   interpretation: Establishes equal perturbation-level averaging for reported model scores.
+- id: code_csb_rev_metric_fns
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines
+  commit: 15361aec8392fb45a75c8c9da88ca5e6510fca97
+  file_path: cellsimbench/core/data_manager.py
+  permalink: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines/blob/15361aec8392fb45a75c8c9da88ca5e6510fca97/cellsimbench/core/data_manager.py#L17-L109
+  excerpt: "def mse(x1: np.ndarray, x2: np.ndarray) -> float:\n    return np.mean((x1 - x2) ** 2)\ndef mae(x1: np.ndarray,\
+    \ x2: np.ndarray) -> float:\n    return np.mean(np.abs(x1 - x2))\ndef pearson(x1: np.ndarray, x2: np.ndarray)\
+    \ -> float:\n    return np.corrcoef(x1, x2)[0, 1]\ndef r2_score_on_deltas(delta_true: np.ndarray, delta_pred:\
+    \ np.ndarray, weights: Optional[np.ndarray] = None) -> float:\n    return max(r2_score(delta_true, delta_pred),\
+    \ -1.0)"
+  interpretation: Defines CellSimBench scalar metric functions mse, mae, pearson, and r2_score_on_deltas (sklearn
+    r2_score clipped below at -1.0) on aligned pseudobulk vectors.
+- id: code_csb_rev_deg_mask
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines
+  commit: 15361aec8392fb45a75c8c9da88ca5e6510fca97
+  file_path: cellsimbench/core/data_manager.py
+  permalink: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines/blob/15361aec8392fb45a75c8c9da88ca5e6510fca97/cellsimbench/core/data_manager.py#L273-L321
+  excerpt: "def get_deg_mask(self, covariate_value: str, perturbation: str, gene_order: List[str], pval_threshold:\
+    \ float = 0.05, topn: int = None) -> np.ndarray:\n    if topn is not None:\n        pvals_df_sorted = pvals_df.sort_values(by='pval',\
+    \ ascending=True).head(topn)\n    deg_mask = deg_mask_aggregated.reindex(gene_order, fill_value=False)\n   \
+    \ return deg_mask.values"
+  interpretation: Selects top-N (topn=100) DEGs by ascending p-value and aligns them to gene_order without excluding
+    or force-including perturbed target genes.
+- id: code_csb_rev_all_metrics
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines
+  commit: 15361aec8392fb45a75c8c9da88ca5e6510fca97
+  file_path: cellsimbench/core/metrics_engine.py
+  permalink: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines/blob/15361aec8392fb45a75c8c9da88ca5e6510fca97/cellsimbench/core/metrics_engine.py#L104-L198
+  excerpt: 'nir_scores = self._calculate_nir_scores(predictions, ground_truth)
+
+    pds_scores = self._calculate_nir_scores(predictions, ground_truth, metric = "cityblock")
+
+    deg_mask = self.data_manager.get_deg_mask(covariate_value, condition, gene_order=common_var_names, topn=100)
+
+    ''mse'': self._calculate_mse(pred_expression, truth_expression),
+
+    ''mse_degs'': self._calculate_mse(pred_expression[deg_mask], truth_expression[deg_mask]),
+
+    ''mae'': self._calculate_mae(pred_expression, truth_expression),
+
+    ''mae_degs'': self._calculate_mae(pred_expression[deg_mask], truth_expression[deg_mask]),
+
+    ''pearson_deltactrl'': self._calculate_pearson_delta_direct(pred_deltas_ctrl, truth_deltas_ctrl),
+
+    ''r2_deltactrl'': self._calculate_r2_delta_direct(pred_deltas_ctrl, truth_deltas_ctrl),
+
+    ''pearson_deltapert'': self._calculate_pearson_delta_direct(pred_deltas_mean, truth_deltas_mean),
+
+    ''r2_deltapert'': self._calculate_r2_delta_direct(pred_deltas_mean, truth_deltas_mean),
+
+    ''nir'': nir_scores[cov_pert_key], ''pds'': pds_scores[cov_pert_key]'
+  interpretation: Computes all-gene and top-100 DEG MSE, MAE, control-centered and dataset-mean-centered Pearson
+    and R2 (clipped at -1.0), plus within-covariate Euclidean NIR and Manhattan PDS over common_var_names without
+    excluding target genes.
+- id: code_csb_rev_nir_pds
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines
+  commit: 15361aec8392fb45a75c8c9da88ca5e6510fca97
+  file_path: cellsimbench/core/metrics_engine.py
+  permalink: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines/blob/15361aec8392fb45a75c8c9da88ca5e6510fca97/cellsimbench/core/metrics_engine.py#L408-L481
+  excerpt: "def _calculate_nir_scores(self, predictions: pd.DataFrame, ground_truth: pd.DataFrame, metric='euclidean')\
+    \ -> Dict[str, float]:\n    distance_matrix = cdist(predictions_cov.values, ground_truth_cov.values, metric=metric)\n\
+    \    correct_distance = distance_matrix[i, i]\n    comparisons.append(1 if correct_distance < distance_matrix[i,\
+    \ j] else 0)\n    nir_scores[pert_key] = np.mean(comparisons) if comparisons else 0.0"
+  interpretation: Computes Normalized Inverse Rank (metric='euclidean') and Perturbation Discrimination Score (metric='cityblock')
+    as the fraction of other perturbations in the same covariate group farther from the predicted profile than the
+    matching ground truth, over all common genes without target exclusion.
+- id: code_csb_rev_gsea
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines
+  commit: 15361aec8392fb45a75c8c9da88ca5e6510fca97
+  file_path: cellsimbench/core/metrics_engine.py
+  permalink: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines/blob/15361aec8392fb45a75c8c9da88ca5e6510fca97/cellsimbench/core/metrics_engine.py#L22-L55
+  excerpt: "def _gsea_worker(args):\n    import blitzgsea as blitz\n    result = blitz.gsea(signature, hallmark_library,\
+    \ permutations=500, shared_null=True, processes=2, seed=0)\n    gt_nes = run_gsea(truth_deltas)\n    pred_nes\
+    \ = run_gsea(pred_deltas)\n    corr, _ = pearsonr(pred_nes[common].values, gt_nes[common].values)\n    return\
+    \ corr"
+  interpretation: Computes pathway NES Pearson correlation using blitzgsea against MSigDB Hallmark 2020 (permutations=500,
+    shared_null=True, seed=0) on perturbation-mean-centered deltas (metrics_engine.py#L204-L222).
 protocols:
 - id: mse_all
   contexts:
@@ -164,12 +250,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id001
+      evidence:
       - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -178,7 +275,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -192,12 +295,17 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id002
+      evidence:
       - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -206,23 +314,22 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names
+      / top-100 DEGs without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - model_benchmark_design
-    - preprocessing
-    - metric_panel
-    - reporting
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -231,15 +338,21 @@ protocols:
   ranking_equivalence_family: squared-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    details: 'Pinned shiftbioscience/Perturbation-Models-Outperform-Baselines PR #3 revision commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+      (cellsimbench/core/metrics_engine.py & data_manager.py) implements this exact protocol over common_var_names
+      without target-gene exclusion (with R2 clipped below at -1.0).'
   evidence:
   - model_benchmark_design
   - preprocessing
   - metric_panel
   - reporting
-  confidence: explicit
+  - code_csb_rev_metric_fns
+  - code_csb_rev_all_metrics
+  confidence: code_backed
 - id: mae_all
   contexts:
   - unseen_single_gene
@@ -255,11 +368,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -268,7 +393,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -282,12 +413,17 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id003
+      evidence:
       - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id003
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -296,23 +432,22 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names
+      / top-100 DEGs without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - model_benchmark_design
-    - preprocessing
-    - metric_panel
-    - reporting
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -321,15 +456,21 @@ protocols:
   ranking_equivalence_family: absolute-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    details: 'Pinned shiftbioscience/Perturbation-Models-Outperform-Baselines PR #3 revision commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+      (cellsimbench/core/metrics_engine.py & data_manager.py) implements this exact protocol over common_var_names
+      without target-gene exclusion (with R2 clipped below at -1.0).'
   evidence:
   - model_benchmark_design
   - preprocessing
   - metric_panel
   - reporting
-  confidence: explicit
+  - code_csb_rev_metric_fns
+  - code_csb_rev_all_metrics
+  confidence: code_backed
 - id: wmse_all
   contexts:
   - unseen_single_gene
@@ -345,11 +486,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -358,7 +511,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -372,12 +531,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id004
+      evidence:
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id004
+      evidence:
+      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -386,7 +546,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
+    evidence:
+    - preprocessing
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
@@ -448,11 +609,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -461,7 +634,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -475,12 +654,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id005
+      evidence:
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id005
+      evidence:
+      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -489,7 +669,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
+    evidence:
+    - preprocessing
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
@@ -549,11 +730,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -565,7 +758,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -579,12 +778,17 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id006
+      evidence:
       - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id006
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -596,24 +800,22 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id006
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names
+      / top-100 DEGs without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - model_benchmark_design
-    - preprocessing
-    - reference_means
-    - metric_panel
-    - reporting
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -622,16 +824,22 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    details: 'Pinned shiftbioscience/Perturbation-Models-Outperform-Baselines PR #3 revision commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+      (cellsimbench/core/metrics_engine.py & data_manager.py) implements this exact protocol over common_var_names
+      without target-gene exclusion (with R2 clipped below at -1.0).'
   evidence:
   - model_benchmark_design
   - preprocessing
   - reference_means
   - metric_panel
   - reporting
-  confidence: explicit
+  - code_csb_rev_metric_fns
+  - code_csb_rev_all_metrics
+  confidence: code_backed
   reference_details: 8,192 sampled unperturbed control cells
 - id: pearson_pert_all
   contexts:
@@ -648,11 +856,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -664,7 +884,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -678,12 +904,17 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id007
+      evidence:
       - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id007
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -695,24 +926,22 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id007
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names
+      / top-100 DEGs without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - model_benchmark_design
-    - preprocessing
-    - reference_means
-    - metric_panel
-    - reporting
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -721,16 +950,22 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: training_perturbations
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    details: 'Pinned shiftbioscience/Perturbation-Models-Outperform-Baselines PR #3 revision commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+      (cellsimbench/core/metrics_engine.py & data_manager.py) implements this exact protocol over common_var_names
+      without target-gene exclusion (with R2 clipped below at -1.0).'
   evidence:
   - model_benchmark_design
   - preprocessing
   - reference_means
   - metric_panel
   - reporting
-  confidence: explicit
+  - code_csb_rev_metric_fns
+  - code_csb_rev_all_metrics
+  confidence: code_backed
   reference_details: equal-weight mean of training-perturbation centroids
 - id: r2_control_all
   contexts:
@@ -747,11 +982,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -763,7 +1010,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -777,12 +1030,17 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id008
+      evidence:
       - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id008
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -794,24 +1052,22 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id008
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names
+      / top-100 DEGs without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - model_benchmark_design
-    - preprocessing
-    - reference_means
-    - metric_panel
-    - reporting
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -820,16 +1076,22 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    details: 'Pinned shiftbioscience/Perturbation-Models-Outperform-Baselines PR #3 revision commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+      (cellsimbench/core/metrics_engine.py & data_manager.py) implements this exact protocol over common_var_names
+      without target-gene exclusion (with R2 clipped below at -1.0).'
   evidence:
   - model_benchmark_design
   - preprocessing
   - reference_means
   - metric_panel
   - reporting
-  confidence: explicit
+  - code_csb_rev_metric_fns
+  - code_csb_rev_all_metrics
+  confidence: code_backed
   reference_details: 8,192 sampled unperturbed control cells
 - id: r2_pert_all
   contexts:
@@ -846,11 +1108,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -862,7 +1136,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -876,12 +1156,17 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id009
+      evidence:
       - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id009
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -893,24 +1178,22 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id009
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names
+      / top-100 DEGs without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - model_benchmark_design
-    - preprocessing
-    - reference_means
-    - metric_panel
-    - reporting
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -919,16 +1202,22 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: training_perturbations
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    details: 'Pinned shiftbioscience/Perturbation-Models-Outperform-Baselines PR #3 revision commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+      (cellsimbench/core/metrics_engine.py & data_manager.py) implements this exact protocol over common_var_names
+      without target-gene exclusion (with R2 clipped below at -1.0).'
   evidence:
   - model_benchmark_design
   - preprocessing
   - reference_means
   - metric_panel
   - reporting
-  confidence: explicit
+  - code_csb_rev_metric_fns
+  - code_csb_rev_all_metrics
+  confidence: code_backed
   reference_details: equal-weight mean of training-perturbation centroids
 - id: weighted_r2_control_all
   contexts:
@@ -945,11 +1234,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -961,7 +1262,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -975,12 +1282,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id010
+      evidence:
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id010
+      evidence:
+      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -992,7 +1300,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id010
+    evidence:
+    - preprocessing
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
@@ -1056,11 +1365,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1072,7 +1393,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -1086,12 +1413,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id011
+      evidence:
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id011
+      evidence:
+      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1103,7 +1431,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id011
+    evidence:
+    - preprocessing
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
@@ -1167,11 +1496,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1180,7 +1521,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -1194,12 +1541,17 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id012
+      evidence:
       - preprocessing
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id012
+      evidence:
+      - preprocessing
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1208,23 +1560,22 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id012
+    evidence:
+    - preprocessing
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names
+      / top-100 DEGs without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - model_benchmark_design
-    - preprocessing
-    - metric_panel
-    - reporting
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1233,15 +1584,21 @@ protocols:
   ranking_equivalence_family: transposed-retrieval-rank-MSE
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    details: 'Pinned shiftbioscience/Perturbation-Models-Outperform-Baselines PR #3 revision commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+      (cellsimbench/core/metrics_engine.py & data_manager.py) implements this exact protocol over common_var_names
+      without target-gene exclusion (with R2 clipped below at -1.0).'
   evidence:
   - model_benchmark_design
   - preprocessing
   - metric_panel
   - reporting
-  confidence: explicit
+  - code_csb_rev_all_metrics
+  - code_csb_rev_nir_pds
+  confidence: code_backed
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank
   details: For each predicted profile, rank its matching observed profile among all observed perturbations using
@@ -1261,11 +1618,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1274,7 +1643,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -1288,12 +1663,17 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id013
+      evidence:
       - preprocessing
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id013
+      evidence:
+      - preprocessing
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1302,23 +1682,22 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id013
+    evidence:
+    - preprocessing
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names
+      / top-100 DEGs without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - model_benchmark_design
-    - preprocessing
-    - metric_panel
-    - reporting
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1327,15 +1706,21 @@ protocols:
   ranking_equivalence_family: transposed-retrieval-rank-MAE
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    details: 'Pinned shiftbioscience/Perturbation-Models-Outperform-Baselines PR #3 revision commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+      (cellsimbench/core/metrics_engine.py & data_manager.py) implements this exact protocol over common_var_names
+      without target-gene exclusion (with R2 clipped below at -1.0).'
   evidence:
   - model_benchmark_design
   - preprocessing
   - metric_panel
   - reporting
-  confidence: explicit
+  - code_csb_rev_all_metrics
+  - code_csb_rev_nir_pds
+  confidence: code_backed
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank
   details: Equivalent retrieval direction and normalization to NIR, using Manhattan rather than Euclidean distance.
@@ -1354,11 +1739,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1367,7 +1764,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -1381,12 +1784,19 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id014
+      evidence:
       - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_deg_mask
+      - code_csb_rev_all_metrics
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id014
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_deg_mask
+      - code_csb_rev_all_metrics
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1395,7 +1805,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id014
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
@@ -1415,18 +1829,15 @@ protocols:
       top_k: 100
       top_k_rule: fixed
       details: observed perturbation-versus-rest adjusted p-value ascending
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names
+      / top-100 DEGs without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - model_benchmark_design
-    - preprocessing
-    - metric_panel
-    - reporting
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1435,15 +1846,23 @@ protocols:
   ranking_equivalence_family: squared-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
+    details: 'Pinned shiftbioscience/Perturbation-Models-Outperform-Baselines PR #3 revision commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+      (cellsimbench/core/metrics_engine.py & data_manager.py) implements this exact protocol over common_var_names
+      without target-gene exclusion (with R2 clipped below at -1.0).'
   evidence:
   - model_benchmark_design
   - preprocessing
   - metric_panel
   - reporting
-  confidence: explicit
+  - code_csb_rev_metric_fns
+  - code_csb_rev_deg_mask
+  - code_csb_rev_all_metrics
+  confidence: code_backed
 - id: mae_top100_de
   contexts:
   - unseen_single_gene
@@ -1459,11 +1878,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1472,7 +1903,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -1486,12 +1923,19 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id015
+      evidence:
       - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_deg_mask
+      - code_csb_rev_all_metrics
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id015
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_deg_mask
+      - code_csb_rev_all_metrics
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1500,7 +1944,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id015
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
@@ -1520,18 +1968,15 @@ protocols:
       top_k: 100
       top_k_rule: fixed
       details: observed perturbation-versus-rest adjusted p-value ascending
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names
+      / top-100 DEGs without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - model_benchmark_design
-    - preprocessing
-    - metric_panel
-    - reporting
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1540,15 +1985,23 @@ protocols:
   ranking_equivalence_family: absolute-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
+    details: 'Pinned shiftbioscience/Perturbation-Models-Outperform-Baselines PR #3 revision commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+      (cellsimbench/core/metrics_engine.py & data_manager.py) implements this exact protocol over common_var_names
+      without target-gene exclusion (with R2 clipped below at -1.0).'
   evidence:
   - model_benchmark_design
   - preprocessing
   - metric_panel
   - reporting
-  confidence: explicit
+  - code_csb_rev_metric_fns
+  - code_csb_rev_deg_mask
+  - code_csb_rev_all_metrics
+  confidence: code_backed
 - id: pearson_control_top100_de
   contexts:
   - unseen_single_gene
@@ -1564,11 +2017,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1580,7 +2045,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -1594,12 +2065,19 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id016
+      evidence:
       - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_deg_mask
+      - code_csb_rev_all_metrics
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id016
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_deg_mask
+      - code_csb_rev_all_metrics
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1611,7 +2089,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id016
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
@@ -1631,19 +2113,15 @@ protocols:
       top_k: 100
       top_k_rule: fixed
       details: observed perturbation-versus-rest adjusted p-value ascending
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names
+      / top-100 DEGs without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - model_benchmark_design
-    - preprocessing
-    - reference_means
-    - metric_panel
-    - reporting
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1652,16 +2130,24 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
+    details: 'Pinned shiftbioscience/Perturbation-Models-Outperform-Baselines PR #3 revision commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+      (cellsimbench/core/metrics_engine.py & data_manager.py) implements this exact protocol over common_var_names
+      without target-gene exclusion (with R2 clipped below at -1.0).'
   evidence:
   - model_benchmark_design
   - preprocessing
   - reference_means
   - metric_panel
   - reporting
-  confidence: explicit
+  - code_csb_rev_metric_fns
+  - code_csb_rev_deg_mask
+  - code_csb_rev_all_metrics
+  confidence: code_backed
   reference_details: 8,192 sampled unperturbed control cells
 - id: pearson_pert_top100_de
   contexts:
@@ -1678,11 +2164,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1694,7 +2192,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -1708,12 +2212,19 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id017
+      evidence:
       - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_deg_mask
+      - code_csb_rev_all_metrics
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id017
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_deg_mask
+      - code_csb_rev_all_metrics
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1725,7 +2236,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id017
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
@@ -1745,19 +2260,15 @@ protocols:
       top_k: 100
       top_k_rule: fixed
       details: observed perturbation-versus-rest adjusted p-value ascending
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names
+      / top-100 DEGs without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - model_benchmark_design
-    - preprocessing
-    - reference_means
-    - metric_panel
-    - reporting
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1766,16 +2277,24 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: training_perturbations
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
+    details: 'Pinned shiftbioscience/Perturbation-Models-Outperform-Baselines PR #3 revision commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+      (cellsimbench/core/metrics_engine.py & data_manager.py) implements this exact protocol over common_var_names
+      without target-gene exclusion (with R2 clipped below at -1.0).'
   evidence:
   - model_benchmark_design
   - preprocessing
   - reference_means
   - metric_panel
   - reporting
-  confidence: explicit
+  - code_csb_rev_metric_fns
+  - code_csb_rev_deg_mask
+  - code_csb_rev_all_metrics
+  confidence: code_backed
   reference_details: equal-weight mean of training-perturbation centroids
 - id: r2_control_top100_de
   contexts:
@@ -1792,11 +2311,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1808,7 +2339,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -1822,12 +2359,19 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id018
+      evidence:
       - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_deg_mask
+      - code_csb_rev_all_metrics
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id018
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_deg_mask
+      - code_csb_rev_all_metrics
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1839,7 +2383,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id018
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
@@ -1859,19 +2407,15 @@ protocols:
       top_k: 100
       top_k_rule: fixed
       details: observed perturbation-versus-rest adjusted p-value ascending
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names
+      / top-100 DEGs without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - model_benchmark_design
-    - preprocessing
-    - reference_means
-    - metric_panel
-    - reporting
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1880,16 +2424,24 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
+    details: 'Pinned shiftbioscience/Perturbation-Models-Outperform-Baselines PR #3 revision commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+      (cellsimbench/core/metrics_engine.py & data_manager.py) implements this exact protocol over common_var_names
+      without target-gene exclusion (with R2 clipped below at -1.0).'
   evidence:
   - model_benchmark_design
   - preprocessing
   - reference_means
   - metric_panel
   - reporting
-  confidence: explicit
+  - code_csb_rev_metric_fns
+  - code_csb_rev_deg_mask
+  - code_csb_rev_all_metrics
+  confidence: code_backed
   reference_details: 8,192 sampled unperturbed control cells
 - id: r2_pert_top100_de
   contexts:
@@ -1906,11 +2458,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1922,7 +2486,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -1936,12 +2506,19 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id019
+      evidence:
       - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_deg_mask
+      - code_csb_rev_all_metrics
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id019
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_deg_mask
+      - code_csb_rev_all_metrics
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1953,7 +2530,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id019
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
@@ -1973,19 +2554,15 @@ protocols:
       top_k: 100
       top_k_rule: fixed
       details: observed perturbation-versus-rest adjusted p-value ascending
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names
+      / top-100 DEGs without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - model_benchmark_design
-    - preprocessing
-    - reference_means
-    - metric_panel
-    - reporting
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1994,16 +2571,24 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: training_perturbations
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_csb_rev_metric_fns
+    - code_csb_rev_deg_mask
+    - code_csb_rev_all_metrics
+    details: 'Pinned shiftbioscience/Perturbation-Models-Outperform-Baselines PR #3 revision commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+      (cellsimbench/core/metrics_engine.py & data_manager.py) implements this exact protocol over common_var_names
+      without target-gene exclusion (with R2 clipped below at -1.0).'
   evidence:
   - model_benchmark_design
   - preprocessing
   - reference_means
   - metric_panel
   - reporting
-  confidence: explicit
+  - code_csb_rev_metric_fns
+  - code_csb_rev_deg_mask
+  - code_csb_rev_all_metrics
+  confidence: code_backed
   reference_details: equal-weight mean of training-perturbation centroids
 - id: pathway_nes_pearson
   contexts:
@@ -2020,11 +2605,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -2039,7 +2636,13 @@ protocols:
       population: PBULK
       space: BIO
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -2053,12 +2656,17 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id020
+      evidence:
       - preprocessing
+      - code_csb_rev_gsea
+      - code_csb_rev_all_metrics
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id020
+      evidence:
+      - preprocessing
+      - code_csb_rev_gsea
+      - code_csb_rev_all_metrics
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -2073,23 +2681,23 @@ protocols:
       population: PBULK
       space: BIO
     pipeline_completeness: partial
-    evidence: *id020
+    evidence:
+    - preprocessing
+    - code_csb_rev_gsea
+    - code_csb_rev_all_metrics
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
     feature_set: Curated
     details: GO Biological Process 2023 gene sets represented by normalized enrichment scores
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names
+      / top-100 DEGs without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - model_benchmark_design
-    - pathway_recovery
-    - reporting
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_csb_rev_gsea
+    - code_csb_rev_all_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -2098,14 +2706,20 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: training_perturbations
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_csb_rev_gsea
+    - code_csb_rev_all_metrics
+    details: 'Pinned shiftbioscience/Perturbation-Models-Outperform-Baselines PR #3 revision commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+      (cellsimbench/core/metrics_engine.py & data_manager.py) implements this exact protocol over common_var_names
+      without target-gene exclusion (with R2 clipped below at -1.0).'
   evidence:
   - model_benchmark_design
   - pathway_recovery
   - reporting
-  confidence: explicit
+  - code_csb_rev_gsea
+  - code_csb_rev_all_metrics
+  confidence: code_backed
   reference_details: dataset mean baseline
   details: Per perturbation, correlate predicted and observed pre-ranked-GSEA NES vectors.
 - id: neighborhood_rank_biased_overlap
@@ -2123,11 +2737,23 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - code_csb_rev_metric_fns
+      - code_csb_rev_all_metrics
+      - code_csb_rev_nir_pds
+      - code_csb_rev_deg_mask
+      - code_csb_rev_gsea
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -2139,7 +2765,13 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
+    - code_csb_rev_metric_fns
+    - code_csb_rev_all_metrics
+    - code_csb_rev_nir_pds
+    - code_csb_rev_deg_mask
+    - code_csb_rev_gsea
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   predicted_representation:
@@ -2153,12 +2785,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id021
+      evidence:
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id021
+      evidence:
+      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -2170,7 +2803,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id021
+    evidence:
+    - preprocessing
     details: Library-size normalization to 10,000 counts per cell, log1p, pseudobulk means, and a dataset-specific
       panel comprising the top 8,192 HVGs plus perturbed genes
   comparison_features:
@@ -2195,8 +2829,9 @@ protocols:
   reference_population: training_perturbations
   code_review:
     outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    details: 'Inspected shiftbioscience/Perturbation-Models-Outperform-Baselines at revision commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+      (cellsimbench/core/metrics_engine.py#L483-L538): the released codebase implements k=20 KNN graph Jaccard similarity
+      (knn_jaccard_deltapert) rather than Rank-Biased Overlap (RBO).'
   evidence:
   - model_benchmark_design
   - neighborhood_recovery

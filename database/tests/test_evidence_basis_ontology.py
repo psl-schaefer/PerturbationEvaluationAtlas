@@ -7,8 +7,10 @@ import yaml
 
 from database.build import (
     V3_DE_EVIDENCE_BASES,
+    v3_load_registries,
     v3_validate_de,
     v3_validate_feature_de_ranking_consistency,
+    v3_validate_protocol,
 )
 from database.migrate_v3 import de_definition
 
@@ -93,3 +95,87 @@ class EvidenceBasisOntologyTests(unittest.TestCase):
                 if isinstance(nested, dict) and nested.get("evidence_basis") == "other":
                     found.add((path.name, protocol["id"], "comparison_features"))
         self.assertEqual(found, set())
+
+    def test_top_level_de_definition_matches_de_protocol_identity(self) -> None:
+        metrics, equivalences = v3_load_registries()
+        de_def = {
+            "method": "unknown",
+            "reference_population": "control",
+            "multiple_testing": "unknown",
+            "evidence_basis": "effect_size",
+            "evaluated_object": "continuous_evidence",
+            "thresholds": [],
+            "applies_to": "observed",
+            "ranking_basis": "effect_size",
+            "top_k": 20,
+            "top_k_rule": "fixed",
+        }
+        base_rep = {
+            "input_state": {"population": "PBULK", "space": "GEX", "expression_scale": "unknown"},
+            "steps": [],
+            "output": {"population": "PBULK", "space": "GEX"},
+            "pipeline_completeness": "partial",
+            "evidence": ["ev1"],
+        }
+        non_de_protocol = {
+            "id": "pearson_top20_de",
+            "contexts": ["ctx1"],
+            "observed_representation": base_rep,
+            "predicted_representation": base_rep,
+            "comparison_features": {
+                "feature_set": "DEG",
+                "feature_ranking_basis": "effect",
+                "k": 20,
+                "de_definition": de_def,
+                "target_gene_policy": "unspecified",
+                "target_policy_details": "Unspecified.",
+                "target_policy_evidence": ["ev1"],
+                "target_policy_confidence": "uncertain",
+                "target_policy_unresolved_reason": "Not documented.",
+            },
+            "feature_weighting": {"weighting": "uniform"},
+            "metric_family": "centroid",
+            "metric_reported": "Pearson top 20 DEG",
+            "metric_canonical": "pearson",
+            "ranking_equivalence_family": "pearson",
+            "reference_population": "control",
+            "code_review": {"outcome": "no_verifiable_code", "details": "No public code."},
+            "evidence": ["ev1"],
+            "confidence": "explicit",
+        }
+        v3_validate_protocol(
+            non_de_protocol,
+            path=Path("example.yaml"),
+            context_ids={"ctx1"},
+            evidence_ids={"ev1"},
+            metrics=metrics,
+            equivalences=equivalences,
+        )
+        with self.assertRaisesRegex(ValueError, "cannot set top-level de_definition"):
+            v3_validate_protocol(
+                {**non_de_protocol, "de_definition": de_def},
+                path=Path("example.yaml"),
+                context_ids={"ctx1"},
+                evidence_ids={"ev1"},
+                metrics=metrics,
+                equivalences=equivalences,
+            )
+        de_rep = {
+            **base_rep,
+            "output": {"population": "DE", "space": "GEX"},
+        }
+        de_protocol = {
+            **non_de_protocol,
+            "observed_representation": de_rep,
+            "predicted_representation": de_rep,
+            "metric_family": "differential_expression",
+        }
+        with self.assertRaisesRegex(ValueError, "requires top-level de_definition"):
+            v3_validate_protocol(
+                de_protocol,
+                path=Path("example.yaml"),
+                context_ids={"ctx1"},
+                evidence_ids={"ev1"},
+                metrics=metrics,
+                equivalences=equivalences,
+            )

@@ -471,13 +471,18 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 )
 
     def test_wide_display_families_canonicalize_scientific_synonyms(self) -> None:
-        metrics, _ = v3_load_registries()
+        metrics, equivalences = v3_load_registries()
 
         def displays(metric_id: str) -> set[str]:
             return set(metrics[metric_id]["wide_display_families"])
 
         expected = {
-            "auprc": {"area_under_precision_recall_curve"},
+            "auprc": {
+                "area_under_precision_recall_curve",
+                "auprc",
+                "average_precision",
+                "pr_auc_trapezoidal",
+            },
             "auroc": {"auroc", "roc_auc"},
             "cosine": {
                 "cosine_distance",
@@ -492,16 +497,33 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             },
             "jaccard": {"jaccard", "jaccard_index"},
             "mmd-rbf": {
-                "biased_multibandwidth_rbf_mmd",
-                "mean_marginal_mmd_rbf",
+                "biased_multibandwidth_rbf_mmd_squared",
+                "biased_singlebandwidth_rbf_mmd",
+                "mean_marginal_biased_singlebandwidth_rbf_mmd_squared",
                 "mmd_gaussian",
                 "mmd_rbf",
                 "mmd_rbf_squared",
+                "unbiased_multibandwidth_rbf_mmd_squared",
+                "unbiased_singlebandwidth_rbf_mmd_squared",
             },
             "pearson": {"pearson_correlation", "pearson_distance"},
             "relative-error-within-5-percent": {
                 "fraction_within_relative_error",
                 "proportion_within_relative_error",
+            },
+            "sinkhorn-distance": {
+                "entropy_regularized_wasserstein",
+                "sinkhorn",
+                "sinkhorn_distance",
+                "sinkhorn_wasserstein",
+            },
+            "sinkhorn-divergence": {
+                "sinkhorn_divergence",
+                "sinkhorn_wasserstein_2",
+            },
+            "topk-overlap": {
+                "intersection_count",
+                "topk_overlap",
             },
             "wasserstein": {
                 "mean_marginal_wasserstein",
@@ -512,7 +534,12 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 "earth_movers_distance",
                 "mean_gene_wise_wasserstein_1",
                 "mean_marginal_wasserstein_1",
+                "sum_marginal_wasserstein_1",
                 "wasserstein_1",
+            },
+            "wasserstein-2": {
+                "exact_wasserstein_2",
+                "wasserstein_2",
             },
         }
         for family, metric_ids in expected.items():
@@ -523,8 +550,21 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 )
 
         self.assertEqual(
-            displays("auprc"),
-            {"auprc", "deg-identification-auprc"},
+            metrics["auprc"]["allowed_ranking_equivalence_families"],
+            ["auprc"],
+        )
+        self.assertEqual(
+            metrics["average_precision"]["allowed_ranking_equivalence_families"],
+            ["average-precision"],
+        )
+        self.assertEqual(
+            metrics["pr_auc_trapezoidal"]["allowed_ranking_equivalence_families"],
+            ["pr-auc-trapezoidal"],
+        )
+        self.assertEqual(metrics["pr_auc_trapezoidal"]["label"], "PR-AUC (trapezoidal)")
+        self.assertEqual(
+            metrics["pr_auc_trapezoidal"]["default_orientation"],
+            "higher_is_better",
         )
 
         pearson = metrics["pearson"]
@@ -535,6 +575,132 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             pearson["wide_display_families"][pearson_index],
             "pearson",
         )
+        self.assertEqual(
+            metrics["squared_pearson"]["allowed_ranking_equivalence_families"],
+            ["squared-pearson"],
+        )
+        self.assertEqual(
+            metrics["squared_pearson"]["wide_display_families"],
+            ["squared-pearson"],
+        )
+        self.assertNotIn("set_overlap_at_n", metrics)
+        self.assertIn(
+            "transposed-retrieval-top5-MSE",
+            metrics["topk_retrieval_accuracy"]["allowed_ranking_equivalence_families"],
+        )
+        self.assertEqual(
+            metrics["correlation_matrix_l1"]["default_orientation"],
+            "lower_is_better",
+        )
+        self.assertEqual(
+            metrics["cosine_similarity_matrix_frobenius"]["default_orientation"],
+            "lower_is_better",
+        )
+        self.assertEqual(
+            metrics["auroc"]["allowed_ranking_equivalence_families"],
+            ["auroc"],
+        )
+        self.assertEqual(
+            metrics["roc_auc"]["allowed_ranking_equivalence_families"],
+            ["auroc"],
+        )
+        self.assertEqual(metrics["roc_auc"]["default_orientation"], "higher_is_better")
+        self.assertEqual(
+            metrics["mse"]["allowed_ranking_equivalence_families"],
+            ["squared-error"],
+        )
+        self.assertEqual(
+            metrics["l2"]["allowed_ranking_equivalence_families"],
+            ["squared-error"],
+        )
+        self.assertEqual(metrics["l2"]["default_orientation"], "lower_is_better")
+        self.assertEqual(
+            metrics["l1"]["allowed_ranking_equivalence_families"],
+            ["absolute-error"],
+        )
+        self.assertEqual(metrics["l1"]["default_orientation"], "lower_is_better")
+        self.assertEqual(
+            metrics["pearson"]["allowed_ranking_equivalence_families"],
+            ["pearson"],
+        )
+        self.assertEqual(
+            metrics["spearman"]["allowed_ranking_equivalence_families"],
+            ["spearman"],
+        )
+        self.assertEqual(
+            metrics["jaccard"]["allowed_ranking_equivalence_families"],
+            ["jaccard"],
+        )
+        self.assertEqual(
+            metrics["fraction_within_relative_error"]["allowed_ranking_equivalence_families"],
+            ["relative-error-within-5-percent"],
+        )
+        for retired in (
+            "MAE",
+            "MSE",
+            "cosine-similarity",
+            "cross-perturbation-effect-size-spearman",
+            "deg-identification-auroc",
+            "euclidean-l2",
+            "hit-retrieval-auroc",
+            "jaccard-index",
+            "l2-distance",
+            "mse",
+            "pearson-correlation",
+            "pooled-pearson",
+            "pooled-squared-error",
+            "relative-error-threshold-5pct",
+            "relative-error-tolerance-5-percent",
+            "roc-auc",
+            "topk-jaccard",
+            "correlation-unspecified",
+            "gene-wise-emd-reported",
+            "mmd-gaussian",
+            "negative-log-likelihood",
+            "significant-success-count",
+            "significant-success-rate",
+            "variance-weighted-explained-variance",
+            "biased-multibandwidth-rbf-MMD",
+            "deg-set-intersection",
+            "gene-wise-wasserstein",
+            "mean-marginal-wasserstein",
+            "mmd-rbf-squared",
+            "three-class-accuracy",
+        ):
+            self.assertNotIn(retired, equivalences)
+        for retired_metric in (
+            "correlation_unspecified",
+            "gene_wise_emd_reported",
+            "importance_weighted_negative_log_likelihood",
+            "mean_reciprocal_rank",
+            "observed_query_retrieval_rank",
+            "random_baseline_significant_cosine_shift_count",
+            "significant_cosine_shift_accuracy",
+            "significant_positive_cosine_shift_count",
+            "squared_ground_energy_statistic",
+            "variance_weighted_explained_variance",
+        ):
+            self.assertNotIn(retired_metric, metrics)
+        for metric_id, item in metrics.items():
+            wide = item["wide_display_families"]
+            if len(set(wide)) == 1:
+                self.assertEqual(len(wide), 1, metric_id)
+        for lower_metric in (
+            "mmd_rbf",
+            "mmd_rbf_squared",
+            "wasserstein_1",
+            "exact_wasserstein_2",
+            "sliced_wasserstein_1",
+            "symmetric_gaussian_kl",
+            "sinkhorn",
+        ):
+            self.assertEqual(metrics[lower_metric]["default_orientation"], "lower_is_better")
+        for higher_metric in (
+            "adjusted_rand_index",
+            "explained_variance",
+            "importance_weighted_elbo",
+        ):
+            self.assertEqual(metrics[higher_metric]["default_orientation"], "higher_is_better")
 
         self.assertNotEqual(
             displays("sinkhorn_distance"),
@@ -613,11 +779,11 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
     def test_evidence_backed_rbf_mmd_is_not_left_generic(self) -> None:
         data_dir = Path(__file__).resolve().parents[1] / "records"
         expected = {
-            ("slim", "mmd_all"),
-            ("scCBGM", "relative_mmd"),
-            ("condMongeMap", "mmd_top50"),
-            ("lyuScBalFlowStagedFlow2026", "mmd_all"),
-            ("lyuScBalFlowStagedFlow2026", "mmd_top50_de"),
+            ("slim", "mmd_all"): ("biased_multibandwidth_rbf_mmd_squared", "mmd-rbf"),
+            ("scCBGM", "relative_mmd"): ("unbiased_singlebandwidth_rbf_mmd_squared", "mmd-rbf"),
+            ("condMongeMap", "mmd_top50"): ("biased_multibandwidth_rbf_mmd_squared", "mmd-rbf"),
+            ("lyuScBalFlowStagedFlow2026", "mmd_all"): ("biased_multibandwidth_rbf_mmd_squared", "mmd-rbf"),
+            ("lyuScBalFlowStagedFlow2026", "mmd_top50_de"): ("biased_multibandwidth_rbf_mmd_squared", "mmd-rbf"),
         }
         observed = {}
         for path in data_dir.glob("*.yaml"):
@@ -629,10 +795,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                         protocol["metric_canonical"],
                         protocol["ranking_equivalence_family"],
                     )
-        self.assertEqual(
-            observed,
-            {key: ("mmd_rbf_squared", "mmd-rbf") for key in expected},
-        )
+        self.assertEqual(observed, expected)
 
     def test_reference_basis_is_controlled_and_preserves_details(self) -> None:
         self.assertEqual(

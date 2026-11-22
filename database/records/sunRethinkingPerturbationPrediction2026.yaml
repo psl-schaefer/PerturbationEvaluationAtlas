@@ -70,6 +70,61 @@ evidence:
   excerpt: Per-class performance metrics ... Prec. Recall F1 ... K562 ... 10-NN ... 0.985 ... 0.086 ... 0.098
   interpretation: Confirms separate per-class precision, recall, and F1 on full data; the recall values equal Figure
     1's bars labeled per-class accuracy.
+- id: code_de_labels
+  source_type: code
+  repo_url: https://github.com/ivysun14/Project-Perturb
+  commit: f0508283d6dd338ac683953a40fe6601a98f9ec6
+  file_path: preprocessing/DE_DOC_stats.py
+  permalink: https://github.com/ivysun14/Project-Perturb/blob/f0508283d6dd338ac683953a40fe6601a98f9ec6/preprocessing/DE_DOC_stats.py#L88-L138
+  excerpt: "for gene_idx, gene_name in enumerate(adata.var[gene_row]):\n    statistic, pval = ranksums(pert_vals,\
+    \ control_vals)\nreject, pvals_corrected, _, _ = multipletests(pvalues, alpha=alpha, method='fdr_bh')\nif passes_pval\
+    \ and passes_log2fc:\n    if log2_fc > 0: label = 1\n    else: label = 2\nelse: label = 0"
+  interpretation: Computes three-class DE labels (0=Non-DE, 1=Up, 2=Down) via two-sided Wilcoxon rank-sum (`ranksums`)
+    and BH-FDR (`multipletests(..., method='fdr_bh')`, default `alpha=0.01`, `log2fc_threshold=0.00`) over every
+    gene in `adata.var[gene_row]` without excluding the perturbed target gene.
+- id: code_3class_metrics
+  source_type: code
+  repo_url: https://github.com/ivysun14/Project-Perturb
+  commit: f0508283d6dd338ac683953a40fe6601a98f9ec6
+  file_path: metrics/class_metrics.py
+  permalink: https://github.com/ivysun14/Project-Perturb/blob/f0508283d6dd338ac683953a40fe6601a98f9ec6/metrics/class_metrics.py#L51-L69
+  excerpt: "'balanced_accuracy': balanced_accuracy_score(y_true, y_pred),\nprecision_per_class = precision_score(y_true,\
+    \ y_pred, average=None, zero_division=0)\nrecall_per_class = recall_score(y_true, y_pred, average=None, zero_division=0)\n\
+    f1_per_class = f1_score(y_true, y_pred, average=None, zero_division=0)\nfor class_idx in range(3):\n    metrics[f'precision_class_{class_idx}']\
+    \ = precision_per_class[class_idx]\n    metrics[f'recall_class_{class_idx}'] = recall_per_class[class_idx]\n\
+    \    metrics[f'f1_class_{class_idx}'] = f1_per_class[class_idx]"
+  interpretation: Computes pooled 3-class `balanced_accuracy_score` and per-class `precision_score`, `recall_score`
+    (commented as `aka. accuracy`), and `f1_score` across all evaluated `(pert, gene)` pairs.
+- id: code_full_eval_driver
+  source_type: code
+  repo_url: https://github.com/ivysun14/Project-Perturb
+  commit: f0508283d6dd338ac683953a40fe6601a98f9ec6
+  file_path: majority_vote/majority_DE_DOC_file.py
+  permalink: https://github.com/ivysun14/Project-Perturb/blob/f0508283d6dd338ac683953a40fe6601a98f9ec6/majority_vote/majority_DE_DOC_file.py#L122-L133
+  excerpt: 'y_pred_test, _, y_proba_test = predict_from_gene_majority(test_df, gene_majority, gene_proba, default_pred=0)
+
+    y_true_test = test_df[''label''].values
+
+    metrics_test, _  = class_and_curve_metrics(y_true_test,  y_pred_test,  y_proba_test)'
+  interpretation: Evaluates all full-data `(pert, gene)` pairs directly via `class_and_curve_metrics` -> `compute_3class_metrics`
+    without filtering out target genes.
+- id: code_perturbqa_eval_driver
+  source_type: code
+  repo_url: https://github.com/ivysun14/Project-Perturb
+  commit: f0508283d6dd338ac683953a40fe6601a98f9ec6
+  file_path: majority_vote/majority_perturbQA_DE_file.py
+  permalink: https://github.com/ivysun14/Project-Perturb/blob/f0508283d6dd338ac683953a40fe6601a98f9ec6/majority_vote/majority_perturbQA_DE_file.py#L103-L123
+  excerpt: 'merged_df = load_and_merge_de_dir(args.de_file, args.dir_file)
+
+    test_df   = merged_df[merged_df[''split''] == ''test''].reset_index(drop=True)
+
+    y_pred, _, y_proba = predict_from_gene_majority( test_df, gene_majority, gene_proba, default_pred=0 )
+
+    y_true = test_df[''label''].values
+
+    metrics, curves = class_and_curve_metrics(y_true, y_pred, y_proba)'
+  interpretation: Evaluates PerturbQA-downsampled test `(pert, gene)` pairs through the same `compute_3class_metrics`
+    function without target-gene filtering.
 protocols:
 - id: per_class_recall_perturbqa
   contexts:
@@ -85,19 +140,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id001
+      evidence:
       - task_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - task_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - task_design
     details: library-size-10000 + log1p
   predicted_representation:
     input_state:
@@ -110,32 +167,34 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id002
+      evidence:
       - task_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence:
+      - task_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence:
+    - task_design
     details: library-size-10000 + log1p
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`preprocessing/DE_DOC_stats.py` iterates over every gene in `adata.var[gene_row]` for
+      each perturbation and the evaluation drivers score all test `(pert, gene)` pairs via `compute_3class_metrics`
+      without removing or separately injecting target genes.'
     target_policy_evidence:
-    - task_design
-    - reported_metrics
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_de_labels
+    - code_3class_metrics
+    - code_perturbqa_eval_driver
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -144,13 +203,20 @@ protocols:
   ranking_equivalence_family: class-recall
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - code_de_labels
+    - code_3class_metrics
+    - code_perturbqa_eval_driver
+    details: Verified in official repository `ivysun14/Project-Perturb` at commit `f0508283d6dd338ac683953a40fe6601a98f9ec6`
+      (`preprocessing/DE_DOC_stats.py`, `metrics/class_metrics.py`, `majority_vote/majority_DE_DOC_file.py`, `majority_vote/majority_perturbQA_DE_file.py`).
   evidence:
   - task_design
   - reported_metrics
-  confidence: explicit
+  - code_de_labels
+  - code_3class_metrics
+  - code_perturbqa_eval_driver
+  confidence: code_backed
   details: The three displayed class-specific values are recalls TP_c/(TP_c+FN_c), despite being labeled accuracy.
     Non-DE pairs are down-sampled before evaluation.
   de_definition:
@@ -181,18 +247,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - task_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - task_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - task_design
     details: library-size-10000 + log1p
   predicted_representation:
     input_state:
@@ -205,35 +274,35 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id003
+      evidence:
       - task_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id003
+      evidence:
+      - task_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
+    evidence:
+    - task_design
     details: library-size-10000 + log1p
   comparison_features:
     feature_set: All
     k: 8561
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`preprocessing/DE_DOC_stats.py` iterates over every gene in `adata.var[gene_row]` for
+      each perturbation and the evaluation drivers score all test `(pert, gene)` pairs via `compute_3class_metrics`
+      without removing or separately injecting target genes.'
     target_policy_evidence:
-    - task_design
-    - dataset_statistics
-    - reported_metrics
-    - full_metric_table
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_de_labels
+    - code_3class_metrics
+    - code_full_eval_driver
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -242,15 +311,22 @@ protocols:
   ranking_equivalence_family: class-recall
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - code_de_labels
+    - code_3class_metrics
+    - code_full_eval_driver
+    details: Verified in official repository `ivysun14/Project-Perturb` at commit `f0508283d6dd338ac683953a40fe6601a98f9ec6`
+      (`preprocessing/DE_DOC_stats.py`, `metrics/class_metrics.py`, `majority_vote/majority_DE_DOC_file.py`, `majority_vote/majority_perturbQA_DE_file.py`).
   evidence:
   - task_design
   - dataset_statistics
   - reported_metrics
   - full_metric_table
-  confidence: explicit
+  - code_de_labels
+  - code_3class_metrics
+  - code_full_eval_driver
+  confidence: code_backed
   details: The Figure 1 values are numerically identical to the per-class recalls in Appendix Table 2; this is not
     overall accuracy.
   de_definition:
@@ -283,18 +359,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - task_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - task_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - task_design
     details: library-size-10000 + log1p
   predicted_representation:
     input_state:
@@ -307,35 +386,35 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id004
+      evidence:
       - task_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id004
+      evidence:
+      - task_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
+    evidence:
+    - task_design
     details: library-size-10000 + log1p
   comparison_features:
     feature_set: All
     k: 8561
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`preprocessing/DE_DOC_stats.py` iterates over every gene in `adata.var[gene_row]` for
+      each perturbation and the evaluation drivers score all test `(pert, gene)` pairs via `compute_3class_metrics`
+      without removing or separately injecting target genes.'
     target_policy_evidence:
-    - task_design
-    - dataset_statistics
-    - reported_metrics
-    - full_metric_table
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_de_labels
+    - code_3class_metrics
+    - code_full_eval_driver
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -344,15 +423,22 @@ protocols:
   ranking_equivalence_family: balanced-accuracy
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - code_de_labels
+    - code_3class_metrics
+    - code_full_eval_driver
+    details: Verified in official repository `ivysun14/Project-Perturb` at commit `f0508283d6dd338ac683953a40fe6601a98f9ec6`
+      (`preprocessing/DE_DOC_stats.py`, `metrics/class_metrics.py`, `majority_vote/majority_DE_DOC_file.py`, `majority_vote/majority_perturbQA_DE_file.py`).
   evidence:
   - task_design
   - dataset_statistics
   - reported_metrics
   - full_metric_table
-  confidence: explicit
+  - code_de_labels
+  - code_3class_metrics
+  - code_full_eval_driver
+  confidence: code_backed
   de_definition:
     method: wilcoxon_rank_sum
     reference_population: control
@@ -381,18 +467,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - task_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - task_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - task_design
     details: library-size-10000 + log1p
   predicted_representation:
     input_state:
@@ -405,34 +494,35 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id005
+      evidence:
       - task_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id005
+      evidence:
+      - task_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
+    evidence:
+    - task_design
     details: library-size-10000 + log1p
   comparison_features:
     feature_set: All
     k: 8561
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`preprocessing/DE_DOC_stats.py` iterates over every gene in `adata.var[gene_row]` for
+      each perturbation and the evaluation drivers score all test `(pert, gene)` pairs via `compute_3class_metrics`
+      without removing or separately injecting target genes.'
     target_policy_evidence:
-    - task_design
-    - dataset_statistics
-    - full_metric_table
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_de_labels
+    - code_3class_metrics
+    - code_full_eval_driver
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -441,14 +531,21 @@ protocols:
   ranking_equivalence_family: class-precision
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - code_de_labels
+    - code_3class_metrics
+    - code_full_eval_driver
+    details: Verified in official repository `ivysun14/Project-Perturb` at commit `f0508283d6dd338ac683953a40fe6601a98f9ec6`
+      (`preprocessing/DE_DOC_stats.py`, `metrics/class_metrics.py`, `majority_vote/majority_DE_DOC_file.py`, `majority_vote/majority_perturbQA_DE_file.py`).
   evidence:
   - task_design
   - dataset_statistics
   - full_metric_table
-  confidence: explicit
+  - code_de_labels
+  - code_3class_metrics
+  - code_full_eval_driver
+  confidence: code_backed
   de_definition:
     method: wilcoxon_rank_sum
     reference_population: control
@@ -477,18 +574,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - task_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - task_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - task_design
     details: library-size-10000 + log1p
   predicted_representation:
     input_state:
@@ -501,35 +601,35 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id006
+      evidence:
       - task_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id006
+      evidence:
+      - task_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id006
+    evidence:
+    - task_design
     details: library-size-10000 + log1p
   comparison_features:
     feature_set: All
     k: 8561
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`preprocessing/DE_DOC_stats.py` iterates over every gene in `adata.var[gene_row]` for
+      each perturbation and the evaluation drivers score all test `(pert, gene)` pairs via `compute_3class_metrics`
+      without removing or separately injecting target genes.'
     target_policy_evidence:
-    - task_design
-    - dataset_statistics
-    - reported_metrics
-    - full_metric_table
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_de_labels
+    - code_3class_metrics
+    - code_full_eval_driver
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -538,15 +638,22 @@ protocols:
   ranking_equivalence_family: class-f1
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - code_de_labels
+    - code_3class_metrics
+    - code_full_eval_driver
+    details: Verified in official repository `ivysun14/Project-Perturb` at commit `f0508283d6dd338ac683953a40fe6601a98f9ec6`
+      (`preprocessing/DE_DOC_stats.py`, `metrics/class_metrics.py`, `majority_vote/majority_DE_DOC_file.py`, `majority_vote/majority_perturbQA_DE_file.py`).
   evidence:
   - task_design
   - dataset_statistics
   - reported_metrics
   - full_metric_table
-  confidence: explicit
+  - code_de_labels
+  - code_3class_metrics
+  - code_full_eval_driver
+  confidence: code_backed
   de_definition:
     method: wilcoxon_rank_sum
     reference_population: control
@@ -575,11 +682,13 @@ reporting_pipelines:
     evidence:
     - reported_metrics
     - full_metric_table
-    confidence: explicit
+    - code_3class_metrics
+    confidence: code_backed
     details: Unweighted arithmetic mean of the Non-DE, Up, and Down class recalls.
   evidence:
   - dataset_statistics
   - full_metric_table
   - reported_metrics
   - task_design
-  confidence: explicit
+  - code_3class_metrics
+  confidence: code_backed

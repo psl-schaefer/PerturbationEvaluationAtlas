@@ -3,7 +3,8 @@ paper:
   citekey: prNet
   role: model_paper
   record_type: paper
-coverage: primary_single_cell_sciplex_response_metric
+coverage: primary_single_cell_sciplex_response_metric; verified in Perturbation-Response-Prediction/PRnet (noting
+  reversed r2_score(pred, true) argument order in released analysis scripts)
 contexts:
 - id: sciplex3_unseen_compound
   datasets:
@@ -79,6 +80,44 @@ evidence:
   excerpt: gene expression of each cell was normalized by total counts over all genes with log-transformation, and
     5000 highly variable genes were selected using Scanpy ... sci-Plex3 ... selected 5000 highly variable genes.
   interpretation: Defines the single-cell expression preprocessing and 5,000-HVG feature universe.
+- id: sciplex_preprocess_code
+  source_type: code
+  repo_url: https://github.com/Perturbation-Response-Prediction/PRnet
+  commit: f19174bde3ed2633f54c7831799cc38c4ffc7a0d
+  file_path: test_sciplex.py
+  permalink: https://github.com/Perturbation-Response-Prediction/PRnet/blob/f19174bde3ed2633f54c7831799cc38c4ffc7a0d/test_sciplex.py#L59-L61
+  excerpt: 'adata = sc.read(''./dataset/Sci_Plex.h5ad'')
+
+    sc.pp.normalize_total(adata)
+
+    sc.pp.log1p(adata)'
+  interpretation: Verifies median library-size normalization (sc.pp.normalize_total default) and natural-log log1p
+    transformation on the 5,000-HVG sci-Plex3 AnnData input.
+- id: sciplex_compound_eval_code
+  source_type: code
+  repo_url: https://github.com/Perturbation-Response-Prediction/PRnet
+  commit: f19174bde3ed2633f54c7831799cc38c4ffc7a0d
+  file_path: analysis_sciplex.py
+  permalink: https://github.com/Perturbation-Response-Prediction/PRnet/blob/f19174bde3ed2633f54c7831799cc38c4ffc7a0d/analysis_sciplex.py#L67-L90
+  excerpt: "for cond, df in tqdm(all_pre_df.groupby('condition')):\n    drug_mean = df.mean(numeric_only=True)\n\
+    \    condition_exp_mean_pre[cond] = drug_mean\nfor cond, df in tqdm(all_true_df.groupby('condition')):\n   \
+    \ drug_mean = df.mean(numeric_only=True)\n    condition_exp_mean_t[cond] = drug_mean\nresults_dict['condition_r2_score']\
+    \ = r2_mean(condition_exp_mean_pre_df.to_numpy(), condition_exp_mean_t_df.to_numpy())"
+  interpretation: Verifies averaging single-cell predictions and observations per compound via groupby('condition').mean()
+    and calling r2_mean(pre, true).
+- id: r2_mean_and_cov_group_code
+  source_type: code
+  repo_url: https://github.com/Perturbation-Response-Prediction/PRnet
+  commit: f19174bde3ed2633f54c7831799cc38c4ffc7a0d
+  file_path: data/_utils.py
+  permalink: https://github.com/Perturbation-Response-Prediction/PRnet/blob/f19174bde3ed2633f54c7831799cc38c4ffc7a0d/data/_utils.py#L188-L249
+  excerpt: "def r2_mean(data1, data2):\n    sum_r2_1 = 0\n    for i in range(data1.shape[0]):\n        r2_score_\
+    \ = r2_score(data1[i], data2[i])\n        sum_r2_1 += r2_score_\n    return sum_r2_1/data1.shape[0]\ndef condition_fc_groups_by_cov(data,\
+    \ groupby, control_group, covariate):\n    for cond, df in tqdm(adata_cov_df.groupby('condition')):\n      \
+    \  drug_mean = df.mean(numeric_only=True)\n        condition_exp_mean[cond] = drug_mean"
+  interpretation: Verifies uniform arithmetic mean of sklearn.metrics.r2_score across grouped conditions and per-(cell_type,
+    compound) mean construction. Note that callers pass (pred, true) into r2_mean(data1, data2), reversing sklearn's
+    (y_true, y_pred) argument order.
 protocols:
 - id: r2_in_compounds_hvg5000
   contexts:
@@ -86,30 +125,72 @@ protocols:
   - sciplex3_unseen_pathway_compounds
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - preprocessing
+      - sciplex_preprocess_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing
+      - sciplex_preprocess_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - perturbation
+      details: per-compound pseudobulk mean via all_*_df.groupby('condition').mean(numeric_only=True)
+      evidence:
+      - sciplex_compound_eval_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: &id001
+    pipeline_completeness: complete
+    evidence:
     - preprocessing
+    - sciplex_preprocess_code
+    - sciplex_compound_eval_code
     details: The single-cell sci-Plex experiment retains 5,000 highly variable genes and evaluates average post-perturbation
       expression.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - preprocessing
+      - sciplex_preprocess_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing
+      - sciplex_preprocess_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - perturbation
+      details: per-compound pseudobulk mean via all_*_df.groupby('condition').mean(numeric_only=True)
+      evidence:
+      - sciplex_compound_eval_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - preprocessing
+    - sciplex_preprocess_code
+    - sciplex_compound_eval_code
     details: The single-cell sci-Plex experiment retains 5,000 highly variable genes and evaluates average post-perturbation
       expression.
   comparison_features:
@@ -119,7 +200,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -128,44 +209,103 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - sciplex_preprocess_code
+    - sciplex_compound_eval_code
+    - r2_mean_and_cov_group_code
+    details: 'Verified in Perturbation-Response-Prediction/PRnet (commit f19174bde3ed2633f54c7831799cc38c4ffc7a0d):
+      test_sciplex.py applies normalize_total + log1p; analysis_sciplex.py and data/_utils.py average single-cell
+      profiles by condition and compute r2_mean via sklearn.metrics.r2_score. Discrepancy noted: analysis scripts
+      call r2_mean(pre, true), which passes (y_true=pred, y_pred=true) to sklearn.metrics.r2_score; canonical r2
+      retains the paper''s intended definition.'
   evidence:
   - sciplex_results
   - split_settings
   - metric_reducers
   - preprocessing
-  confidence: explicit
+  - sciplex_preprocess_code
+  - sciplex_compound_eval_code
+  - r2_mean_and_cov_group_code
+  confidence: code_backed
+  details: Paper defines sklearn-style R2 between true and predicted pseudobulk mean profiles across the 5,000 HVGs
+    pooled per compound. In the released code (analysis_sciplex.py, data/_utils.py), r2_mean(pred, true) invokes
+    r2_score(data1[i], data2[i]) with reversed (y_true=pred, y_pred=true) arguments, which scales residuals by Var(pred)
+    rather than Var(true) and can alter model rankings.
 - id: r2_in_cov_compounds_hvg5000
   contexts:
   - sciplex3_unseen_compound
   - sciplex3_unseen_pathway_compounds
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - preprocessing
+      - sciplex_preprocess_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing
+      - sciplex_preprocess_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: per-(cell_type, compound) pseudobulk mean via df.mean(numeric_only=True)
+      evidence:
+      - r2_mean_and_cov_group_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing
+    - sciplex_preprocess_code
+    - r2_mean_and_cov_group_code
     details: The single-cell sci-Plex experiment retains 5,000 highly variable genes and evaluates average post-perturbation
       expression.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - preprocessing
+      - sciplex_preprocess_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing
+      - sciplex_preprocess_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: per-(cell_type, compound) pseudobulk mean via df.mean(numeric_only=True)
+      evidence:
+      - r2_mean_and_cov_group_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - preprocessing
+    - sciplex_preprocess_code
+    - r2_mean_and_cov_group_code
     details: The single-cell sci-Plex experiment retains 5,000 highly variable genes and evaluates average post-perturbation
       expression.
   comparison_features:
@@ -175,7 +315,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -184,15 +324,29 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - sciplex_preprocess_code
+    - sciplex_compound_eval_code
+    - r2_mean_and_cov_group_code
+    details: 'Verified in Perturbation-Response-Prediction/PRnet (commit f19174bde3ed2633f54c7831799cc38c4ffc7a0d):
+      test_sciplex.py applies normalize_total + log1p; analysis_sciplex.py and data/_utils.py average single-cell
+      profiles by condition and compute r2_mean via sklearn.metrics.r2_score. Discrepancy noted: analysis scripts
+      call r2_mean(pre, true), which passes (y_true=pred, y_pred=true) to sklearn.metrics.r2_score; canonical r2
+      retains the paper''s intended definition.'
   evidence:
   - sciplex_results
   - split_settings
   - metric_reducers
   - preprocessing
-  confidence: explicit
+  - sciplex_preprocess_code
+  - sciplex_compound_eval_code
+  - r2_mean_and_cov_group_code
+  confidence: code_backed
+  details: Paper defines sklearn-style R2 between true and predicted pseudobulk mean profiles across the 5,000 HVGs
+    within each cell-line/compound condition. In the released code (analysis_sciplex.py, data/_utils.py), r2_mean(pred,
+    true) invokes r2_score(data1[i], data2[i]) with reversed (y_true=pred, y_pred=true) arguments, which scales
+    residuals by Var(pred) rather than Var(true) and can alter model rankings.
 reporting_pipelines:
 - id: r2_in_compounds_hvg5000__reported
   label: Reported R2 in compounds
@@ -206,14 +360,18 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - metric_reducers
-    confidence: explicit
+    - sciplex_compound_eval_code
+    - r2_mean_and_cov_group_code
+    confidence: code_backed
     details: Equal mean of compound-specific coefficient-of-determination scores over test compounds.
   evidence:
   - metric_reducers
   - preprocessing
   - sciplex_results
   - split_settings
-  confidence: explicit
+  - sciplex_compound_eval_code
+  - r2_mean_and_cov_group_code
+  confidence: code_backed
 - id: r2_in_cov_compounds_hvg5000__reported
   label: Reported R2 in cov_compounds
   inputs:
@@ -226,11 +384,15 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - metric_reducers
-    confidence: explicit
+    - sciplex_compound_eval_code
+    - r2_mean_and_cov_group_code
+    confidence: code_backed
     details: Equal mean of coefficient-of-determination scores over test compound-cell-line conditions.
   evidence:
   - metric_reducers
   - preprocessing
   - sciplex_results
   - split_settings
-  confidence: explicit
+  - sciplex_compound_eval_code
+  - r2_mean_and_cov_group_code
+  confidence: code_backed

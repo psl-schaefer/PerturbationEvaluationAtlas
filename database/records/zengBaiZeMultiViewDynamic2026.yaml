@@ -92,6 +92,47 @@ evidence:
     and direction accuracy;
   interpretation: Establishes the paper's reported mean absolute error (MAE) construction within the direct perturbation-response
     evaluation panel.
+- id: code_baize_eval_diffusion
+  source_type: code
+  repo_url: https://github.com/simonzqw/BaiZe
+  commit: 1d9a2c1ef13e84cd6dea3c03c0992aad5122b677
+  file_path: evaluate_diffusion.py
+  permalink: https://github.com/simonzqw/BaiZe/blob/1d9a2c1ef13e84cd6dea3c03c0992aad5122b677/evaluate_diffusion.py#L58-L119
+  excerpt: "def update_metric_collector(collector, p, t, c, top_ks=(10, 20, 50), dropout_eps=1e-3, de_mode='threshold',\
+    \ de_topk=200, de_quantile=0.9):\n    d_p = p - c\n    d_t = t - c\n    collector['all_mse'].append(float(np.mean((p\
+    \ - t) ** 2)))\n    r_delta = safe_pearson(d_p, d_t)\n    collector['delta_pearson'].append(r_delta)\n    for\
+    \ k in top_ks:\n        top_true = np.argsort(np.abs(d_t))[-k_eff:]\n        collector[f'top{k}_mse'].append(float(np.mean((d_p[top_true]\
+    \ - d_t[top_true]) ** 2)))\n        r_delta_top = safe_pearson(d_p[top_true], d_t[top_true])\n        collector[f'pearson_delta_top{k}'].append(r_delta_top)\n\
+    def finalize_metric_collector(collector):\n    return {k: (float(np.mean(v)) if len(v) > 0 else 0.0) for k,\
+    \ v in collector.items()}"
+  interpretation: Computes control-centered delta Pearson correlation and MSE on all genes and top-K genes ranked
+    by largest absolute observed shift np.abs(t - c) (k in (10, 20, 50)), then averages equally across perturbations
+    via np.mean without excluding target genes.
+- id: code_baize_perturb_mean
+  source_type: code
+  repo_url: https://github.com/simonzqw/BaiZe
+  commit: 1d9a2c1ef13e84cd6dea3c03c0992aad5122b677
+  file_path: evaluate_diffusion.py
+  permalink: https://github.com/simonzqw/BaiZe/blob/1d9a2c1ef13e84cd6dea3c03c0992aad5122b677/evaluate_diffusion.py#L515-L534
+  excerpt: "perturb_collector = init_metric_collector(top_ks=(10, 20, 50))\nfor p_name, data in by_perturb.items():\n\
+    \    if p_name == 'control':\n        continue\n    p_mean = np.mean(np.stack(data['p'], axis=0), axis=0)\n\
+    \    t_mean = np.mean(np.stack(data['t'], axis=0), axis=0)\n    c_mean = np.mean(np.stack(data['c'], axis=0),\
+    \ axis=0)\n    update_metric_collector(perturb_collector, p_mean, t_mean, c_mean, top_ks=(10, 20, 50), ...)\n\
+    perturb_m = finalize_metric_collector(perturb_collector)"
+  interpretation: Aggregates predicted, observed, and control single-cell vectors into per-perturbation pseudobulk
+    means before evaluating delta Pearson and MSE.
+- id: code_baize_drug_eval
+  source_type: code
+  repo_url: https://github.com/simonzqw/BaiZe
+  commit: 1d9a2c1ef13e84cd6dea3c03c0992aad5122b677
+  file_path: scripts/evaluate_drug_response.py
+  permalink: https://github.com/simonzqw/BaiZe/blob/1d9a2c1ef13e84cd6dea3c03c0992aad5122b677/scripts/evaluate_drug_response.py#L64-L90
+  excerpt: "def measures(pred, target, control, top_ks=(20, 50)):\n    'pearson': corr(pred, target),\n    'mse':\
+    \ float(np.mean((pred - target) ** 2)),\n    'delta_pearson': corr(pdiff, tdiff),\n    'delta_mse': float(np.mean((pdiff\
+    \ - tdiff) ** 2)),\n    for k in top_ks:\n        f'top{k}_delta_pearson': corr(pdiff[idx], tdiff[idx]),\n \
+    \       f'top{k}_delta_mse': float(np.mean((pdiff[idx] - tdiff[idx]) ** 2)),"
+  interpretation: Uses the identical pseudobulk delta Pearson and MSE definitions (all genes and top-20/top-50 |observed
+    delta| genes) for SciPlex3 drug-response benchmarks.
 protocols:
 - id: pearson
   contexts:
@@ -109,12 +150,17 @@ protocols:
       group_by:
       - context
       - perturbation
+    - operation: subtract_reference
+      reference_population: control
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - metric_pearson
+    - code_baize_eval_diffusion
+    - code_baize_perturb_mean
+    - code_baize_drug_eval
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   predicted_representation:
@@ -127,41 +173,54 @@ protocols:
       group_by:
       - context
       - perturbation
+    - operation: subtract_reference
+      reference_population: control
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - metric_pearson
+    - code_baize_eval_diffusion
+    - code_baize_perturb_mean
+    - code_baize_drug_eval
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: evaluate_diffusion.py#L58-L115 and evaluate_drug_response.py#L64-L90 evaluate all genes
+      and top-K |t-c| genes without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - metric_pearson
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_baize_eval_diffusion
+    - code_baize_drug_eval
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: Pearson correlation
+  metric_reported: Delta Pearson correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
-  reference_population: none
+  reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_baize_eval_diffusion
+    - code_baize_perturb_mean
+    - code_baize_drug_eval
+    details: Pinned simonzqw/BaiZe evaluate_diffusion.py#L58-L119,L515-L534 and scripts/evaluate_drug_response.py#L64-L90
+      compute control-centered delta Pearson correlation between pseudobulk shifts (p_mean - c_mean vs t_mean -
+      c_mean) over all genes and top-K |observed delta| genes (K=20 genetic, K=50 drug), averaged equally across
+      perturbations.
   evidence:
   - metric_pearson
-  confidence: explicit
+  - code_baize_eval_diffusion
+  - code_baize_perturb_mean
+  - code_baize_drug_eval
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
 - id: mse
@@ -186,6 +245,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_mse
+    - code_baize_eval_diffusion
+    - code_baize_perturb_mean
+    - code_baize_drug_eval
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   predicted_representation:
@@ -204,35 +266,44 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_mse
+    - code_baize_eval_diffusion
+    - code_baize_perturb_mean
+    - code_baize_drug_eval
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: evaluate_diffusion.py#L71,L107 and evaluate_drug_response.py#L75,L86 compute MSE over
+      all genes and top-K |t-c| genes without target-gene filtering.
     target_policy_evidence:
-    - metric_mse
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_baize_eval_diffusion
+    - code_baize_drug_eval
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Mean squared error
   metric_canonical: mse
-  ranking_equivalence_family: mse
+  ranking_equivalence_family: squared-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_baize_eval_diffusion
+    - code_baize_perturb_mean
+    - code_baize_drug_eval
+    details: Pinned simonzqw/BaiZe evaluate_diffusion.py#L71,L107,L515-L534 and scripts/evaluate_drug_response.py#L75,L86
+      compute pseudobulk MSE on all genes and top-K |observed delta| genes, averaged equally across perturbations.
   evidence:
   - metric_mse
-  confidence: explicit
+  - code_baize_eval_diffusion
+  - code_baize_perturb_mean
+  - code_baize_drug_eval
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
 - id: mae
@@ -299,11 +370,31 @@ protocols:
   reference_population: none
   code_review:
     outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    details: 'Inspected pinned simonzqw/BaiZe commit 1d9a2c1ef13e84cd6dea3c03c0992aad5122b677 (evaluate_diffusion.py,
+      scripts/evaluate_drug_response.py, scripts/evaluate_cross_species_mouse.py): only Pearson/Delta-Pearson, MSE/RMSE,
+      and direction-accuracy evaluators are present; no MAE evaluator is implemented in the public repository.'
   evidence:
   - metric_mae
   confidence: explicit
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
-reporting_pipelines: []
+reporting_pipelines:
+- id: perturbation_equal_mean
+  label: Per-perturbation unweighted mean
+  inputs:
+  - pearson
+  - mse
+  status: encoded
+  confidence: code_backed
+  evidence:
+  - code_baize_eval_diffusion
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_baize_eval_diffusion
+    confidence: code_backed
+    details: Equal arithmetic mean across test perturbations via finalize_metric_collector / mean_finite (evaluate_diffusion.py#L117-L119).
+  details: Per-perturbation pseudobulk Delta Pearson and MSE values are averaged equally across held-out perturbations.

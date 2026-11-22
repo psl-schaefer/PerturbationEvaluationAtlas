@@ -3,7 +3,8 @@ paper:
   citekey: scCBGM
   role: model_paper
   record_type: paper
-coverage: complete_reported_real_data_distribution_metric_panel; excludes_synthetic_cell_paired_and_subtype_classifier_metrics
+coverage: complete_reported_real_data_distribution_metric_panel; excludes_synthetic_cell_paired_and_subtype_classifier_metrics;
+  rMMD, rFID, and rSD verified in published GitHub code (almaan/scCBGM)
 contexts:
 - id: kang_heldout_stimulated_subtypes
   datasets:
@@ -80,24 +81,94 @@ evidence:
   source_type: project_documentation
   source_url: https://anonymous.4open.science/r/mlgenx-sccbgm/conceptlab/evaluation/metrics.py
   locator: Anonymous first-party code snapshot, conceptlab/evaluation/metrics.py and scripts/benchmark_scdata.py
-  excerpt: |-
-    def sinkhorn_divergence(x, y, reg=0.1):
-        dist_mat = ot.dist(x, y, metric="sqeuclidean")
-        ...
-        sinkhorn_xy = ot.sinkhorn2([], [], dist_mat, reg)
-        ...
-        sinkhorn_div = (
-            dist_mat_max * sinkhorn_xy
-            - 0.5 * dist_mat_xx_max * sinkhorn_xx
-            - 0.5 * dist_mat_yy_max * sinkhorn_yy
-        )
-
-    print("Computing Sinkhorn Divergence with epsilon = 0.1 ...")
-    ...
-    sinkhorn_reg=0.1,
+  excerpt: "def sinkhorn_divergence(x, y, reg=0.1):\n    dist_mat = ot.dist(x, y, metric=\"sqeuclidean\")\n    ...\n\
+    \    sinkhorn_xy = ot.sinkhorn2([], [], dist_mat, reg)\n    ...\n    sinkhorn_div = (\n        dist_mat_max\
+    \ * sinkhorn_xy\n        - 0.5 * dist_mat_xx_max * sinkhorn_xx\n        - 0.5 * dist_mat_yy_max * sinkhorn_yy\n\
+    \    )\n\nprint(\"Computing Sinkhorn Divergence with epsilon = 0.1 ...\")\n...\nsinkhorn_reg=0.1,"
   interpretation: The downloadable anonymous first-party snapshot fixes the regularization parameter at 0.1, uses
     squared-Euclidean costs, and applies the debiased cross-minus-within Sinkhorn construction. The snapshot is
     public but cannot be linked to an immutable Git commit because its upstream repository is anonymized.
+- id: preprocess_norm_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: conceptlab/preprocess/norm.py
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/conceptlab/preprocess/norm.py#L6-L9
+  excerpt: "def normalize_standard_scanpy(adata: ad.AnnData, target_sum=1):\n    sc.pp.normalize_total(adata)\n\
+    \    sc.pp.log1p(adata)\n    return adata"
+  interpretation: Verifies median library-size count normalization (sc.pp.normalize_total default) followed by natural-log
+    log1p transformation.
+- id: metrics_sinkhorn_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: conceptlab/evaluation/metrics.py
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/conceptlab/evaluation/metrics.py#L22-L45
+  excerpt: "def sinkhorn_divergence(x, y, reg=0.1):\n    dist_mat = ot.dist(x, y, metric=\"sqeuclidean\")\n    dist_mat_max\
+    \ = dist_mat.max()\n    dist_mat /= dist_mat_max\n    sinkhorn_xy = ot.sinkhorn2([], [], dist_mat, reg)\n  \
+    \  sinkhorn_div = (\n        dist_mat_max * sinkhorn_xy\n        - 0.5 * dist_mat_xx_max * sinkhorn_xx\n   \
+    \     - 0.5 * dist_mat_yy_max * sinkhorn_yy\n    )"
+  interpretation: Verifies the debiased entropic Sinkhorn divergence with squared-Euclidean costs, per-matrix max
+    scaling, and default reg=0.1 in the published almaan/scCBGM repository.
+- id: metrics_frechet_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: conceptlab/evaluation/metrics.py
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/conceptlab/evaluation/metrics.py#L98-L127
+  excerpt: "def frechet_distance(X, Y):\n    mu_X = np.mean(X, axis=0)\n    mu_Y = np.mean(Y, axis=0)\n    cov_X\
+    \ = np.cov(X, rowvar=False)\n    cov_Y = np.cov(Y, rowvar=False)\n    mean_diff = np.sum((mu_X - mu_Y) ** 2)\n\
+    \    cov_prod_sqrt = sqrtm(cov_X @ cov_Y)\n    trace_term = np.trace(cov_X + cov_Y - 2 * cov_prod_sqrt)\n  \
+    \  frechet_dist = mean_diff + trace_term"
+  interpretation: Verifies the multivariate Gaussian Fréchet distance implementation on single-cell matrices X and
+    Y.
+- id: metrics_mmd_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: conceptlab/evaluation/metrics.py
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/conceptlab/evaluation/metrics.py#L224-L279
+  excerpt: "def calculate_mmd(X, Y, gamma=None):\n    K_XX = rbf_kernel(X, X, gamma)\n    K_YY = rbf_kernel(Y, Y,\
+    \ gamma)\n    K_XY = rbf_kernel(X, Y, gamma)\n    np.fill_diagonal(K_XX, 0)\n    np.fill_diagonal(K_YY, 0)\n\
+    \    term1 = np.sum(K_XX) / (m * (m - 1))\n    term2 = np.sum(K_YY) / (n * (n - 1))\n    term3 = -2 * np.mean(K_XY)\n\
+    \    mmd_sq = term1 + term2 + term3\n    return np.clip(mmd_sq, a_min=0, a_max=None)"
+  interpretation: Verifies the unbiased RBF-kernel squared MMD estimator clamped at zero.
+- id: interventions_ratio_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: conceptlab/evaluation/interventions.py
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/conceptlab/evaluation/interventions.py#L359-L425
+  excerpt: "def evaluate_intervention_w2_with_target(\n    x_train, x_ivn, x_target, labels_train, pre_computed_w2_train=None,\
+    \ sinkhorn_reg: float = 0.0\n):\n    scores[k] = met.sinkhorn_divergence(x_target, x_source, reg=sinkhorn_reg)\n\
+    \    min_train_score = np.min(scores)\n    w2_ratio = ivn_score / (min_train_score + 1e-8)\ndef evaluate_intervention_frechet_with_target(\n\
+    \    x_train, x_ivn, x_target, labels_train, pre_computed_frechet_train=None\n):\n    scores[k] = met.frechet_distance(x_target,\
+    \ x_source)\n    frechet_ratio = ivn_score / (min_train_score + 1e-8)"
+  interpretation: Verifies single-cell Sinkhorn-divergence and Fréchet-distance ratio normalization against the
+    minimum distance among all training concept populations.
+- id: interventions_mmd_ratio_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: conceptlab/evaluation/interventions.py
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/conceptlab/evaluation/interventions.py#L494-L525
+  excerpt: "def evaluate_intervention_mmd_with_target(x_train, x_ivn, x_target, labels_train, pre_computed_mmd_train=None):\n\
+    \    gamma = 1 / x_train.shape[-1]\n    if x_source.shape[0] < 10:\n        scores[k] = np.inf\n    else:\n\
+    \        scores[k] = met.calculate_mmd(x_target, x_source, gamma)\n    min_train_score = np.min(scores)\n  \
+    \  ivn_score = met.calculate_mmd(x_target, x_ivn, gamma)\n    mmd_ratio = ivn_score / (min_train_score + 1e-8)"
+  interpretation: Verifies rMMD evaluation with RBF bandwidth gamma = 1 / n_features, skipping training groups with
+    fewer than 10 cells, and dividing by min_train_score + 1e-8.
+- id: benchmark_scdata_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: scripts/benchmark_scdata.py
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/scripts/benchmark_scdata.py#L65-L186
+  excerpt: "mmd_score = clab.evaluation.interventions.evaluate_intervention_mmd_with_target(\nprint(\"Computing\
+    \ Sinkhorn Divergence with epsilon = 0.1 ...\")\nsd_score = clab.evaluation.interventions.evaluate_intervention_w2_with_target(\n\
+    \    sinkhorn_reg=0.1,\n)\nprint(\"Computing FID ...\")\nfrechet_score = clab.evaluation.interventions.evaluate_intervention_frechet_with_target("
+  interpretation: Verifies that the single-cell benchmark runner invokes rMMD, rSD with sinkhorn_reg=0.1, and rFID
+    on the single-cell matrices.
 protocols:
 - id: relative_mmd
   contexts:
@@ -114,17 +185,22 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: &id001
+      evidence:
       - datasets_and_tasks
+      - preprocess_norm_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets_and_tasks
+      - preprocess_norm_code
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_and_tasks
+    - preprocess_norm_code
     details: median library-size normalization and log transformation; top 3,000 highly expressed genes
   predicted_representation:
     input_state:
@@ -136,17 +212,22 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: &id002
+      evidence:
       - datasets_and_tasks
+      - preprocess_norm_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence:
+      - datasets_and_tasks
+      - preprocess_norm_code
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence:
+    - datasets_and_tasks
+    - preprocess_norm_code
     details: median library-size normalization and log transformation; top 3,000 highly expressed genes
   comparison_features:
     feature_set: HEG
@@ -156,25 +237,34 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
   metric_reported: rMMD
-  metric_canonical: mmd_rbf_squared
+  metric_canonical: unbiased_singlebandwidth_rbf_mmd_squared
   ranking_equivalence_family: mmd-rbf
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - metrics_mmd_code
+    - interventions_mmd_ratio_code
+    - benchmark_scdata_code
+    details: 'Verified in almaan/scCBGM (commit 5436a2bc3f0e341e755cfa6de2c9636095f2854c): calculate_mmd computes
+      unbiased RBF-kernel squared MMD (clamped at 0) with gamma = 1 / n_features, normalized by the best training
+      concept population with at least 10 cells.'
   evidence:
   - task_design
   - datasets_and_tasks
   - metric_definitions
-  confidence: explicit
-  details: Squared RBF-kernel MMD between the predicted and observed counterfactual cell distributions before reference
-    normalization.
+  - preprocess_norm_code
+  - metrics_mmd_code
+  - interventions_mmd_ratio_code
+  - benchmark_scdata_code
+  confidence: code_backed
+  details: Unbiased squared RBF-kernel MMD (gamma = 1 / n_features, clamped at zero) between predicted and observed
+    counterfactual single-cell distributions before ratio normalization against the closest training population.
 - id: relative_frechet_distance
   contexts:
   - kang_heldout_stimulated_subtypes
@@ -190,16 +280,22 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: *id001
+      evidence:
+      - datasets_and_tasks
+      - preprocess_norm_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets_and_tasks
+      - preprocess_norm_code
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_and_tasks
+    - preprocess_norm_code
     details: median library-size normalization and log transformation; top 3,000 highly expressed genes
   predicted_representation:
     input_state:
@@ -211,17 +307,22 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: &id003
+      evidence:
       - datasets_and_tasks
+      - preprocess_norm_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id003
+      evidence:
+      - datasets_and_tasks
+      - preprocess_norm_code
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
+    evidence:
+    - datasets_and_tasks
+    - preprocess_norm_code
     details: median library-size normalization and log transformation; top 3,000 highly expressed genes
   comparison_features:
     feature_set: HEG
@@ -231,7 +332,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -240,16 +341,25 @@ protocols:
   ranking_equivalence_family: frechet-distance
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - metrics_frechet_code
+    - interventions_ratio_code
+    - benchmark_scdata_code
+    details: 'Verified in almaan/scCBGM (commit 5436a2bc3f0e341e755cfa6de2c9636095f2854c): frechet_distance computes
+      multivariate Gaussian Fréchet distance on single-cell matrices, normalized by the minimum distance among training
+      concept populations.'
   evidence:
   - task_design
   - datasets_and_tasks
   - metric_definitions
-  confidence: explicit
-  details: Frechet distance between multivariate Gaussians fitted to predicted and observed counterfactual cell
-    distributions, divided by the best observed-concept reference distance.
+  - preprocess_norm_code
+  - metrics_frechet_code
+  - interventions_ratio_code
+  - benchmark_scdata_code
+  confidence: code_backed
+  details: Multivariate Gaussian Fréchet distance between predicted and observed counterfactual single-cell distributions,
+    divided by the best observed-concept reference distance.
 - id: relative_sinkhorn_divergence
   contexts:
   - kang_heldout_stimulated_subtypes
@@ -265,16 +375,22 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: *id001
+      evidence:
+      - datasets_and_tasks
+      - preprocess_norm_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets_and_tasks
+      - preprocess_norm_code
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_and_tasks
+    - preprocess_norm_code
     details: median library-size normalization and log transformation; top 3,000 highly expressed genes
   predicted_representation:
     input_state:
@@ -286,17 +402,22 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: &id004
+      evidence:
       - datasets_and_tasks
+      - preprocess_norm_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id004
+      evidence:
+      - datasets_and_tasks
+      - preprocess_norm_code
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
+    evidence:
+    - datasets_and_tasks
+    - preprocess_norm_code
     details: median library-size normalization and log transformation; top 3,000 highly expressed genes
   comparison_features:
     feature_set: HEG
@@ -306,7 +427,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -315,19 +436,27 @@ protocols:
   ranking_equivalence_family: sinkhorn-divergence
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - metrics_sinkhorn_code
+    - interventions_ratio_code
+    - benchmark_scdata_code
+    details: 'Verified in almaan/scCBGM (commit 5436a2bc3f0e341e755cfa6de2c9636095f2854c): sinkhorn_divergence fixes
+      reg=0.1 with squared-Euclidean costs normalized by per-matrix maximum before restoring scale, invoked via
+      evaluate_intervention_w2_with_target(..., sinkhorn_reg=0.1).'
   evidence:
   - task_design
   - datasets_and_tasks
   - metric_definitions
   - sinkhorn_code_snapshot
+  - preprocess_norm_code
+  - metrics_sinkhorn_code
+  - interventions_ratio_code
+  - benchmark_scdata_code
   confidence: code_backed
   details: Debiased entropically regularized Wasserstein-2 divergence between predicted and observed counterfactual
-    cell distributions, divided by the best observed-concept reference distance. The released anonymous evaluator
-    fixes epsilon at 0.1 and normalizes each squared-Euclidean cost matrix by its maximum before restoring the corresponding
-    scale.
+    cell distributions, divided by the best observed-concept reference distance. The published evaluator fixes epsilon
+    at 0.1 and normalizes each squared-Euclidean cost matrix by its maximum before restoring the corresponding scale.
 reporting_pipelines:
 - id: relative_mmd__reported
   label: Reported rMMD
@@ -347,7 +476,9 @@ reporting_pipelines:
     evidence:
     - task_design
     - metric_definitions
-    confidence: explicit
+    - interventions_mmd_ratio_code
+    - benchmark_scdata_code
+    confidence: code_backed
     details: Divide prediction-to-target distance by the smallest target distance attained by any observed training
       concept population; values below one outperform that nearest-observed-population reference.
   - operation: aggregation
@@ -363,6 +494,8 @@ reporting_pipelines:
   - datasets_and_tasks
   - metric_definitions
   - task_design
+  - interventions_mmd_ratio_code
+  - benchmark_scdata_code
   confidence: explicit
 - id: relative_frechet_distance__reported
   label: Reported rFID
@@ -382,7 +515,9 @@ reporting_pipelines:
     evidence:
     - task_design
     - metric_definitions
-    confidence: explicit
+    - interventions_ratio_code
+    - benchmark_scdata_code
+    confidence: code_backed
     details: Divide prediction-to-target distance by the smallest target distance attained by any observed training
       concept population; values below one outperform that nearest-observed-population reference.
   - operation: aggregation
@@ -398,6 +533,8 @@ reporting_pipelines:
   - datasets_and_tasks
   - metric_definitions
   - task_design
+  - interventions_ratio_code
+  - benchmark_scdata_code
   confidence: explicit
 - id: relative_sinkhorn_divergence__reported
   label: Reported rSD
@@ -417,7 +554,9 @@ reporting_pipelines:
     evidence:
     - task_design
     - metric_definitions
-    confidence: explicit
+    - interventions_ratio_code
+    - benchmark_scdata_code
+    confidence: code_backed
     details: Divide prediction-to-target distance by the smallest target distance attained by any observed training
       concept population; values below one outperform that nearest-observed-population reference.
   - operation: aggregation
@@ -434,4 +573,6 @@ reporting_pipelines:
   - metric_definitions
   - sinkhorn_code_snapshot
   - task_design
+  - interventions_ratio_code
+  - benchmark_scdata_code
   confidence: code_backed

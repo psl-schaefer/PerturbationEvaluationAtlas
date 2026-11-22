@@ -143,6 +143,45 @@ evidence:
     = filt_real.join(filt_pred, left_on=data.real.target_col, right_on=data.pred.target_col, suffix="_pred", how="left",
     coalesce=True).fill_null(0); pl.corr(pl.col("len"), pl.col("len_pred"), method="spearman").alias( "spearman_corr_nsig")
   interpretation: Confirms the cross-perturbation DEG-count construction and missing-predicted-count handling.
+- id: code_celleval_v066_delta_metrics
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
+  file_path: src/cell_eval/metrics/_anndata.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/metrics/_anndata.py#L24-L69
+  excerpt: "def pearson_delta(data: PerturbationAnndataPair, embed_key: str | None = None) -> dict[str, float]:\n\
+    \    return _generic_evaluation(data, pearsonr, use_delta=True, embed_key=embed_key)\ndef mse_delta(data: PerturbationAnndataPair,\
+    \ embed_key: str | None = None) -> dict[str, float]:\n    return _generic_evaluation(data, skm.mean_squared_error,\
+    \ use_delta=True, embed_key=embed_key)\ndef mae_delta(data: PerturbationAnndataPair, embed_key: str | None =\
+    \ None) -> dict[str, float]:\n    return _generic_evaluation(data, skm.mean_absolute_error, use_delta=True,\
+    \ embed_key=embed_key)"
+  interpretation: Implements pearson_delta, mse_delta, and mae_delta on control-referenced pseudobulk shifts via
+    _generic_evaluation(..., use_delta=True) over all panel genes.
+- id: code_celleval_v066_generic_eval
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
+  file_path: src/cell_eval/metrics/_anndata.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/metrics/_anndata.py#L201-L223
+  excerpt: "def _generic_evaluation(data: PerturbationAnndataPair, func: Callable[[np.ndarray, np.ndarray], float],\
+    \ use_delta: bool = False, embed_key: str | None = None) -> dict[str, float]:\n    for bulk_array in data.iter_bulk_arrays(embed_key=embed_key):\n\
+    \        if use_delta:\n            x = bulk_array.perturbation_effect(which=\"pred\", abs=False)\n        \
+    \    y = bulk_array.perturbation_effect(which=\"real\", abs=False)\n        result = func(x, y)"
+  interpretation: Evaluates func(x, y) over the full pseudobulk gene vector for each perturbation without excluding
+    or force-including target genes.
+- id: code_celleval_v066_pds
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
+  file_path: src/cell_eval/metrics/_anndata.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/metrics/_anndata.py#L129-L198
+  excerpt: "def discrimination_score(data: PerturbationAnndataPair, metric: str = \"l1\", embed_key: str | None\
+    \ = None, exclude_target_gene: bool = True) -> dict[str, float]:\n    if exclude_target_gene and not embed_key:\n\
+    \        include_mask = np.flatnonzero(data.genes != p)\n    distances = skm.pairwise_distances(real_effects[:,\
+    \ include_mask], pred_effects[p_idx, include_mask].reshape(1, -1), metric=metric).flatten()\n    rank = np.flatnonzero(sorted_indices\
+    \ == p_index)[0]\n    norm_rank = rank / data.perts.size\n    norm_ranks[str(p)] = 1 - norm_rank"
+  interpretation: Implements PDS (L1/L2/cosine) as 1 - rank/N over control-referenced perturbation effects, explicitly
+    excluding the perturbed target gene (data.genes != p) by default.
 protocols:
 - id: r2
   contexts:
@@ -159,9 +198,12 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: &id001
+    evidence:
     - metric_construction
     - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   predicted_representation:
@@ -203,9 +245,8 @@ protocols:
   reference_population: none
   code_review:
     outcome: no_verifiable_code
-    details: The paper-cited Cell-Eval v0.6.6 source and the separate PerturbDiff release were inspected. The pinned
-      evidence records in this paper cover the DE pipeline and DE-pattern metrics, while PerturbDiff omits evaluation
-      orchestration; no exact immutable implementation anchor for the reported R2 construction was verified.
+    details: 'Inspected ArcInstitute/cell-eval v0.6.6 (27c18c4f215a0345c1428329a41fdf7b24c24b50, src/cell_eval/metrics/_anndata.py)
+      and the PerturbDiff repository: no R2 evaluator is implemented in cell-eval v0.6.6 or PerturbDiff.'
   evidence:
   - metric_panel
   - split_design
@@ -230,7 +271,12 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_construction
+    - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   predicted_representation:
@@ -249,23 +295,22 @@ protocols:
     evidence:
     - metric_construction
     - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   comparison_features:
     feature_set: HVG
     details: top 2,000 HVGs used for perturbation prediction
     k: 2000
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: cell-eval v0.6.6 _generic_evaluation (_anndata.py#L201-L223) passes the full pseudobulk
+      delta vector without excluding or force-including target genes.
     target_policy_evidence:
-    - metric_panel
-    - split_design
-    - metric_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -274,15 +319,20 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The paper-cited Cell-Eval v0.6.6 source and the separate PerturbDiff release were inspected. The pinned
-      evidence records in this paper cover the DE pipeline and DE-pattern metrics, while PerturbDiff omits evaluation
-      orchestration; no exact immutable implementation anchor for the reported PDCorr construction was verified.
+    outcome: code_evidence_linked
+    evidence:
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    details: Pinned ArcInstitute/cell-eval v0.6.6 src/cell_eval/metrics/_anndata.py#L24-L69,L201-L223 implements
+      pearson_delta, mae_delta, and mse_delta on control-referenced pseudobulk shifts across all panel genes without
+      target-gene exclusion.
   evidence:
   - metric_panel
   - split_design
   - metric_construction
-  confidence: explicit
+  - code_celleval_v066_delta_metrics
+  - code_celleval_v066_generic_eval
+  confidence: code_backed
   reference_details: identical matched control cells for predicted and measured responses
   details: Coefficient of determination on predicted versus measured population-average expression.
 - id: mae_delta
@@ -303,7 +353,12 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_construction
+    - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   predicted_representation:
@@ -322,23 +377,22 @@ protocols:
     evidence:
     - metric_construction
     - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   comparison_features:
     feature_set: HVG
     details: top 2,000 HVGs used for perturbation prediction
     k: 2000
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: cell-eval v0.6.6 _generic_evaluation (_anndata.py#L201-L223) passes the full pseudobulk
+      delta vector without excluding or force-including target genes.
     target_policy_evidence:
-    - metric_panel
-    - split_design
-    - metric_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -347,15 +401,20 @@ protocols:
   ranking_equivalence_family: absolute-error
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The paper-cited Cell-Eval v0.6.6 source and the separate PerturbDiff release were inspected. The pinned
-      evidence records in this paper cover the DE pipeline and DE-pattern metrics, while PerturbDiff omits evaluation
-      orchestration; no exact immutable implementation anchor for the reported MAE construction was verified.
+    outcome: code_evidence_linked
+    evidence:
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    details: Pinned ArcInstitute/cell-eval v0.6.6 src/cell_eval/metrics/_anndata.py#L24-L69,L201-L223 implements
+      pearson_delta, mae_delta, and mse_delta on control-referenced pseudobulk shifts across all panel genes without
+      target-gene exclusion.
   evidence:
   - metric_panel
   - split_design
   - metric_construction
-  confidence: explicit
+  - code_celleval_v066_delta_metrics
+  - code_celleval_v066_generic_eval
+  confidence: code_backed
   reference_details: identical matched control cells for predicted and measured responses
   details: Coefficient of determination on predicted versus measured population-average expression.
 - id: mse_delta
@@ -376,7 +435,12 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_construction
+    - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   predicted_representation:
@@ -395,23 +459,22 @@ protocols:
     evidence:
     - metric_construction
     - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   comparison_features:
     feature_set: HVG
     details: top 2,000 HVGs used for perturbation prediction
     k: 2000
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: cell-eval v0.6.6 _generic_evaluation (_anndata.py#L201-L223) passes the full pseudobulk
+      delta vector without excluding or force-including target genes.
     target_policy_evidence:
-    - metric_panel
-    - split_design
-    - metric_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -420,15 +483,20 @@ protocols:
   ranking_equivalence_family: squared-error
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The paper-cited Cell-Eval v0.6.6 source and the separate PerturbDiff release were inspected. The pinned
-      evidence records in this paper cover the DE pipeline and DE-pattern metrics, while PerturbDiff omits evaluation
-      orchestration; no exact immutable implementation anchor for the reported MSE construction was verified.
+    outcome: code_evidence_linked
+    evidence:
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    details: Pinned ArcInstitute/cell-eval v0.6.6 src/cell_eval/metrics/_anndata.py#L24-L69,L201-L223 implements
+      pearson_delta, mae_delta, and mse_delta on control-referenced pseudobulk shifts across all panel genes without
+      target-gene exclusion.
   evidence:
   - metric_panel
   - split_design
   - metric_construction
-  confidence: explicit
+  - code_celleval_v066_delta_metrics
+  - code_celleval_v066_generic_eval
+  confidence: code_backed
   reference_details: identical matched control cells for predicted and measured responses
   details: Coefficient of determination on predicted versus measured population-average expression.
 - id: pds_l1
@@ -449,7 +517,12 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_construction
+    - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   predicted_representation:
@@ -468,23 +541,20 @@ protocols:
     evidence:
     - metric_construction
     - de_metrics
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   comparison_features:
     feature_set: HVG
     details: top 2,000 HVGs used for perturbation prediction
     k: 2000
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: exclude_own_target
+    target_policy_details: cell-eval v0.6.6 discrimination_score (_anndata.py#L133,L169-L171) defaults to exclude_target_gene=True,
+      dropping data.genes == p before computing pairwise distances.
     target_policy_evidence:
-    - metric_panel
-    - split_design
-    - metric_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_celleval_v066_pds
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -493,15 +563,17 @@ protocols:
   ranking_equivalence_family: transposed-retrieval-rank-MAE
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The paper-cited Cell-Eval v0.6.6 source and the separate PerturbDiff release were inspected. The pinned
-      evidence records in this paper cover the DE pipeline and DE-pattern metrics, while PerturbDiff omits evaluation
-      orchestration; no exact immutable implementation anchor for the reported L1 PDS construction was verified.
+    outcome: code_evidence_linked
+    evidence:
+    - code_celleval_v066_pds
+    details: Pinned ArcInstitute/cell-eval v0.6.6 src/cell_eval/metrics/_anndata.py#L129-L198 implements discrimination_score
+      for metric in {l1, l2, cosine} as 1 - rank/N with exclude_target_gene=True (dropping data.genes == p).
   evidence:
   - metric_panel
   - split_design
   - metric_construction
-  confidence: explicit
+  - code_celleval_v066_pds
+  confidence: code_backed
   reference_details: identical matched control cells for predicted and measured responses
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank
@@ -525,7 +597,12 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_construction
+    - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   predicted_representation:
@@ -544,23 +621,20 @@ protocols:
     evidence:
     - metric_construction
     - de_metrics
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   comparison_features:
     feature_set: HVG
     details: top 2,000 HVGs used for perturbation prediction
     k: 2000
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: exclude_own_target
+    target_policy_details: cell-eval v0.6.6 discrimination_score (_anndata.py#L133,L169-L171) defaults to exclude_target_gene=True,
+      dropping data.genes == p before computing pairwise distances.
     target_policy_evidence:
-    - metric_panel
-    - split_design
-    - metric_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_celleval_v066_pds
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -569,15 +643,17 @@ protocols:
   ranking_equivalence_family: transposed-retrieval-rank-MSE
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The paper-cited Cell-Eval v0.6.6 source and the separate PerturbDiff release were inspected. The pinned
-      evidence records in this paper cover the DE pipeline and DE-pattern metrics, while PerturbDiff omits evaluation
-      orchestration; no exact immutable implementation anchor for the reported L2 PDS construction was verified.
+    outcome: code_evidence_linked
+    evidence:
+    - code_celleval_v066_pds
+    details: Pinned ArcInstitute/cell-eval v0.6.6 src/cell_eval/metrics/_anndata.py#L129-L198 implements discrimination_score
+      for metric in {l1, l2, cosine} as 1 - rank/N with exclude_target_gene=True (dropping data.genes == p).
   evidence:
   - metric_panel
   - split_design
   - metric_construction
-  confidence: explicit
+  - code_celleval_v066_pds
+  confidence: code_backed
   reference_details: identical matched control cells for predicted and measured responses
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank
@@ -601,7 +677,12 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_construction
+    - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   predicted_representation:
@@ -620,23 +701,20 @@ protocols:
     evidence:
     - metric_construction
     - de_metrics
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   comparison_features:
     feature_set: HVG
     details: top 2,000 HVGs used for perturbation prediction
     k: 2000
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: exclude_own_target
+    target_policy_details: cell-eval v0.6.6 discrimination_score (_anndata.py#L133,L169-L171) defaults to exclude_target_gene=True,
+      dropping data.genes == p before computing pairwise distances.
     target_policy_evidence:
-    - metric_panel
-    - split_design
-    - metric_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_celleval_v066_pds
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -645,15 +723,17 @@ protocols:
   ranking_equivalence_family: transposed-retrieval-rank-cosine
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The paper-cited Cell-Eval v0.6.6 source and the separate PerturbDiff release were inspected. The pinned
-      evidence records in this paper cover the DE pipeline and DE-pattern metrics, while PerturbDiff omits evaluation
-      orchestration; no exact immutable implementation anchor for the reported cosine PDS construction was verified.
+    outcome: code_evidence_linked
+    evidence:
+    - code_celleval_v066_pds
+    details: Pinned ArcInstitute/cell-eval v0.6.6 src/cell_eval/metrics/_anndata.py#L129-L198 implements discrimination_score
+      for metric in {l1, l2, cosine} as 1 - rank/N with exclude_target_gene=True (dropping data.genes == p).
   evidence:
   - metric_panel
   - split_design
   - metric_construction
-  confidence: explicit
+  - code_celleval_v066_pds
+  confidence: code_backed
   reference_details: identical matched control cells for predicted and measured responses
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank
@@ -675,7 +755,12 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_construction
+    - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   predicted_representation:
@@ -792,7 +877,12 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_construction
+    - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   predicted_representation:
@@ -852,8 +942,8 @@ protocols:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: DEPrec
-  metric_canonical: set_overlap_at_n
-  ranking_equivalence_family: set-overlap-at-n
+  metric_canonical: precision
+  ranking_equivalence_family: deg-set-precision
   reference_population: control
   code_review:
     outcome: code_evidence_linked
@@ -909,7 +999,12 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_construction
+    - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   predicted_representation:
@@ -1019,7 +1114,12 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_construction
+    - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   predicted_representation:
@@ -1129,7 +1229,12 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_construction
+    - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   predicted_representation:
@@ -1171,8 +1276,8 @@ protocols:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: AUROC
-  metric_canonical: roc_auc
-  ranking_equivalence_family: roc-auc
+  metric_canonical: auroc
+  ranking_equivalence_family: auroc
   reference_population: control
   code_review:
     outcome: code_evidence_linked
@@ -1227,7 +1332,12 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_construction
+    - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   predicted_representation:
@@ -1325,7 +1435,12 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_construction
+    - de_metrics
+    - code_celleval_v066_delta_metrics
+    - code_celleval_v066_generic_eval
+    - code_celleval_v066_pds
     details: Cell-Eval v0.6.6 on 2,000 HVGs with identical control cells for predicted and measured comparisons;
       DE uses Wilcoxon tests and BH-FDR correction
   predicted_representation:

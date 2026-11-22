@@ -280,6 +280,75 @@ evidence:
     {prop }}\right)$ :'
   interpretation: Establishes the paper's reported Cell-type proportion KL construction within the direct perturbation-response
     evaluation panel.
+- id: code_population_average_metrics
+  source_type: code
+  repo_url: https://github.com/QiangweiPeng/UPT
+  commit: 276fee77a01ac5ced13f14864df0ca6664275093
+  file_path: WFRFM/src/evaluate/evals_new.py
+  permalink: https://github.com/QiangweiPeng/UPT/blob/276fee77a01ac5ced13f14864df0ca6664275093/WFRFM/src/evaluate/evals_new.py#L183-L267
+  excerpt: 'mean_true = np.nanmean(X_true, axis=0)
+
+    mean_pred = np.average(X_pred, axis=0, weights = m_pred)
+
+    mse = np.mean((mean_true - mean_pred) ** 2)
+
+    mae = np.mean(np.abs(mean_true - mean_pred))
+
+    var_true = np.var(mean_true)
+
+    r2 = 1 - (mse / var_true)
+
+    e_vals.append( compute_edistance_torch(X_true, X_pred_rs,max_n=Edistance_sample_num, seed=seed) )
+
+    delta_true = mean_true - mean_ctrl
+
+    delta_pred = mean_pred - mean_ctrl
+
+    pcc_delta, _ = pearsonr(delta_true, delta_pred)
+
+    mean_row = df.drop(columns=[''perturbation'']).mean(numeric_only=True).to_dict()'
+  interpretation: Computes mass-weighted predicted pseudobulks vs unweighted observed pseudobulks for MSE, MAE,
+    R2 (`1 - mse/var(mean_true)`), and control-centered Pearson-delta across all genes, plus 5-draw mass-weighted
+    Monte Carlo Euclidean E-distance (`max_n=2000`), averaging uniformly across perturbations.
+- id: code_edistance_torch
+  source_type: code
+  repo_url: https://github.com/QiangweiPeng/UPT
+  commit: 276fee77a01ac5ced13f14864df0ca6664275093
+  file_path: WFRFM/src/evaluate/evals_new.py
+  permalink: https://github.com/QiangweiPeng/UPT/blob/276fee77a01ac5ced13f14864df0ca6664275093/WFRFM/src/evaluate/evals_new.py#L74-L99
+  excerpt: "def compute_edistance_torch(X, Y, max_n=2000, seed=42, device='cuda'):\n    d_xy = torch.cdist(X, Y,\
+    \ p=2).mean()\n    d_xx = torch.cdist(X, X, p=2).mean()\n    d_yy = torch.cdist(Y, Y, p=2).mean()\n    result\
+    \ = 2 * d_xy - d_xx - d_yy\n    return result.item()"
+  interpretation: Implements joint Euclidean energy distance (`2*d_xy - d_xx - d_yy`) subsampled to `max_n=2000`
+    cells.
+- id: code_population_distribution_metrics
+  source_type: code
+  repo_url: https://github.com/QiangweiPeng/UPT
+  commit: 276fee77a01ac5ced13f14864df0ca6664275093
+  file_path: WFRFM/src/evaluate/evals_new.py
+  permalink: https://github.com/QiangweiPeng/UPT/blob/276fee77a01ac5ced13f14864df0ca6664275093/WFRFM/src/evaluate/evals_new.py#L369-L575
+  excerpt: 'quantiles_grid = torch.linspace(0, 1, steps=n_quantiles, device=device)
+
+    q_t = torch.quantile(xt, quantiles_grid, dim=0)
+
+    q_p = torch.quantile(xp, quantiles_grid, dim=0)
+
+    w1_per_gene = torch.abs(q_t - q_p).mean(dim=0)
+
+    prob_t = (hist_t + eps) / (hist_t.sum(dim=1, keepdim=True) + eps * n_bins)
+
+    prob_p = (hist_p + eps) / (hist_p.sum(dim=1, keepdim=True) + eps * n_bins)
+
+    kl_per_gene = (prob_t * torch.log(prob_t / prob_p)).sum(dim=1)
+
+    gene_idx = np.arange(adata_control.shape[1])
+
+    row["wasserstein_mean"] = float(np.nanmean(w1_vals))
+
+    row["kl_mean"]          = float(np.nanmean(kl_vals))'
+  interpretation: Computes per-gene 1D Wasserstein-1 (100-quantile L1 approximation) and per-gene 50-bin histogram
+    KL(P_true || Q_pred) over all genes (`gene_idx = np.arange(adata_control.shape[1])`) on mass-resampled predicted
+    cells, averaging across genes and then uniformly across perturbations.
 protocols:
 - id: r2
   contexts:
@@ -320,21 +389,18 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_r2
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Mass-weighted single-cell pseudobulk mean `np.average(X_pred, axis=0, weights=m_pred)` in `WFRFM/src/evaluate/evals_new.py`.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`WFRFM/src/evaluate/evals_new.py` evaluates every gene column in the aligned AnnData
+      matrix without excluding or force-including perturbation targets.'
     target_policy_evidence:
-    - metric_r2
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_population_average_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -343,12 +409,15 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_population_average_metrics
+    details: Verified in official repository `QiangweiPeng/UPT` at commit `276fee77a01ac5ced13f14864df0ca6664275093`
+      (`WFRFM/src/evaluate/evals_new.py`).
   evidence:
   - metric_r2
-  confidence: explicit
+  - code_population_average_metrics
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
 - id: pearson
@@ -414,8 +483,11 @@ protocols:
   reference_population: none
   code_review:
     outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    details: The official repository `QiangweiPeng/UPT` was inspected at commit `276fee77a01ac5ced13f14864df0ca6664275093`
+      (`WFRFM/src/evaluate/evals.py`, `evals_new.py`, `external_eval.py`, and evaluation notebooks). While population-average
+      (MSE, MAE, R2, PCC-delta, E-distance) and population-distribution (per-gene Wasserstein-1, KL, top-N common
+      DEGs) evaluators are implemented, no script in the repository implements uncentered Pearson, mass-ratio correlation/MSE,
+      or cell-type proportion MSE/KL.
   evidence:
   - metric_pearson
   confidence: explicit
@@ -464,21 +536,18 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_pearson_delta
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Mass-weighted single-cell pseudobulk mean `np.average(X_pred, axis=0, weights=m_pred)` in `WFRFM/src/evaluate/evals_new.py`.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`WFRFM/src/evaluate/evals_new.py` evaluates every gene column in the aligned AnnData
+      matrix without excluding or force-including perturbation targets.'
     target_policy_evidence:
-    - metric_pearson_delta
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_population_average_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -487,12 +556,15 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_population_average_metrics
+    details: Verified in official repository `QiangweiPeng/UPT` at commit `276fee77a01ac5ced13f14864df0ca6664275093`
+      (`WFRFM/src/evaluate/evals_new.py`).
   evidence:
   - metric_pearson_delta
-  confidence: explicit
+  - code_population_average_metrics
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
 - id: mse
@@ -534,35 +606,35 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_mse
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Mass-weighted single-cell pseudobulk mean `np.average(X_pred, axis=0, weights=m_pred)` in `WFRFM/src/evaluate/evals_new.py`.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`WFRFM/src/evaluate/evals_new.py` evaluates every gene column in the aligned AnnData
+      matrix without excluding or force-including perturbation targets.'
     target_policy_evidence:
-    - metric_mse
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_population_average_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Mean squared error
   metric_canonical: mse
-  ranking_equivalence_family: mse
+  ranking_equivalence_family: squared-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_population_average_metrics
+    details: Verified in official repository `QiangweiPeng/UPT` at commit `276fee77a01ac5ced13f14864df0ca6664275093`
+      (`WFRFM/src/evaluate/evals_new.py`).
   evidence:
   - metric_mse
-  confidence: explicit
+  - code_population_average_metrics
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
 - id: mae
@@ -604,21 +676,18 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_mae
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Mass-weighted single-cell pseudobulk mean `np.average(X_pred, axis=0, weights=m_pred)` in `WFRFM/src/evaluate/evals_new.py`.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`WFRFM/src/evaluate/evals_new.py` evaluates every gene column in the aligned AnnData
+      matrix without excluding or force-including perturbation targets.'
     target_policy_evidence:
-    - metric_mae
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_population_average_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -627,12 +696,15 @@ protocols:
   ranking_equivalence_family: absolute-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_population_average_metrics
+    details: Verified in official repository `QiangweiPeng/UPT` at commit `276fee77a01ac5ced13f14864df0ca6664275093`
+      (`WFRFM/src/evaluate/evals_new.py`).
   evidence:
   - metric_mae
-  confidence: explicit
+  - code_population_average_metrics
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
 - id: wasserstein
@@ -672,31 +744,32 @@ protocols:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`WFRFM/src/evaluate/evals_new.py` evaluates every gene column in the aligned AnnData
+      matrix without excluding or force-including perturbation targets.'
     target_policy_evidence:
-    - metric_wasserstein
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_population_distribution_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: marginal_distribution
   metric_reported: Wasserstein distance
-  metric_canonical: wasserstein
-  ranking_equivalence_family: wasserstein
+  metric_canonical: mean_marginal_wasserstein_1
+  ranking_equivalence_family: mean-marginal-wasserstein-1
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_population_distribution_metrics
+    details: Verified in official repository `QiangweiPeng/UPT` at commit `276fee77a01ac5ced13f14864df0ca6664275093`
+      (`WFRFM/src/evaluate/evals_new.py`).
   evidence:
   - metric_wasserstein
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - code_population_distribution_metrics
+  confidence: code_backed
+  details: Mean per-gene 1D Wasserstein-1 distance approximated on a 100-point quantile grid (`torch.abs(q_t - q_p).mean(dim=0)`)
+    over mass-resampled predicted cells and all genes.
 - id: energy
   contexts:
   - genetic_unseen_conditions
@@ -734,15 +807,14 @@ protocols:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`WFRFM/src/evaluate/evals_new.py` evaluates every gene column in the aligned AnnData
+      matrix without excluding or force-including perturbation targets.'
     target_policy_evidence:
-    - metric_energy
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_population_average_metrics
+    - code_edistance_torch
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -751,14 +823,19 @@ protocols:
   ranking_equivalence_family: energy-distance
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_population_average_metrics
+    - code_edistance_torch
+    details: Verified in official repository `QiangweiPeng/UPT` at commit `276fee77a01ac5ced13f14864df0ca6664275093`
+      (`WFRFM/src/evaluate/evals_new.py`).
   evidence:
   - metric_energy
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - code_population_average_metrics
+  - code_edistance_torch
+  confidence: code_backed
+  details: Euclidean energy distance (`2*d_xy - d_xx - d_yy`) averaged over 5 mass-weighted Monte Carlo resamples
+    of predicted cells (`max_n=2000`) across all genes.
 - id: kl
   contexts:
   - genetic_unseen_conditions
@@ -796,15 +873,13 @@ protocols:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`WFRFM/src/evaluate/evals_new.py` evaluates every gene column in the aligned AnnData
+      matrix without excluding or force-including perturbation targets.'
     target_policy_evidence:
-    - metric_kl
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_population_distribution_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: marginal_distribution
@@ -813,14 +888,17 @@ protocols:
   ranking_equivalence_family: kl-divergence
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_population_distribution_metrics
+    details: Verified in official repository `QiangweiPeng/UPT` at commit `276fee77a01ac5ced13f14864df0ca6664275093`
+      (`WFRFM/src/evaluate/evals_new.py`).
   evidence:
   - metric_kl
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - code_population_distribution_metrics
+  confidence: code_backed
+  details: Mean per-gene histogram KL divergence `KL(P_true || Q_pred)` using 50 shared-range bins (`eps=1e-12`)
+    over mass-resampled predicted cells and all genes.
 - id: mass_pearson
   contexts:
   - genetic_unseen_conditions
@@ -884,8 +962,11 @@ protocols:
   reference_population: none
   code_review:
     outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    details: The official repository `QiangweiPeng/UPT` was inspected at commit `276fee77a01ac5ced13f14864df0ca6664275093`
+      (`WFRFM/src/evaluate/evals.py`, `evals_new.py`, `external_eval.py`, and evaluation notebooks). While population-average
+      (MSE, MAE, R2, PCC-delta, E-distance) and population-distribution (per-gene Wasserstein-1, KL, top-N common
+      DEGs) evaluators are implemented, no script in the repository implements uncentered Pearson, mass-ratio correlation/MSE,
+      or cell-type proportion MSE/KL.
   evidence:
   - metric_mass_pearson
   confidence: explicit
@@ -954,8 +1035,11 @@ protocols:
   reference_population: none
   code_review:
     outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    details: The official repository `QiangweiPeng/UPT` was inspected at commit `276fee77a01ac5ced13f14864df0ca6664275093`
+      (`WFRFM/src/evaluate/evals.py`, `evals_new.py`, `external_eval.py`, and evaluation notebooks). While population-average
+      (MSE, MAE, R2, PCC-delta, E-distance) and population-distribution (per-gene Wasserstein-1, KL, top-N common
+      DEGs) evaluators are implemented, no script in the repository implements uncentered Pearson, mass-ratio correlation/MSE,
+      or cell-type proportion MSE/KL.
   evidence:
   - metric_mass_spearman
   confidence: explicit
@@ -1020,12 +1104,15 @@ protocols:
   metric_family: composition
   metric_reported: Mass fold-change squared error
   metric_canonical: mse
-  ranking_equivalence_family: mse
+  ranking_equivalence_family: squared-error
   reference_population: none
   code_review:
     outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    details: The official repository `QiangweiPeng/UPT` was inspected at commit `276fee77a01ac5ced13f14864df0ca6664275093`
+      (`WFRFM/src/evaluate/evals.py`, `evals_new.py`, `external_eval.py`, and evaluation notebooks). While population-average
+      (MSE, MAE, R2, PCC-delta, E-distance) and population-distribution (per-gene Wasserstein-1, KL, top-N common
+      DEGs) evaluators are implemented, no script in the repository implements uncentered Pearson, mass-ratio correlation/MSE,
+      or cell-type proportion MSE/KL.
   evidence:
   - metric_mass_mse
   confidence: explicit
@@ -1092,12 +1179,15 @@ protocols:
   metric_family: composition
   metric_reported: Cell-type proportion MSE
   metric_canonical: mse
-  ranking_equivalence_family: mse
+  ranking_equivalence_family: squared-error
   reference_population: none
   code_review:
     outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    details: The official repository `QiangweiPeng/UPT` was inspected at commit `276fee77a01ac5ced13f14864df0ca6664275093`
+      (`WFRFM/src/evaluate/evals.py`, `evals_new.py`, `external_eval.py`, and evaluation notebooks). While population-average
+      (MSE, MAE, R2, PCC-delta, E-distance) and population-distribution (per-gene Wasserstein-1, KL, top-N common
+      DEGs) evaluators are implemented, no script in the repository implements uncentered Pearson, mass-ratio correlation/MSE,
+      or cell-type proportion MSE/KL.
   evidence:
   - metric_comp_mse
   confidence: explicit
@@ -1168,8 +1258,11 @@ protocols:
   reference_population: none
   code_review:
     outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    details: The official repository `QiangweiPeng/UPT` was inspected at commit `276fee77a01ac5ced13f14864df0ca6664275093`
+      (`WFRFM/src/evaluate/evals.py`, `evals_new.py`, `external_eval.py`, and evaluation notebooks). While population-average
+      (MSE, MAE, R2, PCC-delta, E-distance) and population-distribution (per-gene Wasserstein-1, KL, top-N common
+      DEGs) evaluators are implemented, no script in the repository implements uncentered Pearson, mass-ratio correlation/MSE,
+      or cell-type proportion MSE/KL.
   evidence:
   - metric_comp_kl
   confidence: explicit

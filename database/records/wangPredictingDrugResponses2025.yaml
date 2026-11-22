@@ -160,6 +160,61 @@ evidence:
     ... Direction accuracy ... average of predicted and observed log(FC) per treatment group.
   interpretation: Defines the evaluated population representations and atomic metrics, including zero-clipping of
     R2 and single-cell Sinkhorn comparison.
+- id: code_deg_selection
+  source_type: code
+  repo_url: https://github.com/ml4bio/CRISP
+  commit: 512d04f95b10e780fef3245825884cb47e83e288
+  file_path: CRISP/utils.py
+  permalink: https://github.com/ml4bio/CRISP/blob/512d04f95b10e780fef3245825884cb47e83e288/CRISP/utils.py#L81-L110
+  excerpt: 'sc.tl.rank_genes_groups( adata_cov, groupby=groupby, reference=control_group_cov, rankby_abs=rankby_abs,
+    n_genes=n_genes )
+
+    de_genes = pd.DataFrame(adata_cov.uns["rank_genes_groups"]["names"])
+
+    adata.uns[key_added] = gene_dict'
+  interpretation: Computes top-50 observed DEGs per cell-type-by-drug group using Scanpy's default t-test with `rankby_abs=True`
+    (ranking by absolute test statistic, not log fold change).
+- id: code_eval_metrics
+  source_type: code
+  repo_url: https://github.com/ml4bio/CRISP
+  commit: 512d04f95b10e780fef3245825884cb47e83e288
+  file_path: CRISP/eval.py
+  permalink: https://github.com/ml4bio/CRISP/blob/512d04f95b10e780fef3245825884cb47e83e288/CRISP/eval.py#L38-L47
+  excerpt: "def compute_r2(y_true, y_pred):\n    y_pred = torch.clamp(y_pred, -3e12, 3e12)\n    metric = R2Score()\n\
+    \    metric.update(y_pred, y_true)\n    return metric.compute().item()"
+  interpretation: Defines `compute_r2` via `torchmetrics.R2Score`.
+- id: code_calc_metrics_and_agg
+  source_type: code
+  repo_url: https://github.com/ml4bio/CRISP
+  commit: 512d04f95b10e780fef3245825884cb47e83e288
+  file_path: CRISP/eval.py
+  permalink: https://github.com/ml4bio/CRISP/blob/512d04f95b10e780fef3245825884cb47e83e288/CRISP/eval.py#L157-L225
+  excerpt: 'ctrl_m = genes_control_sub.mean(dim=0).to(''cpu'')
+
+    yt_m = y_true.mean(dim=0).to(''cpu'')
+
+    yp_m = preds.mean(dim=0).to(''cpu'')
+
+    metrics_dict_all[k] = np.mean(v)
+
+    metrics_dict[''r2score_de''] = max(compute_r2(yt_m[idx_de], yp_m[idx_de]),0)
+
+    metrics_dict[''pearson_delta_de''] = pearsonr(yt_m[idx_de]-ctrl_m[idx_de],yp_m[idx_de]-ctrl_m[idx_de])[0]
+
+    metrics_dict[''sinkhorn_de''] = sinkhorn_dist(y_true[:,idx_de],preds[:,idx_de]).item()'
+  interpretation: Computes zero-clipped `R2Score` on top-50 DE pseudobulk means, `scipy.stats.pearsonr` on control-centered
+    top-50 DE pseudobulk deltas (NaN mapped to 0), single-cell `sinkhorn_dist` on top-50 DE genes, and equal mean
+    aggregation across condition groups (`np.mean(v)`).
+- id: code_sinkhorn_dist
+  source_type: code
+  repo_url: https://github.com/ml4bio/CRISP
+  commit: 512d04f95b10e780fef3245825884cb47e83e288
+  file_path: CRISP/losses.py
+  permalink: https://github.com/ml4bio/CRISP/blob/512d04f95b10e780fef3245825884cb47e83e288/CRISP/losses.py#L146-L160
+  excerpt: "def sinkhorn_dist(x,y,blur=.05):\n    sink = SamplesLoss(loss=\"sinkhorn\",blur=blur).to(x.device)\n\
+    \    return sink(x,y)"
+  interpretation: Pins the exact Sinkhorn evaluator to `geomloss.SamplesLoss(loss='sinkhorn', blur=0.05)` (default
+    `p=2`, `scaling=0.5`, debiased Sinkhorn divergence).
 protocols:
 - id: clipped_r2_top50_de
   contexts:
@@ -175,13 +230,14 @@ protocols:
       method: total_count
       target:
         strategy: other
-      evidence: &id001
+      evidence:
       - dataset_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -190,7 +246,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
     details: total-count normalization followed by log transformation; sciPlex3 uses the top 5,000 HVGs, while the
       Open Problems PBMC experiment retains all 18,211 genes before protocol-specific top-50 observed-DEG selection
   predicted_representation:
@@ -203,13 +260,14 @@ protocols:
       method: total_count
       target:
         strategy: other
-      evidence: &id002
+      evidence:
       - dataset_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence:
+      - dataset_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -218,34 +276,35 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence:
+    - dataset_preprocessing
     details: total-count normalization followed by log transformation; sciPlex3 uses the top 5,000 HVGs, while the
       Open Problems PBMC experiment retains all 18,211 genes before protocol-specific top-50 observed-DEG selection
   comparison_features:
     feature_set: DEG
-    feature_ranking_basis: effect
-    details: observed treatment-versus-control t-test with Benjamini-Hochberg correction, ranked by absolute observed
-      fold change
+    feature_ranking_basis: significance
+    details: Top 50 observed DEGs per cell-type-by-drug group from `sc.tl.rank_genes_groups(..., rankby_abs=True,
+      n_genes=50)` (Scanpy default t-test ranked by absolute test statistic).
     k: 50
     de_definition:
       method: t_test
       reference_population: control
       multiple_testing: benjamini_hochberg
-      evidence_basis: mixed
+      evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
       ranking_direction: descending
       applies_to: observed
-      ranking_basis: effect_size
+      ranking_basis: test_statistic
       top_k: 50
       top_k_rule: fixed
-      details: observed treatment-versus-control t-test with Benjamini-Hochberg correction, ranked by absolute observed
-        fold change
+      details: Top 50 observed DEGs per cell-type-by-drug group from `sc.tl.rank_genes_groups(..., rankby_abs=True,
+        n_genes=50)` (Scanpy default t-test ranked by absolute test statistic).
     target_gene_policy: not_applicable
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -254,15 +313,22 @@ protocols:
   ranking_equivalence_family: clipped-r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id007
+    outcome: code_evidence_linked
+    evidence:
+    - code_deg_selection
+    - code_calc_metrics_and_agg
+    - code_eval_metrics
+    details: Verified in official repository `ml4bio/CRISP` at commit `512d04f95b10e780fef3245825884cb47e83e288`
+      (`CRISP/utils.py`, `CRISP/eval.py`, `CRISP/losses.py`).
+  evidence:
   - primary_tasks
   - figure2_panel
   - dataset_preprocessing
   - metric_definitions
-  confidence: explicit
+  - code_deg_selection
+  - code_calc_metrics_and_agg
+  - code_eval_metrics
+  confidence: code_backed
   details: R2 across genes between predicted and observed post-perturbation condition means; negative values are
     replaced with zero. The paper shows condition/split distributions but does not specify one universal reduction
     reused across every scenario.
@@ -282,12 +348,14 @@ protocols:
       method: total_count
       target:
         strategy: other
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -300,7 +368,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
     details: total-count normalization followed by log transformation; sciPlex3 uses the top 5,000 HVGs, while the
       Open Problems PBMC experiment retains all 18,211 genes before protocol-specific top-50 observed-DEG selection
   predicted_representation:
@@ -313,13 +382,14 @@ protocols:
       method: total_count
       target:
         strategy: other
-      evidence: &id003
+      evidence:
       - dataset_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id003
+      evidence:
+      - dataset_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -332,34 +402,35 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
+    evidence:
+    - dataset_preprocessing
     details: total-count normalization followed by log transformation; sciPlex3 uses the top 5,000 HVGs, while the
       Open Problems PBMC experiment retains all 18,211 genes before protocol-specific top-50 observed-DEG selection
   comparison_features:
     feature_set: DEG
-    feature_ranking_basis: effect
-    details: observed treatment-versus-control t-test with Benjamini-Hochberg correction, ranked by absolute observed
-      fold change
+    feature_ranking_basis: significance
+    details: Top 50 observed DEGs per cell-type-by-drug group from `sc.tl.rank_genes_groups(..., rankby_abs=True,
+      n_genes=50)` (Scanpy default t-test ranked by absolute test statistic).
     k: 50
     de_definition:
       method: t_test
       reference_population: control
       multiple_testing: benjamini_hochberg
-      evidence_basis: mixed
+      evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
       ranking_direction: descending
       applies_to: observed
-      ranking_basis: effect_size
+      ranking_basis: test_statistic
       top_k: 50
       top_k_rule: fixed
-      details: observed treatment-versus-control t-test with Benjamini-Hochberg correction, ranked by absolute observed
-        fold change
+      details: Top 50 observed DEGs per cell-type-by-drug group from `sc.tl.rank_genes_groups(..., rankby_abs=True,
+        n_genes=50)` (Scanpy default t-test ranked by absolute test statistic).
     target_gene_policy: not_applicable
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -368,17 +439,22 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id008
+    outcome: code_evidence_linked
+    evidence:
+    - code_deg_selection
+    - code_calc_metrics_and_agg
+    details: Verified in official repository `ml4bio/CRISP` at commit `512d04f95b10e780fef3245825884cb47e83e288`
+      (`CRISP/utils.py`, `CRISP/eval.py`, `CRISP/losses.py`).
+  evidence:
   - primary_tasks
   - unseen_drug_cell_task
   - figure2_panel
   - cross_platform_task
   - dataset_preprocessing
   - metric_definitions
-  confidence: explicit
+  - code_deg_selection
+  - code_calc_metrics_and_agg
+  confidence: code_backed
   reference_details: matched cell-type control mean; in cross-platform transfer, the observed reference response
     comes from the matching Open Problems PBMC cell type
   details: Pearson correlation across top-50 observed DE genes between predicted and observed log-fold-change vectors.
@@ -396,12 +472,14 @@ protocols:
       method: total_count
       target:
         strategy: other
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -414,7 +492,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
     details: total-count normalization followed by log transformation; sciPlex3 uses the top 5,000 HVGs, while the
       Open Problems PBMC experiment retains all 18,211 genes before protocol-specific top-50 observed-DEG selection
   predicted_representation:
@@ -427,13 +506,14 @@ protocols:
       method: total_count
       target:
         strategy: other
-      evidence: &id004
+      evidence:
       - dataset_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id004
+      evidence:
+      - dataset_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -446,7 +526,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
+    evidence:
+    - dataset_preprocessing
     details: total-count normalization followed by log transformation; sciPlex3 uses the top 5,000 HVGs, while the
       Open Problems PBMC experiment retains all 18,211 genes before protocol-specific top-50 observed-DEG selection
   comparison_features:
@@ -473,7 +554,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -483,9 +564,11 @@ protocols:
   reference_population: control
   code_review:
     outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id009
+    details: The official repository `ml4bio/CRISP` was inspected at commit `512d04f95b10e780fef3245825884cb47e83e288`
+      (`CRISP/eval.py`, `CRISP/utils.py`, and release notebooks); `CRISP/eval.py` implements clipped R2, Pearson-delta,
+      and Sinkhorn distance on top-50 DEGs, but does not contain the paper's Spearman-delta or direction-accuracy
+      evaluation scripts.
+  evidence:
   - figure2_panel
   - cross_platform_task
   - dataset_preprocessing
@@ -509,19 +592,22 @@ protocols:
       method: total_count
       target:
         strategy: other
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
     details: total-count normalization followed by log transformation; sciPlex3 uses the top 5,000 HVGs, while the
       Open Problems PBMC experiment retains all 18,211 genes before protocol-specific top-50 observed-DEG selection
   predicted_representation:
@@ -534,20 +620,22 @@ protocols:
       method: total_count
       target:
         strategy: other
-      evidence: &id005
+      evidence:
       - dataset_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id005
+      evidence:
+      - dataset_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
+    evidence:
+    - dataset_preprocessing
     details: total-count normalization followed by log transformation; sciPlex3 uses the top 5,000 HVGs, while the
       Open Problems PBMC experiment retains all 18,211 genes before protocol-specific top-50 observed-DEG selection
   comparison_features:
@@ -574,7 +662,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -584,9 +672,11 @@ protocols:
   reference_population: control
   code_review:
     outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id010
+    details: The official repository `ml4bio/CRISP` was inspected at commit `512d04f95b10e780fef3245825884cb47e83e288`
+      (`CRISP/eval.py`, `CRISP/utils.py`, and release notebooks); `CRISP/eval.py` implements clipped R2, Pearson-delta,
+      and Sinkhorn distance on top-50 DEGs, but does not contain the paper's Spearman-delta or direction-accuracy
+      evaluation scripts.
+  evidence:
   - primary_tasks
   - figure2_panel
   - cross_platform_task
@@ -627,17 +717,20 @@ protocols:
       method: total_count
       target:
         strategy: other
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
     details: total-count normalization followed by log transformation; sciPlex3 uses the top 5,000 HVGs, while the
       Open Problems PBMC experiment retains all 18,211 genes before protocol-specific top-50 observed-DEG selection
   predicted_representation:
@@ -650,45 +743,47 @@ protocols:
       method: total_count
       target:
         strategy: other
-      evidence: &id006
+      evidence:
       - dataset_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id006
+      evidence:
+      - dataset_preprocessing
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id006
+    evidence:
+    - dataset_preprocessing
     details: total-count normalization followed by log transformation; sciPlex3 uses the top 5,000 HVGs, while the
       Open Problems PBMC experiment retains all 18,211 genes before protocol-specific top-50 observed-DEG selection
   comparison_features:
     feature_set: DEG
-    feature_ranking_basis: effect
-    details: observed treatment-versus-control t-test with Benjamini-Hochberg correction, ranked by absolute observed
-      fold change
+    feature_ranking_basis: significance
+    details: Top 50 observed DEGs per cell-type-by-drug group from `sc.tl.rank_genes_groups(..., rankby_abs=True,
+      n_genes=50)` (Scanpy default t-test ranked by absolute test statistic).
     k: 50
     de_definition:
       method: t_test
       reference_population: control
       multiple_testing: benjamini_hochberg
-      evidence_basis: mixed
+      evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
       ranking_direction: descending
       applies_to: observed
-      ranking_basis: effect_size
+      ranking_basis: test_statistic
       top_k: 50
       top_k_rule: fixed
-      details: observed treatment-versus-control t-test with Benjamini-Hochberg correction, ranked by absolute observed
-        fold change
+      details: Top 50 observed DEGs per cell-type-by-drug group from `sc.tl.rank_genes_groups(..., rankby_abs=True,
+        n_genes=50)` (Scanpy default t-test ranked by absolute test statistic).
     target_gene_policy: not_applicable
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -697,44 +792,81 @@ protocols:
   ranking_equivalence_family: sinkhorn-distance
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id011
+    outcome: code_evidence_linked
+    evidence:
+    - code_deg_selection
+    - code_calc_metrics_and_agg
+    - code_sinkhorn_dist
+    details: Verified in official repository `ml4bio/CRISP` at commit `512d04f95b10e780fef3245825884cb47e83e288`
+      (`CRISP/utils.py`, `CRISP/eval.py`, `CRISP/losses.py`).
+  evidence:
   - unseen_drug_cell_task
   - dataset_preprocessing
   - metric_definitions
-  confidence: uncertain
-  details: GeomLoss SampleLoss between predicted and observed single-cell expression distributions on the top-50
-    observed DE genes. The entropic regularization and other SampleLoss arguments are not reported, so exact implementation
-    comparison remains unavailable.
+  - code_deg_selection
+  - code_calc_metrics_and_agg
+  - code_sinkhorn_dist
+  confidence: code_backed
+  details: GeomLoss `SamplesLoss(loss='sinkhorn', blur=0.05)` (default p=2, debiased) between observed and predicted
+    single-cell profiles on the top-50 observed DE genes (`CRISP/losses.py`, `CRISP/eval.py`).
 reporting_pipelines:
 - id: clipped_r2_top50_de__reported
   label: Reported R2
   inputs:
   - clipped_r2_top50_de
-  status: unresolved
-  evidence: *id007
-  confidence: explicit
+  status: encoded
+  evidence:
+  - primary_tasks
+  - figure2_panel
+  - dataset_preprocessing
+  - metric_definitions
+  - code_calc_metrics_and_agg
+  confidence: code_backed
   details: R2 across genes between predicted and observed post-perturbation condition means; negative values are
     replaced with zero. The paper shows condition/split distributions but does not specify one universal reduction
     reused across every scenario.
-  steps: []
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_calc_metrics_and_agg
+    confidence: code_backed
+    details: Equal arithmetic mean across evaluated cell-type-by-drug-by-dose groups (`np.mean(v)`).
 - id: pearson_logfc_top50_de__reported
   label: Reported Pr_delta of log(FC)
   inputs:
   - pearson_logfc_top50_de
-  status: unresolved
-  evidence: *id008
-  confidence: explicit
+  status: encoded
+  evidence:
+  - primary_tasks
+  - unseen_drug_cell_task
+  - figure2_panel
+  - cross_platform_task
+  - dataset_preprocessing
+  - metric_definitions
+  - code_calc_metrics_and_agg
+  confidence: code_backed
   details: Pearson correlation across top-50 observed DE genes between predicted and observed log-fold-change vectors.
-  steps: []
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_calc_metrics_and_agg
+    confidence: code_backed
+    details: Equal arithmetic mean across evaluated cell-type-by-drug-by-dose groups (`np.mean(v)`).
 - id: spearman_logfc_top50_de__reported
   label: Reported Sp of log(FC)
   inputs:
   - spearman_logfc_top50_de
   status: unresolved
-  evidence: *id009
+  evidence:
+  - figure2_panel
+  - cross_platform_task
+  - dataset_preprocessing
   confidence: explicit
   details: Spearman correlation across top-50 observed DE genes between predicted and observed log-fold-change vectors;
     reported for detailed condition-level analyses rather than the full headline comparison.
@@ -744,7 +876,12 @@ reporting_pipelines:
   inputs:
   - direction_accuracy_top50_de
   status: unresolved
-  evidence: *id010
+  evidence:
+  - primary_tasks
+  - figure2_panel
+  - cross_platform_task
+  - dataset_preprocessing
+  - metric_definitions
   confidence: explicit
   details: Fraction of the selected genes for which predicted and observed mean log-fold changes have the same sign,
     computed separately per drug-by-cell-type condition.
@@ -753,10 +890,22 @@ reporting_pipelines:
   label: Reported Sinkhorn distance
   inputs:
   - sinkhorn_top50_de
-  status: unresolved
-  evidence: *id011
-  confidence: uncertain
+  status: encoded
+  evidence:
+  - unseen_drug_cell_task
+  - dataset_preprocessing
+  - metric_definitions
+  - code_calc_metrics_and_agg
+  confidence: code_backed
   details: GeomLoss SampleLoss between predicted and observed single-cell expression distributions on the top-50
     observed DE genes. The entropic regularization and other SampleLoss arguments are not reported, so exact implementation
     comparison remains unavailable.
-  steps: []
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_calc_metrics_and_agg
+    confidence: code_backed
+    details: Equal arithmetic mean across evaluated cell-type-by-drug-by-dose groups (`np.mean(v)`).

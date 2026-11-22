@@ -54,6 +54,58 @@ evidence:
     where we observe goo
   interpretation: Establishes the paper's reported Maximum mean discrepancy construction within the direct perturbation-response
     evaluation panel.
+- id: code_carot_cmonge_pin
+  source_type: code
+  repo_url: https://github.com/AI4SCR/carot
+  commit: b0b9c94f6fab1e6fb984c461bf363862fcfd42fe
+  file_path: pyproject.toml
+  permalink: https://github.com/AI4SCR/carot/blob/b0b9c94f6fab1e6fb984c461bf363862fcfd42fe/pyproject.toml#L38
+  excerpt: cmonge = "0.1.1"
+  interpretation: Pins cmonge==0.1.1 for CAROT's evaluation trainer and metric implementations.
+- id: code_carot_ood_eval
+  source_type: code
+  repo_url: https://github.com/AI4SCR/carot
+  commit: b0b9c94f6fab1e6fb984c461bf363862fcfd42fe
+  file_path: scripts/train_ood_car.py
+  permalink: https://github.com/AI4SCR/carot/blob/b0b9c94f6fab1e6fb984c461bf363862fcfd42fe/scripts/train_ood_car.py#L45-L58
+  excerpt: "trainer = ConditionalMongeTrainer(\n    jobid=job_id, logger_path=logger_path, config=config.model,\
+    \ datamodule=datamodule,\n)\ntrainer.train(datamodule)\ntrainer.evaluate(datamodule)\n# OOD evaluation\ndatamodule\
+    \ = ConditionalDataModule(config.data, config.ood_condition, config.ae)\ntrainer.evaluate(datamodule)"
+  interpretation: Runs CAROT OOD CAR-variant evaluation through ConditionalMongeTrainer (subclassing cmonge's ConditionalMongeTrainer).
+- id: code_cmonge011_average_r2
+  source_type: code
+  repo_url: https://github.com/AI4SCR/cmonge
+  commit: 593b18ed29d8c6ea3586c78be79f27e8ea72ecb1
+  file_path: cmonge/metrics.py
+  permalink: https://github.com/AI4SCR/cmonge/blob/593b18ed29d8c6ea3586c78be79f27e8ea72ecb1/cmonge/metrics.py#L12-L19
+  excerpt: "def average_r2(target: jnp.ndarray, transport: jnp.ndarray) -> float:\n    target_means = jnp.mean(target,\
+    \ axis=0)\n    transport_means = jnp.mean(transport, axis=0)\n    average_r2 = np.corrcoef(target_means, transport_means)[0,\
+    \ 1] ** 2\n    return float(average_r2)"
+  interpretation: Computes squared Pearson correlation np.corrcoef(target_means, transport_means)[0, 1] ** 2 between
+    per-gene cell means (not coefficient of determination R2).
+- id: code_cmonge011_scalar_mmd
+  source_type: code
+  repo_url: https://github.com/AI4SCR/cmonge
+  commit: 593b18ed29d8c6ea3586c78be79f27e8ea72ecb1
+  file_path: cmonge/metrics.py
+  permalink: https://github.com/AI4SCR/cmonge/blob/593b18ed29d8c6ea3586c78be79f27e8ea72ecb1/cmonge/metrics.py#L29-L57
+  excerpt: "def maximum_mean_discrepancy(target: jnp.ndarray, transport: jnp.ndarray, gamma: float) -> float:\n\
+    \    xx = rbf_kernel(target, target, gamma)\n    xy = rbf_kernel(target, transport, gamma)\n    yy = rbf_kernel(transport,\
+    \ transport, gamma)\n    return float(xx.mean() + yy.mean() - 2 * xy.mean())\ndef compute_scalar_mmd(target:\
+    \ jnp.ndarray, transport: jnp.ndarray, gammas: list[float] = [2, 1, 0.5, 0.1, 0.01, 0.005]):\n    return float(np.mean(list(map(lambda\
+    \ x: safe_mmd(target, transport, x), gammas))))"
+  interpretation: Computes biased multi-bandwidth squared RBF MMD averaged across 6 fixed gammas [2, 1, 0.5, 0.1,
+    0.01, 0.005].
+- id: code_cmonge011_log_metrics
+  source_type: code
+  repo_url: https://github.com/AI4SCR/cmonge
+  commit: 593b18ed29d8c6ea3586c78be79f27e8ea72ecb1
+  file_path: cmonge/evaluate.py
+  permalink: https://github.com/AI4SCR/cmonge/blob/593b18ed29d8c6ea3586c78be79f27e8ea72ecb1/cmonge/evaluate.py#L29-L43
+  excerpt: "def log_metrics(metrics, target, transport):\n    w_dist = wasserstein_distance(target, transport)\n\
+    \    mmd_dist = compute_scalar_mmd(target, transport)\n    r2 = average_r2(target, transport)"
+  interpretation: Invokes cmonge.metrics.average_r2 and compute_scalar_mmd on all evaluated genes without target-gene
+    filtering.
 protocols:
 - id: r2
   contexts:
@@ -74,6 +126,10 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_r2
+    - code_carot_cmonge_pin
+    - code_carot_ood_eval
+    - code_cmonge011_average_r2
+    - code_cmonge011_log_metrics
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   predicted_representation:
@@ -92,37 +148,49 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_r2
+    - code_carot_cmonge_pin
+    - code_carot_ood_eval
+    - code_cmonge011_average_r2
+    - code_cmonge011_log_metrics
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: cmonge/metrics.py#L12-L19 evaluates all gene features without excluding or force-including
+      any target gene (CAR constructs are exogenous transgenes).
     target_policy_evidence:
-    - metric_r2
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_cmonge011_average_r2
+    - code_cmonge011_log_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: R2
-  metric_canonical: r2
-  ranking_equivalence_family: r2
+  metric_reported: R2 (squared Pearson correlation)
+  metric_canonical: squared_pearson
+  ranking_equivalence_family: squared-pearson
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_carot_cmonge_pin
+    - code_carot_ood_eval
+    - code_cmonge011_average_r2
+    - code_cmonge011_log_metrics
+    details: Pinned AI4SCR/carot (b0b9c94f) + cmonge==0.1.1 (593b18ed) cmonge/metrics.py#L12-L19 computes squared
+      Pearson correlation np.corrcoef(target_means, transport_means)[0, 1] ** 2 over all evaluated genes.
   evidence:
   - metric_r2
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - code_carot_cmonge_pin
+  - code_carot_ood_eval
+  - code_cmonge011_average_r2
+  - code_cmonge011_log_metrics
+  confidence: code_backed
+  details: Pinned AI4SCR/cmonge v0.1.1 cmonge/metrics.py#L12-L19 implements CAROT's reported R2 as squared Pearson
+    correlation np.corrcoef(target_means, transport_means)[0, 1] ** 2 across per-gene means.
 - id: mmd
   contexts:
   - car_variant_ood
@@ -138,6 +206,10 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_mmd
+    - code_carot_cmonge_pin
+    - code_carot_ood_eval
+    - code_cmonge011_scalar_mmd
+    - code_cmonge011_log_metrics
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   predicted_representation:
@@ -152,35 +224,46 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_mmd
+    - code_carot_cmonge_pin
+    - code_carot_ood_eval
+    - code_cmonge011_scalar_mmd
+    - code_cmonge011_log_metrics
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: cmonge/metrics.py#L29-L57 evaluates all gene features without target-gene filtering.
     target_policy_evidence:
-    - metric_mmd
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_cmonge011_scalar_mmd
+    - code_cmonge011_log_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
   metric_reported: Maximum mean discrepancy
-  metric_canonical: mmd
-  ranking_equivalence_family: mmd
+  metric_canonical: biased_multibandwidth_rbf_mmd_squared
+  ranking_equivalence_family: mmd-rbf
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_carot_cmonge_pin
+    - code_carot_ood_eval
+    - code_cmonge011_scalar_mmd
+    - code_cmonge011_log_metrics
+    details: Pinned AI4SCR/carot (b0b9c94f) + cmonge==0.1.1 (593b18ed) cmonge/metrics.py#L29-L57 computes biased
+      multi-bandwidth squared RBF MMD averaged across gammas=[2, 1, 0.5, 0.1, 0.01, 0.005].
   evidence:
   - metric_mmd
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - code_carot_cmonge_pin
+  - code_carot_ood_eval
+  - code_cmonge011_scalar_mmd
+  - code_cmonge011_log_metrics
+  confidence: code_backed
+  details: Pinned AI4SCR/cmonge v0.1.1 cmonge/metrics.py#L29-L57 computes biased multi-bandwidth squared RBF MMD
+    xx.mean() + yy.mean() - 2 * xy.mean() averaged across 6 fixed gammas [2, 1, 0.5, 0.1, 0.01, 0.005].
 reporting_pipelines: []

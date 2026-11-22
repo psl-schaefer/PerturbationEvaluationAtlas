@@ -58,6 +58,19 @@ describe('wide protocol model', () => {
     expect(wideProtocol(protocol({ feature_set: 'All', feature_k_bin: '>1000' })).size).toBe('N/A')
   })
 
+  it('never assigns a DE object to non-DE protocols', () => {
+    expect(wideProtocol(protocol({
+      metric_family: 'centroid',
+      population: 'PBULK',
+      de_definition: JSON.stringify({ evaluated_object: 'continuous_evidence' }),
+    })).deObject).toBe('N/A')
+    expect(wideProtocol(protocol({
+      metric_family: 'differential_expression',
+      population: 'DE',
+      de_definition: JSON.stringify({ evaluated_object: 'continuous_evidence' }),
+    })).deObject).toBe('DE score')
+  })
+
   it('renders a readable display-bin title without exposing the internal matrix key', () => {
     expect(wideProtocolTitle(protocol())).toBe(
       'Pearson · Pseudobulk (PBULK) · Control-centered · Differentially expressed genes (DEGs) (1–50) · Gene expression (GEX)',
@@ -124,7 +137,15 @@ describe('wide protocol model', () => {
     expect(bandValueLabel('metric', 'topk-precision')).toBe('Precision@K')
     expect(bandValueLabel('metric', 'recall-at-k')).toBe('Recall@K')
     expect(bandValueLabel('metric', 'pr-auc-trapezoidal')).toBe('PR-AUC (trapezoidal)')
+    expect(bandValueLabel('metric', 'pr_auc_trapezoidal')).toBe('PR-AUC (trapezoidal)')
+    expect(bandValueLabel('metric', 'auprc')).toBe('AUPRC')
     expect(bandValueLabel('metric', 'transposed-retrieval-rank-MSE')).toBe('Prediction-query retrieval rank (MSE)')
+    expect(bandValueLabel('metric', 'transposed-retrieval-top5-MSE')).toBe('Prediction-query Top-5 accuracy (MSE)')
+    expect(bandValueLabel('metric', 'unbiased_singlebandwidth_rbf_mmd_squared')).toBe('Unbiased single-bandwidth RBF MMD²')
+    expect(bandValueLabel('metric', 'biased_multibandwidth_rbf_mmd_squared')).toBe('Biased multi-bandwidth RBF MMD²')
+    expect(bandValueDescription('metric', 'auprc')).toContain('average precision')
+    expect(bandValueDescription('metric', 'sinkhorn-divergence')).toContain('Debiased')
+    expect(bandValueDescription('metric', 'sinkhorn-distance')).toContain('self-distance is positive')
     expect(bandValueDescription('metric', 'r2')).toContain('may be negative')
     expect(bandValueDescription('metric', 'clipped-r2')).toContain('replaced by zero')
     expect(bandValueDescription('metric', 'explained-variance')).toContain('constant prediction offset')
@@ -144,6 +165,48 @@ describe('wide protocol model', () => {
     ) as Protocol[]
     const liveFamilies = new Set(liveProtocols.map((item) => item.wide_display_family))
     expect(liveFamilies.has('topk-recall')).toBe(false)
+    expect(liveFamilies.has('auprc')).toBe(true)
+    expect(liveFamilies.has('average-precision')).toBe(false)
+    expect(liveFamilies.has('deg-identification-auprc')).toBe(false)
+    expect(liveFamilies.has('hit-retrieval-average-precision')).toBe(false)
+    expect(liveFamilies.has('pr-auc-trapezoidal')).toBe(false)
+    expect(liveFamilies.has('set-overlap-at-n')).toBe(false)
+    expect(liveFamilies.has('euclidean-l2')).toBe(false)
+    expect(liveFamilies.has('pooled-pearson')).toBe(false)
+    expect(liveFamilies.has('cross-perturbation-effect-size-spearman')).toBe(false)
+    expect(liveFamilies.has('deg-set-intersection')).toBe(false)
+    expect(liveFamilies.has('entropy-regularized-wasserstein')).toBe(false)
+    expect(liveFamilies.has('sinkhorn')).toBe(false)
+    expect(liveFamilies.has('sinkhorn-wasserstein')).toBe(false)
+    expect(liveFamilies.has('sinkhorn-wasserstein-2')).toBe(false)
+    expect(liveFamilies.has('three-class-accuracy')).toBe(false)
+    expect(liveFamilies.has('three-class-up-f1')).toBe(false)
+    expect(liveFamilies.has('transposed-retrieval-top5-MSE')).toBe(true)
+    const byId = new Map(liveProtocols.map((item) => [item.protocol_id, item]))
+    expect(
+      liveProtocols
+        .filter((item) => item.metric_canonical === 'squared_pearson')
+        .every((item) => item.wide_display_family === 'squared-pearson' && item.ranking_equivalence_family === 'squared-pearson'),
+    ).toBe(true)
+    expect(byId.get('eVAE__overlap_at_n')?.wide_display_family).toBe('set-overlap-at-truth-size')
+    expect(byId.get('perturbDiff__de_precision_predicted_size')?.wide_display_family).toBe('deg-set-precision')
+    expect(byId.get('scale__de_precision_predicted_size')?.wide_display_family).toBe('deg-set-precision')
+    expect(byId.get('stack__de_precision_at_predicted_size')?.wide_display_family).toBe('deg-set-precision')
+    expect(byId.get('weiCAPRAPredictsSinglecell2026__centroid_top5_retrieval')?.wide_display_family).toBe('transposed-retrieval-top5-MSE')
+    expect(byId.get('condOT__l2_perturbation_signature_top50')?.wide_display_family).toBe('squared-error')
+    expect(byId.get('yanCellRFTReinforcementFineTuning2026__effect_size_correlation')?.wide_display_family).toBe('cross-perturbation-effect-size-agreement')
+    expect(byId.get('stamp__subtask3_pearson_observed_deg')?.wide_display_family).toBe('pearson')
+    expect(byId.get('stamp__subtask3_pearson_observed_deg')?.cross_perturbation_group).toBe('pooled_response')
+    expect(byId.get('stamp__subtask3_mse_observed_deg')?.cross_perturbation_group).toBe('pooled_response')
+    expect(byId.get('artemis__average_wasserstein_hvg')?.wide_display_family).toBe('wasserstein-2')
+    expect(byId.get('liSystematicComparisonSingleCell2025__marginal_wasserstein_all')?.wide_display_family).toBe('wasserstein-1')
+    expect(byId.get('scREPA__marginal_wasserstein_sum_all')?.wide_display_family).toBe('wasserstein-1')
+    expect(byId.get('scPreGAN__common_top100_degs')?.wide_display_family).toBe('topk-overlap')
+    expect(byId.get('SynthPert__three_class_accuracy')?.wide_display_family).toBe('accuracy')
+    expect(byId.get('SynthPert__up_f1')?.wide_display_family).toBe('class-f1')
+    expect(byId.get('dcaf__upregulated_f1')?.wide_display_family).toBe('class-f1')
+    expect(byId.get('perturbODE__sinkhorn_w2')?.wide_display_family).toBe('sinkhorn-divergence')
+    expect(byId.get('condMongeMap__wasserstein_entropy_regularized_top50')?.wide_display_family).toBe('sinkhorn-distance')
     for (const family of liveFamilies) {
       expect(bandValueLabel('metric', family)).not.toMatch(
         /\b(?:auc|fdr|gsea|l1|l2|nll|rbo|rmse|topk|wasserstein)\b/,

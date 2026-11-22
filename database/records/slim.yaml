@@ -113,6 +113,68 @@ evidence:
     ... median heuristic ... MAE ... average absolute difference between predicted and observed mean expression
     profiles.
   interpretation: Defines all atomic formulas, the MMD bandwidth mixture and cell cap, and equal perturbation aggregation.
+- id: code_mmd
+  source_type: code
+  repo_url: https://github.com/RasmussenLab/SLIM
+  commit: 5a7e9ade5d0a6b6331e6dbc81181450605047bcc
+  file_path: src/slim/eval.py
+  permalink: https://github.com/RasmussenLab/SLIM/blob/5a7e9ade5d0a6b6331e6dbc81181450605047bcc/src/slim/eval.py#L14-L46
+  excerpt: "def compute_mmd( real: np.ndarray, pred: np.ndarray, kernel_mul: float = 2.0, kernel_num: int = 5, max_cells:\
+    \ int = 500, seed: int = 42 ) -> float:\n    n = min(real.shape[0], pred.shape[0], max_cells)\n    L2 = cdist(combined,\
+    \ combined, metric=\"sqeuclidean\")\n    base_bw = np.median(upper)\n    base_bw /= kernel_mul ** (kernel_num\
+    \ // 2)\n    bandwidths = [base_bw * (kernel_mul ** i) for i in range(kernel_num)]\n    K = sum(np.exp(-L2 /\
+    \ bw) for bw in bandwidths)\n    return float(max(XX + YY - 2 * XY, 0.0))"
+  interpretation: Implements biased multi-kernel squared RBF MMD with 5 doubling bandwidths centered on the median
+    squared Euclidean distance and equal subsampling up to 500 cells per group.
+- id: code_perturbation_metrics
+  source_type: code
+  repo_url: https://github.com/RasmussenLab/SLIM
+  commit: 5a7e9ade5d0a6b6331e6dbc81181450605047bcc
+  file_path: src/slim/eval.py
+  permalink: https://github.com/RasmussenLab/SLIM/blob/5a7e9ade5d0a6b6331e6dbc81181450605047bcc/src/slim/eval.py#L60-L101
+  excerpt: 'ctrl_real = np.asarray(adata_real[adata_real.obs[pert_col] == control].X.mean(axis=0)).flatten()
+
+    ctrl_pred = np.asarray(adata_pred[adata_pred.obs[pert_col] == control].X.mean(axis=0)).flatten()
+
+    mean_real = np.asarray(adata_real[adata_real.obs[pert_col] == pert].X.mean(axis=0)).flatten()
+
+    mean_pred = np.asarray(adata_pred[adata_pred.obs[pert_col] == pert].X.mean(axis=0)).flatten()
+
+    delta_real = mean_real - ctrl_real
+
+    delta_pred = mean_pred - ctrl_pred
+
+    r, _ = pearsonr(delta_real, delta_pred)
+
+    mae = float(np.mean(np.abs(mean_real - mean_pred)))
+
+    mmd = compute_mmd(np.asarray(real_cells), np.asarray(pred_cells))'
+  interpretation: Computes per-perturbation pseudobulk means across cells, control-centered `pearsonr(delta_real,
+    delta_pred)`, uncentered pseudobulk MAE, and single-cell MMD over all aligned genes.
+- id: code_run_eval_genes_and_agg
+  source_type: code
+  repo_url: https://github.com/RasmussenLab/SLIM
+  commit: 5a7e9ade5d0a6b6331e6dbc81181450605047bcc
+  file_path: scripts/eval/run_eval.py
+  permalink: https://github.com/RasmussenLab/SLIM/blob/5a7e9ade5d0a6b6331e6dbc81181450605047bcc/scripts/eval/run_eval.py#L68-L90
+  excerpt: 'bg_vars = [g for g in adata_real.var_names if g in pred_vars_set]
+
+    adata_real = adata_real[:, bg_vars].copy()
+
+    adata_pred = adata_pred[:, bg_vars].copy()
+
+    adata_combined = anndata.concat( [adata_real_ctrl, adata_pred], label="source", keys=["ctrl", "pred"] )
+
+    results = compute_perturbation_metrics(adata_real, adata_combined)
+
+    "pearson_delta_mean": [results["pearson_delta"].mean()],
+
+    "mae_mean": [results["mae"].mean()],
+
+    "mmd_mean": [results["mmd"].mean()],'
+  interpretation: Aligns real and predicted AnnData objects on all shared genes without removing target genes, attaches
+    observed control cells to `adata_combined` for predicted-control subtraction, and averages per-perturbation
+    scores uniformly via `.mean()`.
 protocols:
 - id: pearson_delta_all
   contexts:
@@ -126,50 +188,68 @@ protocols:
   - norman_unseen_combination__support_2_of_2
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: unknown
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - perturbation
+      evidence:
+      - code_perturbation_metrics
     - operation: subtract_reference
       reference_population: control
-      details: matched control mean expression
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: &id001
-    - metric_definitions
-    details: benchmark-provided processed expression; Pearson Delta subtracts matched control means, while MAE and
-      MMD compare uncentered post-perturbation expression
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: unknown
-    steps:
-    - operation: subtract_reference
-      reference_population: control
-      details: matched control mean expression
+      details: matched observed control mean expression (`adata_real_ctrl`)
+      evidence:
+      - code_perturbation_metrics
+      - code_run_eval_genes_and_agg
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - metric_definitions
+    - code_perturbation_metrics
+    - code_run_eval_genes_and_agg
+    details: benchmark-provided processed expression; Pearson Delta subtracts matched control means, while MAE and
+      MMD compare uncentered post-perturbation expression
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - perturbation
+      evidence:
+      - code_perturbation_metrics
+    - operation: subtract_reference
+      reference_population: control
+      details: matched observed control mean expression (`adata_real_ctrl`)
+      evidence:
+      - code_perturbation_metrics
+      - code_run_eval_genes_and_agg
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - metric_definitions
+    - code_perturbation_metrics
+    - code_run_eval_genes_and_agg
     details: benchmark-provided processed expression; Pearson Delta subtracts matched control means, while MAE and
       MMD compare uncentered post-perturbation expression
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`scripts/eval/run_eval.py` aligns on all shared genes (`bg_vars`) and `compute_perturbation_metrics`
+      scores every gene uniformly without excluding or force-including perturbation targets.'
     target_policy_evidence:
-    - datasets_and_tasks
-    - metric_definitions
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_run_eval_genes_and_agg
+    - code_perturbation_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -178,13 +258,18 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - code_perturbation_metrics
+    - code_run_eval_genes_and_agg
+    details: Verified in official repository `RasmussenLab/SLIM` at commit `5a7e9ade5d0a6b6331e6dbc81181450605047bcc`
+      (`src/slim/eval.py`, `scripts/eval/run_eval.py`).
   evidence:
   - datasets_and_tasks
   - metric_definitions
-  confidence: explicit
+  - code_perturbation_metrics
+  - code_run_eval_genes_and_agg
+  confidence: code_backed
   details: Pearson across genes between predicted and observed perturbation-minus-control mean-expression vectors.
 - id: mmd_all
   contexts:
@@ -206,7 +291,8 @@ protocols:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_definitions
     details: benchmark-provided processed expression; Pearson Delta subtracts matched control means, while MAE and
       MMD compare uncentered post-perturbation expression
   predicted_representation:
@@ -225,31 +311,36 @@ protocols:
       MMD compare uncentered post-perturbation expression
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`scripts/eval/run_eval.py` aligns on all shared genes (`bg_vars`) and `compute_perturbation_metrics`
+      scores every gene uniformly without excluding or force-including perturbation targets.'
     target_policy_evidence:
-    - datasets_and_tasks
-    - metric_definitions
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_run_eval_genes_and_agg
+    - code_perturbation_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
   metric_reported: MMD
-  metric_canonical: mmd_rbf_squared
+  metric_canonical: biased_multibandwidth_rbf_mmd_squared
   ranking_equivalence_family: mmd-rbf
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - code_mmd
+    - code_perturbation_metrics
+    - code_run_eval_genes_and_agg
+    details: Verified in official repository `RasmussenLab/SLIM` at commit `5a7e9ade5d0a6b6331e6dbc81181450605047bcc`
+      (`src/slim/eval.py`, `scripts/eval/run_eval.py`).
   evidence:
   - datasets_and_tasks
   - metric_definitions
-  confidence: explicit
+  - code_mmd
+  - code_perturbation_metrics
+  - code_run_eval_genes_and_agg
+  confidence: code_backed
   details: Biased squared MMD on at most 500 equally sized observed and predicted cells, using the sum of five Gaussian
     kernels whose squared-distance bandwidths double from a median-heuristic base.
 - id: mae_all
@@ -264,43 +355,56 @@ protocols:
   - norman_unseen_combination__support_2_of_2
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: benchmark-provided processed expression; Pearson Delta subtracts matched control means, while MAE and
-      MMD compare uncentered post-perturbation expression
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: unknown
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - perturbation
+      evidence:
+      - code_perturbation_metrics
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - metric_definitions
+    - code_perturbation_metrics
+    - code_run_eval_genes_and_agg
+    details: benchmark-provided processed expression; Pearson Delta subtracts matched control means, while MAE and
+      MMD compare uncentered post-perturbation expression
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - perturbation
+      evidence:
+      - code_perturbation_metrics
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - metric_definitions
+    - code_perturbation_metrics
+    - code_run_eval_genes_and_agg
     details: benchmark-provided processed expression; Pearson Delta subtracts matched control means, while MAE and
       MMD compare uncentered post-perturbation expression
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`scripts/eval/run_eval.py` aligns on all shared genes (`bg_vars`) and `compute_perturbation_metrics`
+      scores every gene uniformly without excluding or force-including perturbation targets.'
     target_policy_evidence:
-    - datasets_and_tasks
-    - metric_definitions
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_run_eval_genes_and_agg
+    - code_perturbation_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -309,13 +413,18 @@ protocols:
   ranking_equivalence_family: absolute-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - code_perturbation_metrics
+    - code_run_eval_genes_and_agg
+    details: Verified in official repository `RasmussenLab/SLIM` at commit `5a7e9ade5d0a6b6331e6dbc81181450605047bcc`
+      (`src/slim/eval.py`, `scripts/eval/run_eval.py`).
   evidence:
   - datasets_and_tasks
   - metric_definitions
-  confidence: explicit
+  - code_perturbation_metrics
+  - code_run_eval_genes_and_agg
+  confidence: code_backed
   details: MAE across genes between uncentered observed and predicted cell-population means.
 reporting_pipelines:
 - id: pearson_delta_all__reported
@@ -330,12 +439,14 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - metric_definitions
-    confidence: explicit
+    - code_run_eval_genes_and_agg
+    confidence: code_backed
     details: Equal mean of per-perturbation scores within each dataset or Norman split.
   evidence:
   - datasets_and_tasks
   - metric_definitions
-  confidence: explicit
+  - code_run_eval_genes_and_agg
+  confidence: code_backed
 - id: mmd_all__reported
   label: Reported MMD
   inputs:
@@ -348,12 +459,14 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - metric_definitions
-    confidence: explicit
+    - code_run_eval_genes_and_agg
+    confidence: code_backed
     details: Equal mean of per-perturbation scores within each dataset or Norman split.
   evidence:
   - datasets_and_tasks
   - metric_definitions
-  confidence: explicit
+  - code_run_eval_genes_and_agg
+  confidence: code_backed
 - id: mae_all__reported
   label: Reported MAE
   inputs:
@@ -366,9 +479,11 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - metric_definitions
-    confidence: explicit
+    - code_run_eval_genes_and_agg
+    confidence: code_backed
     details: Equal mean of per-perturbation scores within each dataset or Norman split.
   evidence:
   - datasets_and_tasks
   - metric_definitions
-  confidence: explicit
+  - code_run_eval_genes_and_agg
+  confidence: code_backed

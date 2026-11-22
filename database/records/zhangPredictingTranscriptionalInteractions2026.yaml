@@ -45,6 +45,60 @@ evidence:
     interaction across test pairs and was applied to zero-shot analyses and to all budgets in the learning curves.
   interpretation: Establishes the paper's reported Cosine similarity construction within the direct perturbation-response
     evaluation panel.
+- id: code_grnpfn_top100_cosine
+  source_type: code
+  repo_url: https://github.com/haihuilab/GrnPFN
+  commit: 6fdf8273407afd3561f017f0127f3f6531bcf474
+  file_path: eval/bench/common.py
+  permalink: https://github.com/haihuilab/GrnPFN/blob/6fdf8273407afd3561f017f0127f3f6531bcf474/eval/bench/common.py#L108-L142
+  excerpt: "def log1p_cp10k(adata: ad.AnnData, features: list[str], rows: npt.NDArray | None = None, input_key:\
+    \ str = \"counts\") -> npt.NDArray[np.float32]:\n    return np.log1p(1e4 * sub / np.maximum(lib, 1.0)[:, None]).astype(np.float32)\n\
+    def cosine(a: npt.NDArray, b: npt.NDArray) -> float:\n    den = np.linalg.norm(a) * np.linalg.norm(b)\n    return\
+    \ float(a @ b / den) if den > 1e-12 else float(\"nan\")\nTOP = 100\ndef tc(p: npt.NDArray, o: npt.NDArray) ->\
+    \ float:\n    top = np.argsort(-np.abs(o))[:TOP]; c = cosine(p[top], o[top]); return 0.0 if np.isnan(c) else\
+    \ c"
+  interpretation: Defines log1p(CP10k) expression scale and the primary top-100 cosine metric tc(p, o) restricted
+    to the 100 genes with largest |observed centered interaction|.
+- id: code_grnpfn_phase3_score
+  source_type: code
+  repo_url: https://github.com/haihuilab/GrnPFN
+  commit: 6fdf8273407afd3561f017f0127f3f6531bcf474
+  file_path: eval/bench/phase3.py
+  permalink: https://github.com/haihuilab/GrnPFN/blob/6fdf8273407afd3561f017f0127f3f6531bcf474/eval/bench/phase3.py#L9-L12
+  excerpt: "def score(pred, obs, centre):\n    \"\"\"pair-specific and raw top-100 cosine per test pair (pair-specific\
+    \ centres predictions over test pairs)\"\"\"\n    pc = pred - pred.mean(0)\n    return [tc(pc[i], obs[i] - centre)\
+    \ for i in range(len(obs))], [tc(pred[i], obs[i]) for i in range(len(obs))]"
+  interpretation: Centers predicted interaction vectors by the mean across test pairs (pred - pred.mean(0)) and
+    observed interaction vectors by centre (training-pair mean or test-pair mean), then computes top-100 cosine
+    per pair.
+- id: code_grnpfn_real_folds
+  source_type: code
+  repo_url: https://github.com/haihuilab/GrnPFN
+  commit: 6fdf8273407afd3561f017f0127f3f6531bcf474
+  file_path: eval/bench/grnpfn_real.py
+  permalink: https://github.com/haihuilab/GrnPFN/blob/6fdf8273407afd3561f017f0127f3f6531bcf474/eval/bench/grnpfn_real.py#L30-L43
+  excerpt: 'M = {r: {p: mean(c) for p, c in role[r].items()} for r in role}
+
+    Dall = np.stack([M["input"][p] - M["input"]["ctrl"] for p in singles])
+
+    keep = np.sort(np.argsort(-np.abs(Dall).max(0))[:G_KEEP])
+
+    Rg = lambda t, r: (MABs[key(*t)] if (pair_frac is not None and r != "test") else MAB[key(*t)]) - M[r][t[0]][keep]
+    - M[r][t[1]][keep] + M[r]["ctrl"][keep]'
+  interpretation: Selects the 256-gene benchmark panel by max |single-perturbation delta| from 3,000 HVGs without
+    excluding perturbed target genes, and forms non-additive interaction residuals R = M_AB - M_A - M_B + M_ctrl.
+- id: code_grnpfn_confirm_agg
+  source_type: code
+  repo_url: https://github.com/haihuilab/GrnPFN
+  commit: 6fdf8273407afd3561f017f0127f3f6531bcf474
+  file_path: eval/bench/x79_confirm.py
+  permalink: https://github.com/haihuilab/GrnPFN/blob/6fdf8273407afd3561f017f0127f3f6531bcf474/eval/bench/x79_confirm.py#L28-L31
+  excerpt: "def rec(ds, seed, k, g, d, te, key, m, pr, obs, centre):\n    sl, sr = score(pr, obs, centre) if centre\
+    \ is not None else ([np.nan] * len(obs), score(pr, obs, obs.mean(0))[1])\n    st = score(pr, obs, obs.mean(0))[0]\n\
+    \    return [dict(dataset=ds, seed=seed, fold=k, g=g, draw=d, AB=key(*t), method=m, cos_pair=a, cos_pair_testc=b,\
+    \ cos_raw=c) for t, a, b, c in zip(te, sl, st, sr)]"
+  interpretation: Records per-pair benchmark-centered (cos_pair) and test-pair-centered (cos_pair_testc) top-100
+    cosine similarities averaged across test pairs (x79_confirm.py#L98).
 protocols:
 - id: cosine
   contexts:
@@ -54,65 +108,109 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+    - operation: subtract_reference
+      reference_population: training_perturbations
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - metric_cosine
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - code_grnpfn_top100_cosine
+    - code_grnpfn_phase3_score
+    - code_grnpfn_real_folds
+    - code_grnpfn_confirm_agg
+    details: Log1p(CP10k) pseudobulk interaction residual R = M_AB - M_A - M_B + M_ctrl centered by the training-pair
+      mean (observed benchmark centering) or test-pair mean (predictions and zero-shot observed centering) in eval/bench/grnpfn_real.py#L30-L43
+      and eval/bench/phase3.py#L9-L12.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+    - operation: subtract_reference
+      reference_population: training_perturbations
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - metric_cosine
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - code_grnpfn_top100_cosine
+    - code_grnpfn_phase3_score
+    - code_grnpfn_real_folds
+    - code_grnpfn_confirm_agg
+    details: Log1p(CP10k) pseudobulk interaction residual R = M_AB - M_A - M_B + M_ctrl centered by the training-pair
+      mean (observed benchmark centering) or test-pair mean (predictions and zero-shot observed centering) in eval/bench/grnpfn_real.py#L30-L43
+      and eval/bench/phase3.py#L9-L12.
   comparison_features:
-    feature_set: All
-    details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
-      by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    feature_set: Other
+    k: 100
+    details: Top 100 genes with the largest |centered observed interaction| (np.argsort(-np.abs(o))[:100]) within
+      the 256-gene benchmark panel selected by max |single-perturbation delta| from 3,000 HVGs (eval/bench/common.py#L136-L141,
+      eval/bench/grnpfn_real.py#L31-L32).
+    target_gene_policy: ordinary
+    target_policy_details: eval/bench/grnpfn_real.py#L31-L43 and eval/bench/phase3.py#L9-L12 select the 256-gene
+      panel and top-100 interaction genes without excluding or force-including perturbed target genes.
     target_policy_evidence:
-    - metric_cosine
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_grnpfn_real_folds
+    - code_grnpfn_top100_cosine
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: Cosine similarity
+  metric_reported: Top-100 centered interaction cosine similarity
   metric_canonical: cosine_similarity
-  ranking_equivalence_family: cosine-similarity
-  reference_population: none
+  ranking_equivalence_family: cosine
+  reference_population: training_perturbations
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_grnpfn_top100_cosine
+    - code_grnpfn_phase3_score
+    - code_grnpfn_real_folds
+    - code_grnpfn_confirm_agg
+    details: Pinned haihuilab/GrnPFN eval/bench/common.py#L108-L142, phase3.py#L9-L12, grnpfn_real.py#L30-L43, and
+      x79_confirm.py#L28-L31 compute centered interaction cosine similarity over the top-100 genes by |centered
+      observed interaction| within a 256-gene panel (log1p CP10k).
   evidence:
   - metric_cosine
-  confidence: explicit
+  - code_grnpfn_top100_cosine
+  - code_grnpfn_phase3_score
+  - code_grnpfn_real_folds
+  - code_grnpfn_confirm_agg
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
-reporting_pipelines: []
+reporting_pipelines:
+- id: pair_equal_mean
+  label: Per-pair unweighted mean top-100 cosine
+  inputs:
+  - cosine
+  status: encoded
+  confidence: code_backed
+  evidence:
+  - code_grnpfn_confirm_agg
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_grnpfn_confirm_agg
+    confidence: code_backed
+    details: Unweighted arithmetic mean of per-pair cos_pair / cos_pair_testc across held-out perturbation pairs
+      (eval/bench/x79_confirm.py#L28-L31,L98).
+  details: Per-pair centered top-100 cosine similarity is averaged equally across held-out test pairs.

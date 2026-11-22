@@ -3,7 +3,8 @@ paper:
   citekey: prePR-CT
   role: model_paper
   record_type: paper
-coverage: complete_primary_single_cell_mean_and_variability_r2_panel; bulk_LINCS_supporting_analysis_excluded
+coverage: complete_primary_single_cell_mean_and_variability_r2_panel; bulk_LINCS_supporting_analysis_excluded; mean/std
+  R2 and BH-filtered rank-product top-100 DEG construction verified in released GitHub code (reem12345/Cell-Type-Specific-Graphs)
 contexts:
 - id: kang_ifnb_unseen_cell_type
   datasets:
@@ -146,6 +147,58 @@ evidence:
     training ... Tahoe controls excluded ... and Tahoe controls included.
   interpretation: Establishes the cross-dataset unseen-context task; the same mean/variability R2 evaluation is
     used in the supporting transfer analysis.
+- id: kang_preprocess_code
+  source_type: code
+  repo_url: https://github.com/reem12345/Cell-Type-Specific-Graphs
+  commit: 85bed3085cc1e1385a0e9675468b5527413b8d81
+  file_path: Data_Notebooks/Kang_Data.ipynb
+  permalink: https://github.com/reem12345/Cell-Type-Specific-Graphs/blob/85bed3085cc1e1385a0e9675468b5527413b8d81/Data_Notebooks/Kang_Data.ipynb#L1163-L1192
+  excerpt: 'sc.pp.normalize_total(adata)
+
+    sc.pp.log1p(adata)
+
+    sc.pp.highly_variable_genes(adata, subset=True, n_top_genes = 5000)'
+  interpretation: Verifies median total-count normalization, log1p transformation, and 5,000-HVG selection during
+    Kang single-cell data preparation.
+- id: deg_rank_product_code
+  source_type: code
+  repo_url: https://github.com/reem12345/Cell-Type-Specific-Graphs
+  commit: 85bed3085cc1e1385a0e9675468b5527413b8d81
+  file_path: utils.py
+  permalink: https://github.com/reem12345/Cell-Type-Specific-Graphs/blob/85bed3085cc1e1385a0e9675468b5527413b8d81/utils.py#L230-L251
+  excerpt: "def rank_genes(dedf):\n    dedf['abs_logfoldchanges'] = dedf['logfoldchanges'].abs()\n    dedf[\"Rank_pvals_adj\"\
+    ] = dedf[\"pvals_adj\"].rank(method='dense')\n    dedf[\"Rank_abs_logfoldchanges\"] = dedf[\"abs_logfoldchanges\"\
+    ].rank(method='dense', ascending=False)\n    dedf['Final_rank'] = (dedf[\"Rank_pvals_adj\"] * dedf[\"Rank_abs_logfoldchanges\"\
+    ]) ** (1/2)\n    dedf = dedf.sort_values('Final_rank')\n    num_genes = 100\n    DEGs_name = dedf.head(num_genes).names.values"
+  interpretation: Verifies that top-100 DEGs are selected by the geometric rank product of BH-adjusted p-value dense
+    rank and absolute log-fold-change dense rank.
+- id: deg_bh_ttest_code
+  source_type: code
+  repo_url: https://github.com/reem12345/Cell-Type-Specific-Graphs
+  commit: 85bed3085cc1e1385a0e9675468b5527413b8d81
+  file_path: training/training_testing_demo.ipynb
+  permalink: https://github.com/reem12345/Cell-Type-Specific-Graphs/blob/85bed3085cc1e1385a0e9675468b5527413b8d81/training/training_testing_demo.ipynb#L2497-L2540
+  excerpt: "sc.tl.rank_genes_groups(\n    adata_cov,\n    groupby='cov_drug',\n    rankby_abs=True,\n    method='t-test',\n\
+    \    corr_method='benjamini-hochberg',\n    reference=ood_cell + '_control',\n    n_genes=len(adata_cov.var)\n\
+    )\ndedf = sc.get.rank_genes_groups_df(adata_cov, group=cov_drug)\ndedf = dedf.loc[dedf['pvals_adj'] < 0.05].copy()\n\
+    DEGs_name = rank_genes(dedf)\nInference_multi_pert(cell_type_network, model, full_save_path_results, ood_loader_all,\
+    \ adata, degs_dict = degs_dict, mean_or_std = True"
+  interpretation: Verifies observed perturbed-versus-control t-test with Benjamini-Hochberg correction, filtering
+    to pvals_adj < 0.05 before rank-product selection of top-100 DEGs, followed by mean and standard-deviation evaluation.
+- id: inference_r2_eval_code
+  source_type: code
+  repo_url: https://github.com/reem12345/Cell-Type-Specific-Graphs
+  commit: 85bed3085cc1e1385a0e9675468b5527413b8d81
+  file_path: utils.py
+  permalink: https://github.com/reem12345/Cell-Type-Specific-Graphs/blob/85bed3085cc1e1385a0e9675468b5527413b8d81/utils.py#L482-L525
+  excerpt: "pos_genes = cell_type_network[c].pos\np_pred = pred[:, pos_genes.tolist()]\np_truth = truth[:, pos_genes.tolist()]\n\
+    y_p = p_truth[pert_idx]\npred_p = p_pred[pert_idx]\nif mean_or_std:\n    x = np.mean(y_p, axis=0)\n    y = np.mean(pred_p,\
+    \ axis=0)\n    r2_all = metrics.r2_score(x, y)\n    r2_DEGs = metrics.r2_score(x[DEGs], y[DEGs])\nelse:\n  \
+    \  x = np.std(y_p, axis=0)\n    y = np.std(pred_p, axis=0)\n    r2_all = metrics.r2_score(x, y)\n    r2_DEGs\
+    \ = metrics.r2_score(x[DEGs], y[DEGs])"
+  interpretation: Verifies that both observed and predicted single-cell matrices are subset to the cell-type graph
+    genes, summarized per gene via np.mean(..., axis=0) or np.std(..., axis=0), and scored with sklearn.metrics.r2_score
+    on all graph genes and top-100 DEGs.
 protocols:
 - id: r2_mean_all
   contexts:
@@ -158,26 +211,17 @@ protocols:
   - open_problems_to_tahoe_unseen_cell_lines
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: &id001
-    - task_design
-    - metric_definition
-    details: dataset-specific processed single-cell expression; 5,000 HVGs are used to construct each control-derived
-      cell-type graph, while evaluation uses every gene retained in the held-out graph or an observed top-100 DEG
-      subset
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: per-gene arithmetic mean across cells via np.mean(..., axis=0) on retained cell-type graph genes
+      evidence:
+      - inference_r2_eval_code
     output:
       population: PBULK
       space: GEX
@@ -185,6 +229,33 @@ protocols:
     evidence:
     - task_design
     - metric_definition
+    - kang_preprocess_code
+    - inference_r2_eval_code
+    details: dataset-specific processed single-cell expression; 5,000 HVGs are used to construct each control-derived
+      cell-type graph, while evaluation uses every gene retained in the held-out graph or an observed top-100 DEG
+      subset
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: per-gene arithmetic mean across cells via np.mean(..., axis=0) on retained cell-type graph genes
+      evidence:
+      - inference_r2_eval_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - task_design
+    - metric_definition
+    - kang_preprocess_code
+    - inference_r2_eval_code
     details: dataset-specific processed single-cell expression; 5,000 HVGs are used to construct each control-derived
       cell-type graph, while evaluation uses every gene retained in the held-out graph or an observed top-100 DEG
       subset
@@ -194,7 +265,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -203,16 +274,21 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id002
+    outcome: code_evidence_linked
+    evidence:
+    - inference_r2_eval_code
+    details: Verified in reem12345/Cell-Type-Specific-Graphs utils.py and training/training_testing_demo.ipynb (commit
+      85bed3085cc1e1385a0e9675468b5527413b8d81), which compute sklearn.metrics.r2_score on per-gene means (np.mean)
+      over all cell-type graph genes.
+  evidence:
   - task_design
   - reported_panel
   - metric_definition
   - unseen_compound_results
   - cross_dataset_results
-  confidence: explicit
+  - kang_preprocess_code
+  - inference_r2_eval_code
+  confidence: code_backed
   details: Coefficient of determination across genes between predicted and observed post-perturbation mean-expression
     vectors. Figures variously show bootstrap means or distributions across held-out cell-type/compound cases, so
     no single post-metric reduction is asserted across all contexts.
@@ -227,24 +303,17 @@ protocols:
   - open_problems_to_tahoe_unseen_cell_lines
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: dataset-specific processed single-cell expression; 5,000 HVGs are used to construct each control-derived
-      cell-type graph, while evaluation uses every gene retained in the held-out graph or an observed top-100 DEG
-      subset
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: per-gene arithmetic mean across cells via np.mean(..., axis=0) on retained cell-type graph genes
+      evidence:
+      - inference_r2_eval_code
     output:
       population: PBULK
       space: GEX
@@ -252,33 +321,64 @@ protocols:
     evidence:
     - task_design
     - metric_definition
+    - kang_preprocess_code
+    - inference_r2_eval_code
+    details: dataset-specific processed single-cell expression; 5,000 HVGs are used to construct each control-derived
+      cell-type graph, while evaluation uses every gene retained in the held-out graph or an observed top-100 DEG
+      subset
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: per-gene arithmetic mean across cells via np.mean(..., axis=0) on retained cell-type graph genes
+      evidence:
+      - inference_r2_eval_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - task_design
+    - metric_definition
+    - kang_preprocess_code
+    - inference_r2_eval_code
     details: dataset-specific processed single-cell expression; 5,000 HVGs are used to construct each control-derived
       cell-type graph, while evaluation uses every gene retained in the held-out graph or an observed top-100 DEG
       subset
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: observed perturbed-versus-control t-test genes filtered at p<0.05, then ranked by the geometric rank
-      product of p-value and log-fold-change ranks
+    details: observed perturbed-versus-control t-test with Benjamini-Hochberg adjustment filtered at pvals_adj <
+      0.05, then ranked by geometric mean of adjusted p-value and |logfoldchanges| dense ranks (top 100)
     k: 100
     de_definition:
       method: t_test
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: mixed
       evaluated_object: top_k_set
-      thresholds: []
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
       applies_to: observed
       ranking_basis: significance
       top_k: 100
       top_k_rule: fixed
-      details: observed perturbed-versus-control t-test genes filtered at p<0.05, then ranked by the geometric rank
-        product of p-value and log-fold-change ranks
+      details: observed perturbed-versus-control t-test with Benjamini-Hochberg adjustment filtered at pvals_adj
+        < 0.05, then ranked by geometric mean of adjusted p-value and |logfoldchanges| dense ranks (top 100)
+      threshold_combination: all
     target_gene_policy: not_applicable
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -287,16 +387,25 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id003
+    outcome: code_evidence_linked
+    evidence:
+    - inference_r2_eval_code
+    - deg_rank_product_code
+    - deg_bh_ttest_code
+    details: Verified in reem12345/Cell-Type-Specific-Graphs utils.py and training/training_testing_demo.ipynb (commit
+      85bed3085cc1e1385a0e9675468b5527413b8d81), which compute sklearn.metrics.r2_score on per-gene means (np.mean)
+      over the BH-filtered rank-product top-100 DEGs.
+  evidence:
   - task_design
   - reported_panel
   - metric_definition
   - unseen_compound_results
   - cross_dataset_results
-  confidence: explicit
+  - kang_preprocess_code
+  - inference_r2_eval_code
+  - deg_rank_product_code
+  - deg_bh_ttest_code
+  confidence: code_backed
   details: Coefficient of determination between predicted and observed mean-expression vectors on the observed-data
     top-100 DEG panel.
 - id: r2_standard_deviation_all
@@ -310,28 +419,16 @@ protocols:
   - open_problems_to_tahoe_unseen_cell_lines
   observed_representation:
     input_state:
-      population: VAR
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: compute_gene_variance
       estimator: other
-    output:
-      population: VAR
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: dataset-specific processed single-cell expression; 5,000 HVGs are used to construct each control-derived
-      cell-type graph, while evaluation uses every gene retained in the held-out graph or an observed top-100 DEG
-      subset
-  predicted_representation:
-    input_state:
-      population: VAR
-      space: GEX
-      expression_scale: unknown
-    steps:
-    - operation: compute_gene_variance
-      estimator: other
+      details: per-gene population standard deviation across cells via np.std(..., axis=0) on retained cell-type
+        graph genes
+      evidence:
+      - inference_r2_eval_code
     output:
       population: VAR
       space: GEX
@@ -339,6 +436,32 @@ protocols:
     evidence:
     - task_design
     - metric_definition
+    - kang_preprocess_code
+    - inference_r2_eval_code
+    details: dataset-specific processed single-cell expression; 5,000 HVGs are used to construct each control-derived
+      cell-type graph, while evaluation uses every gene retained in the held-out graph or an observed top-100 DEG
+      subset
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_gene_variance
+      estimator: other
+      details: per-gene population standard deviation across cells via np.std(..., axis=0) on retained cell-type
+        graph genes
+      evidence:
+      - inference_r2_eval_code
+    output:
+      population: VAR
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - task_design
+    - metric_definition
+    - kang_preprocess_code
+    - inference_r2_eval_code
     details: dataset-specific processed single-cell expression; 5,000 HVGs are used to construct each control-derived
       cell-type graph, while evaluation uses every gene retained in the held-out graph or an observed top-100 DEG
       subset
@@ -348,7 +471,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -357,16 +480,21 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id004
+    outcome: code_evidence_linked
+    evidence:
+    - inference_r2_eval_code
+    details: Verified in reem12345/Cell-Type-Specific-Graphs utils.py and training/training_testing_demo.ipynb (commit
+      85bed3085cc1e1385a0e9675468b5527413b8d81), which compute sklearn.metrics.r2_score on per-gene standard deviations
+      (np.std) over all cell-type graph genes.
+  evidence:
   - task_design
   - reported_panel
   - metric_definition
   - unseen_compound_results
   - cross_dataset_results
-  confidence: explicit
+  - kang_preprocess_code
+  - inference_r2_eval_code
+  confidence: code_backed
   details: Coefficient of determination across genes between predicted and observed per-gene standard-deviation
     vectors.
 - id: r2_standard_deviation_top100_de
@@ -380,28 +508,16 @@ protocols:
   - open_problems_to_tahoe_unseen_cell_lines
   observed_representation:
     input_state:
-      population: VAR
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: compute_gene_variance
       estimator: other
-    output:
-      population: VAR
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: dataset-specific processed single-cell expression; 5,000 HVGs are used to construct each control-derived
-      cell-type graph, while evaluation uses every gene retained in the held-out graph or an observed top-100 DEG
-      subset
-  predicted_representation:
-    input_state:
-      population: VAR
-      space: GEX
-      expression_scale: unknown
-    steps:
-    - operation: compute_gene_variance
-      estimator: other
+      details: per-gene population standard deviation across cells via np.std(..., axis=0) on retained cell-type
+        graph genes
+      evidence:
+      - inference_r2_eval_code
     output:
       population: VAR
       space: GEX
@@ -409,33 +525,63 @@ protocols:
     evidence:
     - task_design
     - metric_definition
+    - kang_preprocess_code
+    - inference_r2_eval_code
+    details: dataset-specific processed single-cell expression; 5,000 HVGs are used to construct each control-derived
+      cell-type graph, while evaluation uses every gene retained in the held-out graph or an observed top-100 DEG
+      subset
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_gene_variance
+      estimator: other
+      details: per-gene population standard deviation across cells via np.std(..., axis=0) on retained cell-type
+        graph genes
+      evidence:
+      - inference_r2_eval_code
+    output:
+      population: VAR
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - task_design
+    - metric_definition
+    - kang_preprocess_code
+    - inference_r2_eval_code
     details: dataset-specific processed single-cell expression; 5,000 HVGs are used to construct each control-derived
       cell-type graph, while evaluation uses every gene retained in the held-out graph or an observed top-100 DEG
       subset
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: observed perturbed-versus-control t-test genes filtered at p<0.05, then ranked by the geometric rank
-      product of p-value and log-fold-change ranks
+    details: observed perturbed-versus-control t-test with Benjamini-Hochberg adjustment filtered at pvals_adj <
+      0.05, then ranked by geometric mean of adjusted p-value and |logfoldchanges| dense ranks (top 100)
     k: 100
     de_definition:
       method: t_test
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: mixed
       evaluated_object: top_k_set
-      thresholds: []
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
       applies_to: observed
       ranking_basis: significance
       top_k: 100
       top_k_rule: fixed
-      details: observed perturbed-versus-control t-test genes filtered at p<0.05, then ranked by the geometric rank
-        product of p-value and log-fold-change ranks
+      details: observed perturbed-versus-control t-test with Benjamini-Hochberg adjustment filtered at pvals_adj
+        < 0.05, then ranked by geometric mean of adjusted p-value and |logfoldchanges| dense ranks (top 100)
+      threshold_combination: all
     target_gene_policy: not_applicable
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -444,16 +590,25 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id005
+    outcome: code_evidence_linked
+    evidence:
+    - inference_r2_eval_code
+    - deg_rank_product_code
+    - deg_bh_ttest_code
+    details: Verified in reem12345/Cell-Type-Specific-Graphs utils.py and training/training_testing_demo.ipynb (commit
+      85bed3085cc1e1385a0e9675468b5527413b8d81), which compute sklearn.metrics.r2_score on per-gene standard deviations
+      (np.std) over the BH-filtered rank-product top-100 DEGs.
+  evidence:
   - task_design
   - reported_panel
   - metric_definition
   - unseen_compound_results
   - cross_dataset_results
-  confidence: explicit
+  - kang_preprocess_code
+  - inference_r2_eval_code
+  - deg_rank_product_code
+  - deg_bh_ttest_code
+  confidence: code_backed
   details: Coefficient of determination between predicted and observed per-gene standard-deviation vectors on the
     observed-data top-100 DEG panel.
 reporting_pipelines:
@@ -462,7 +617,12 @@ reporting_pipelines:
   inputs:
   - r2_mean_all
   status: unresolved
-  evidence: *id002
+  evidence:
+  - task_design
+  - reported_panel
+  - metric_definition
+  - unseen_compound_results
+  - cross_dataset_results
   confidence: explicit
   details: Coefficient of determination across genes between predicted and observed post-perturbation mean-expression
     vectors. Figures variously show bootstrap means or distributions across held-out cell-type/compound cases, so
@@ -473,7 +633,12 @@ reporting_pipelines:
   inputs:
   - r2_mean_top100_de
   status: unresolved
-  evidence: *id003
+  evidence:
+  - task_design
+  - reported_panel
+  - metric_definition
+  - unseen_compound_results
+  - cross_dataset_results
   confidence: explicit
   details: Coefficient of determination between predicted and observed mean-expression vectors on the observed-data
     top-100 DEG panel.
@@ -483,7 +648,12 @@ reporting_pipelines:
   inputs:
   - r2_standard_deviation_all
   status: unresolved
-  evidence: *id004
+  evidence:
+  - task_design
+  - reported_panel
+  - metric_definition
+  - unseen_compound_results
+  - cross_dataset_results
   confidence: explicit
   details: Coefficient of determination across genes between predicted and observed per-gene standard-deviation
     vectors.
@@ -493,7 +663,12 @@ reporting_pipelines:
   inputs:
   - r2_standard_deviation_top100_de
   status: unresolved
-  evidence: *id005
+  evidence:
+  - task_design
+  - reported_panel
+  - metric_definition
+  - unseen_compound_results
+  - cross_dataset_results
   confidence: explicit
   details: Coefficient of determination between predicted and observed per-gene standard-deviation vectors on the
     observed-data top-100 DEG panel.

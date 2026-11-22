@@ -2690,6 +2690,21 @@ def v3_validate_protocol(
         )
     elif not str(review.get("details", "")).strip():
         fail(f"{path}: protocol {protocol['id']} no_verifiable_code needs details")
+    is_de_protocol = (
+        protocol["metric_family"] == "differential_expression"
+        or protocol["observed_representation"]["output"]["population"] == "DE"
+    )
+    if protocol.get("de_definition") and not is_de_protocol:
+        fail(
+            f"{path}: non-DE protocol {protocol['id']} cannot set top-level "
+            "de_definition (use comparison_features.de_definition for DEG "
+            "feature selection)"
+        )
+    if is_de_protocol and not protocol.get("de_definition"):
+        fail(
+            f"{path}: DE protocol {protocol['id']} requires top-level "
+            "de_definition"
+        )
     if protocol.get("de_definition"):
         v3_validate_de(
             protocol["de_definition"], path=path,

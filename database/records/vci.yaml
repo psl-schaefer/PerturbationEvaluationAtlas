@@ -56,6 +56,22 @@ evidence:
     each perturbation.
   interpretation: Establishes the 2,000-HVG universe, context holdout, effect-selected perturbations, and perturbation-specific
     top-50 DEG variant.
+- id: vci_gene_evaluate_code
+  source_type: code
+  repo_url: https://github.com/yulun-rayn/variational-causal-inference
+  commit: e1983cacab8495c7c387d77ae604ff67cfd67720
+  file_path: vci/evaluate/gene_evaluate.py
+  permalink: https://github.com/yulun-rayn/variational-causal-inference/blob/e1983cacab8495c7c387d77ae604ff67cfd67720/vci/evaluate/gene_evaluate.py#L80-L127
+  excerpt: "            if len(idx) > min_samples:\n                cov_pert = dataset.cov_pert[idx[0]]\n      \
+    \          de_genes = np.array(dataset.de_genes.get(cov_pert, []))\n                de_idx = np.where(dataset.var_names.isin(de_genes))[0]\
+    \ if de_genes.size > 0 else np.array([])\n                yt = dataset.genes[idx, :]\n                yt_m =\
+    \ yt.mean(0)\n                yp_m = yp.mean(0)\n                mean_score_mean.append(r2_score(yt_m, yp_m))\n\
+    \                if de_idx.size > 0:\n                    mean_score_de_mean.append(r2_score(yt_m[de_idx], yp_m[de_idx]))\n\
+    \    return [\n        np.mean(s) if len(s) else -1\n        for s in [\n            mean_score_mean, mean_score_robust,\n\
+    \            mean_score_de_mean, mean_score_de_robust\n        ]\n    ]"
+  interpretation: Verifies single-cell-to-pseudobulk averaging (yt.mean(0), yp.mean(0)), true sklearn.metrics.r2_score
+    over all 2,000 HVGs and precomputed dataset.de_genes without target-gene removal, filtering to covariate-perturbation
+    combos with >min_samples (30) cells, and uniform np.mean aggregation.
 protocols:
 - id: r2_hvg2000
   contexts:
@@ -63,45 +79,58 @@ protocols:
   - schmidt_crispra_hard_perturbation_context_holdout
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: &id001
-    - feature_and_split_design
-    details: Both experiments retain the 2,000 most variable genes; response scores compare condition-mean predictions
-      with empirical OOD condition means.
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: unknown
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - vci_gene_evaluate_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - feature_and_split_design
+    - vci_gene_evaluate_code
+    details: Both experiments retain the 2,000 most variable genes; response scores compare condition-mean predictions
+      with empirical OOD condition means.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - vci_gene_evaluate_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - feature_and_split_design
+    - vci_gene_evaluate_code
     details: Both experiments retain the 2,000 most variable genes; response scores compare condition-mean predictions
       with empirical OOD condition means.
   comparison_features:
     feature_set: HVG
     k: 2000
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned gene_evaluate.py slices all genes or precomputed dataset.de_genes without removing
+      perturbed target genes.
     target_policy_evidence:
     - reported_panel
     - feature_and_split_design
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - vci_gene_evaluate_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -110,48 +139,66 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - vci_gene_evaluate_code
+    details: Pinned to yulun-rayn/variational-causal-inference vci/evaluate/gene_evaluate.py.
   evidence:
   - reported_panel
   - feature_and_split_design
-  confidence: explicit
+  - vci_gene_evaluate_code
+  confidence: code_backed
 - id: r2_top50_de
   contexts:
   - sciplex3_hard_perturbation_context_holdout
   - schmidt_crispra_hard_perturbation_context_holdout
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Both experiments retain the 2,000 most variable genes; response scores compare condition-mean predictions
-      with empirical OOD condition means.
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: unknown
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - vci_gene_evaluate_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - feature_and_split_design
+    - vci_gene_evaluate_code
+    details: Both experiments retain the 2,000 most variable genes; response scores compare condition-mean predictions
+      with empirical OOD condition means.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - vci_gene_evaluate_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - feature_and_split_design
+    - vci_gene_evaluate_code
     details: Both experiments retain the 2,000 most variable genes; response scores compare condition-mean predictions
       with empirical OOD condition means.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: perturbation-associated paper-defined DE genes; exact test and ranking statistic not restated
+    details: Precomputed per-(covariate, perturbation) top-50 DEGs loaded from dataset.de_genes and matched against
+      dataset.var_names.
     k: 50
     de_definition:
       method: unknown
@@ -164,17 +211,17 @@ protocols:
       ranking_basis: significance
       top_k: 50
       top_k_rule: fixed
-      details: perturbation-associated paper-defined DE genes; exact test and ranking statistic not restated
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+      details: Precomputed per-(covariate, perturbation) top-50 DEGs loaded from dataset.de_genes and matched against
+        dataset.var_names.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned gene_evaluate.py slices all genes or precomputed dataset.de_genes without removing
+      perturbed target genes.
     target_policy_evidence:
     - reported_panel
     - feature_and_split_design
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - vci_gene_evaluate_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -183,13 +230,15 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - vci_gene_evaluate_code
+    details: Pinned to yulun-rayn/variational-causal-inference vci/evaluate/gene_evaluate.py.
   evidence:
   - reported_panel
   - feature_and_split_design
-  confidence: uncertain
+  - vci_gene_evaluate_code
+  confidence: code_backed
 reporting_pipelines:
 - id: r2_hvg2000__reported
   label: Reported R2 (all genes)
@@ -203,7 +252,8 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - reported_panel
-    confidence: explicit
+    - vci_gene_evaluate_code
+    confidence: code_backed
     details: Equal mean across perturbation-by-covariate-level OOD units.
   - operation: aggregation
     unit: seed
@@ -216,7 +266,8 @@ reporting_pipelines:
   evidence:
   - feature_and_split_design
   - reported_panel
-  confidence: explicit
+  - vci_gene_evaluate_code
+  confidence: code_backed
 - id: r2_top50_de__reported
   label: Reported R2 (DE genes)
   inputs:
@@ -229,7 +280,8 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - reported_panel
-    confidence: explicit
+    - vci_gene_evaluate_code
+    confidence: code_backed
     details: Equal mean across perturbation-by-covariate-level OOD units.
   - operation: aggregation
     unit: seed
@@ -242,4 +294,5 @@ reporting_pipelines:
   evidence:
   - feature_and_split_design
   - reported_panel
-  confidence: uncertain
+  - vci_gene_evaluate_code
+  confidence: code_backed

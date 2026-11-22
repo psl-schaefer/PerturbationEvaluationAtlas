@@ -3,7 +3,8 @@ paper:
   citekey: eVAE
   role: model_paper
   record_type: paper
-coverage: complete_primary_transcriptomic_response_metric_panel
+coverage: complete_primary_transcriptomic_response_metric_panel; verified in sanjukta7/sc-evae (resolving pooled-perturbation
+  PCA-30 distribution evaluation, variable-N overlap@N, target-gene policies, and per-perturbation aggregation)
 contexts:
 - id: parse_cd4_naive_cytokine_holdout
   datasets:
@@ -95,6 +96,170 @@ evidence:
     correlation (full vector).
   interpretation: Establishes the reported objects for overlap@N and full-vector Pearson delta; their exact formulas
     and N selection are not supplied in the canonical artifact.
+- id: eval_metric_space_code
+  source_type: code
+  repo_url: https://github.com/sanjukta7/sc-evae
+  commit: 2b367c2acd085478705e2934edfdcf5c6121833b
+  file_path: scripts/eval.py
+  permalink: https://github.com/sanjukta7/sc-evae/blob/2b367c2acd085478705e2934edfdcf5c6121833b/scripts/eval.py#L488-L512
+  excerpt: "pred_metric = to_metric_space(\n    pred.cpu(), train_cfg.dataset, library_size=lib_cpu, hvg_library=hvg_lib_cpu,\
+    \ basis=cfg.cp10k_basis,\n)\ncounts_metric = to_metric_space(\n    batch[\"counts\"].float(), train_cfg.dataset,\
+    \ library_size=lib_cpu, hvg_library=hvg_lib_cpu, basis=cfg.cp10k_basis,\n)"
+  interpretation: Verifies that both observed and predicted single-cell profiles are transformed into log1p(CP10K)
+    space via to_metric_space before all downstream metrics.
+- id: eval_pearson_delta_code
+  source_type: code
+  repo_url: https://github.com/sanjukta7/sc-evae
+  commit: 2b367c2acd085478705e2934edfdcf5c6121833b
+  file_path: scripts/eval.py
+  permalink: https://github.com/sanjukta7/sc-evae/blob/2b367c2acd085478705e2934edfdcf5c6121833b/scripts/eval.py#L587-L620
+  excerpt: 'true_ctrl_mean = torch.stack(ctrl_true_cells).mean(0) if ctrl_true_cells else None
+
+    pred_ctrl_mean = torch.stack(ctrl_pred_cells).mean(0) if ctrl_pred_cells else true_ctrl_mean
+
+    pred_mean = pred_cells.mean(0)
+
+    true_mean = true_cells.mean(0)
+
+    pearson_delta = _pearson(pred_mean - pred_ctrl_mean, true_mean - true_ctrl_mean)'
+  interpretation: Verifies that Pearson delta averages log1p(CP10K) cells per perturbation, subtracts each side's
+    own control mean (pred_mean - pred_ctrl_mean vs true_mean - true_ctrl_mean), and evaluates all genes without
+    excluding perturbation targets.
+- id: eval_state_calls_code
+  source_type: code
+  repo_url: https://github.com/sanjukta7/sc-evae
+  commit: 2b367c2acd085478705e2934edfdcf5c6121833b
+  file_path: scripts/eval.py
+  permalink: https://github.com/sanjukta7/sc-evae/blob/2b367c2acd085478705e2934edfdcf5c6121833b/scripts/eval.py#L779-L839
+  excerpt: 'real_pb = np.stack([real_per_pert[k].numpy().mean(axis=0) for k in labels_sorted])
+
+    pred_pb = np.stack([pred_per_pert[k].numpy().mean(axis=0) for k in labels_sorted])
+
+    ctrl_pb_real = true_ctrl.numpy().mean(axis=0)
+
+    disc_l1 = discrimination_score_l1(real_pb, pred_pb, ctrl_pb_real, labels_sorted, metric="l1", exclude_target_gene=True,
+    gene_names=gene_names)
+
+    ovl = overlap_at_n(real_de, pred_de, n=None, fdr_threshold=0.05)
+
+    spr_lfc = de_spearman_lfc_sig(real_de, pred_de, fdr_threshold=0.05)
+
+    spr_sig = de_spearman_sig(real_de, pred_de, fdr_threshold=0.05)
+
+    prauc = pr_auc(real_de, pred_de, fdr_threshold=0.05)
+
+    state_summary[name] = aggregate_per_pert(scores)'
+  interpretation: Verifies log1p cell-mean pseudobulks for PDS (subtracting ctrl_pb_real from both sides and setting
+    exclude_target_gene=True), variable-N overlap_at_n (n=None), DE Spearman LFC, DE Spearman significant counts,
+    PR-AUC, and uniform per-perturbation aggregation via aggregate_per_pert.
+- id: eval_pooled_distribution_code
+  source_type: code
+  repo_url: https://github.com/sanjukta7/sc-evae
+  commit: 2b367c2acd085478705e2934edfdcf5c6121833b
+  file_path: scripts/eval.py
+  permalink: https://github.com/sanjukta7/sc-evae/blob/2b367c2acd085478705e2934edfdcf5c6121833b/scripts/eval.py#L869-L911
+  excerpt: "# Pool predictions and observations across all evaluated perturbations\nfor label in per_pert_results:\n\
+    \    pred_pool_list.extend(per_pert_preds[label])\n    true_pool_list.extend(per_pert_true[label])\npred_pool\
+    \ = torch.stack(pred_pool_list).float().numpy()\ntrue_pool = torch.stack(true_pool_list).float().numpy()\ndistribution_summary[\"\
+    w2_pca30\"] = wasserstein2_pca(pred_pool, true_pool, n_components=cfg.pca_components, method=cfg.w2_method,\
+    \ max_samples=cfg.distribution_max_samples, seed=0)\ndistribution_summary[\"mmd2_rbf_pca30\"] = mmd2_rbf_pca(pred_pool,\
+    \ true_pool, n_components=cfg.pca_components, max_samples=cfg.distribution_max_samples, seed=0)\ndistribution_summary[\"\
+    fd_pca30\"] = frechet_distance_pca(pred_pool, true_pool, n_components=cfg.pca_components, max_samples=cfg.distribution_max_samples,\
+    \ seed=0)"
+  interpretation: Verifies that W2, MMD2 RBF, and Fréchet distance are computed on cells pooled across all evaluated
+    perturbations (excluding control) over all retained genes without removing target genes, producing one pooled
+    scalar per run rather than per-perturbation scores.
+- id: de_table_code
+  source_type: code
+  repo_url: https://github.com/sanjukta7/sc-evae
+  commit: 2b367c2acd085478705e2934edfdcf5c6121833b
+  file_path: src/sc-evae/metrics/de_table.py
+  permalink: https://github.com/sanjukta7/sc-evae/blob/2b367c2acd085478705e2934edfdcf5c6121833b/src/sc-evae/metrics/de_table.py#L36-L121
+  excerpt: "def _pseudobulk_count_space(cells_log1p: np.ndarray) -> np.ndarray:\n    return np.expm1(cells_log1p.mean(axis=0))\n\
+    def _bh_fdr(p: np.ndarray) -> np.ndarray:\n    return scipy.stats.false_discovery_control(p, method=\"bh\")\n\
+    mean_pert = _pseudobulk_count_space(pert_cells)\nmean_ctrl = _pseudobulk_count_space(ctrl_cells)\nlog2fc = np.log2((mean_pert\
+    \ + epsilon) / (mean_ctrl + epsilon))\nmwu = scipy.stats.mannwhitneyu(pert_cells, ctrl_cells, axis=0, alternative=\"\
+    two-sided\", method=mwu_method)\nfdr = _bh_fdr(p_values)"
+  interpretation: 'Verifies upstream DE table construction over all genes (no target-gene exclusion): geometric
+    count-space pseudobulk expm1(mean(log1p)), log2 fold change, two-sided Mann-Whitney U test, and within-perturbation
+    BH-FDR.'
+- id: distribution_metrics_code
+  source_type: code
+  repo_url: https://github.com/sanjukta7/sc-evae
+  commit: 2b367c2acd085478705e2934edfdcf5c6121833b
+  file_path: src/sc-evae/metrics/distribution.py
+  permalink: https://github.com/sanjukta7/sc-evae/blob/2b367c2acd085478705e2934edfdcf5c6121833b/src/sc-evae/metrics/distribution.py#L50-L183
+  excerpt: 'pca = PCA(n_components=k, svd_solver="auto", random_state=0)
+
+    true_pc = pca.fit_transform(true_cells)
+
+    pred_pc = pca.transform(pred_cells)
+
+    M = np.linalg.norm(pred_pc[:, None, :] - true_pc[None, :, :], axis=-1) ** 2
+
+    cost = ot.emd2(a, b, M, numItermax=10_000_000)
+
+    return float(np.sqrt(max(cost, 0.0)))
+
+    median_sq = float(np.median(sq_d_pooled[triu]))
+
+    gamma = 1.0 / (2.0 * median_sq)
+
+    sum_xx = (K_xx.sum() - np.trace(K_xx)) / max(m * (m - 1), 1)
+
+    sum_yy = (K_yy.sum() - np.trace(K_yy)) / max(n * (n - 1), 1)
+
+    mmd2 = float(sum_xx + sum_yy - 2.0 * sum_xy)'
+  interpretation: Verifies PCA-30 fitted on observed cells, exact discrete 2-Wasserstein distance via ot.emd2 (up
+    to 5,000 subsampled cells), and unbiased RBF squared MMD (diagonals removed, median-distance heuristic on pooled
+    pairwise squared distances).
+- id: distribution_frechet_code
+  source_type: code
+  repo_url: https://github.com/sanjukta7/sc-evae
+  commit: 2b367c2acd085478705e2934edfdcf5c6121833b
+  file_path: src/sc-evae/metrics/distribution.py
+  permalink: https://github.com/sanjukta7/sc-evae/blob/2b367c2acd085478705e2934edfdcf5c6121833b/src/sc-evae/metrics/distribution.py#L269-L308
+  excerpt: "def frechet_distance_pca(pred_cells, true_cells, n_components: int = 30, eps: float = 1e-6, max_samples:\
+    \ int = 10_000, seed: int = 0):\n    pred_pc, true_pc = _fit_pca_project(pred, true, n_components)\n    mu_p\
+    \ = pred_pc.mean(axis=0)\n    mu_t = true_pc.mean(axis=0)\n    cov_p = np.cov(pred_pc, rowvar=False) + eps *\
+    \ np.eye(pred_pc.shape[1])\n    cov_t = np.cov(true_pc, rowvar=False) + eps * np.eye(true_pc.shape[1])"
+  interpretation: Verifies multivariate Gaussian Fréchet distance in true-fitted 30-PC space with eps=1e-6 covariance
+    regularization.
+- id: state_metrics_pds_overlap_code
+  source_type: code
+  repo_url: https://github.com/sanjukta7/sc-evae
+  commit: 2b367c2acd085478705e2934edfdcf5c6121833b
+  file_path: src/sc-evae/metrics/state_metrics.py
+  permalink: https://github.com/sanjukta7/sc-evae/blob/2b367c2acd085478705e2934edfdcf5c6121833b/src/sc-evae/metrics/state_metrics.py#L97-L176
+  excerpt: "real_delta = real_pseudobulks - ctrl_pseudobulk[None, :]\npred_delta = pred_pseudobulks - ctrl_pseudobulk[None,\
+    \ :]\nif exclude_target_gene:\n    mask = gene_names != p\ndistances = pairwise_distances(r, d, metric=metric).flatten()\n\
+    rank = int(np.flatnonzero(sorted_idx == p_idx)[0])\nout[str(p)] = 1.0 - (rank / n_perts)\ndef overlap_at_n(real_de:\
+    \ pd.DataFrame, pred_de: pd.DataFrame, n: int | None = None, fdr_threshold: float = 0.05):\n    real_grp = real_de[real_de[\"\
+    fdr\"] < fdr_threshold].groupby(\"target\")\n    pred_grp = pred_de[pred_de[\"fdr\"] < fdr_threshold].groupby(\"\
+    target\")\n    k = int(real_part.shape[0])\n    real_top = real_part.assign(_abs=lambda df: df[\"log2_fold_change\"\
+    ].abs()).sort_values(\"_abs\", ascending=False).head(k)[\"gene\"].to_numpy()\n    pred_top = pred_part.assign(_abs=lambda\
+    \ df: df[\"log2_fold_change\"].abs()).sort_values(\"_abs\", ascending=False).head(k)[\"gene\"].to_numpy()\n\
+    \    out[str(target)] = float(np.intersect1d(real_top, pred_top).size) / k"
+  interpretation: 'Verifies PDS (L1 distance, exclude_target_gene=True drops gene_names == p for CRISPR and is a
+    no-op for cytokines) and overlap@N (filters both observed and predicted DE tables at fdr < 0.05, sets N = #observed
+    significant genes, sorts each by |log2_fold_change| descending, and returns |intersection| / N without excluding
+    target genes).'
+- id: state_metrics_de_spearman_prauc_code
+  source_type: code
+  repo_url: https://github.com/sanjukta7/sc-evae
+  commit: 2b367c2acd085478705e2934edfdcf5c6121833b
+  file_path: src/sc-evae/metrics/state_metrics.py
+  permalink: https://github.com/sanjukta7/sc-evae/blob/2b367c2acd085478705e2934edfdcf5c6121833b/src/sc-evae/metrics/state_metrics.py#L203-L373
+  excerpt: "real_sig = real_de[real_de[\"fdr\"] < fdr_threshold]\nout[str(target)] = float(scipy.stats.spearmanr(x,\
+    \ y).correlation)\nreal_counts = real_de[real_de[\"fdr\"] < fdr_threshold].groupby(\"target\").size().rename(\"\
+    real_n\")\npred_counts = pred_de[pred_de[\"fdr\"] < fdr_threshold].groupby(\"target\").size().rename(\"pred_n\"\
+    )\nreturn float(scipy.stats.spearmanr(x, y).correlation)\nmerged[\"label\"] = (merged[\"real_fdr\"] < fdr_threshold).astype(np.int32)\n\
+    merged[\"nlp\"] = -np.log10(merged[\"pred_fdr\"].to_numpy())\nout[str(target)] = float(average_precision_score(y_true,\
+    \ y_score))\ndef aggregate_per_pert(scores: dict[str, float]):\n    return {\"mean\": float(arr.mean()), \"\
+    std\": float(arr.std(ddof=1)) if arr.size > 1 else 0.0, \"n\": int(arr.size)}"
+  interpretation: Verifies per-perturbation DE LFC Spearman, across-perturbation significant-DEG-count Spearman
+    (left-joined on real-significant perturbations), DE average precision (sklearn average_precision_score on -log10(pred_fdr)),
+    and uniform nan-ignoring mean aggregation across perturbations (aggregate_per_pert).
 protocols:
 - id: mmd2_pca30
   contexts:
@@ -109,7 +274,7 @@ protocols:
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: &id001
+      evidence:
       - de_preprocessing
       - distribution_definitions
     - operation: embed
@@ -119,7 +284,11 @@ protocols:
       population: SC
       space: PCA
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - eval_pooled_distribution_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   predicted_representation:
@@ -131,7 +300,7 @@ protocols:
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: &id002
+      evidence:
       - de_preprocessing
       - distribution_definitions
     - operation: embed
@@ -141,39 +310,48 @@ protocols:
       population: SC
       space: PCA
     pipeline_completeness: partial
-    evidence: *id002
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - eval_pooled_distribution_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: scripts/eval.py pools all retained genes across evaluated perturbations into pred_pool
+      and true_pool before PCA-30 projection without removing or masking perturbation target genes.
     target_policy_evidence:
-    - evaluation_design
-    - distribution_definitions
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - eval_pooled_distribution_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
   metric_reported: MMD2
-  metric_canonical: mmd_rbf_squared
+  metric_canonical: unbiased_singlebandwidth_rbf_mmd_squared
   ranking_equivalence_family: mmd-rbf
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: Paper v1 links the mutable `sanjukta7/sc-evae` repository, but the LiteratureDB work contract records
-      no pinned repository revision; no immutable revision was available to verify this exact atomic protocol at
-      the 2026-11-13 audit.
-  evidence: &id012
+    outcome: code_evidence_linked
+    evidence:
+    - eval_metric_space_code
+    - eval_pooled_distribution_code
+    - distribution_metrics_code
+    details: Verified in sanjukta7/sc-evae scripts/eval.py and src/sc-evae/metrics/distribution.py (commit 2b367c2acd085478705e2934edfdcf5c6121833b);
+      cells are pooled across all evaluated perturbations before PCA-30 projection.
+  evidence:
   - evaluation_design
   - distribution_definitions
-  confidence: explicit
-  details: Squared empirical RBF MMD per perturbation. The paper does not specify the estimator's diagonal treatment
-    or the final perturbation reduction.
+  - eval_metric_space_code
+  - eval_pooled_distribution_code
+  - distribution_metrics_code
+  confidence: code_backed
+  details: Unbiased squared RBF-kernel MMD (diagonals excluded, median-distance heuristic on pooled pairwise squared
+    distances) computed in true-fitted 30-PC space on cells pooled across all evaluated perturbations (up to 5,000
+    subsampled cells per side).
+  cross_perturbation_group: pooled_response
 - id: wasserstein2_pca30
   contexts:
   - parse_cd4_naive_cytokine_holdout
@@ -187,7 +365,9 @@ protocols:
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - de_preprocessing
+      - distribution_definitions
     - operation: embed
       target_space: PCA
       method: top 30 PCs fitted on ground-truth cells
@@ -195,7 +375,11 @@ protocols:
       population: SC
       space: PCA
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - eval_pooled_distribution_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   predicted_representation:
@@ -207,7 +391,7 @@ protocols:
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: &id003
+      evidence:
       - de_preprocessing
       - distribution_definitions
     - operation: embed
@@ -217,21 +401,22 @@ protocols:
       population: SC
       space: PCA
     pipeline_completeness: partial
-    evidence: *id003
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - eval_pooled_distribution_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: scripts/eval.py pools all retained genes across evaluated perturbations into pred_pool
+      and true_pool before PCA-30 projection without removing or masking perturbation target genes.
     target_policy_evidence:
-    - evaluation_design
-    - distribution_definitions
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - eval_pooled_distribution_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -240,16 +425,24 @@ protocols:
   ranking_equivalence_family: wasserstein-2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: Paper v1 links the mutable `sanjukta7/sc-evae` repository, but the LiteratureDB work contract records
-      no pinned repository revision; no immutable revision was available to verify this exact atomic protocol at
-      the 2026-11-13 audit.
-  evidence: &id013
+    outcome: code_evidence_linked
+    evidence:
+    - eval_metric_space_code
+    - eval_pooled_distribution_code
+    - distribution_metrics_code
+    details: Verified in sanjukta7/sc-evae scripts/eval.py and src/sc-evae/metrics/distribution.py (commit 2b367c2acd085478705e2934edfdcf5c6121833b);
+      cells are pooled across all evaluated perturbations before PCA-30 projection.
+  evidence:
   - evaluation_design
   - distribution_definitions
-  confidence: explicit
-  details: Exact discrete 2-Wasserstein distance with squared-Euclidean ground cost and at most 5,000 sampled cells
-    per population; the final perturbation reduction is not documented.
+  - eval_metric_space_code
+  - eval_pooled_distribution_code
+  - distribution_metrics_code
+  confidence: code_backed
+  details: Exact discrete 2-Wasserstein distance (ot.emd2 with squared-Euclidean ground cost, square-rooted) computed
+    in true-fitted 30-PC space on cells pooled across all evaluated perturbations (up to 5,000 subsampled cells
+    per side).
+  cross_perturbation_group: pooled_response
 - id: frechet_pca30
   contexts:
   - parse_cd4_naive_cytokine_holdout
@@ -263,7 +456,9 @@ protocols:
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - de_preprocessing
+      - distribution_definitions
     - operation: embed
       target_space: PCA
       method: top 30 PCs fitted on ground-truth cells
@@ -271,7 +466,11 @@ protocols:
       population: SC
       space: PCA
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - eval_pooled_distribution_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   predicted_representation:
@@ -283,7 +482,7 @@ protocols:
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: &id004
+      evidence:
       - de_preprocessing
       - distribution_definitions
     - operation: embed
@@ -293,21 +492,22 @@ protocols:
       population: SC
       space: PCA
     pipeline_completeness: partial
-    evidence: *id004
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - eval_pooled_distribution_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: scripts/eval.py pools all retained genes across evaluated perturbations into pred_pool
+      and true_pool before PCA-30 projection without removing or masking perturbation target genes.
     target_policy_evidence:
-    - evaluation_design
-    - distribution_definitions
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - eval_pooled_distribution_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -316,16 +516,23 @@ protocols:
   ranking_equivalence_family: frechet-distance
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: Paper v1 links the mutable `sanjukta7/sc-evae` repository, but the LiteratureDB work contract records
-      no pinned repository revision; no immutable revision was available to verify this exact atomic protocol at
-      the 2026-11-13 audit.
-  evidence: &id014
+    outcome: code_evidence_linked
+    evidence:
+    - eval_metric_space_code
+    - eval_pooled_distribution_code
+    - distribution_frechet_code
+    details: Verified in sanjukta7/sc-evae scripts/eval.py and src/sc-evae/metrics/distribution.py (commit 2b367c2acd085478705e2934edfdcf5c6121833b);
+      cells are pooled across all evaluated perturbations before PCA-30 projection.
+  evidence:
   - evaluation_design
   - distribution_definitions
-  confidence: explicit
-  details: Gaussian Fréchet distance with 1e-6 identity regularization added to each PCA covariance; the final perturbation
-    reduction is not documented.
+  - eval_metric_space_code
+  - eval_pooled_distribution_code
+  - distribution_frechet_code
+  confidence: code_backed
+  details: Multivariate Gaussian Fréchet distance (with 1e-6 identity covariance regularization) computed in true-fitted
+    30-PC space on cells pooled across all evaluated perturbations.
+  cross_perturbation_group: pooled_response
 - id: de_average_precision
   contexts:
   - parse_cd4_naive_cytokine_holdout
@@ -339,14 +546,20 @@ protocols:
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - de_preprocessing
+      - distribution_definitions
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - de_table_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   predicted_representation:
@@ -358,7 +571,7 @@ protocols:
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: &id005
+      evidence:
       - de_preprocessing
       - distribution_definitions
     - operation: compute_differential_expression
@@ -367,21 +580,23 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - de_table_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: build_de_table and state_metrics evaluate all genes in the expression panel without removing
+      or masking the perturbed target gene.
     target_policy_evidence:
-    - de_preprocessing
-    - de_discovery_metrics
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - de_table_code
+    - state_metrics_de_spearman_prauc_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -390,14 +605,21 @@ protocols:
   ranking_equivalence_family: average-precision
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: Paper v1 links the mutable `sanjukta7/sc-evae` repository, but the LiteratureDB work contract records
-      no pinned repository revision; no immutable revision was available to verify this exact atomic protocol at
-      the 2026-11-13 audit.
+    outcome: code_evidence_linked
+    evidence:
+    - eval_metric_space_code
+    - de_table_code
+    - eval_state_calls_code
+    - state_metrics_de_spearman_prauc_code
+    details: Verified in sanjukta7/sc-evae scripts/eval.py, de_table.py, and state_metrics.py (commit 2b367c2acd085478705e2934edfdcf5c6121833b).
   evidence:
   - de_preprocessing
   - de_discovery_metrics
-  confidence: explicit
+  - eval_metric_space_code
+  - de_table_code
+  - eval_state_calls_code
+  - state_metrics_de_spearman_prauc_code
+  confidence: code_backed
   details: Observed BH-FDR<0.05 supplies binary labels; predicted clipped -log10 BH-FDR supplies ranking scores.
     The executed function named by the paper is sklearn average_precision_score.
   de_definition:
@@ -426,14 +648,20 @@ protocols:
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - de_preprocessing
+      - distribution_definitions
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - de_table_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   predicted_representation:
@@ -445,7 +673,7 @@ protocols:
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: &id006
+      evidence:
       - de_preprocessing
       - distribution_definitions
     - operation: compute_differential_expression
@@ -454,7 +682,11 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id006
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - de_table_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   comparison_features:
@@ -475,16 +707,14 @@ protocols:
       applies_to: both
       ranking_basis: significance
       details: observed and predicted Mann-Whitney U-test BH-FDR below 0.05
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: build_de_table and state_metrics evaluate all genes in the expression panel without removing
+      or masking the perturbed target gene.
     target_policy_evidence:
-    - de_preprocessing
-    - de_discovery_metrics
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - de_table_code
+    - state_metrics_de_spearman_prauc_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -493,14 +723,21 @@ protocols:
   ranking_equivalence_family: spearman
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: Paper v1 links the mutable `sanjukta7/sc-evae` repository, but the LiteratureDB work contract records
-      no pinned repository revision; no immutable revision was available to verify this exact atomic protocol at
-      the 2026-11-13 audit.
+    outcome: code_evidence_linked
+    evidence:
+    - eval_metric_space_code
+    - de_table_code
+    - eval_state_calls_code
+    - state_metrics_de_spearman_prauc_code
+    details: Verified in sanjukta7/sc-evae scripts/eval.py, de_table.py, and state_metrics.py (commit 2b367c2acd085478705e2934edfdcf5c6121833b).
   evidence:
   - de_preprocessing
   - de_discovery_metrics
-  confidence: explicit
+  - eval_metric_space_code
+  - de_table_code
+  - eval_state_calls_code
+  - state_metrics_de_spearman_prauc_code
+  confidence: code_backed
   cross_perturbation_group: effect_size
   cross_perturbation_method: cross_perturbation_effect_size_agreement
   details: One Spearman correlation across perturbations between observed and predicted numbers of BH-FDR<0.05 genes;
@@ -530,14 +767,20 @@ protocols:
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - de_preprocessing
+      - distribution_definitions
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - de_table_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   predicted_representation:
@@ -549,7 +792,7 @@ protocols:
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: &id007
+      evidence:
       - de_preprocessing
       - distribution_definitions
     - operation: compute_differential_expression
@@ -558,7 +801,11 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id007
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - de_table_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   comparison_features:
@@ -579,16 +826,14 @@ protocols:
       applies_to: observed
       ranking_basis: significance
       details: observed Mann-Whitney U-test BH-FDR below 0.05
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: build_de_table and state_metrics evaluate all genes in the expression panel without removing
+      or masking the perturbed target gene.
     target_policy_evidence:
-    - de_preprocessing
-    - de_discovery_metrics
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - de_table_code
+    - state_metrics_de_spearman_prauc_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -597,14 +842,21 @@ protocols:
   ranking_equivalence_family: spearman
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: Paper v1 links the mutable `sanjukta7/sc-evae` repository, but the LiteratureDB work contract records
-      no pinned repository revision; no immutable revision was available to verify this exact atomic protocol at
-      the 2026-11-13 audit.
+    outcome: code_evidence_linked
+    evidence:
+    - eval_metric_space_code
+    - de_table_code
+    - eval_state_calls_code
+    - state_metrics_de_spearman_prauc_code
+    details: Verified in sanjukta7/sc-evae scripts/eval.py, de_table.py, and state_metrics.py (commit 2b367c2acd085478705e2934edfdcf5c6121833b).
   evidence:
   - de_preprocessing
   - de_discovery_metrics
-  confidence: explicit
+  - eval_metric_space_code
+  - de_table_code
+  - eval_state_calls_code
+  - state_metrics_de_spearman_prauc_code
+  confidence: code_backed
   details: Per-perturbation Spearman across observed significant genes between observed and predicted log2 fold
     changes; missing predicted LFC values are filled with zero.
   de_definition:
@@ -623,44 +875,62 @@ protocols:
   - parse_cd4_naive_cytokine_holdout
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: arithmetic mean of log1p(CP10K) single-cell profiles per perturbation
+      evidence:
+      - eval_state_calls_code
     - operation: subtract_reference
       reference_population: control
-      details: cytokine-matched control population
+      details: subtract observed control log1p(CP10K) pseudobulk mean (ctrl_pb_real)
+      evidence:
+      - eval_state_calls_code
+      - state_metrics_pds_overlap_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - eval_state_calls_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: &id008
-      - de_preprocessing
-      - distribution_definitions
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: arithmetic mean of log1p(CP10K) single-cell profiles per perturbation
+      evidence:
+      - eval_state_calls_code
     - operation: subtract_reference
       reference_population: control
-      details: cytokine-matched control population
+      details: subtract observed control log1p(CP10K) pseudobulk mean (ctrl_pb_real)
+      evidence:
+      - eval_state_calls_code
+      - state_metrics_pds_overlap_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id008
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - eval_state_calls_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   comparison_features:
@@ -669,7 +939,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -678,63 +948,88 @@ protocols:
   ranking_equivalence_family: transposed-retrieval-rank-MAE
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: Paper v1 links the mutable `sanjukta7/sc-evae` repository, but the LiteratureDB work contract records
-      no pinned repository revision; no immutable revision was available to verify this exact atomic protocol at
-      the 2026-11-13 audit.
-  evidence: &id015
+    outcome: code_evidence_linked
+    evidence:
+    - eval_metric_space_code
+    - eval_state_calls_code
+    - state_metrics_pds_overlap_code
+    details: 'Verified in sanjukta7/sc-evae scripts/eval.py and state_metrics.py (commit 2b367c2acd085478705e2934edfdcf5c6121833b):
+      discrimination_score_l1 uses log1p(CP10K) means, L1 distance, exclude_target_gene=True, and aggregate_per_pert
+      mean.'
+  evidence:
   - de_preprocessing
   - pds_definition
-  confidence: explicit
+  - eval_metric_space_code
+  - eval_state_calls_code
+  - state_metrics_pds_overlap_code
+  confidence: code_backed
   reference_details: cytokine-matched control population
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank
-  details: For each predicted delta, rank the matching observed cytokine delta among all observed perturbations
-    by L1 distance and return 1-r/P; no feature is removed. The paper does not explicitly state the final mean over
-    perturbations.
+  details: For each predicted log1p(CP10K) control-centered delta, rank the matching observed cytokine delta among
+    all observed perturbations by L1 distance (exclude_target_gene=True is a no-op for cytokine names), returning
+    1 - rank/n_perts and averaging uniformly across perturbations via aggregate_per_pert.
 - id: pds_l1_crispr_target_excluded
   contexts:
   - replogle_hepg2_gene_holdout_as_reported
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: arithmetic mean of log1p(CP10K) single-cell profiles per perturbation
+      evidence:
+      - eval_state_calls_code
     - operation: subtract_reference
       reference_population: control
-      details: perturbation-matched control population
+      details: subtract observed control log1p(CP10K) pseudobulk mean (ctrl_pb_real)
+      evidence:
+      - eval_state_calls_code
+      - state_metrics_pds_overlap_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - eval_state_calls_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: &id009
-      - de_preprocessing
-      - distribution_definitions
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: arithmetic mean of log1p(CP10K) single-cell profiles per perturbation
+      evidence:
+      - eval_state_calls_code
     - operation: subtract_reference
       reference_population: control
-      details: perturbation-matched control population
+      details: subtract observed control log1p(CP10K) pseudobulk mean (ctrl_pb_real)
+      evidence:
+      - eval_state_calls_code
+      - state_metrics_pds_overlap_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id009
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - eval_state_calls_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   comparison_features:
@@ -746,8 +1041,10 @@ protocols:
     target_policy_evidence:
     - de_preprocessing
     - pds_definition
-    target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    - eval_state_calls_code
+    - state_metrics_pds_overlap_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -756,19 +1053,26 @@ protocols:
   ranking_equivalence_family: transposed-retrieval-rank-MAE
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: Paper v1 links the mutable `sanjukta7/sc-evae` repository, but the LiteratureDB work contract records
-      no pinned repository revision; no immutable revision was available to verify this exact atomic protocol at
-      the 2026-11-13 audit.
-  evidence: &id016
+    outcome: code_evidence_linked
+    evidence:
+    - eval_metric_space_code
+    - eval_state_calls_code
+    - state_metrics_pds_overlap_code
+    details: 'Verified in sanjukta7/sc-evae scripts/eval.py and state_metrics.py (commit 2b367c2acd085478705e2934edfdcf5c6121833b):
+      discrimination_score_l1 uses log1p(CP10K) means, L1 distance, exclude_target_gene=True, and aggregate_per_pert
+      mean.'
+  evidence:
   - de_preprocessing
   - pds_definition
-  confidence: explicit
+  - eval_metric_space_code
+  - eval_state_calls_code
+  - state_metrics_pds_overlap_code
+  confidence: code_backed
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank
-  details: For each predicted delta, rank the matching observed CRISPR delta among all observed perturbations by
-    L1 distance after excluding the query target gene, then return 1-r/P. The paper does not explicitly state the
-    final mean.
+  details: For each predicted log1p(CP10K) control-centered delta, rank the matching observed CRISPR delta among
+    all observed perturbations by L1 distance after dropping gene_names == p (exclude_target_gene=True), returning
+    1 - rank/n_perts and averaging uniformly across perturbations via aggregate_per_pert.
 - id: overlap_at_n
   contexts:
   - parse_cd4_naive_cytokine_holdout
@@ -782,14 +1086,20 @@ protocols:
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - de_preprocessing
+      - distribution_definitions
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - de_table_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   predicted_representation:
@@ -801,7 +1111,7 @@ protocols:
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: &id010
+      evidence:
       - de_preprocessing
       - distribution_definitions
     - operation: compute_differential_expression
@@ -810,124 +1120,165 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id010
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - de_table_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
-    details: top DE genes ranked by predicted and observed log2 fold change; exact N construction not documented
+    details: Filter observed and predicted Mann-Whitney U BH-FDR < 0.05 independently, set N = number of observed
+      significant genes per perturbation, take top-N by |log2_fold_change| descending from each side, and compute
+      |intersection| / N.
     de_definition:
-      method: unknown
+      method: mann_whitney_u
       reference_population: control
-      multiple_testing: unknown
-      evidence_basis: effect_size
-      evaluated_object: binary_calls
-      thresholds: []
-      applies_to: both
+      multiple_testing: benjamini_hochberg
+      evidence_basis: mixed
+      evaluated_object: top_k_set
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      threshold_combination: all
       ranking_basis: effect_size
-      details: top DE genes ranked by predicted and observed log2 fold change; exact N construction not documented
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+      ranking_direction: descending
+      top_k_rule: other
+      applies_to: both
+      details: Filter observed and predicted Mann-Whitney U BH-FDR < 0.05 independently, set N = number of observed
+        significant genes per perturbation, take top-N by |log2_fold_change| descending from each side, and compute
+        |intersection| / N.
+    target_gene_policy: ordinary
+    target_policy_details: build_de_table and overlap_at_n evaluate all panel genes without excluding perturbation
+      target genes.
     target_policy_evidence:
-    - evaluation_design
-    - de_preprocessing
-    - remaining_mean_metrics
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - de_table_code
+    - state_metrics_pds_overlap_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: overlap@N
-  metric_canonical: set_overlap_at_n
-  ranking_equivalence_family: set-overlap-at-n
+  metric_canonical: set_overlap_at_truth_size
+  ranking_equivalence_family: set-overlap-at-truth-size
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: Paper v1 links the mutable `sanjukta7/sc-evae` repository, but the LiteratureDB work contract records
-      no pinned repository revision; no immutable revision was available to verify this exact atomic protocol at
-      the 2026-11-13 audit.
-  evidence: &id017
+    outcome: code_evidence_linked
+    evidence:
+    - eval_metric_space_code
+    - de_table_code
+    - eval_state_calls_code
+    - state_metrics_pds_overlap_code
+    - state_metrics_de_spearman_prauc_code
+    details: 'Verified in sanjukta7/sc-evae scripts/eval.py, de_table.py, and state_metrics.py (commit 2b367c2acd085478705e2934edfdcf5c6121833b):
+      overlap_at_n(real_de, pred_de, n=None, fdr_threshold=0.05) with dynamic N = #real_sig and aggregate_per_pert
+      mean.'
+  evidence:
   - evaluation_design
   - de_preprocessing
   - remaining_mean_metrics
-  confidence: uncertain
-  details: The paper identifies top-DE-gene recovery ranked by log2 fold change but does not supply the exact N
-    choice, overlap denominator, or aggregation in the canonical artifact.
+  - eval_metric_space_code
+  - de_table_code
+  - eval_state_calls_code
+  - state_metrics_pds_overlap_code
+  - state_metrics_de_spearman_prauc_code
+  confidence: code_backed
+  details: Per-perturbation top-N overlap of BH-FDR<0.05 Mann-Whitney U DEGs ranked by descending |log2 fold change|,
+    with dynamic N equal to the count of observed significant genes for that perturbation (|intersection| / N),
+    averaged uniformly across perturbations via aggregate_per_pert.
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
-    multiple_testing: unknown
-    evidence_basis: effect_size
-    evaluated_object: binary_calls
-    thresholds: []
+    multiple_testing: benjamini_hochberg
+    evidence_basis: mixed
+    evaluated_object: top_k_set
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    threshold_combination: all
+    ranking_basis: effect_size
+    ranking_direction: descending
+    top_k_rule: other
     applies_to: both
-    ranking_details: top DE genes ranked by predicted and observed log2 fold change; exact N construction not documented
-    details: top DE genes ranked by predicted and observed log2 fold change; exact N construction not documented
-      The paper identifies top-DE-gene recovery ranked by log2 fold change but does not supply the exact N choice,
-      overlap denominator, or aggregation in the canonical artifact.
+    details: Filter observed and predicted Mann-Whitney U BH-FDR < 0.05 independently, set N = number of observed
+      significant genes per perturbation, take top-N by |log2_fold_change| descending from each side, and compute
+      |intersection| / N.
 - id: pearson_delta
   contexts:
   - parse_cd4_naive_cytokine_holdout
   - replogle_hepg2_gene_holdout_as_reported
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: arithmetic mean of log1p(CP10K) single-cell profiles per perturbation
+      evidence:
+      - eval_pearson_delta_code
     - operation: subtract_reference
       reference_population: control
-      details: perturbation-matched control population
+      details: subtract observed control log1p(CP10K) mean (true_ctrl_mean)
+      evidence:
+      - eval_pearson_delta_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - eval_pearson_delta_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: &id011
-      - de_preprocessing
-      - distribution_definitions
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: arithmetic mean of log1p(CP10K) single-cell profiles per perturbation
+      evidence:
+      - eval_pearson_delta_code
     - operation: subtract_reference
       reference_population: control
-      details: perturbation-matched control population
+      details: subtract predicted control log1p(CP10K) mean (pred_ctrl_mean, falling back to true_ctrl_mean if absent)
+      evidence:
+      - eval_pearson_delta_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id011
+    evidence:
+    - de_preprocessing
+    - distribution_definitions
+    - eval_metric_space_code
+    - eval_pearson_delta_code
     details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
       Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: scripts/eval.py computes _pearson(pred_mean - pred_ctrl_mean, true_mean - true_ctrl_mean)
+      across all retained genes without removing or masking the perturbed target gene.
     target_policy_evidence:
-    - evaluation_design
-    - de_preprocessing
-    - remaining_mean_metrics
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - eval_pearson_delta_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -936,47 +1287,65 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: Paper v1 links the mutable `sanjukta7/sc-evae` repository, but the LiteratureDB work contract records
-      no pinned repository revision; no immutable revision was available to verify this exact atomic protocol at
-      the 2026-11-13 audit.
-  evidence: &id018
+    outcome: code_evidence_linked
+    evidence:
+    - eval_metric_space_code
+    - eval_pearson_delta_code
+    - eval_state_calls_code
+    - state_metrics_de_spearman_prauc_code
+    details: 'Verified in sanjukta7/sc-evae scripts/eval.py and state_metrics.py (commit 2b367c2acd085478705e2934edfdcf5c6121833b):
+      _pearson(pred_mean - pred_ctrl_mean, true_mean - true_ctrl_mean) over all genes, averaged via aggregate_per_pert.'
+  evidence:
   - evaluation_design
   - de_preprocessing
   - remaining_mean_metrics
-  confidence: explicit
-  details: Pearson correlation across the full predicted and observed per-gene control-delta vectors. The canonical
-    artifact does not state the final perturbation reduction.
+  - eval_metric_space_code
+  - eval_pearson_delta_code
+  - eval_state_calls_code
+  - state_metrics_de_spearman_prauc_code
+  confidence: code_backed
+  details: Per-perturbation Pearson correlation across all retained genes between predicted (pred_mean - pred_ctrl_mean)
+    and observed (true_mean - true_ctrl_mean) log1p(CP10K) pseudobulk deltas, averaged uniformly across perturbations
+    via aggregate_per_pert.
 reporting_pipelines:
 - id: mmd2_pca30__reported
   label: Reported MMD2
   inputs:
   - mmd2_pca30
   status: unresolved
-  evidence: *id012
+  evidence:
+  - evaluation_design
+  - distribution_definitions
+  - eval_pooled_distribution_code
   confidence: explicit
-  details: Squared empirical RBF MMD per perturbation. The paper does not specify the estimator's diagonal treatment
-    or the final perturbation reduction.
+  details: Computed once per evaluation run on cells pooled across all evaluated perturbations in scripts/eval.py
+    (no per-perturbation reduction); multi-seed table summarization across checkpoints is performed outside eval.py.
   steps: []
 - id: wasserstein2_pca30__reported
   label: Reported W2
   inputs:
   - wasserstein2_pca30
   status: unresolved
-  evidence: *id013
+  evidence:
+  - evaluation_design
+  - distribution_definitions
+  - eval_pooled_distribution_code
   confidence: explicit
-  details: Exact discrete 2-Wasserstein distance with squared-Euclidean ground cost and at most 5,000 sampled cells
-    per population; the final perturbation reduction is not documented.
+  details: Computed once per evaluation run on cells pooled across all evaluated perturbations in scripts/eval.py
+    (no per-perturbation reduction); multi-seed table summarization across checkpoints is performed outside eval.py.
   steps: []
 - id: frechet_pca30__reported
   label: Reported Fréchet distance
   inputs:
   - frechet_pca30
   status: unresolved
-  evidence: *id014
+  evidence:
+  - evaluation_design
+  - distribution_definitions
+  - eval_pooled_distribution_code
   confidence: explicit
-  details: Gaussian Fréchet distance with 1e-6 identity regularization added to each PCA covariance; the final perturbation
-    reduction is not documented.
+  details: Computed once per evaluation run on cells pooled across all evaluated perturbations in scripts/eval.py
+    (no per-perturbation reduction); multi-seed table summarization across checkpoints is performed outside eval.py.
   steps: []
 - id: de_average_precision__reported
   label: Reported PR-AUC
@@ -990,11 +1359,15 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - de_discovery_metrics
-    confidence: explicit
+    - eval_state_calls_code
+    - state_metrics_de_spearman_prauc_code
+    confidence: code_backed
   evidence:
   - de_discovery_metrics
   - de_preprocessing
-  confidence: explicit
+  - eval_state_calls_code
+  - state_metrics_de_spearman_prauc_code
+  confidence: code_backed
 - id: deg_count_spearman__reported
   label: Reported Spearman of significant-gene counts
   inputs:
@@ -1028,50 +1401,102 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - de_discovery_metrics
-    confidence: explicit
+    - eval_state_calls_code
+    - state_metrics_de_spearman_prauc_code
+    confidence: code_backed
   evidence:
   - de_discovery_metrics
   - de_preprocessing
-  confidence: explicit
+  - eval_state_calls_code
+  - state_metrics_de_spearman_prauc_code
+  confidence: code_backed
 - id: pds_l1_parse__reported
   label: Reported Perturbation Discrimination Score
   inputs:
   - pds_l1_parse
-  status: unresolved
-  evidence: *id015
-  confidence: explicit
-  details: For each predicted delta, rank the matching observed cytokine delta among all observed perturbations
-    by L1 distance and return 1-r/P; no feature is removed. The paper does not explicitly state the final mean over
-    perturbations.
-  steps: []
+  status: encoded
+  evidence:
+  - de_preprocessing
+  - pds_definition
+  - eval_state_calls_code
+  - state_metrics_de_spearman_prauc_code
+  confidence: code_backed
+  details: Per-perturbation scores are averaged uniformly (ignoring NaNs) via aggregate_per_pert in scripts/eval.py.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - eval_state_calls_code
+    - state_metrics_de_spearman_prauc_code
+    confidence: code_backed
+    details: Uniform nan-ignoring arithmetic mean across evaluated perturbations via aggregate_per_pert.
 - id: pds_l1_crispr_target_excluded__reported
   label: Reported Perturbation Discrimination Score
   inputs:
   - pds_l1_crispr_target_excluded
-  status: unresolved
-  evidence: *id016
-  confidence: explicit
-  details: For each predicted delta, rank the matching observed CRISPR delta among all observed perturbations by
-    L1 distance after excluding the query target gene, then return 1-r/P. The paper does not explicitly state the
-    final mean.
-  steps: []
+  status: encoded
+  evidence:
+  - de_preprocessing
+  - pds_definition
+  - eval_state_calls_code
+  - state_metrics_de_spearman_prauc_code
+  confidence: code_backed
+  details: Per-perturbation scores are averaged uniformly (ignoring NaNs) via aggregate_per_pert in scripts/eval.py.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - eval_state_calls_code
+    - state_metrics_de_spearman_prauc_code
+    confidence: code_backed
+    details: Uniform nan-ignoring arithmetic mean across evaluated perturbations via aggregate_per_pert.
 - id: overlap_at_n__reported
   label: Reported overlap@N
   inputs:
   - overlap_at_n
-  status: unresolved
-  evidence: *id017
-  confidence: uncertain
-  details: The paper identifies top-DE-gene recovery ranked by log2 fold change but does not supply the exact N
-    choice, overlap denominator, or aggregation in the canonical artifact.
-  steps: []
+  status: encoded
+  evidence:
+  - evaluation_design
+  - de_preprocessing
+  - remaining_mean_metrics
+  - eval_state_calls_code
+  - state_metrics_de_spearman_prauc_code
+  confidence: code_backed
+  details: Per-perturbation scores are averaged uniformly (ignoring NaNs) via aggregate_per_pert in scripts/eval.py.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - eval_state_calls_code
+    - state_metrics_de_spearman_prauc_code
+    confidence: code_backed
+    details: Uniform nan-ignoring arithmetic mean across evaluated perturbations via aggregate_per_pert.
 - id: pearson_delta__reported
   label: Reported Pearson delta
   inputs:
   - pearson_delta
-  status: unresolved
-  evidence: *id018
-  confidence: explicit
-  details: Pearson correlation across the full predicted and observed per-gene control-delta vectors. The canonical
-    artifact does not state the final perturbation reduction.
-  steps: []
+  status: encoded
+  evidence:
+  - evaluation_design
+  - de_preprocessing
+  - remaining_mean_metrics
+  - eval_state_calls_code
+  - state_metrics_de_spearman_prauc_code
+  confidence: code_backed
+  details: Per-perturbation scores are averaged uniformly (ignoring NaNs) via aggregate_per_pert in scripts/eval.py.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - eval_state_calls_code
+    - state_metrics_de_spearman_prauc_code
+    confidence: code_backed
+    details: Uniform nan-ignoring arithmetic mean across evaluated perturbations via aggregate_per_pert.

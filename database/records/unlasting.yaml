@@ -98,6 +98,59 @@ evidence:
     we adopt a practical implementation that averages the one-dimensional Wasserstein distances across gene dimensions.
   interpretation: Defines the reported EMD as a mean of gene-wise marginal one-dimensional Wasserstein distances
     rather than multivariate optimal transport.
+- id: unlasting_edist_code
+  source_type: code
+  repo_url: https://github.com/ChangxiChi/Unlasting
+  commit: f04c447107449182fcee06e45c5ce256801eea1f
+  file_path: test_util.py
+  permalink: https://github.com/ChangxiChi/Unlasting/blob/f04c447107449182fcee06e45c5ce256801eea1f/test_util.py#L536-L547
+  excerpt: "def compute_e_distance(X, Y):\n    X = np.asarray(X)\n    Y = np.asarray(Y)\n    n, m = X.shape[0],\
+    \ Y.shape[0]\n    cross_term = np.mean(cdist(X, Y, metric='euclidean'))\n    X_term = np.sum(pdist(X, metric='euclidean'))\
+    \ * 2 / (n * (n - 1))\n    Y_term = np.sum(pdist(Y, metric='euclidean')) * 2 / (m * (m - 1))\n    e_dist = 2\
+    \ * cross_term - X_term - Y_term\n    return np.sqrt(max(e_dist, 0))"
+  interpretation: Verifies E-distance as the square root of the clamped unbiased Euclidean energy distance np.sqrt(max(2*cross_term
+    - X_term - Y_term, 0)), ranking-equivalent to energy_distance.
+- id: unlasting_sciplex_eval_code
+  source_type: code
+  repo_url: https://github.com/ChangxiChi/Unlasting
+  commit: f04c447107449182fcee06e45c5ce256801eea1f
+  file_path: test.py
+  permalink: https://github.com/ChangxiChi/Unlasting/blob/f04c447107449182fcee06e45c5ce256801eea1f/test.py#L205-L249
+  excerpt: "                        E = compute_e_distance(np.array(pred_cell_expr), specific_type_dosage_cell.X.toarray())\n\
+    \                        E_distance_all.append(E)\n                        DE = pert_data.adata.uns['lincs_DEGs']\n\
+    \                        DE20_idx = [genes.index(g) for g in DE[cell_type + '_' +\n                        \
+    \                                       specific_type_dosage_cell.obs['condition'][\n                      \
+    \                                             0] + '_' + str(dosage)][:20]]\n                        DE40_idx\
+    \ = [genes.index(g) for g in DE[cell_type + '_' +\n                                                        \
+    \       specific_type_dosage_cell.obs['condition'][\n                                                      \
+    \             0] + '_' + str(dosage)][:40]]\n                        EMD.append(np.mean([\n                \
+    \            wasserstein_distance(real_array[:, i], pred_array[:, i])\n                            for i in\
+    \ range(real_array.shape[1])\n                        ]))\n                        EMD_DE20.append(np.mean([\n\
+    \                            wasserstein_distance(real_array[:, i], pred_array[:, i])\n                    \
+    \        for i in DE20_idx\n                        ]))\n                        EMD_DE40.append(np.mean([\n\
+    \                            wasserstein_distance(real_array[:, i], pred_array[:, i])\n                    \
+    \        for i in DE40_idx\n                        ]))"
+  interpretation: Verifies SciPlex3 evaluation of E-distance and 1D gene-wise marginal Wasserstein-1 (EMD) across
+    all genes and top-20/top-40 precomputed lincs_DEGs.
+- id: unlasting_genetic_eval_code
+  source_type: code
+  repo_url: https://github.com/ChangxiChi/Unlasting
+  commit: f04c447107449182fcee06e45c5ce256801eea1f
+  file_path: test.py
+  permalink: https://github.com/ChangxiChi/Unlasting/blob/f04c447107449182fcee06e45c5ce256801eea1f/test.py#L302-L360
+  excerpt: "            E=compute_e_distance(pred_cell_expr, specific_type_cell.X.toarray())\n            E_distance_all.append(E)\n\
+    \            EMD.append(np.mean([\n                wasserstein_distance(real_array[:, i], pred_array[:, i])\n\
+    \                for i in range(real_array.shape[1])\n            ]))\n            if args_test.data_name==\"\
+    adamson\":\n                DE_gene=pert_data.adata.uns['rank_genes_groups_cov_all'][cell_type+'_'+cond+'+ctrl_1+1']\n\
+    \            elif args_test.data_name==\"norman\":\n                DE_gene = pert_data.adata.uns['rank_genes_groups_cov_all'][cell_type\
+    \ + '_' + cond + '_1+1']\n            DE20_idx = [gene_list.index(g) for g in DE_gene[:20]]\n            DE40_idx\
+    \ = [gene_list.index(g) for g in DE_gene[:40]]\n            E=compute_e_distance(pred_array[:,DE20_idx],real_array[:,DE20_idx])\n\
+    \            E=compute_e_distance(pred_array[:,DE40_idx],real_array[:,DE40_idx])\n            print(\"Aver EMD\
+    \ of prediction under each condition: {:.4f} ± {:.4f}\".format(\n                np.mean(EMD), np.std(EMD)))\n\
+    \            print(\"Aver E-distance of prediction under each condition: {:.4f} ± {:.4f}\".format(\n       \
+    \         np.mean(E_distance_all), np.std(E_distance_all)))"
+  interpretation: Verifies Adamson and Norman evaluation slicing precomputed rank_genes_groups_cov_all[:20] and
+    [:40] without removing target genes, and uniform np.mean aggregation across conditions for all six protocols.
 protocols:
 - id: energy_all
   contexts:
@@ -131,17 +184,16 @@ protocols:
       document one shared expression normalization or the DE20/DE40 ranking procedure.
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned ChangxiChi/Unlasting test.py evaluates all genes or precomputed rank_genes_groups_cov_all
+      slices without removing perturbed target genes.
     target_policy_evidence:
     - main_datasets_and_splits
     - additional_tasks
     - energy_distance_formula
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - unlasting_genetic_eval_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -150,14 +202,22 @@ protocols:
   ranking_equivalence_family: energy-distance
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id001
+    outcome: code_evidence_linked
+    evidence:
+    - unlasting_edist_code
+    - unlasting_sciplex_eval_code
+    - unlasting_genetic_eval_code
+    details: Pinned to ChangxiChi/Unlasting test.py and test_util.py.
+  evidence:
   - main_datasets_and_splits
   - additional_tasks
   - energy_distance_formula
-  confidence: explicit
+  - unlasting_edist_code
+  - unlasting_sciplex_eval_code
+  - unlasting_genetic_eval_code
+  confidence: code_backed
+  details: Square root of clamped unbiased Euclidean energy distance (np.sqrt(max(2*cross - X - Y, 0))) in single-cell
+    expression space; monotonically ranking-equivalent to squared energy distance.
 - id: energy_de20
   contexts:
   - adamson_unseen_single_gene
@@ -191,7 +251,8 @@ protocols:
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: paper-reported top 20 DE genes; test and ranking statistic not documented
+    details: Top 20 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson/Norman) and adata.uns['lincs_DEGs']
+      (SciPlex3).
     k: 20
     de_definition:
       method: unknown
@@ -204,18 +265,18 @@ protocols:
       ranking_basis: significance
       top_k: 20
       top_k_rule: fixed
-      details: paper-reported top 20 DE genes; test and ranking statistic not documented
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+      details: Top 20 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson/Norman) and adata.uns['lincs_DEGs']
+        (SciPlex3).
+    target_gene_policy: ordinary
+    target_policy_details: Pinned ChangxiChi/Unlasting test.py evaluates all genes or precomputed rank_genes_groups_cov_all
+      slices without removing perturbed target genes.
     target_policy_evidence:
     - main_datasets_and_splits
     - additional_tasks
     - energy_distance_formula
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - unlasting_genetic_eval_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -224,14 +285,22 @@ protocols:
   ranking_equivalence_family: energy-distance
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id002
+    outcome: code_evidence_linked
+    evidence:
+    - unlasting_edist_code
+    - unlasting_sciplex_eval_code
+    - unlasting_genetic_eval_code
+    details: Pinned to ChangxiChi/Unlasting test.py and test_util.py.
+  evidence:
   - main_datasets_and_splits
   - additional_tasks
   - energy_distance_formula
-  confidence: uncertain
+  - unlasting_edist_code
+  - unlasting_sciplex_eval_code
+  - unlasting_genetic_eval_code
+  confidence: code_backed
+  details: Square root of clamped unbiased Euclidean energy distance (np.sqrt(max(2*cross - X - Y, 0))) in single-cell
+    expression space; monotonically ranking-equivalent to squared energy distance.
 - id: energy_de40
   contexts:
   - adamson_unseen_single_gene
@@ -265,7 +334,8 @@ protocols:
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: paper-reported top 40 DE genes; test and ranking statistic not documented
+    details: Top 40 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson/Norman) and adata.uns['lincs_DEGs']
+      (SciPlex3).
     k: 40
     de_definition:
       method: unknown
@@ -278,18 +348,18 @@ protocols:
       ranking_basis: significance
       top_k: 40
       top_k_rule: fixed
-      details: paper-reported top 40 DE genes; test and ranking statistic not documented
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+      details: Top 40 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson/Norman) and adata.uns['lincs_DEGs']
+        (SciPlex3).
+    target_gene_policy: ordinary
+    target_policy_details: Pinned ChangxiChi/Unlasting test.py evaluates all genes or precomputed rank_genes_groups_cov_all
+      slices without removing perturbed target genes.
     target_policy_evidence:
     - main_datasets_and_splits
     - additional_tasks
     - energy_distance_formula
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - unlasting_genetic_eval_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -298,14 +368,22 @@ protocols:
   ranking_equivalence_family: energy-distance
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id003
+    outcome: code_evidence_linked
+    evidence:
+    - unlasting_edist_code
+    - unlasting_sciplex_eval_code
+    - unlasting_genetic_eval_code
+    details: Pinned to ChangxiChi/Unlasting test.py and test_util.py.
+  evidence:
   - main_datasets_and_splits
   - additional_tasks
   - energy_distance_formula
-  confidence: uncertain
+  - unlasting_edist_code
+  - unlasting_sciplex_eval_code
+  - unlasting_genetic_eval_code
+  confidence: code_backed
+  details: Square root of clamped unbiased Euclidean energy distance (np.sqrt(max(2*cross - X - Y, 0))) in single-cell
+    expression space; monotonically ranking-equivalent to squared energy distance.
 - id: marginal_emd_all
   contexts:
   - adamson_unseen_single_gene
@@ -338,17 +416,16 @@ protocols:
       document one shared expression normalization or the DE20/DE40 ranking procedure.
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned ChangxiChi/Unlasting test.py evaluates all genes or precomputed rank_genes_groups_cov_all
+      slices without removing perturbed target genes.
     target_policy_evidence:
     - main_datasets_and_splits
     - additional_tasks
     - marginal_emd_formula
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - unlasting_genetic_eval_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: marginal_distribution
@@ -357,14 +434,18 @@ protocols:
   ranking_equivalence_family: mean-marginal-wasserstein-1
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id004
+    outcome: code_evidence_linked
+    evidence:
+    - unlasting_sciplex_eval_code
+    - unlasting_genetic_eval_code
+    details: Pinned to ChangxiChi/Unlasting test.py and test_util.py.
+  evidence:
   - main_datasets_and_splits
   - additional_tasks
   - marginal_emd_formula
-  confidence: explicit
+  - unlasting_sciplex_eval_code
+  - unlasting_genetic_eval_code
+  confidence: code_backed
 - id: marginal_emd_de20
   contexts:
   - adamson_unseen_single_gene
@@ -398,7 +479,8 @@ protocols:
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: paper-reported top 20 DE genes; test and ranking statistic not documented
+    details: Top 20 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson/Norman) and adata.uns['lincs_DEGs']
+      (SciPlex3).
     k: 20
     de_definition:
       method: unknown
@@ -411,18 +493,18 @@ protocols:
       ranking_basis: significance
       top_k: 20
       top_k_rule: fixed
-      details: paper-reported top 20 DE genes; test and ranking statistic not documented
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+      details: Top 20 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson/Norman) and adata.uns['lincs_DEGs']
+        (SciPlex3).
+    target_gene_policy: ordinary
+    target_policy_details: Pinned ChangxiChi/Unlasting test.py evaluates all genes or precomputed rank_genes_groups_cov_all
+      slices without removing perturbed target genes.
     target_policy_evidence:
     - main_datasets_and_splits
     - additional_tasks
     - marginal_emd_formula
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - unlasting_genetic_eval_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: marginal_distribution
@@ -431,14 +513,18 @@ protocols:
   ranking_equivalence_family: mean-marginal-wasserstein-1
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id005
+    outcome: code_evidence_linked
+    evidence:
+    - unlasting_sciplex_eval_code
+    - unlasting_genetic_eval_code
+    details: Pinned to ChangxiChi/Unlasting test.py and test_util.py.
+  evidence:
   - main_datasets_and_splits
   - additional_tasks
   - marginal_emd_formula
-  confidence: uncertain
+  - unlasting_sciplex_eval_code
+  - unlasting_genetic_eval_code
+  confidence: code_backed
 - id: marginal_emd_de40
   contexts:
   - adamson_unseen_single_gene
@@ -472,7 +558,8 @@ protocols:
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: paper-reported top 40 DE genes; test and ranking statistic not documented
+    details: Top 40 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson/Norman) and adata.uns['lincs_DEGs']
+      (SciPlex3).
     k: 40
     de_definition:
       method: unknown
@@ -485,18 +572,18 @@ protocols:
       ranking_basis: significance
       top_k: 40
       top_k_rule: fixed
-      details: paper-reported top 40 DE genes; test and ranking statistic not documented
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+      details: Top 40 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson/Norman) and adata.uns['lincs_DEGs']
+        (SciPlex3).
+    target_gene_policy: ordinary
+    target_policy_details: Pinned ChangxiChi/Unlasting test.py evaluates all genes or precomputed rank_genes_groups_cov_all
+      slices without removing perturbed target genes.
     target_policy_evidence:
     - main_datasets_and_splits
     - additional_tasks
     - marginal_emd_formula
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - unlasting_genetic_eval_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: marginal_distribution
@@ -505,66 +592,142 @@ protocols:
   ranking_equivalence_family: mean-marginal-wasserstein-1
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id006
+    outcome: code_evidence_linked
+    evidence:
+    - unlasting_sciplex_eval_code
+    - unlasting_genetic_eval_code
+    details: Pinned to ChangxiChi/Unlasting test.py and test_util.py.
+  evidence:
   - main_datasets_and_splits
   - additional_tasks
   - marginal_emd_formula
-  confidence: uncertain
+  - unlasting_sciplex_eval_code
+  - unlasting_genetic_eval_code
+  confidence: code_backed
 reporting_pipelines:
 - id: energy_all__reported
   label: Reported E-distance (All)
   inputs:
   - energy_all
-  status: unresolved
-  evidence: *id001
-  confidence: explicit
-  details: The required score reduction could not be fully encoded.
-  steps: []
+  status: encoded
+  evidence:
+  - main_datasets_and_splits
+  - additional_tasks
+  - energy_distance_formula
+  - unlasting_genetic_eval_code
+  confidence: code_backed
+  details: Uniform arithmetic mean across evaluated perturbation conditions (np.mean in test.py).
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - unlasting_genetic_eval_code
+    confidence: code_backed
+    details: Uniform np.mean across evaluated perturbation conditions.
 - id: energy_de20__reported
   label: Reported E-distance (DE20)
   inputs:
   - energy_de20
-  status: unresolved
-  evidence: *id002
-  confidence: uncertain
-  details: The required score reduction could not be fully encoded.
-  steps: []
+  status: encoded
+  evidence:
+  - main_datasets_and_splits
+  - additional_tasks
+  - energy_distance_formula
+  - unlasting_genetic_eval_code
+  confidence: code_backed
+  details: Uniform arithmetic mean across evaluated perturbation conditions (np.mean in test.py).
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - unlasting_genetic_eval_code
+    confidence: code_backed
+    details: Uniform np.mean across evaluated perturbation conditions.
 - id: energy_de40__reported
   label: Reported E-distance (DE40)
   inputs:
   - energy_de40
-  status: unresolved
-  evidence: *id003
-  confidence: uncertain
-  details: The required score reduction could not be fully encoded.
-  steps: []
+  status: encoded
+  evidence:
+  - main_datasets_and_splits
+  - additional_tasks
+  - energy_distance_formula
+  - unlasting_genetic_eval_code
+  confidence: code_backed
+  details: Uniform arithmetic mean across evaluated perturbation conditions (np.mean in test.py).
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - unlasting_genetic_eval_code
+    confidence: code_backed
+    details: Uniform np.mean across evaluated perturbation conditions.
 - id: marginal_emd_all__reported
   label: Reported EMD (All)
   inputs:
   - marginal_emd_all
-  status: unresolved
-  evidence: *id004
-  confidence: explicit
-  details: The required score reduction could not be fully encoded.
-  steps: []
+  status: encoded
+  evidence:
+  - main_datasets_and_splits
+  - additional_tasks
+  - marginal_emd_formula
+  - unlasting_genetic_eval_code
+  confidence: code_backed
+  details: Uniform arithmetic mean across evaluated perturbation conditions (np.mean in test.py).
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - unlasting_genetic_eval_code
+    confidence: code_backed
+    details: Uniform np.mean across evaluated perturbation conditions.
 - id: marginal_emd_de20__reported
   label: Reported EMD (DE20)
   inputs:
   - marginal_emd_de20
-  status: unresolved
-  evidence: *id005
-  confidence: uncertain
-  details: The required score reduction could not be fully encoded.
-  steps: []
+  status: encoded
+  evidence:
+  - main_datasets_and_splits
+  - additional_tasks
+  - marginal_emd_formula
+  - unlasting_genetic_eval_code
+  confidence: code_backed
+  details: Uniform arithmetic mean across evaluated perturbation conditions (np.mean in test.py).
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - unlasting_genetic_eval_code
+    confidence: code_backed
+    details: Uniform np.mean across evaluated perturbation conditions.
 - id: marginal_emd_de40__reported
   label: Reported EMD (DE40)
   inputs:
   - marginal_emd_de40
-  status: unresolved
-  evidence: *id006
-  confidence: uncertain
-  details: The required score reduction could not be fully encoded.
-  steps: []
+  status: encoded
+  evidence:
+  - main_datasets_and_splits
+  - additional_tasks
+  - marginal_emd_formula
+  - unlasting_genetic_eval_code
+  confidence: code_backed
+  details: Uniform arithmetic mean across evaluated perturbation conditions (np.mean in test.py).
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - unlasting_genetic_eval_code
+    confidence: code_backed
+    details: Uniform np.mean across evaluated perturbation conditions.

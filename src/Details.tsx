@@ -52,6 +52,45 @@ function representationDetails(value: unknown): string {
   return displayValue(value)
 }
 
+function formatFeatureCount(value: string): string {
+  const trimmed = value.trim()
+  if (!trimmed) return ''
+  return /^\d+$/.test(trimmed) ? Number(trimmed).toLocaleString('en-US') : trimmed
+}
+
+function featureRankingSummary(value: string): string {
+  if (!value) return ''
+  if (value === 'other') return 'Other ranking criterion'
+  return `Ranked by ${protocolValueLabel('featureRanking', value).toLowerCase()}`
+}
+
+function featureUniverseSummary(protocol: Protocol): string {
+  if (!protocol.feature_universe_set) return ''
+  const setLabels: Record<string, string> = {
+    HVG: 'HVGs',
+    HEG: 'HEGs',
+    DEG: 'DEGs',
+  }
+  const setLabel = setLabels[protocol.feature_universe_set]
+    ?? protocolValueLabel('featureSet', protocol.feature_universe_set).toLowerCase()
+  const count = formatFeatureCount(protocol.feature_universe_k)
+  const base = count ? `Within ${count} ${setLabel}` : `Within ${setLabel}`
+  const ranking = protocol.feature_universe_ranking
+  if (ranking && ranking !== 'unknown' && ranking !== 'other') {
+    return `${base} (${displayToken(ranking).toLowerCase()})`
+  }
+  return base
+}
+
+function featureSetSummary(protocol: Protocol): string {
+  return [
+    protocolValueLabel('featureSet', protocol.feature_set),
+    formatFeatureCount(protocol.feature_k),
+    featureRankingSummary(protocol.feature_ranking_basis),
+    featureUniverseSummary(protocol),
+  ].filter(Boolean).join(' · ')
+}
+
 const CONFIDENCE_LABELS: Record<string, string> = {
   explicit: 'Evidence: explicitly reported',
   code_backed: 'Evidence: code-backed',
@@ -140,16 +179,23 @@ export function CellDetails({
               <dl className="compact-list">
                 <div><dt>Canonical metric</dt><dd>{displayToken(protocol.metric_canonical)}</dd></div>
                 <div><dt>Representation</dt><dd>{protocolValueLabel('population', protocol.population)}</dd></div>
+                <div><dt>Feature space</dt><dd>{protocolValueLabel('space', protocol.space)}</dd></div>
                 <div><dt>Centering</dt><dd>{protocol.centering && protocol.centering !== 'uncentered' ? 'Yes' : 'No'}</dd></div>
                 <div><dt>Reference population</dt><dd>{protocolValueLabel('referencePopulation', protocol.reference_population || 'none')}</dd></div>
                 {protocol.reference_details ? <div><dt>Reference details</dt><dd>{protocol.reference_details}</dd></div> : null}
-                <div><dt>Feature set</dt><dd>{protocolValueLabel('featureSet', protocol.feature_set)}{protocol.feature_k ? ` · ${protocol.feature_k}` : ''}</dd></div>
-                {protocol.feature_details ? <div><dt>Feature selection</dt><dd>{protocol.feature_details}</dd></div> : null}
-                <div><dt>Target-gene policy</dt><dd>{protocolValueLabel('targetPolicy', protocol.target_gene_policy)} · {protocol.target_policy_confidence}</dd></div>
-                <div><dt>Target-policy details</dt><dd>{protocol.target_policy_details}</dd></div>
-                {protocol.target_policy_unresolved_reason ? <div><dt>Unresolved target handling</dt><dd>{protocol.target_policy_unresolved_reason}</dd></div> : null}
-                <div><dt>Feature ranking</dt><dd>{protocolValueLabel('featureRanking', protocol.feature_ranking_basis)}</dd></div>
-                <div><dt>Feature space</dt><dd>{protocolValueLabel('space', protocol.space)}</dd></div>
+                <div>
+                  <dt>Feature set</dt>
+                  <dd>
+                    <span className="detail-headline">{featureSetSummary(protocol)}</span>
+                    {protocol.feature_details ? <p className="detail-note">{protocol.feature_details}</p> : null}
+                  </dd>
+                  {featureDe ? (
+                    <dd className="detail-full-row">
+                      <StructuredDetails title="DE selection details" value={featureDe} />
+                    </dd>
+                  ) : null}
+                </div>
+                <div><dt>Target-gene policy</dt><dd>{protocolValueLabel('targetPolicy', protocol.target_gene_policy)}</dd></div>
                 <div><dt>Feature weighting</dt><dd>{protocolValueLabel('weighting', protocol.weighting)}{protocol.weight_source ? ` · ${protocolValueLabel('weightSource', protocol.weight_source)}` : ''}</dd></div>
                 <div><dt>Evaluated object</dt><dd>{protocolValueLabel('metricFamily', protocol.metric_family)}</dd></div>
                 <div><dt>Evaluation scope</dt><dd>{protocolValueLabel('crossPerturbation', protocol.cross_perturbation_group)}</dd></div>
@@ -169,7 +215,6 @@ export function CellDetails({
                   <RepresentationPipeline title="Predicted representation" value={predicted} protocol={protocol} evidenceById={evidenceById} />
                 </div>
               )}
-              {featureDe ? <StructuredDetails title="Feature-selection DE definition" value={featureDe} /> : null}
               {deDefinition ? <StructuredDetails title="Evaluated DE definition" value={deDefinition} /> : null}
               {protocol.code_review_details ? (
                 <details className="structured-details"><summary>Code review</summary><p>{protocol.code_review_details}</p></details>

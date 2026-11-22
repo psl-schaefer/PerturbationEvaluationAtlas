@@ -38,34 +38,80 @@ evidence:
     ... sample 80% of the cells in the cell type we are predicting 100 times.
   interpretation: Identifies the score as squared Pearson correlation from linear regression and the 100 repeated
     80%-cell resamples.
+- id: scvidr_r2_utils_code
+  source_type: code
+  repo_url: https://github.com/BhattacharyaLab/scVIDR
+  commit: bcb6a96c85cddc4eef052be739c122efb737fe0e
+  file_path: vidr/utils.py
+  permalink: https://github.com/BhattacharyaLab/scVIDR/blob/bcb6a96c85cddc4eef052be739c122efb737fe0e/vidr/utils.py#L252-L324
+  excerpt: "def calculate_r2_singledose(\n    adata, cell: str, model: str, condition_key: str, axis_keys: dict,\n\
+    \    diff_genes=None, random_sample_coef=None, n_iter: int = 1,\n):\n    for i in range(n_iter):\n        if\
+    \ random_sample_coef is not None:\n            treat_idx = np.random.choice(\n                np.arange(0, treat.shape[0]),\
+    \ int(random_sample_coef * treat.shape[0])\n            )\n            pred_idx = np.random.choice(\n      \
+    \          np.arange(0, pred.shape[0]), int(random_sample_coef * pred.shape[0])\n            )\n        if diff_genes\
+    \ is not None:\n            x_diff = np.average(pred_diff.X, axis=0)\n            y_diff = np.average(treat_diff.X,\
+    \ axis=0)\n            m, b, r_value_diff, p_value_diff, std_err_diff = stats.linregress(\n                x_diff,\
+    \ y_diff\n            )\n            r2_values_dict[\"R^2\"].append(r_value_diff**2)\n        x = np.average(treat_samp.X,\
+    \ axis=0)\n        y = np.average(pred_samp.X, axis=0)\n        m, b, r_value, p_value, std_err = stats.linregress(x,\
+    \ y)\n        r2_values_dict[\"R^2\"].append(r_value**2)"
+  interpretation: Verifies single-cell 80% resampling with replacement, condition mean expression via np.average(...,
+    axis=0), and squared Pearson correlation via scipy.stats.linregress(...).rvalue**2 on All HVGs and top-100 DEGs.
+- id: scvidr_fig2_deg_code
+  source_type: code
+  repo_url: https://github.com/BhattacharyaLab/scVIDR
+  commit: bcb6a96c85cddc4eef052be739c122efb737fe0e
+  file_path: notebooks/Figure2.ipynb
+  permalink: https://github.com/BhattacharyaLab/scVIDR/blob/bcb6a96c85cddc4eef052be739c122efb737fe0e/notebooks/Figure2.ipynb#L1950-L1968
+  excerpt: "    CD4T = adata[adata.obs[\"celltype\"] ==cell]\n    sc.tl.rank_genes_groups(CD4T, groupby=\"dose\"\
+    , method=\"wilcoxon\")\n    diff_genes = CD4T.uns[\"rank_genes_groups\"][\"names\"][\"30\"]\n    r2_df = calculate_r2_singledose(\n\
+    \        eval_adata, cell, model_name, \"dose\", {\"x\":\"pred\", \"y\":\"30\"},\n        diff_genes=diff_genes[:100],\
+    \ random_sample_coef = 0.8, n_iter = 500\n    )"
+  interpretation: Verifies top-100 DEG selection via Scanpy Wilcoxon rank-sum test comparing treated (dose 30) against
+    control (dose 0) within each cell type, and shows Figure2.ipynb runs 500 80%-cell resamples (vs 100 in prose).
 protocols:
 - id: squared_pearson_hvg5000
   contexts:
   - tcdd_mouse_liver_unseen_cell_type
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scvidr_r2_utils_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     details: The TCDD evaluation uses the top 5,000 highly variable genes and a separate top-100 DEG subset; scores
       compare predicted and observed mean expression.
+    evidence:
+    - scvidr_r2_utils_code
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scvidr_r2_utils_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     details: The TCDD evaluation uses the top 5,000 highly variable genes and a separate top-100 DEG subset; scores
       compare predicted and observed mean expression.
+    evidence:
+    - scvidr_r2_utils_code
   comparison_features:
     feature_set: HVG
     k: 5000
@@ -73,86 +119,112 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: R2 (HVGs)
   metric_canonical: squared_pearson
-  ranking_equivalence_family: pearson
+  ranking_equivalence_family: squared-pearson
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - scvidr_r2_utils_code
+    - scvidr_fig2_deg_code
+    details: Pinned to BhattacharyaLab/scVIDR vidr/utils.py and notebooks/Figure2.ipynb.
   evidence:
   - tcdd_design
   - r2_definition
-  confidence: explicit
+  - scvidr_r2_utils_code
+  - scvidr_fig2_deg_code
+  confidence: code_backed
 - id: squared_pearson_top100_de
   contexts:
   - tcdd_mouse_liver_unseen_cell_type
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scvidr_r2_utils_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     details: The TCDD evaluation uses the top 5,000 highly variable genes and a separate top-100 DEG subset; scores
       compare predicted and observed mean expression.
+    evidence:
+    - scvidr_r2_utils_code
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scvidr_r2_utils_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     details: The TCDD evaluation uses the top 5,000 highly variable genes and a separate top-100 DEG subset; scores
       compare predicted and observed mean expression.
+    evidence:
+    - scvidr_r2_utils_code
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: top 100 paper-defined DEGs; exact test and ranking statistic not restated in the evaluation passage
+    details: Top 100 DEGs per cell type selected via sc.tl.rank_genes_groups(groupby='dose', method='wilcoxon')
+      comparing dose 30 against control dose 0.
     k: 100
     de_definition:
-      method: unknown
-      reference_population: none
+      method: wilcoxon_rank_sum
+      reference_population: control
       multiple_testing: unknown
-      evidence_basis: unknown
+      evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
       ranking_basis: significance
       top_k: 100
       top_k_rule: fixed
-      details: top 100 paper-defined DEGs; exact test and ranking statistic not restated in the evaluation passage
+      details: Top 100 DEGs per cell type selected via sc.tl.rank_genes_groups(groupby='dose', method='wilcoxon')
+        comparing dose 30 against control dose 0.
     target_gene_policy: not_applicable
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: R2 (top 100 DEGs)
   metric_canonical: squared_pearson
-  ranking_equivalence_family: pearson
+  ranking_equivalence_family: squared-pearson
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - scvidr_r2_utils_code
+    - scvidr_fig2_deg_code
+    details: Pinned to BhattacharyaLab/scVIDR vidr/utils.py and notebooks/Figure2.ipynb.
   evidence:
   - tcdd_design
   - r2_definition
-  confidence: uncertain
+  - scvidr_r2_utils_code
+  - scvidr_fig2_deg_code
+  confidence: code_backed
 reporting_pipelines:
 - id: squared_pearson_hvg5000__reported
   label: Reported R2 (HVGs)
@@ -166,12 +238,17 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - r2_definition
-    confidence: explicit
-    details: Mean across 100 resamples, each containing 80% of cells from the predicted cell type.
+    - scvidr_r2_utils_code
+    - scvidr_fig2_deg_code
+    confidence: code_backed
+    details: Mean across repeated 80%-cell resamples with replacement (paper states 100 resamples; notebooks/Figure2.ipynb
+      executes n_iter=500).
   evidence:
   - r2_definition
   - tcdd_design
-  confidence: explicit
+  - scvidr_r2_utils_code
+  - scvidr_fig2_deg_code
+  confidence: code_backed
 - id: squared_pearson_top100_de__reported
   label: Reported R2 (top 100 DEGs)
   inputs:
@@ -184,9 +261,14 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - r2_definition
-    confidence: explicit
-    details: Mean across 100 resamples, each containing 80% of cells from the predicted cell type.
+    - scvidr_r2_utils_code
+    - scvidr_fig2_deg_code
+    confidence: code_backed
+    details: Mean across repeated 80%-cell resamples with replacement (paper states 100 resamples; notebooks/Figure2.ipynb
+      executes n_iter=500).
   evidence:
   - r2_definition
   - tcdd_design
-  confidence: uncertain
+  - scvidr_r2_utils_code
+  - scvidr_fig2_deg_code
+  confidence: code_backed

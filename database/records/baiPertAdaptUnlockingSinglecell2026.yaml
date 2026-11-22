@@ -65,6 +65,30 @@ evidence:
     DE genes, while results for other numbers of top DE genes or all genes are reported in Appendix Section D.
   interpretation: Establishes the paper's reported Pearson correlation construction within the direct perturbation-response
     evaluation panel.
+- id: code_pertadapt_compute_metrics
+  source_type: code
+  repo_url: https://github.com/BaiDing1234/PertAdapt
+  commit: 63882d609e4dc4fb81c9663356857facc1204f7b
+  file_path: AIDOCell/PertAdapter/gears/inference.py
+  permalink: https://github.com/BaiDing1234/PertAdapt/blob/63882d609e4dc4fb81c9663356857facc1204f7b/AIDOCell/PertAdapter/gears/inference.py#L63-L119
+  excerpt: "def compute_metrics(results, gene_idx=None):\n    metric2fct = {'mse': mse, 'pearson': pearsonr}\n \
+    \   for pert in np.unique(results['pert_cat']):\n        p_idx = np.where(results['pert_cat'] == pert)[0]\n\
+    \        val = fct(results['pred'][p_idx].mean(0), results['truth'][p_idx].mean(0))[0]\n        val = fct(results['pred'][p_idx].mean(0),\
+    \ results['truth'][p_idx].mean(0))\n        val = fct(results['pred_de'][p_idx].mean(0), results['truth_de'][p_idx].mean(0))[0]\n\
+    \        metrics[m] = np.mean(metrics[m])\n        metrics[m + '_de'] = np.mean(metrics[m + '_de'])"
+  interpretation: Computes uncentered pseudobulk MSE and Pearson correlation across all genes and top-20 DE genes
+    (pred_de/truth_de) for each perturbation condition and averages equally across perturbations via np.mean.
+- id: code_pertadapt_gears_test
+  source_type: code
+  repo_url: https://github.com/BaiDing1234/PertAdapt
+  commit: 63882d609e4dc4fb81c9663356857facc1204f7b
+  file_path: AIDOCell/PertAdapter/gears/gears_test.py
+  permalink: https://github.com/BaiDing1234/PertAdapt/blob/63882d609e4dc4fb81c9663356857facc1204f7b/AIDOCell/PertAdapter/gears/gears_test.py#L236-L249
+  excerpt: "with torch.no_grad():\n    test_res = evaluate(test_loader, self.model, self.config['uncertainty'],\
+    \ self.device)\ntest_metrics, test_pert_res = compute_metrics(test_res)\nmetrics = ['mse', 'pearson']\nfor m\
+    \ in metrics:\n    self.wandb.log({'test_' + m: test_metrics[m], 'test_de_'+m: test_metrics[m + '_de']})"
+  interpretation: Invokes compute_metrics on held-out test predictions and logs test_mse, test_pearson, test_de_mse,
+    and test_de_pearson.
 protocols:
 - id: mse
   contexts:
@@ -86,6 +110,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_mse
+    - code_pertadapt_compute_metrics
+    - code_pertadapt_gears_test
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   predicted_representation:
@@ -104,35 +130,41 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_mse
+    - code_pertadapt_compute_metrics
+    - code_pertadapt_gears_test
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: inference.py#L80-L108 evaluates all genes and top-20 GEARS DE genes without excluding
+      or force-including perturbed target genes.
     target_policy_evidence:
-    - metric_mse
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_pertadapt_compute_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Mean squared error
   metric_canonical: mse
-  ranking_equivalence_family: mse
+  ranking_equivalence_family: squared-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_pertadapt_compute_metrics
+    - code_pertadapt_gears_test
+    details: Pinned BaiDing1234/PertAdapt AIDOCell/PertAdapter/gears/inference.py#L63-L119 (called from gears_test.py#L236-L249)
+      computes uncentered pseudobulk MSE and Pearson correlation over all genes and top-20 DE genes and averages
+      equally across perturbations.
   evidence:
   - metric_mse
-  confidence: explicit
+  - code_pertadapt_compute_metrics
+  - code_pertadapt_gears_test
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
 - id: pearson
@@ -155,6 +187,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_pearson
+    - code_pertadapt_compute_metrics
+    - code_pertadapt_gears_test
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   predicted_representation:
@@ -173,21 +207,21 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_pearson
+    - code_pertadapt_compute_metrics
+    - code_pertadapt_gears_test
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: inference.py#L80-L108 evaluates all genes and top-20 GEARS DE genes without excluding
+      or force-including perturbed target genes.
     target_policy_evidence:
-    - metric_pearson
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_pertadapt_compute_metrics
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -196,12 +230,38 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_pertadapt_compute_metrics
+    - code_pertadapt_gears_test
+    details: Pinned BaiDing1234/PertAdapt AIDOCell/PertAdapter/gears/inference.py#L63-L119 (called from gears_test.py#L236-L249)
+      computes uncentered pseudobulk MSE and Pearson correlation over all genes and top-20 DE genes and averages
+      equally across perturbations.
   evidence:
   - metric_pearson
-  confidence: explicit
+  - code_pertadapt_compute_metrics
+  - code_pertadapt_gears_test
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
-reporting_pipelines: []
+reporting_pipelines:
+- id: perturbation_equal_mean
+  label: Per-perturbation unweighted mean
+  inputs:
+  - mse
+  - pearson
+  status: encoded
+  confidence: code_backed
+  evidence:
+  - code_pertadapt_compute_metrics
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_pertadapt_compute_metrics
+    confidence: code_backed
+    details: Equal arithmetic mean across test perturbation conditions via np.mean (inference.py#L114-L117).
+  details: Per-perturbation pseudobulk MSE and Pearson scores are averaged equally across perturbations within each
+    dataset split.

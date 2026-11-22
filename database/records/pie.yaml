@@ -103,6 +103,62 @@ evidence:
     ... values are excluded from the means.
   interpretation: Resolves the ordered perturbation and context reductions and the special cross-perturbation effect-size
     scope.
+- id: pie_row_metrics_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/pie
+  commit: e6eae9f78a05961edd6e090183e3bccb15950e8c
+  file_path: src/pie/metrics.py
+  permalink: https://github.com/ArcInstitute/pie/blob/e6eae9f78a05961edd6e090183e3bccb15950e8c/src/pie/metrics.py#L189-L221
+  excerpt: "def _row_values(\n    prob: np.ndarray,\n    lfc_pred: np.ndarray,\n    true_de: np.ndarray,\n    tested:\
+    \ np.ndarray,\n    lfc_true: np.ndarray,\n    target: int,\n) -> tuple[float, float, float, float]:\n    labels\
+    \ = true_de[tested]\n    auprc = _binary_average_precision(prob[tested], labels)\n    pred_sig = (prob >= DE_PROB_THRESHOLD)\
+    \ & tested\n    true_sig = true_de.copy()\n    if target >= 0:\n        pred_sig[target] = False\n        true_sig[target]\
+    \ = False\n    jaccard = float(np.float32(inter) / np.float32(union)) if union > 0 else 1.0\n    hits = ~np.isnan(pred_lfc)\
+    \ & (np.sign(lfc_true[true_de]) == np.sign(pred_lfc))\n    spearman = _spearman(lfc_true[true_de], lfc_pred[true_de])"
+  interpretation: Verifies binary_auprc, sig_jaccard (excluding target gene from both sets via pred_sig[target]=False;
+    true_sig[target]=False), direction_match, and spearman_lfc, proving ordinary target-gene inclusion for AUPRC,
+    direction match, and Spearman LFC and own-target exclusion for Jaccard.
+- id: pie_spearman_nsig_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/pie
+  commit: e6eae9f78a05961edd6e090183e3bccb15950e8c
+  file_path: src/pie/metrics.py
+  permalink: https://github.com/ArcInstitute/pie/blob/e6eae9f78a05961edd6e090183e3bccb15950e8c/src/pie/metrics.py#L223-L241
+  excerpt: "def _spearman_nsig(\n    prob: np.ndarray, tested: np.ndarray, true_de: np.ndarray, perts: list[str]\n\
+    ) -> float:\n    real = torch.from_numpy(true_de.sum(axis=1).astype(np.float64))\n    pred = torch.from_numpy(((prob\
+    \ >= DE_PROB_THRESHOLD) & tested).sum(axis=1).astype(np.float64))\n    keep = real_mean > 0\n    return _f32(_spearman(real_mean[keep],\
+    \ pred_mean[keep]))"
+  interpretation: Verifies context-level Spearman correlation across perturbations between observed and predicted
+    DEG counts (P(DE)>=0.5 & tested) over perturbations with real_mean > 0 without excluding target genes.
+- id: pie_discrimination_l1_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/pie
+  commit: e6eae9f78a05961edd6e090183e3bccb15950e8c
+  file_path: src/pie/metrics.py
+  permalink: https://github.com/ArcInstitute/pie/blob/e6eae9f78a05961edd6e090183e3bccb15950e8c/src/pie/metrics.py#L244-L271
+  excerpt: "def discrimination_score_l1(\n    real_bulk: np.ndarray,\n    pred_bulk: np.ndarray,\n    ctrl: np.ndarray,\n\
+    \    perts: Sequence[str],\n    genes: Sequence[str],\n) -> np.ndarray:\n    real_effects = np.asarray(real_bulk,\
+    \ dtype=np.float64) - control\n    pred_effects = np.asarray(pred_bulk, dtype=np.float64) - control\n    for\
+    \ i, pert in enumerate(perts):\n        keep = np.flatnonzero(gene_names != pert)\n        distances = cdist(\n\
+    \            real_effects[:, keep], pred_effects[i, keep].reshape(1, -1), \"cityblock\"\n        ).ravel()\n\
+    \        rank = int(np.flatnonzero(np.argsort(distances) == i)[0])\n        scores[i] = 1 - rank / n_perts"
+  interpretation: Verifies control-delta pseudobulk L1 (cityblock) predicted-query retrieval 1 - rank / n_perts
+    with explicit own-target exclusion via gene_names != pert.
+- id: pie_aggregation_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/pie
+  commit: e6eae9f78a05961edd6e090183e3bccb15950e8c
+  file_path: src/pie/metrics.py
+  permalink: https://github.com/ArcInstitute/pie/blob/e6eae9f78a05961edd6e090183e3bccb15950e8c/src/pie/metrics.py#L345-L433
+  excerpt: "    for k, key in enumerate(_ROW_KEYS):\n        for pert, row_values in by_pert.items():\n        \
+    \    kept = [\n                v[k] for v in row_values if key != \"spearman_lfc\" or not math.isnan(v[k])\n\
+    \            ]\n            mean = sum(kept) / len(kept) if kept else _NAN\n        values[key] = sum(means)\
+    \ / len(means) if means else _NAN\n    values[\"spearman_nsig\"] = _spearman_nsig(prob, tested, true_de, perts)\n\
+    \    l1 = _context_l1(inp, rows, perts, context)\n    values[_L1] = _mean_finite(list(l1.values())) if l1 else\
+    \ _NAN\n    context_mean = {\n        key: float(per_context[key].astype(float).mean(skipna=True)) if context_rows\
+    \ else _NAN\n        for key in METRIC_KEYS\n    }"
+  interpretation: Verifies row -> perturbation-pair -> context -> uniform context-mean aggregation hierarchy and
+    NaN exclusion for Spearman LFC.
 protocols:
 - id: de_auprc
   contexts:
@@ -120,19 +176,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id001
+      evidence:
       - labels_and_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - labels_and_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - labels_and_preprocessing
     details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
       the four Replogle-Nadig cell lines
   predicted_representation:
@@ -146,27 +204,29 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id002
+      evidence:
       - labels_and_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence:
+      - labels_and_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence:
+    - labels_and_preprocessing
     details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
       the four Replogle-Nadig cell lines
   comparison_features:
     feature_set: All
     k: 6642
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned ArcInstitute/pie metrics.py evaluates all tested/DE genes without removing the
+      perturbed target gene.
     target_policy_evidence:
     - within_dataset_design
     - labels_and_preprocessing
@@ -174,10 +234,9 @@ protocols:
     - metric_overview
     - metric_definitions
     - aggregation
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - pie_row_metrics_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -186,9 +245,11 @@ protocols:
   ranking_equivalence_family: average-precision
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - pie_row_metrics_code
+    - pie_aggregation_code
+    details: Pinned to ArcInstitute/pie src/pie/metrics.py.
   evidence:
   - within_dataset_design
   - labels_and_preprocessing
@@ -196,7 +257,9 @@ protocols:
   - metric_overview
   - metric_definitions
   - aggregation
-  confidence: explicit
+  - pie_row_metrics_code
+  - pie_aggregation_code
+  confidence: code_backed
   details: Sklearn-style average precision of genes ranked by predicted DE probability, with observed BH-FDR<0.05
     calls as positives. All-positive or all-negative conditions score zero. The predicted 0.5 DE threshold is not
     used by this ranking metric.
@@ -229,18 +292,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - labels_and_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - labels_and_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - labels_and_preprocessing
     details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
       the four Replogle-Nadig cell lines
   predicted_representation:
@@ -254,35 +320,38 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id003
+      evidence:
       - labels_and_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id003
+      evidence:
+      - labels_and_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
+    evidence:
+    - labels_and_preprocessing
     details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
       the four Replogle-Nadig cell lines
   comparison_features:
     feature_set: All
     k: 6642
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation target gene is removed from the expression-space comparison
-      before distance, set, or rank scoring.
+    target_policy_details: Pinned ArcInstitute/pie metrics.py explicitly removes the perturbed target gene from
+      this metric.
     target_policy_evidence:
     - within_dataset_design
     - labels_and_preprocessing
     - gene_universe
     - metric_definitions
     - aggregation
-    target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    - pie_row_metrics_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -291,16 +360,20 @@ protocols:
   ranking_equivalence_family: jaccard
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - pie_row_metrics_code
+    - pie_aggregation_code
+    details: Pinned to ArcInstitute/pie src/pie/metrics.py.
   evidence:
   - within_dataset_design
   - labels_and_preprocessing
   - gene_universe
   - metric_definitions
   - aggregation
-  confidence: explicit
+  - pie_row_metrics_code
+  - pie_aggregation_code
+  confidence: code_backed
   details: Jaccard between observed BH-FDR<0.05 DEGs and genes with predicted DE probability >=0.5, excluding the
     genetic target gene from both sets; an empty union scores one.
   de_definition:
@@ -331,18 +404,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - labels_and_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - labels_and_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - labels_and_preprocessing
     details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
       the four Replogle-Nadig cell lines
   predicted_representation:
@@ -356,19 +432,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id004
+      evidence:
       - labels_and_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id004
+      evidence:
+      - labels_and_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
+    evidence:
+    - labels_and_preprocessing
     details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
       the four Replogle-Nadig cell lines
   comparison_features:
@@ -389,18 +467,17 @@ protocols:
       applies_to: observed
       ranking_basis: significance
       details: observed two-sided Wilcoxon against controls with mean CPM >5 and BH-FDR <0.05; no LFC threshold
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned ArcInstitute/pie metrics.py evaluates all tested/DE genes without removing the
+      perturbed target gene.
     target_policy_evidence:
     - within_dataset_design
     - labels_and_preprocessing
     - metric_definitions
     - aggregation
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - pie_row_metrics_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -409,15 +486,19 @@ protocols:
   ranking_equivalence_family: direction-agreement
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - pie_row_metrics_code
+    - pie_aggregation_code
+    details: Pinned to ArcInstitute/pie src/pie/metrics.py.
   evidence:
   - within_dataset_design
   - labels_and_preprocessing
   - metric_definitions
   - aggregation
-  confidence: explicit
+  - pie_row_metrics_code
+  - pie_aggregation_code
+  confidence: code_backed
   details: Fraction of observed DEGs whose predicted signed LFC has the observed sign, independent of whether PIE
     calls the gene DE; a condition with no observed DEGs scores zero.
   de_definition:
@@ -448,18 +529,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - labels_and_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - labels_and_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - labels_and_preprocessing
     details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
       the four Replogle-Nadig cell lines
   predicted_representation:
@@ -473,19 +557,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id005
+      evidence:
       - labels_and_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id005
+      evidence:
+      - labels_and_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
+    evidence:
+    - labels_and_preprocessing
     details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
       the four Replogle-Nadig cell lines
   comparison_features:
@@ -506,18 +592,17 @@ protocols:
       applies_to: observed
       ranking_basis: significance
       details: observed two-sided Wilcoxon against controls with mean CPM >5 and BH-FDR <0.05; no LFC threshold
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned ArcInstitute/pie metrics.py evaluates all tested/DE genes without removing the
+      perturbed target gene.
     target_policy_evidence:
     - within_dataset_design
     - labels_and_preprocessing
     - metric_definitions
     - aggregation
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - pie_row_metrics_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -526,15 +611,19 @@ protocols:
   ranking_equivalence_family: spearman
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - pie_row_metrics_code
+    - pie_aggregation_code
+    details: Pinned to ArcInstitute/pie src/pie/metrics.py.
   evidence:
   - within_dataset_design
   - labels_and_preprocessing
   - metric_definitions
   - aggregation
-  confidence: explicit
+  - pie_row_metrics_code
+  - pie_aggregation_code
+  confidence: code_backed
   details: Spearman correlation across observed DEGs between predicted and observed log2 fold changes. Undefined
     values are omitted rather than assigned the cell-eval2 sentinel of -1.
   de_definition:
@@ -565,18 +654,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - labels_and_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - labels_and_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - labels_and_preprocessing
     details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
       the four Replogle-Nadig cell lines
   predicted_representation:
@@ -590,19 +682,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id006
+      evidence:
       - labels_and_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id006
+      evidence:
+      - labels_and_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id006
+    evidence:
+    - labels_and_preprocessing
     details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
       the four Replogle-Nadig cell lines
   comparison_features:
@@ -623,18 +717,17 @@ protocols:
       applies_to: observed
       ranking_basis: significance
       details: observed BH-FDR<0.05 versus predicted DE probability >=0.5
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned ArcInstitute/pie metrics.py evaluates all tested/DE genes without removing the
+      perturbed target gene.
     target_policy_evidence:
     - within_dataset_design
     - labels_and_preprocessing
     - metric_definitions
     - aggregation
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - pie_spearman_nsig_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -643,15 +736,19 @@ protocols:
   ranking_equivalence_family: spearman
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - pie_spearman_nsig_code
+    - pie_aggregation_code
+    details: Pinned to ArcInstitute/pie src/pie/metrics.py.
   evidence:
   - within_dataset_design
   - labels_and_preprocessing
   - metric_definitions
   - aggregation
-  confidence: explicit
+  - pie_spearman_nsig_code
+  - pie_aggregation_code
+  confidence: code_backed
   cross_perturbation_group: effect_size
   cross_perturbation_method: cross_perturbation_effect_size_agreement
   details: Within each context, Spearman correlation across perturbations between observed and predicted DEG counts,
@@ -686,11 +783,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - labels_and_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - labels_and_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -702,7 +801,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - labels_and_preprocessing
     details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
       the four Replogle-Nadig cell lines
   predicted_representation:
@@ -716,12 +816,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id007
+      evidence:
       - labels_and_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id007
+      evidence:
+      - labels_and_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -733,23 +834,25 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id007
+    evidence:
+    - labels_and_preprocessing
     details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
       the four Replogle-Nadig cell lines
   comparison_features:
     feature_set: All
     k: 6642
     target_gene_policy: exclude_own_target
-    target_policy_details: The current perturbation target gene is removed from the expression-space comparison
-      before distance, set, or rank scoring.
+    target_policy_details: Pinned ArcInstitute/pie metrics.py explicitly removes the perturbed target gene from
+      this metric.
     target_policy_evidence:
     - within_dataset_design
     - labels_and_preprocessing
     - gene_universe
     - metric_definitions
     - aggregation
-    target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    - pie_discrimination_l1_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -758,16 +861,20 @@ protocols:
   ranking_equivalence_family: transposed-retrieval-rank-MAE
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - pie_discrimination_l1_code
+    - pie_aggregation_code
+    details: Pinned to ArcInstitute/pie src/pie/metrics.py.
   evidence:
   - within_dataset_design
   - labels_and_preprocessing
   - gene_universe
   - metric_definitions
   - aggregation
-  confidence: explicit
+  - pie_discrimination_l1_code
+  - pie_aggregation_code
+  confidence: code_backed
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank
   details: For each predicted control-delta profile, count the other observed perturbation profiles that are closer
@@ -786,14 +893,16 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - aggregation
-    confidence: explicit
+    - pie_aggregation_code
+    confidence: code_backed
   - operation: aggregation
     unit: context
     function: mean
     weight_source: uniform
     evidence:
     - aggregation
-    confidence: explicit
+    - pie_aggregation_code
+    confidence: code_backed
   - operation: aggregation
     unit: fold
     function: mean
@@ -809,7 +918,8 @@ reporting_pipelines:
   - metric_definitions
   - metric_overview
   - within_dataset_design
-  confidence: explicit
+  - pie_aggregation_code
+  confidence: code_backed
 - id: de_jaccard__reported
   label: Reported Jaccard score
   inputs:
@@ -822,14 +932,16 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - aggregation
-    confidence: explicit
+    - pie_aggregation_code
+    confidence: code_backed
   - operation: aggregation
     unit: context
     function: mean
     weight_source: uniform
     evidence:
     - aggregation
-    confidence: explicit
+    - pie_aggregation_code
+    confidence: code_backed
   - operation: aggregation
     unit: fold
     function: mean
@@ -845,7 +957,8 @@ reporting_pipelines:
   - metric_definitions
   - metric_overview
   - within_dataset_design
-  confidence: explicit
+  - pie_aggregation_code
+  confidence: code_backed
 - id: de_direction_match__reported
   label: Reported DE direction match
   inputs:
@@ -858,14 +971,16 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - aggregation
-    confidence: explicit
+    - pie_aggregation_code
+    confidence: code_backed
   - operation: aggregation
     unit: context
     function: mean
     weight_source: uniform
     evidence:
     - aggregation
-    confidence: explicit
+    - pie_aggregation_code
+    confidence: code_backed
   - operation: aggregation
     unit: fold
     function: mean
@@ -880,7 +995,8 @@ reporting_pipelines:
   - metric_definitions
   - metric_overview
   - within_dataset_design
-  confidence: explicit
+  - pie_aggregation_code
+  confidence: code_backed
 - id: spearman_lfc__reported
   label: Reported Spearman LFC
   inputs:
@@ -893,14 +1009,16 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - aggregation
-    confidence: explicit
+    - pie_aggregation_code
+    confidence: code_backed
   - operation: aggregation
     unit: context
     function: mean
     weight_source: uniform
     evidence:
     - aggregation
-    confidence: explicit
+    - pie_aggregation_code
+    confidence: code_backed
   - operation: aggregation
     unit: fold
     function: mean
@@ -915,7 +1033,8 @@ reporting_pipelines:
   - metric_definitions
   - metric_overview
   - within_dataset_design
-  confidence: explicit
+  - pie_aggregation_code
+  confidence: code_backed
 - id: spearman_effect_size__reported
   label: Reported Spearman effect size
   inputs:
@@ -928,7 +1047,8 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - aggregation
-    confidence: explicit
+    - pie_aggregation_code
+    confidence: code_backed
     details: The atomic correlation is already computed once across all eligible perturbations of each context;
       this step averages context-level correlations within a fold.
   - operation: aggregation
@@ -945,7 +1065,8 @@ reporting_pipelines:
   - metric_definitions
   - metric_overview
   - within_dataset_design
-  confidence: explicit
+  - pie_aggregation_code
+  confidence: code_backed
 - id: discrimination_l1__reported
   label: Reported Discrimination Score L1
   inputs:
@@ -958,14 +1079,16 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - aggregation
-    confidence: explicit
+    - pie_aggregation_code
+    confidence: code_backed
   - operation: aggregation
     unit: context
     function: mean
     weight_source: uniform
     evidence:
     - aggregation
-    confidence: explicit
+    - pie_aggregation_code
+    confidence: code_backed
   - operation: aggregation
     unit: fold
     function: mean
@@ -981,4 +1104,5 @@ reporting_pipelines:
   - metric_definitions
   - metric_overview
   - within_dataset_design
-  confidence: explicit
+  - pie_aggregation_code
+  confidence: code_backed

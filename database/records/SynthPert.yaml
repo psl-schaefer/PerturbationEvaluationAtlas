@@ -81,6 +81,64 @@ evidence:
     as negatives ... split perturbations 75:25
   interpretation: Directly supports the inherited PerturbQA normalization, control-based DE labels, top-20 adjusted-p-value
     ranking, sampled-negative construction, and perturbation-disjoint split used by SynthPert.
+- id: synthpert_auroc_mapping_code
+  source_type: code
+  repo_url: https://github.com/qpdcdp/SynthPert
+  commit: 56ca13b5d509dc6f1ce0dcbdad8bf1e753c63b3e
+  file_path: src/test/test_hf_model_AUROC.py
+  permalink: https://github.com/qpdcdp/SynthPert/blob/56ca13b5d509dc6f1ce0dcbdad8bf1e753c63b3e/src/test/test_hf_model_AUROC.py#L75-L108
+  excerpt: "    if args.AUROC_stage == \"dir\":\n        def map_solution_to_binary_label(solution_str):\n     \
+    \       if solution_str == \"upregulated\":\n                return 1\n            elif solution_str == \"downregulated\"\
+    :\n                return 0\n        def map_prediction_to_score(extracted_answer_str):\n            if extracted_answer_str\
+    \ == \"upregulated\":\n                return 1.0\n            elif extracted_answer_str == \"downregulated\"\
+    :\n                return 0.0\n            else:\n                return 0.5\n    else:\n        def map_solution_to_binary_label(solution_str):\n\
+    \            if solution_str in [\"upregulated\", \"downregulated\"]:\n                return 1\n          \
+    \  elif solution_str == \"not differentially expressed\":\n                return 0"
+  interpretation: Verifies binary label and discrete prediction score mapping ({0.0, 0.5, 1.0}) for both the direction-of-change
+    (AUROC_stage=='dir') and DE-vs-not-DE AUROC tasks.
+- id: synthpert_cls_report_code
+  source_type: code
+  repo_url: https://github.com/qpdcdp/SynthPert
+  commit: 56ca13b5d509dc6f1ce0dcbdad8bf1e753c63b3e
+  file_path: src/test/test_hf_model_AUROC.py
+  permalink: https://github.com/qpdcdp/SynthPert/blob/56ca13b5d509dc6f1ce0dcbdad8bf1e753c63b3e/src/test/test_hf_model_AUROC.py#L472-L546
+  excerpt: "                defined_classes = [\"upregulated\", \"downregulated\", \"not differentially expressed\"\
+    ]\n                report_labels = defined_classes + [\"none_extracted\"]\n                for item in all_results:\n\
+    \                    true_label = item.get('correct_solution')\n                    extracted_ans = item.get('extracted_answer')\n\
+    \                    y_true.append(true_label)\n                    class_report_str = classification_report(\n\
+    \                        y_true,\n                        y_pred_for_report,\n                        labels=report_labels,\n\
+    \                        target_names=report_labels,\n                        zero_division=0,\n           \
+    \             digits=2\n                    )"
+  interpretation: Verifies three-class overall accuracy and per-class precision, recall, and F1 via sklearn classification_report
+    over all pooled test tuples without removing target genes.
+- id: synthpert_auroc_eval_code
+  source_type: code
+  repo_url: https://github.com/qpdcdp/SynthPert
+  commit: 56ca13b5d509dc6f1ce0dcbdad8bf1e753c63b3e
+  file_path: src/test/test_hf_model_AUROC.py
+  permalink: https://github.com/qpdcdp/SynthPert/blob/56ca13b5d509dc6f1ce0dcbdad8bf1e753c63b3e/src/test/test_hf_model_AUROC.py#L604-L820
+  excerpt: "    num_auroc_subsets = 3\n    auroc_subset_percentage = 0.20\n        for i_subset in range(num_auroc_subsets):\n\
+    \            current_subset_indices = random.sample(range(total_samples_full), sample_size)\n              \
+    \  y_true_subset = np.array([item['true_label_binary'] for item in flat_subset_results])\n                y_scores_subset\
+    \ = np.array([item['predicted_score'] for item in flat_subset_results])\n                        current_run_auroc_overall\
+    \ = roc_auc_score(y_true_subset, y_scores_subset)\n                        auroc_all_runs_overall.append(current_run_auroc_overall)\n\
+    \                for ct in unique_cell_types:\n                            auroc_ct = roc_auc_score(y_true_ct,\
+    \ y_scores_ct)\n                            current_run_auroc_per_cell_type[ct] = auroc_ct\n            mean_overall_auroc\
+    \ = np.mean(valid_overall_aurocs)\n                    mean_ct_auroc = np.mean(ct_aurocs_across_runs)"
+  interpretation: Proves that SynthPert computes pooled binary roc_auc_score over 3 random 20% subsets of test tuples
+    (overall and per cell type, averaged across subsets) rather than per-gene macro-AUROC across perturbations as
+    described in the paper prose, and evaluates all test tuples without target-gene exclusion.
+- id: synthpert_get_cls_report_code
+  source_type: code
+  repo_url: https://github.com/qpdcdp/SynthPert
+  commit: 56ca13b5d509dc6f1ce0dcbdad8bf1e753c63b3e
+  file_path: get_cls_report.py
+  permalink: https://github.com/qpdcdp/SynthPert/blob/56ca13b5d509dc6f1ce0dcbdad8bf1e753c63b3e/get_cls_report.py#L75-L105
+  excerpt: "def generate_full_report(y_true: list, y_pred: list):\n    labels = sorted(list(set(y_true + y_pred)))\n\
+    \    accuracy = accuracy_score(y_true, y_pred)\n    report = classification_report(y_true, y_pred, labels=labels,\
+    \ zero_division=0)"
+  interpretation: Corroborates pooled three-class accuracy_score and sklearn classification_report over all test
+    tuples.
 protocols:
 - id: de_binary_macro_auroc
   contexts:
@@ -96,19 +154,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id001
+      evidence:
       - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   predicted_representation:
@@ -122,19 +182,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id002
+      evidence:
       - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   comparison_features:
@@ -154,37 +216,41 @@ protocols:
       top_k: 120
       top_k_rule: fixed
       details: inherited PerturbQA top-20 significant DE positives plus sampled non-DE negatives per perturbation
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene
+      tuples without removing target genes.
     target_policy_evidence:
     - benchmark_design
     - binary_results
     - perturbqa_label_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - synthpert_auroc_eval_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: Differential expression AUROC
-  metric_canonical: macro_auroc
-  ranking_equivalence_family: macro-auroc
+  metric_canonical: auroc
+  ranking_equivalence_family: auroc
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - synthpert_auroc_mapping_code
+    - synthpert_auroc_eval_code
+    details: Pinned to qpdcdp/SynthPert evaluation scripts.
   evidence:
   - benchmark_design
   - binary_results
   - perturbqa_label_construction
-  confidence: explicit
+  - synthpert_auroc_mapping_code
+  - synthpert_auroc_eval_code
+  confidence: code_backed
   reference_details: PerturbQA non-targeting controls used to construct observed labels
   cross_perturbation_group: pooled_response
-  details: Predicts DE versus not-DE for perturbation-gene pairs; the cross-perturbation axis is preserved in the
-    long-table construction.
+  details: 'Code-vs-prose correction: although the paper text repeats PerturbQA''s per-gene macro-AUROC prose, qpdcdp/SynthPert
+    src/test/test_hf_model_AUROC.py maps discrete text answers to {0.0, 0.5, 1.0} and computes pooled binary sklearn.metrics.roc_auc_score
+    across 3 random 20% test-tuple subsets (overall and per cell line), averaging across subsets.'
   de_definition:
     method: unknown
     reference_population: control
@@ -213,18 +279,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   predicted_representation:
@@ -238,19 +307,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id003
+      evidence:
       - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id003
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   comparison_features:
@@ -270,37 +341,41 @@ protocols:
       top_k: 20
       top_k_rule: fixed
       details: inherited PerturbQA observed significant-DE perturbation-gene pairs only
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene
+      tuples without removing target genes.
     target_policy_evidence:
     - benchmark_design
     - binary_results
     - perturbqa_label_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - synthpert_auroc_eval_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: Direction of change AUROC
-  metric_canonical: macro_auroc
-  ranking_equivalence_family: macro-auroc
+  metric_canonical: auroc
+  ranking_equivalence_family: auroc
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - synthpert_auroc_mapping_code
+    - synthpert_auroc_eval_code
+    details: Pinned to qpdcdp/SynthPert evaluation scripts.
   evidence:
   - benchmark_design
   - binary_results
   - perturbqa_label_construction
-  confidence: explicit
+  - synthpert_auroc_mapping_code
+  - synthpert_auroc_eval_code
+  confidence: code_backed
   reference_details: PerturbQA non-targeting controls used to construct observed labels
   cross_perturbation_group: pooled_response
-  details: Predicts up- versus down-regulation only among observed significant-DE perturbation-gene pairs, with
-    per-gene AUROC across perturbations and a macro mean.
+  details: 'Code-vs-prose correction: although the paper text repeats PerturbQA''s per-gene macro-AUROC prose, qpdcdp/SynthPert
+    src/test/test_hf_model_AUROC.py maps discrete text answers to {0.0, 0.5, 1.0} and computes pooled binary sklearn.metrics.roc_auc_score
+    across 3 random 20% test-tuple subsets (overall and per cell line), averaging across subsets.'
   de_definition:
     method: unknown
     reference_population: control
@@ -330,18 +405,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   predicted_representation:
@@ -355,19 +433,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id004
+      evidence:
       - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id004
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   comparison_features:
@@ -387,33 +467,36 @@ protocols:
       top_k: 120
       top_k_rule: fixed
       details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene
+      tuples without removing target genes.
     target_policy_evidence:
     - benchmark_design
     - three_class_results
     - perturbqa_label_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - synthpert_get_cls_report_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: overall three-class accuracy
   metric_canonical: accuracy
-  ranking_equivalence_family: three-class-accuracy
+  ranking_equivalence_family: accuracy
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Pinned to qpdcdp/SynthPert evaluation scripts.
   evidence:
   - benchmark_design
   - three_class_results
   - perturbqa_label_construction
-  confidence: explicit
+  - synthpert_cls_report_code
+  - synthpert_get_cls_report_code
+  confidence: code_backed
   reference_details: PerturbQA non-targeting controls used to construct observed labels
   cross_perturbation_group: pooled_response
   details: Accuracy over the pooled held-out perturbation-gene tuples for the labels not-DE, up-regulated, and down-regulated.
@@ -445,18 +528,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   predicted_representation:
@@ -470,19 +556,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id005
+      evidence:
       - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id005
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   comparison_features:
@@ -502,17 +590,16 @@ protocols:
       top_k: 120
       top_k_rule: fixed
       details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene
+      tuples without removing target genes.
     target_policy_evidence:
     - benchmark_design
     - three_class_results
     - perturbqa_label_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - synthpert_get_cls_report_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -521,14 +608,18 @@ protocols:
   ranking_equivalence_family: three-class-not-de-precision
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Pinned to qpdcdp/SynthPert evaluation scripts.
   evidence:
   - benchmark_design
   - three_class_results
   - perturbqa_label_construction
-  confidence: explicit
+  - synthpert_cls_report_code
+  - synthpert_get_cls_report_code
+  confidence: code_backed
   reference_details: PerturbQA non-targeting controls used to construct observed labels
   cross_perturbation_group: pooled_response
   details: One-versus-rest precision for the not-differentially-expressed class.
@@ -560,18 +651,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   predicted_representation:
@@ -585,19 +679,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id006
+      evidence:
       - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id006
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id006
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   comparison_features:
@@ -617,17 +713,16 @@ protocols:
       top_k: 120
       top_k_rule: fixed
       details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene
+      tuples without removing target genes.
     target_policy_evidence:
     - benchmark_design
     - three_class_results
     - perturbqa_label_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - synthpert_get_cls_report_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -636,14 +731,18 @@ protocols:
   ranking_equivalence_family: three-class-not-de-recall
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Pinned to qpdcdp/SynthPert evaluation scripts.
   evidence:
   - benchmark_design
   - three_class_results
   - perturbqa_label_construction
-  confidence: explicit
+  - synthpert_cls_report_code
+  - synthpert_get_cls_report_code
+  confidence: code_backed
   reference_details: PerturbQA non-targeting controls used to construct observed labels
   cross_perturbation_group: pooled_response
   details: One-versus-rest recall for the not-differentially-expressed class.
@@ -675,18 +774,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   predicted_representation:
@@ -700,19 +802,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id007
+      evidence:
       - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id007
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id007
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   comparison_features:
@@ -732,17 +836,16 @@ protocols:
       top_k: 120
       top_k_rule: fixed
       details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene
+      tuples without removing target genes.
     target_policy_evidence:
     - benchmark_design
     - three_class_results
     - perturbqa_label_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - synthpert_get_cls_report_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -751,14 +854,18 @@ protocols:
   ranking_equivalence_family: three-class-not-de-f1
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Pinned to qpdcdp/SynthPert evaluation scripts.
   evidence:
   - benchmark_design
   - three_class_results
   - perturbqa_label_construction
-  confidence: explicit
+  - synthpert_cls_report_code
+  - synthpert_get_cls_report_code
+  confidence: code_backed
   reference_details: PerturbQA non-targeting controls used to construct observed labels
   cross_perturbation_group: pooled_response
   details: One-versus-rest F1 for the not-differentially-expressed class.
@@ -790,18 +897,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   predicted_representation:
@@ -815,19 +925,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id008
+      evidence:
       - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id008
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id008
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   comparison_features:
@@ -847,17 +959,16 @@ protocols:
       top_k: 120
       top_k_rule: fixed
       details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene
+      tuples without removing target genes.
     target_policy_evidence:
     - benchmark_design
     - three_class_results
     - perturbqa_label_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - synthpert_get_cls_report_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -866,14 +977,18 @@ protocols:
   ranking_equivalence_family: three-class-up-precision
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Pinned to qpdcdp/SynthPert evaluation scripts.
   evidence:
   - benchmark_design
   - three_class_results
   - perturbqa_label_construction
-  confidence: explicit
+  - synthpert_cls_report_code
+  - synthpert_get_cls_report_code
+  confidence: code_backed
   reference_details: PerturbQA non-targeting controls used to construct observed labels
   cross_perturbation_group: pooled_response
   details: One-versus-rest precision for the up-regulated class.
@@ -905,18 +1020,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   predicted_representation:
@@ -930,19 +1048,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id009
+      evidence:
       - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id009
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id009
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   comparison_features:
@@ -962,17 +1082,16 @@ protocols:
       top_k: 120
       top_k_rule: fixed
       details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene
+      tuples without removing target genes.
     target_policy_evidence:
     - benchmark_design
     - three_class_results
     - perturbqa_label_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - synthpert_get_cls_report_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -981,14 +1100,18 @@ protocols:
   ranking_equivalence_family: three-class-up-recall
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Pinned to qpdcdp/SynthPert evaluation scripts.
   evidence:
   - benchmark_design
   - three_class_results
   - perturbqa_label_construction
-  confidence: explicit
+  - synthpert_cls_report_code
+  - synthpert_get_cls_report_code
+  confidence: code_backed
   reference_details: PerturbQA non-targeting controls used to construct observed labels
   cross_perturbation_group: pooled_response
   details: One-versus-rest recall for the up-regulated class.
@@ -1020,18 +1143,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   predicted_representation:
@@ -1045,19 +1171,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id010
+      evidence:
       - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id010
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id010
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   comparison_features:
@@ -1077,17 +1205,16 @@ protocols:
       top_k: 120
       top_k_rule: fixed
       details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene
+      tuples without removing target genes.
     target_policy_evidence:
     - benchmark_design
     - three_class_results
     - perturbqa_label_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - synthpert_get_cls_report_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1096,14 +1223,18 @@ protocols:
   ranking_equivalence_family: three-class-up-f1
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Pinned to qpdcdp/SynthPert evaluation scripts.
   evidence:
   - benchmark_design
   - three_class_results
   - perturbqa_label_construction
-  confidence: explicit
+  - synthpert_cls_report_code
+  - synthpert_get_cls_report_code
+  confidence: code_backed
   reference_details: PerturbQA non-targeting controls used to construct observed labels
   cross_perturbation_group: pooled_response
   details: One-versus-rest F1 for the up-regulated class.
@@ -1135,18 +1266,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   predicted_representation:
@@ -1160,19 +1294,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id011
+      evidence:
       - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id011
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id011
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   comparison_features:
@@ -1192,17 +1328,16 @@ protocols:
       top_k: 120
       top_k_rule: fixed
       details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene
+      tuples without removing target genes.
     target_policy_evidence:
     - benchmark_design
     - three_class_results
     - perturbqa_label_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - synthpert_get_cls_report_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1211,14 +1346,18 @@ protocols:
   ranking_equivalence_family: three-class-down-precision
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Pinned to qpdcdp/SynthPert evaluation scripts.
   evidence:
   - benchmark_design
   - three_class_results
   - perturbqa_label_construction
-  confidence: explicit
+  - synthpert_cls_report_code
+  - synthpert_get_cls_report_code
+  confidence: code_backed
   reference_details: PerturbQA non-targeting controls used to construct observed labels
   cross_perturbation_group: pooled_response
   details: One-versus-rest precision for the down-regulated class.
@@ -1250,18 +1389,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   predicted_representation:
@@ -1275,19 +1417,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id012
+      evidence:
       - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id012
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id012
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   comparison_features:
@@ -1307,17 +1451,16 @@ protocols:
       top_k: 120
       top_k_rule: fixed
       details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene
+      tuples without removing target genes.
     target_policy_evidence:
     - benchmark_design
     - three_class_results
     - perturbqa_label_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - synthpert_get_cls_report_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1326,14 +1469,18 @@ protocols:
   ranking_equivalence_family: three-class-down-recall
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Pinned to qpdcdp/SynthPert evaluation scripts.
   evidence:
   - benchmark_design
   - three_class_results
   - perturbqa_label_construction
-  confidence: explicit
+  - synthpert_cls_report_code
+  - synthpert_get_cls_report_code
+  confidence: code_backed
   reference_details: PerturbQA non-targeting controls used to construct observed labels
   cross_perturbation_group: pooled_response
   details: One-versus-rest recall for the down-regulated class.
@@ -1365,18 +1512,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   predicted_representation:
@@ -1390,19 +1540,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id013
+      evidence:
       - benchmark_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id013
+      evidence:
+      - benchmark_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id013
+    evidence:
+    - benchmark_design
     details: inherits PerturbQA labels from log1p-CP10K expression and observed-control differential expression;
       the model predicts discrete DE/direction classes rather than expression magnitudes
   comparison_features:
@@ -1422,17 +1574,16 @@ protocols:
       top_k: 120
       top_k_rule: fixed
       details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene
+      tuples without removing target genes.
     target_policy_evidence:
     - benchmark_design
     - three_class_results
     - perturbqa_label_construction
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - synthpert_get_cls_report_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1441,14 +1592,18 @@ protocols:
   ranking_equivalence_family: three-class-down-f1
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Pinned to qpdcdp/SynthPert evaluation scripts.
   evidence:
   - benchmark_design
   - three_class_results
   - perturbqa_label_construction
-  confidence: explicit
+  - synthpert_cls_report_code
+  - synthpert_get_cls_report_code
+  confidence: code_backed
   reference_details: PerturbQA non-targeting controls used to construct observed labels
   cross_perturbation_group: pooled_response
   details: One-versus-rest F1 for the down-regulated class.
@@ -1473,18 +1628,19 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
-    unit: other
+    unit: resample
     function: mean
     weight_source: uniform
     evidence:
-    - binary_results
-    confidence: explicit
-    details: Compute binary AUROC across held-out perturbations for each downstream gene and report the equal macro
-      mean over genes, following PerturbQA.
+    - synthpert_auroc_eval_code
+    confidence: code_backed
+    details: Mean of pooled binary roc_auc_score across 3 random 20% test subsets (overall and per cell line) in
+      src/test/test_hf_model_AUROC.py.
   evidence:
   - benchmark_design
   - binary_results
-  confidence: explicit
+  - synthpert_auroc_eval_code
+  confidence: code_backed
 - id: direction_binary_macro_auroc__reported
   label: Reported Direction of change AUROC
   inputs:
@@ -1492,15 +1648,16 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
-    unit: other
+    unit: resample
     function: mean
     weight_source: uniform
     evidence:
-    - binary_results
-    confidence: explicit
-    details: Compute binary AUROC across held-out perturbations for each downstream gene and report the equal macro
-      mean over genes, following PerturbQA.
+    - synthpert_auroc_eval_code
+    confidence: code_backed
+    details: Mean of pooled binary roc_auc_score across 3 random 20% test subsets (overall and per cell line) in
+      src/test/test_hf_model_AUROC.py.
   evidence:
   - benchmark_design
   - binary_results
-  confidence: explicit
+  - synthpert_auroc_eval_code
+  confidence: code_backed

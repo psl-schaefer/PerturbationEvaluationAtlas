@@ -102,6 +102,90 @@ evidence:
     genes with the highest variance in the true residuals.
   interpretation: Defines centroid L2, paired-row cell errors, transposed Manhattan retrieval, significant-DE LFC
     Spearman, gene-correlation-matrix discrepancy, and cell-wise perturbation-centered Pearson variants.
+- id: scdfm_run_eval_code
+  source_type: code
+  repo_url: https://github.com/AI4Science-WestlakeU/scDFM
+  commit: 8de47e7d3d443939f93f768f7902c66e0e82eda2
+  file_path: src/script/run.py
+  permalink: https://github.com/AI4Science-WestlakeU/scDFM/blob/8de47e7d3d443939f93f768f7902c66e0e82eda2/src/script/run.py#L184-L205
+  excerpt: "    pred = ad.AnnData(X=all_pred_expressions, obs=obs_pred)\n    real = ad.AnnData(X=all_target_expressions,\
+    \ obs=obs_real)\n        evaluator = MetricsEvaluator(\n            adata_pred=pred,\n            adata_real=real,\n\
+    \            control_pert=\"control\",\n            pert_col=\"perturbation\",\n            num_threads=32,\n\
+    \        )\n        (results, agg_results) = evaluator.compute()\n        eval_score = pick_eval_score(agg_results,\
+    \ scheme)"
+  interpretation: Proves scDFM evaluates generated and ground-truth cell matrices via cell_eval.MetricsEvaluator
+    (producing results.csv and agg_results.csv), rather than row-paired cell-level MSE/MAE or correlation-matrix
+    L1.
+- id: scdfm_env_celleval_code
+  source_type: code
+  repo_url: https://github.com/AI4Science-WestlakeU/scDFM
+  commit: 8de47e7d3d443939f93f768f7902c66e0e82eda2
+  file_path: environment.yml
+  permalink: https://github.com/AI4Science-WestlakeU/scDFM/blob/8de47e7d3d443939f93f768f7902c66e0e82eda2/environment.yml#L90-L92
+  excerpt: "    - cached-property==2.0.1\n    - cell-eval==0.5.42\n    - cell-gears==0.1.2"
+  interpretation: Pins scDFM's exact installed cell-eval release to v0.5.42.
+- id: scdfm_pick_score_code
+  source_type: code
+  repo_url: https://github.com/AI4Science-WestlakeU/scDFM
+  commit: 8de47e7d3d443939f93f768f7902c66e0e82eda2
+  file_path: src/utils/utils.py
+  permalink: https://github.com/AI4Science-WestlakeU/scDFM/blob/8de47e7d3d443939f93f768f7902c66e0e82eda2/src/utils/utils.py#L19-L44
+  excerpt: "def pick_eval_score(agg_results, scheme):\n    df = agg_results.to_pandas()\n    if scheme in [\"pearson_delta\"\
+    , \"mse\", \"mae\", \"mse_delta\"]:\n        return float(df[scheme].iloc[0])\n    if scheme == \"de\":\n  \
+    \      keys = [\"de_spearman_sig\", \"de_direction_match\", \"de_sig_genes_recall\"]\n        return float(df[keys].iloc[0].mean())"
+  interpretation: Confirms scDFM reads cell-eval's pearson_delta, mse, mae, and de_spearman_sig columns.
+- id: cell_eval_v0542_expression_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 2512c4955594f6b7510333956317d51dad580a51
+  file_path: src/cell_eval/metrics/_anndata.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/2512c4955594f6b7510333956317d51dad580a51/src/cell_eval/metrics/_anndata.py#L24-L52
+  excerpt: "def pearson_delta(data: PerturbationAnndataPair, embed_key: str | None = None) -> dict[str, float]:\n\
+    \    return _generic_evaluation(data, pearsonr, use_delta=True, embed_key=embed_key)\ndef mse(data: PerturbationAnndataPair,\
+    \ embed_key: str | None = None) -> dict[str, float]:\n    return _generic_evaluation(data, skm.mean_squared_error,\
+    \ use_delta=False, embed_key=embed_key)\ndef mae(data: PerturbationAnndataPair, embed_key: str | None = None)\
+    \ -> dict[str, float]:\n    return _generic_evaluation(data, skm.mean_absolute_error, use_delta=False, embed_key=embed_key)"
+  interpretation: Verifies cell-eval v0.5.42 computes mse and mae on uncentered perturbation pseudobulks and pearson_delta
+    as Pearson correlation between signed perturbation-minus-control pseudobulk deltas, without excluding target
+    genes.
+- id: cell_eval_v0542_pds_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 2512c4955594f6b7510333956317d51dad580a51
+  file_path: src/cell_eval/metrics/_anndata.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/2512c4955594f6b7510333956317d51dad580a51/src/cell_eval/metrics/_anndata.py#L129-L198
+  excerpt: "def discrimination_score(\n    data: PerturbationAnndataPair,\n    metric: str = \"l1\",\n    embed_key:\
+    \ str | None = None,\n    exclude_target_gene: bool = True,\n) -> dict[str, float]:\n    real_effects = np.vstack([d.perturbation_effect(which=\"\
+    real\", abs=True) for d in data.iter_bulk_arrays(embed_key=embed_key)])\n    pred_effects = np.vstack([d.perturbation_effect(which=\"\
+    pred\", abs=True) for d in data.iter_bulk_arrays(embed_key=embed_key)])\n        if exclude_target_gene and\
+    \ not embed_key:\n            include_mask = np.flatnonzero(data.genes != p)\n        norm_ranks[str(p)] = 1\
+    \ - norm_rank"
+  interpretation: Verifies cell-eval v0.5.42 discrimination_score_l1 uses absolute control-delta pseudobulks (abs=True),
+    Manhattan (L1) distance, 1 - rank / N normalization, and explicit own-target exclusion (data.genes != p).
+- id: cell_eval_v0542_despearman_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 2512c4955594f6b7510333956317d51dad580a51
+  file_path: src/cell_eval/metrics/_de.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/2512c4955594f6b7510333956317d51dad580a51/src/cell_eval/metrics/_de.py#L110-L143
+  excerpt: "class DESpearmanLFC:\n    def __init__(self, fdr_threshold: float = 0.05) -> None:\n        self.fdr_threshold\
+    \ = fdr_threshold\n        merged = data.real.filter_to_significant(fdr_threshold=self.fdr_threshold).join(\n\
+    \            data.pred.data, on=[data.real.target_col, data.real.feature_col], suffix=\"_pred\", how=\"inner\"\
+    ,\n        )\n                pl.corr(pl.col(data.real.fold_change_col), pl.col(f\"{data.real.fold_change_col}_pred\"\
+    ), method=\"spearman\")"
+  interpretation: Verifies cell-eval v0.5.42 DE-Spearman LFC restricts to observed FDR<0.05 DEGs and correlates
+    observed and predicted fold changes without excluding target genes.
+- id: cell_eval_v0542_runner_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 2512c4955594f6b7510333956317d51dad580a51
+  file_path: src/cell_eval/_pipeline/_runner.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/2512c4955594f6b7510333956317d51dad580a51/src/cell_eval/_pipeline/_runner.py#L216-L232
+  excerpt: "    def get_results(self) -> pl.DataFrame:\n                else pl.DataFrame([r.to_dict() for r in\
+    \ self._results]).pivot(\n                    index=\"perturbation\", on=\"metric\", values=\"value\",\n   \
+    \             )\n    def get_agg_results(self) -> pl.DataFrame:\n        return self.get_results().drop(\"perturbation\"\
+    ).describe()"
+  interpretation: Verifies per-perturbation metric table and descriptive aggregation in cell-eval v0.5.42.
 protocols:
 - id: norman_l2_centroid
   contexts:
@@ -119,12 +203,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id001
+      evidence:
       - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -133,7 +218,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   predicted_representation:
@@ -147,12 +233,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id002
+      evidence:
       - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence:
+      - dataset_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -161,7 +248,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence:
+    - dataset_preprocessing
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   comparison_features:
@@ -189,8 +277,9 @@ protocols:
   reference_population: none
   code_review:
     outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    details: 'AI4Science-WestlakeU/scDFM was inspected (commit 8de47e7d3d443939f93f768f7902c66e0e82eda2): src/script/run.py
+      invokes cell-eval==0.5.42 for MSE, MAE, Pearson Delta, PDS, and DE-Spearman, but neither the repo nor cell-eval==0.5.42
+      implements standalone centroid L2 or Systema-style Pearson Delta-hat / Delta-hat-20.'
   evidence:
   - tasks_and_metrics
   - reported_panels
@@ -215,11 +304,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -228,7 +319,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   predicted_representation:
@@ -242,12 +334,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id003
+      evidence:
       - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id003
+      evidence:
+      - dataset_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -256,7 +349,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
+    evidence:
+    - dataset_preprocessing
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   comparison_features:
@@ -267,7 +361,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -277,8 +371,9 @@ protocols:
   reference_population: none
   code_review:
     outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    details: 'AI4Science-WestlakeU/scDFM was inspected (commit 8de47e7d3d443939f93f768f7902c66e0e82eda2): src/script/run.py
+      invokes cell-eval==0.5.42 for MSE, MAE, Pearson Delta, PDS, and DE-Spearman, but neither the repo nor cell-eval==0.5.42
+      implements standalone centroid L2 or Systema-style Pearson Delta-hat / Delta-hat-20.'
   evidence:
   - tasks_and_metrics
   - reported_panels
@@ -305,16 +400,28 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scdfm_run_eval_code
+      - cell_eval_v0542_expression_code
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
+    - scdfm_run_eval_code
+    - cell_eval_v0542_expression_code
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   predicted_representation:
@@ -328,55 +435,75 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id004
+      evidence:
       - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id004
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scdfm_run_eval_code
+      - cell_eval_v0542_expression_code
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
+    evidence:
+    - dataset_preprocessing
+    - scdfm_run_eval_code
+    - cell_eval_v0542_expression_code
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   comparison_features:
     feature_set: HEG
     details: 1,000 most highly expressed genes in the processed Norman benchmark
     k: 1000
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned cell-eval v0.5.42 mse/mae evaluates all panel genes without removing perturbed
+      target genes.
     target_policy_evidence:
     - tasks_and_metrics
     - reported_panels
     - dataset_preprocessing
     - metric_definitions
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - cell_eval_v0542_expression_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
-  metric_family: joint_distribution
+  metric_family: centroid
   metric_reported: MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - scdfm_run_eval_code
+    - scdfm_env_celleval_code
+    - scdfm_pick_score_code
+    - cell_eval_v0542_expression_code
+    - cell_eval_v0542_runner_code
+    details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42.
   evidence:
   - tasks_and_metrics
   - reported_panels
   - dataset_preprocessing
   - metric_definitions
-  confidence: uncertain
-  details: Elementwise MSE across rows of predicted and real cell matrices. The paper does not explain how generated
-    and observed cells are paired, even though its formula requires row correspondence; this is not a proper distribution
-    distance.
+  - scdfm_run_eval_code
+  - scdfm_env_celleval_code
+  - scdfm_pick_score_code
+  - cell_eval_v0542_expression_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
+  details: 'Code-vs-prose correction: although Appendix A.4.4 wrote a row-paired cell matrix formula, scDFM src/script/run.py
+    invokes cell-eval==0.5.42 MetricsEvaluator, which computes standard uncentered perturbation pseudobulk MSE/MAE
+    (PBULK).'
 - id: combo_cell_mse
   contexts:
   - combosciplex_heldout_drug_pairs
@@ -391,16 +518,28 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scdfm_run_eval_code
+      - cell_eval_v0542_expression_code
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
+    - scdfm_run_eval_code
+    - cell_eval_v0542_expression_code
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   predicted_representation:
@@ -414,17 +553,28 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id005
+      evidence:
       - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id005
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scdfm_run_eval_code
+      - cell_eval_v0542_expression_code
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
+    evidence:
+    - dataset_preprocessing
+    - scdfm_run_eval_code
+    - cell_eval_v0542_expression_code
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   comparison_features:
@@ -435,27 +585,37 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
-  metric_family: joint_distribution
+  metric_family: centroid
   metric_reported: MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - scdfm_run_eval_code
+    - scdfm_env_celleval_code
+    - scdfm_pick_score_code
+    - cell_eval_v0542_expression_code
+    - cell_eval_v0542_runner_code
+    details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42.
   evidence:
   - tasks_and_metrics
   - reported_panels
   - dataset_preprocessing
   - metric_definitions
-  confidence: uncertain
-  details: Elementwise MSE across rows of predicted and real cell matrices. The paper does not explain how generated
-    and observed cells are paired, even though its formula requires row correspondence; this is not a proper distribution
-    distance.
+  - scdfm_run_eval_code
+  - scdfm_env_celleval_code
+  - scdfm_pick_score_code
+  - cell_eval_v0542_expression_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
+  details: 'Code-vs-prose correction: although Appendix A.4.4 wrote a row-paired cell matrix formula, scDFM src/script/run.py
+    invokes cell-eval==0.5.42 MetricsEvaluator, which computes standard uncentered perturbation pseudobulk MSE/MAE
+    (PBULK).'
 - id: norman_cell_mae
   contexts:
   - norman_additive_combinations
@@ -472,16 +632,28 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scdfm_run_eval_code
+      - cell_eval_v0542_expression_code
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
+    - scdfm_run_eval_code
+    - cell_eval_v0542_expression_code
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   predicted_representation:
@@ -495,54 +667,75 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id006
+      evidence:
       - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id006
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scdfm_run_eval_code
+      - cell_eval_v0542_expression_code
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id006
+    evidence:
+    - dataset_preprocessing
+    - scdfm_run_eval_code
+    - cell_eval_v0542_expression_code
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   comparison_features:
     feature_set: HEG
     details: 1,000 most highly expressed genes in the processed Norman benchmark
     k: 1000
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned cell-eval v0.5.42 mse/mae evaluates all panel genes without removing perturbed
+      target genes.
     target_policy_evidence:
     - tasks_and_metrics
     - reported_panels
     - dataset_preprocessing
     - metric_definitions
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - cell_eval_v0542_expression_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
-  metric_family: joint_distribution
+  metric_family: centroid
   metric_reported: MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - scdfm_run_eval_code
+    - scdfm_env_celleval_code
+    - scdfm_pick_score_code
+    - cell_eval_v0542_expression_code
+    - cell_eval_v0542_runner_code
+    details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42.
   evidence:
   - tasks_and_metrics
   - reported_panels
   - dataset_preprocessing
   - metric_definitions
-  confidence: uncertain
-  details: Elementwise MAE across rows of predicted and real cell matrices. The paper does not explain the required
-    generated-to-observed cell pairing.
+  - scdfm_run_eval_code
+  - scdfm_env_celleval_code
+  - scdfm_pick_score_code
+  - cell_eval_v0542_expression_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
+  details: 'Code-vs-prose correction: although Appendix A.4.4 wrote a row-paired cell matrix formula, scDFM src/script/run.py
+    invokes cell-eval==0.5.42 MetricsEvaluator, which computes standard uncentered perturbation pseudobulk MSE/MAE
+    (PBULK).'
 - id: combo_cell_mae
   contexts:
   - combosciplex_heldout_drug_pairs
@@ -557,16 +750,28 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scdfm_run_eval_code
+      - cell_eval_v0542_expression_code
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
+    - scdfm_run_eval_code
+    - cell_eval_v0542_expression_code
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   predicted_representation:
@@ -580,17 +785,28 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id007
+      evidence:
       - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id007
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scdfm_run_eval_code
+      - cell_eval_v0542_expression_code
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id007
+    evidence:
+    - dataset_preprocessing
+    - scdfm_run_eval_code
+    - cell_eval_v0542_expression_code
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   comparison_features:
@@ -601,26 +817,37 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
-  metric_family: joint_distribution
+  metric_family: centroid
   metric_reported: MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - scdfm_run_eval_code
+    - scdfm_env_celleval_code
+    - scdfm_pick_score_code
+    - cell_eval_v0542_expression_code
+    - cell_eval_v0542_runner_code
+    details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42.
   evidence:
   - tasks_and_metrics
   - reported_panels
   - dataset_preprocessing
   - metric_definitions
-  confidence: uncertain
-  details: Elementwise MAE across rows of predicted and real cell matrices. The paper does not explain the required
-    generated-to-observed cell pairing.
+  - scdfm_run_eval_code
+  - scdfm_env_celleval_code
+  - scdfm_pick_score_code
+  - cell_eval_v0542_expression_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
+  details: 'Code-vs-prose correction: although Appendix A.4.4 wrote a row-paired cell matrix formula, scDFM src/script/run.py
+    invokes cell-eval==0.5.42 MetricsEvaluator, which computes standard uncentered perturbation pseudobulk MSE/MAE
+    (PBULK).'
 - id: norman_pds_manhattan
   contexts:
   - norman_additive_combinations
@@ -637,20 +864,29 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: cell-eval v0.5.42 discrimination_score uses abs(pert - control) effects
+      evidence:
+      - cell_eval_v0542_pds_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
+    - cell_eval_v0542_pds_code
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   predicted_representation:
@@ -664,21 +900,29 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id008
+      evidence:
       - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id008
+      evidence:
+      - dataset_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: cell-eval v0.5.42 discrimination_score uses abs(pert - control) effects
+      evidence:
+      - cell_eval_v0542_pds_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id008
+    evidence:
+    - dataset_preprocessing
+    - cell_eval_v0542_pds_code
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   comparison_features:
@@ -686,37 +930,47 @@ protocols:
     details: 1,000 most highly expressed genes in the processed Norman benchmark
     k: 1000
     target_gene_policy: exclude_own_target
-    target_policy_details: The queried Norman perturbation target or targets are removed from each expression-space
-      PDS comparison before Manhattan-distance ranking.
+    target_policy_details: Pinned cell-eval v0.5.42 discrimination_score explicitly removes the queried target gene
+      via data.genes != p.
     target_policy_evidence:
     - tasks_and_metrics
     - reported_panels
     - dataset_preprocessing
     - metric_definitions
-    target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    - cell_eval_v0542_pds_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Discrimination Score
   metric_canonical: transposed_retrieval_rank_manhattan
   ranking_equivalence_family: transposed-retrieval-rank-MAE
-  reference_population: none
+  reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - scdfm_run_eval_code
+    - scdfm_env_celleval_code
+    - cell_eval_v0542_pds_code
+    - cell_eval_v0542_runner_code
+    details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42.
   evidence:
   - tasks_and_metrics
   - reported_panels
   - dataset_preprocessing
   - metric_definitions
-  confidence: explicit
+  - scdfm_run_eval_code
+  - scdfm_env_celleval_code
+  - cell_eval_v0542_pds_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank
-  details: Each predicted uncentered pseudobulk queries all observed uncentered pseudobulks by Manhattan distance
-    after excluding the queried perturbation's directly targeted gene coordinates; PDS is one minus its normalized
-    matching rank, averaged over predictions.
+  details: 'Code-vs-prose refinement: pinned cell-eval==0.5.42 discrimination_score_l1 computes L1 retrieval over
+    absolute control-centered pseudobulk effects (perturbation_effect(..., abs=True)) with own-target gene exclusion
+    (data.genes != p) and 1 - rank / N normalization.'
+  response_transform: absolute
 - id: combo_pds_manhattan
   contexts:
   - combosciplex_heldout_drug_pairs
@@ -731,20 +985,29 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: cell-eval v0.5.42 discrimination_score uses abs(pert - control) effects
+      evidence:
+      - cell_eval_v0542_pds_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
+    - cell_eval_v0542_pds_code
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   predicted_representation:
@@ -758,21 +1021,29 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id009
+      evidence:
       - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id009
+      evidence:
+      - dataset_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: cell-eval v0.5.42 discrimination_score uses abs(pert - control) effects
+      evidence:
+      - cell_eval_v0542_pds_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id009
+    evidence:
+    - dataset_preprocessing
+    - cell_eval_v0542_pds_code
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   comparison_features:
@@ -783,29 +1054,38 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Discrimination Score
   metric_canonical: transposed_retrieval_rank_manhattan
   ranking_equivalence_family: transposed-retrieval-rank-MAE
-  reference_population: none
+  reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - scdfm_run_eval_code
+    - scdfm_env_celleval_code
+    - cell_eval_v0542_pds_code
+    - cell_eval_v0542_runner_code
+    details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42.
   evidence:
   - tasks_and_metrics
   - reported_panels
   - dataset_preprocessing
   - metric_definitions
-  confidence: explicit
+  - scdfm_run_eval_code
+  - scdfm_env_celleval_code
+  - cell_eval_v0542_pds_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank
-  details: Each predicted uncentered pseudobulk queries all observed uncentered pseudobulks by Manhattan distance
-    after excluding the queried perturbation's directly targeted gene coordinates; PDS is one minus its normalized
-    matching rank, averaged over predictions.
+  details: 'Code-vs-prose refinement: pinned cell-eval==0.5.42 discrimination_score_l1 computes L1 retrieval over
+    absolute control-centered pseudobulk effects (perturbation_effect(..., abs=True)) with own-target gene exclusion
+    (data.genes != p) and 1 - rank / N normalization.'
+  response_transform: absolute
 - id: norman_de_lfc_spearman
   contexts:
   - norman_additive_combinations
@@ -822,18 +1102,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   predicted_representation:
@@ -847,19 +1130,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id010
+      evidence:
       - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id010
+      evidence:
+      - dataset_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id010
+    evidence:
+    - dataset_preprocessing
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   comparison_features:
@@ -883,18 +1168,17 @@ protocols:
       top_k: 1000
       top_k_rule: fixed
       details: observed adjusted-p-value-below-0.05 genes; exact differential-expression test is not stated
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned cell-eval v0.5.42 DESpearmanLFC evaluates all observed FDR<0.05 DEGs without removing
+      perturbed target genes.
     target_policy_evidence:
     - tasks_and_metrics
     - reported_panels
     - dataset_preprocessing
     - metric_definitions
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - cell_eval_v0542_despearman_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -903,15 +1187,25 @@ protocols:
   ranking_equivalence_family: spearman
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - scdfm_run_eval_code
+    - scdfm_env_celleval_code
+    - scdfm_pick_score_code
+    - cell_eval_v0542_despearman_code
+    - cell_eval_v0542_runner_code
+    details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42.
   evidence:
   - tasks_and_metrics
   - reported_panels
   - dataset_preprocessing
   - metric_definitions
-  confidence: explicit
+  - scdfm_run_eval_code
+  - scdfm_env_celleval_code
+  - scdfm_pick_score_code
+  - cell_eval_v0542_despearman_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
   details: Per-perturbation Spearman correlation between predicted and observed log-fold changes restricted to observed
     significant DE genes, followed by perturbation and fold means.
   de_definition:
@@ -946,18 +1240,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   predicted_representation:
@@ -971,19 +1268,21 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id011
+      evidence:
       - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id011
+      evidence:
+      - dataset_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id011
+    evidence:
+    - dataset_preprocessing
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   comparison_features:
@@ -1013,7 +1312,7 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1022,15 +1321,25 @@ protocols:
   ranking_equivalence_family: spearman
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - scdfm_run_eval_code
+    - scdfm_env_celleval_code
+    - scdfm_pick_score_code
+    - cell_eval_v0542_despearman_code
+    - cell_eval_v0542_runner_code
+    details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42.
   evidence:
   - tasks_and_metrics
   - reported_panels
   - dataset_preprocessing
   - metric_definitions
-  confidence: explicit
+  - scdfm_run_eval_code
+  - scdfm_env_celleval_code
+  - scdfm_pick_score_code
+  - cell_eval_v0542_despearman_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
   details: Per-perturbation Spearman correlation between predicted and observed log-fold changes restricted to observed
     significant DE genes, followed by perturbation and fold means.
   de_definition:
@@ -1068,16 +1377,33 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scdfm_run_eval_code
+      - cell_eval_v0542_expression_code
+    - operation: subtract_reference
+      reference_population: control
+      details: matched control pseudobulk in cell-eval v0.5.42
+      evidence:
+      - cell_eval_v0542_expression_code
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
+    - scdfm_run_eval_code
+    - cell_eval_v0542_expression_code
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   predicted_representation:
@@ -1091,55 +1417,80 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id012
+      evidence:
       - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id012
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scdfm_run_eval_code
+      - cell_eval_v0542_expression_code
+    - operation: subtract_reference
+      reference_population: control
+      details: matched control pseudobulk in cell-eval v0.5.42
+      evidence:
+      - cell_eval_v0542_expression_code
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id012
+    evidence:
+    - dataset_preprocessing
+    - scdfm_run_eval_code
+    - cell_eval_v0542_expression_code
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   comparison_features:
     feature_set: HEG
     details: 1,000 most highly expressed genes in the processed Norman benchmark
     k: 1000
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned cell-eval v0.5.42 pearson_delta evaluates all panel genes without removing perturbed
+      target genes.
     target_policy_evidence:
     - tasks_and_metrics
     - reported_panels
     - dataset_preprocessing
     - metric_definitions
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - cell_eval_v0542_expression_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
-  metric_family: joint_distribution
+  metric_family: centroid
   metric_reported: Pearson Delta
-  metric_canonical: correlation_matrix_l1
-  ranking_equivalence_family: correlation-matrix-l1
-  reference_population: none
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - scdfm_run_eval_code
+    - scdfm_env_celleval_code
+    - scdfm_pick_score_code
+    - cell_eval_v0542_expression_code
+    - cell_eval_v0542_runner_code
+    details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42.
   evidence:
   - tasks_and_metrics
   - reported_panels
   - dataset_preprocessing
   - metric_definitions
-  confidence: uncertain
-  details: The appendix defines this as the average L1 difference between predicted and observed gene-wise Pearson-correlation
-    vectors across cells, i.e. a gene-correlation-matrix discrepancy. The main text calls it pointwise reconstruction
-    Pearson Delta, so the record follows the only explicit formula and preserves the terminology conflict.
+  - scdfm_run_eval_code
+  - scdfm_env_celleval_code
+  - scdfm_pick_score_code
+  - cell_eval_v0542_expression_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
+  details: 'Code-vs-prose correction: although Appendix A.4.4 described a gene-correlation-matrix L1 discrepancy,
+    scDFM src/script/run.py and src/utils/utils.py evaluate cell-eval==0.5.42 pearson_delta, which is per-perturbation
+    Pearson correlation between signed perturbation-minus-control pseudobulk deltas.'
 - id: combo_gene_correlation_matrix_l1
   contexts:
   - combosciplex_heldout_drug_pairs
@@ -1154,16 +1505,33 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scdfm_run_eval_code
+      - cell_eval_v0542_expression_code
+    - operation: subtract_reference
+      reference_population: control
+      details: matched control pseudobulk in cell-eval v0.5.42
+      evidence:
+      - cell_eval_v0542_expression_code
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
+    - scdfm_run_eval_code
+    - cell_eval_v0542_expression_code
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   predicted_representation:
@@ -1177,17 +1545,33 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id013
+      evidence:
       - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id013
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scdfm_run_eval_code
+      - cell_eval_v0542_expression_code
+    - operation: subtract_reference
+      reference_population: control
+      details: matched control pseudobulk in cell-eval v0.5.42
+      evidence:
+      - cell_eval_v0542_expression_code
     output:
-      population: SC
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id013
+    evidence:
+    - dataset_preprocessing
+    - scdfm_run_eval_code
+    - cell_eval_v0542_expression_code
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   comparison_features:
@@ -1198,27 +1582,37 @@ protocols:
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
-  metric_family: joint_distribution
+  metric_family: centroid
   metric_reported: Pearson Delta
-  metric_canonical: correlation_matrix_l1
-  ranking_equivalence_family: correlation-matrix-l1
-  reference_population: none
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - scdfm_run_eval_code
+    - scdfm_env_celleval_code
+    - scdfm_pick_score_code
+    - cell_eval_v0542_expression_code
+    - cell_eval_v0542_runner_code
+    details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42.
   evidence:
   - tasks_and_metrics
   - reported_panels
   - dataset_preprocessing
   - metric_definitions
-  confidence: uncertain
-  details: The appendix defines this as the average L1 difference between predicted and observed gene-wise Pearson-correlation
-    vectors across cells, i.e. a gene-correlation-matrix discrepancy. The main text calls it pointwise reconstruction
-    Pearson Delta, so the record follows the only explicit formula and preserves the terminology conflict.
+  - scdfm_run_eval_code
+  - scdfm_env_celleval_code
+  - scdfm_pick_score_code
+  - cell_eval_v0542_expression_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
+  details: 'Code-vs-prose correction: although Appendix A.4.4 described a gene-correlation-matrix L1 discrepancy,
+    scDFM src/script/run.py and src/utils/utils.py evaluate cell-eval==0.5.42 pearson_delta, which is per-perturbation
+    Pearson correlation between signed perturbation-minus-control pseudobulk deltas.'
 - id: perturbation_centered_cell_pearson
   contexts:
   - norman_additive_combinations
@@ -1235,11 +1629,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: subtract_reference
       reference_population: training_perturbations
       details: training-set centroid of the same perturbation
@@ -1247,7 +1643,8 @@ protocols:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   predicted_representation:
@@ -1261,12 +1658,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id014
+      evidence:
       - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id014
+      evidence:
+      - dataset_preprocessing
     - operation: subtract_reference
       reference_population: training_perturbations
       details: training-set centroid of the same perturbation
@@ -1274,7 +1672,8 @@ protocols:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id014
+    evidence:
+    - dataset_preprocessing
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   comparison_features:
@@ -1302,8 +1701,9 @@ protocols:
   reference_population: training_perturbations
   code_review:
     outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    details: 'AI4Science-WestlakeU/scDFM was inspected (commit 8de47e7d3d443939f93f768f7902c66e0e82eda2): src/script/run.py
+      invokes cell-eval==0.5.42 for MSE, MAE, Pearson Delta, PDS, and DE-Spearman, but neither the repo nor cell-eval==0.5.42
+      implements standalone centroid L2 or Systema-style Pearson Delta-hat / Delta-hat-20.'
   evidence:
   - tasks_and_metrics
   - reported_panels
@@ -1330,11 +1730,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - dataset_preprocessing
     - operation: subtract_reference
       reference_population: training_perturbations
       details: training-set centroid of the same perturbation
@@ -1342,7 +1744,8 @@ protocols:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - dataset_preprocessing
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   predicted_representation:
@@ -1356,12 +1759,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id015
+      evidence:
       - dataset_preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id015
+      evidence:
+      - dataset_preprocessing
     - operation: subtract_reference
       reference_population: training_perturbations
       details: training-set centroid of the same perturbation
@@ -1369,7 +1773,8 @@ protocols:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id015
+    evidence:
+    - dataset_preprocessing
     details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
       genes, while ComboSciPlex uses 5,000 highly expressed genes
   comparison_features:
@@ -1397,8 +1802,9 @@ protocols:
   reference_population: training_perturbations
   code_review:
     outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    details: 'AI4Science-WestlakeU/scDFM was inspected (commit 8de47e7d3d443939f93f768f7902c66e0e82eda2): src/script/run.py
+      invokes cell-eval==0.5.42 for MSE, MAE, Pearson Delta, PDS, and DE-Spearman, but neither the repo nor cell-eval==0.5.42
+      implements standalone centroid L2 or Systema-style Pearson Delta-hat / Delta-hat-20.'
   evidence:
   - tasks_and_metrics
   - reported_panels
@@ -1470,6 +1876,13 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - cell_eval_v0542_runner_code
+    confidence: code_backed
+  - operation: aggregation
     unit: fold
     function: mean
     weight_source: uniform
@@ -1482,7 +1895,9 @@ reporting_pipelines:
   - metric_definitions
   - reported_panels
   - tasks_and_metrics
-  confidence: uncertain
+  - scdfm_run_eval_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
 - id: combo_cell_mse__reported
   label: Reported MSE
   inputs:
@@ -1490,6 +1905,13 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - cell_eval_v0542_runner_code
+    confidence: code_backed
+  - operation: aggregation
     unit: fold
     function: mean
     weight_source: uniform
@@ -1502,7 +1924,9 @@ reporting_pipelines:
   - metric_definitions
   - reported_panels
   - tasks_and_metrics
-  confidence: uncertain
+  - scdfm_run_eval_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
 - id: norman_cell_mae__reported
   label: Reported MAE
   inputs:
@@ -1510,25 +1934,12 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
-    unit: fold
+    unit: perturbation
     function: mean
     weight_source: uniform
     evidence:
-    - dataset_preprocessing
-    confidence: explicit
-    details: Mean across four independent random train/validation/test splits.
-  evidence:
-  - dataset_preprocessing
-  - metric_definitions
-  - reported_panels
-  - tasks_and_metrics
-  confidence: uncertain
-- id: combo_cell_mae__reported
-  label: Reported MAE
-  inputs:
-  - combo_cell_mae
-  status: encoded
-  steps:
+    - cell_eval_v0542_runner_code
+    confidence: code_backed
   - operation: aggregation
     unit: fold
     function: mean
@@ -1542,7 +1953,38 @@ reporting_pipelines:
   - metric_definitions
   - reported_panels
   - tasks_and_metrics
-  confidence: uncertain
+  - scdfm_run_eval_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
+- id: combo_cell_mae__reported
+  label: Reported MAE
+  inputs:
+  - combo_cell_mae
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - cell_eval_v0542_runner_code
+    confidence: code_backed
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - dataset_preprocessing
+    confidence: explicit
+    details: Mean across four independent random train/validation/test splits.
+  evidence:
+  - dataset_preprocessing
+  - metric_definitions
+  - reported_panels
+  - tasks_and_metrics
+  - scdfm_run_eval_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
 - id: norman_pds_manhattan__reported
   label: Reported Discrimination Score
   inputs:
@@ -1563,7 +2005,9 @@ reporting_pipelines:
   - metric_definitions
   - reported_panels
   - tasks_and_metrics
-  confidence: explicit
+  - scdfm_run_eval_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
 - id: combo_pds_manhattan__reported
   label: Reported Discrimination Score
   inputs:
@@ -1584,7 +2028,9 @@ reporting_pipelines:
   - metric_definitions
   - reported_panels
   - tasks_and_metrics
-  confidence: explicit
+  - scdfm_run_eval_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
 - id: norman_de_lfc_spearman__reported
   label: Reported DE-Spearman rho
   inputs:
@@ -1597,7 +2043,8 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - metric_definitions
-    confidence: explicit
+    - cell_eval_v0542_runner_code
+    confidence: code_backed
   - operation: aggregation
     unit: fold
     function: mean
@@ -1611,7 +2058,9 @@ reporting_pipelines:
   - metric_definitions
   - reported_panels
   - tasks_and_metrics
-  confidence: explicit
+  - scdfm_run_eval_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
 - id: combo_de_lfc_spearman__reported
   label: Reported DE-Spearman rho
   inputs:
@@ -1624,7 +2073,8 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - metric_definitions
-    confidence: explicit
+    - cell_eval_v0542_runner_code
+    confidence: code_backed
   - operation: aggregation
     unit: fold
     function: mean
@@ -1638,7 +2088,9 @@ reporting_pipelines:
   - metric_definitions
   - reported_panels
   - tasks_and_metrics
-  confidence: explicit
+  - scdfm_run_eval_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
 - id: norman_gene_correlation_matrix_l1__reported
   label: Reported Pearson Delta
   inputs:
@@ -1651,7 +2103,8 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - metric_definitions
-    confidence: explicit
+    - cell_eval_v0542_runner_code
+    confidence: code_backed
   - operation: aggregation
     unit: fold
     function: mean
@@ -1665,7 +2118,9 @@ reporting_pipelines:
   - metric_definitions
   - reported_panels
   - tasks_and_metrics
-  confidence: uncertain
+  - scdfm_run_eval_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
 - id: combo_gene_correlation_matrix_l1__reported
   label: Reported Pearson Delta
   inputs:
@@ -1678,7 +2133,8 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - metric_definitions
-    confidence: explicit
+    - cell_eval_v0542_runner_code
+    confidence: code_backed
   - operation: aggregation
     unit: fold
     function: mean
@@ -1692,7 +2148,9 @@ reporting_pipelines:
   - metric_definitions
   - reported_panels
   - tasks_and_metrics
-  confidence: uncertain
+  - scdfm_run_eval_code
+  - cell_eval_v0542_runner_code
+  confidence: code_backed
 - id: perturbation_centered_cell_pearson__reported
   label: Reported Pearson Delta-hat
   inputs:

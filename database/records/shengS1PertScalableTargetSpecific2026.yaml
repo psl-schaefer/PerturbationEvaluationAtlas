@@ -85,6 +85,58 @@ evidence:
     results are highlighted in bold and underlined, respectively.
   interpretation: Establishes the paper's reported Class-wise F1 construction within the direct perturbation-response
     evaluation panel.
+- id: code_s1pert_evaluate_metrics
+  source_type: code
+  repo_url: https://github.com/liujiawen-jpg/S1Pert
+  commit: 76383d4a8dc1b517ff77f45fb91785cf0bee3f37
+  file_path: src/jev_a4/evaluation.py
+  permalink: https://github.com/liujiawen-jpg/S1Pert/blob/76383d4a8dc1b517ff77f45fb91785cf0bee3f37/src/jev_a4/evaluation.py#L57-L72
+  excerpt: "def evaluate(records,path):\n    pred,change,polarity=load_prediction(records,path);y=records['label'].astype(int)\n\
+    \    cm=np.zeros((3,4),dtype=np.int64);np.add.at(cm,(y,np.where(pred<0,3,pred)),1)\n    actual=cm.sum(1);called=cm[:,:3].sum(0);tp=np.diag(cm[:,:3])\n\
+    \    pre=np.divide(tp,called,out=np.zeros(3),where=called>0)\n    rec=np.divide(tp,actual,out=np.zeros(3),where=actual>0)\n\
+    \    f1=np.divide(2*tp,actual+called,out=np.zeros(3),where=actual+called>0)\n    out={'n':len(y),'macro_f1':float(f1.mean()),'balanced_accuracy':float(rec[actual>0].mean()),"
+  interpretation: Computes 3-class [up=0, same=1, down=2] confusion matrix (counting invalid pred<0 outputs as errors),
+    class-wise precision/recall/F1, Macro-F1 (mean across all 3 classes), and balanced accuracy (mean recall over
+    classes present in ground truth).
+- id: code_s1pert_summarize_splits
+  source_type: code
+  repo_url: https://github.com/liujiawen-jpg/S1Pert
+  commit: 76383d4a8dc1b517ff77f45fb91785cf0bee3f37
+  file_path: src/jev_a4/evaluation.py
+  permalink: https://github.com/liujiawen-jpg/S1Pert/blob/76383d4a8dc1b517ff77f45fb91785cf0bee3f37/src/jev_a4/evaluation.py#L79-L91
+  excerpt: "def summarize(rows):\n    groups={}\n    for row in rows:\n        for cell in (row['cell'],'ALL_CELLS'):groups.setdefault((row['method'],cell),[]).append(row)\n\
+    \            vals=np.asarray([r[metric] for r in group if r.get(metric) is not None],float)\n            output.append(dict(method=method,cell=cell,metric=metric,valid_splits=len(vals),\n\
+    \                total_splits=len(group),mean=float(vals.mean()) if len(vals) else None,"
+  interpretation: Averages split-level classification metrics equally across the five target-held-out splits per
+    cell line and pooled across ALL_CELLS.
+- id: code_s1pert_label_core
+  source_type: code
+  repo_url: https://github.com/liujiawen-jpg/S1Pert
+  commit: 76383d4a8dc1b517ff77f45fb91785cf0bee3f37
+  file_path: src/jev_a4/labels/label_core.py
+  permalink: https://github.com/liujiawen-jpg/S1Pert/blob/76383d4a8dc1b517ff77f45fb91785cf0bee3f37/src/jev_a4/labels/label_core.py#L83-L107
+  excerpt: "def label_pair(treated, controls, ratio=1.2, alpha=.05, min_cells=20,\n               min_nonzero=10,\
+    \ method=\"BH\"):\n    pu, upper_less, valid_upper = scaled_welch(treated, controls, ratio)\n    lower_greater,\
+    \ pd, valid_lower = scaled_welch(treated, controls, 1. / ratio)\n    pe = np.maximum(lower_greater, upper_less)\
+    \  # TOST intersection-union p.\n    q = adjust(p.reshape(-1), method).reshape(p.shape)\n    up = eligible &\
+    \ (q[0] <= alpha) & (treated.mean > ratio * controls.mean)\n    down = eligible & (q[2] <= alpha) & (treated.mean\
+    \ < controls.mean / ratio)\n    equivalent = eligible & (q[1] <= alpha) & (treated.mean > controls.mean / ratio)\
+    \ & (treated.mean < ratio * controls.mean)\n    labels[up], labels[equivalent], labels[down] = 0, 1, 2"
+  interpretation: Constructs three-class signed response labels (up/unchanged/down) on linear library-normalized
+    counts using scaled Welch's t-tests and TOST equivalence tests (ratio=1.2, alpha=0.05, BH FDR across combined
+    3G family, min_cells=20, min_nonzero=10).
+- id: code_s1pert_exclude_self_pairs
+  source_type: code
+  repo_url: https://github.com/liujiawen-jpg/S1Pert
+  commit: 76383d4a8dc1b517ff77f45fb91785cf0bee3f37
+  file_path: src/jev_a4/core/prepare.py
+  permalink: https://github.com/liujiawen-jpg/S1Pert/blob/76383d4a8dc1b517ff77f45fb91785cf0bee3f37/src/jev_a4/core/prepare.py#L203-L226
+  excerpt: "def make_records(labels: np.ndarray, mask: np.ndarray, target_indices: np.ndarray,\n               \
+    \  target_query_indices: np.ndarray, exclude_self_pairs: bool = True) -> tuple[np.ndarray, np.ndarray]:\n  \
+    \      own = int(target_query_indices[int(t)])\n        if exclude_self_pairs and own >= 0:\n            q =\
+    \ q[q != own]\n            z[\"target\"], z[\"query\"], z[\"label\"] = int(t), q, y[q]"
+  interpretation: Explicitly removes self-perturbation pairs (q == own target gene) when building train/val/test
+    evaluation records (exclude_self_pairs=True by default in prepare.py#L441).
 protocols:
 - id: macro_f1
   contexts:
@@ -93,16 +145,20 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: linear_normalized_expression
     steps:
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_macro_f1
+    - code_s1pert_evaluate_metrics
+    - code_s1pert_summarize_splits
+    - code_s1pert_label_core
+    - code_s1pert_exclude_self_pairs
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   predicted_representation:
@@ -119,21 +175,23 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_macro_f1
+    - code_s1pert_evaluate_metrics
+    - code_s1pert_summarize_splits
+    - code_s1pert_label_core
+    - code_s1pert_exclude_self_pairs
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: exclude_own_target
+    target_policy_details: prepare.py#L203-L226 (exclude_self_pairs=True by default, line 441) explicitly drops
+      q == own self-perturbation pairs when constructing the evaluated test records.npy.
     target_policy_evidence:
-    - metric_macro_f1
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_s1pert_exclude_self_pairs
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -142,24 +200,42 @@ protocols:
   ranking_equivalence_family: macro-f1
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_s1pert_evaluate_metrics
+    - code_s1pert_summarize_splits
+    - code_s1pert_label_core
+    - code_s1pert_exclude_self_pairs
+    details: Pinned liujiawen-jpg/S1Pert evaluation.py#L57-L91 computes 3-class [up, same, down] confusion-matrix
+      Macro-F1, balanced accuracy, and class-wise precision/recall/F1 (treating pred<0 as errors) over resolved
+      target-query pairs generated by label_core.py#L83-L107 with self-target pairs explicitly excluded by prepare.py#L203-L226.
   evidence:
   - metric_macro_f1
-  confidence: explicit
+  - code_s1pert_evaluate_metrics
+  - code_s1pert_summarize_splits
+  - code_s1pert_label_core
+  - code_s1pert_exclude_self_pairs
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
   de_definition:
-    method: unknown
+    method: t_test
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: class_label
     evaluated_object: signed_classes
-    thresholds: []
-    threshold_combination: other
+    thresholds:
+    - field: adjusted_p_value
+      operator: <=
+      value: 0.05
+    - field: fold_change_ratio
+      operator: '>'
+      value: 1.2
+    threshold_combination: and
     applies_to: both
-    details: The target is a signed differential-response class rather than a generated full-expression profile.
+    details: Margin-aware scaled Welch t-test and TOST equivalence test on linear library-normalized counts (ratio=1.2,
+      alpha=0.05, BH FDR across combined 3G family, min_cells=20, min_nonzero=10) yielding Up=0, Same=1, Down=2
+      classes (label_core.py#L83-L107); unresolved pairs are excluded from evaluation.
 - id: balanced_accuracy
   contexts:
   - four_cell_line_target_heldout_single_gene
@@ -167,16 +243,20 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: linear_normalized_expression
     steps:
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_balanced_accuracy
+    - code_s1pert_evaluate_metrics
+    - code_s1pert_summarize_splits
+    - code_s1pert_label_core
+    - code_s1pert_exclude_self_pairs
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   predicted_representation:
@@ -193,21 +273,23 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_balanced_accuracy
+    - code_s1pert_evaluate_metrics
+    - code_s1pert_summarize_splits
+    - code_s1pert_label_core
+    - code_s1pert_exclude_self_pairs
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: exclude_own_target
+    target_policy_details: prepare.py#L203-L226 (exclude_self_pairs=True by default, line 441) explicitly drops
+      q == own self-perturbation pairs when constructing the evaluated test records.npy.
     target_policy_evidence:
-    - metric_balanced_accuracy
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_s1pert_exclude_self_pairs
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -216,24 +298,42 @@ protocols:
   ranking_equivalence_family: balanced-accuracy
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_s1pert_evaluate_metrics
+    - code_s1pert_summarize_splits
+    - code_s1pert_label_core
+    - code_s1pert_exclude_self_pairs
+    details: Pinned liujiawen-jpg/S1Pert evaluation.py#L57-L91 computes 3-class [up, same, down] confusion-matrix
+      Macro-F1, balanced accuracy, and class-wise precision/recall/F1 (treating pred<0 as errors) over resolved
+      target-query pairs generated by label_core.py#L83-L107 with self-target pairs explicitly excluded by prepare.py#L203-L226.
   evidence:
   - metric_balanced_accuracy
-  confidence: explicit
+  - code_s1pert_evaluate_metrics
+  - code_s1pert_summarize_splits
+  - code_s1pert_label_core
+  - code_s1pert_exclude_self_pairs
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
   de_definition:
-    method: unknown
+    method: t_test
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: class_label
     evaluated_object: signed_classes
-    thresholds: []
-    threshold_combination: other
+    thresholds:
+    - field: adjusted_p_value
+      operator: <=
+      value: 0.05
+    - field: fold_change_ratio
+      operator: '>'
+      value: 1.2
+    threshold_combination: and
     applies_to: both
-    details: The target is a signed differential-response class rather than a generated full-expression profile.
+    details: Margin-aware scaled Welch t-test and TOST equivalence test on linear library-normalized counts (ratio=1.2,
+      alpha=0.05, BH FDR across combined 3G family, min_cells=20, min_nonzero=10) yielding Up=0, Same=1, Down=2
+      classes (label_core.py#L83-L107); unresolved pairs are excluded from evaluation.
 - id: per_class_precision
   contexts:
   - four_cell_line_target_heldout_single_gene
@@ -241,16 +341,20 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: linear_normalized_expression
     steps:
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_per_class_precision
+    - code_s1pert_evaluate_metrics
+    - code_s1pert_summarize_splits
+    - code_s1pert_label_core
+    - code_s1pert_exclude_self_pairs
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   predicted_representation:
@@ -267,21 +371,23 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_per_class_precision
+    - code_s1pert_evaluate_metrics
+    - code_s1pert_summarize_splits
+    - code_s1pert_label_core
+    - code_s1pert_exclude_self_pairs
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: exclude_own_target
+    target_policy_details: prepare.py#L203-L226 (exclude_self_pairs=True by default, line 441) explicitly drops
+      q == own self-perturbation pairs when constructing the evaluated test records.npy.
     target_policy_evidence:
-    - metric_per_class_precision
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_s1pert_exclude_self_pairs
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -290,24 +396,42 @@ protocols:
   ranking_equivalence_family: class-precision
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_s1pert_evaluate_metrics
+    - code_s1pert_summarize_splits
+    - code_s1pert_label_core
+    - code_s1pert_exclude_self_pairs
+    details: Pinned liujiawen-jpg/S1Pert evaluation.py#L57-L91 computes 3-class [up, same, down] confusion-matrix
+      Macro-F1, balanced accuracy, and class-wise precision/recall/F1 (treating pred<0 as errors) over resolved
+      target-query pairs generated by label_core.py#L83-L107 with self-target pairs explicitly excluded by prepare.py#L203-L226.
   evidence:
   - metric_per_class_precision
-  confidence: explicit
+  - code_s1pert_evaluate_metrics
+  - code_s1pert_summarize_splits
+  - code_s1pert_label_core
+  - code_s1pert_exclude_self_pairs
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
   de_definition:
-    method: unknown
+    method: t_test
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: class_label
     evaluated_object: signed_classes
-    thresholds: []
-    threshold_combination: other
+    thresholds:
+    - field: adjusted_p_value
+      operator: <=
+      value: 0.05
+    - field: fold_change_ratio
+      operator: '>'
+      value: 1.2
+    threshold_combination: and
     applies_to: both
-    details: The target is a signed differential-response class rather than a generated full-expression profile.
+    details: Margin-aware scaled Welch t-test and TOST equivalence test on linear library-normalized counts (ratio=1.2,
+      alpha=0.05, BH FDR across combined 3G family, min_cells=20, min_nonzero=10) yielding Up=0, Same=1, Down=2
+      classes (label_core.py#L83-L107); unresolved pairs are excluded from evaluation.
 - id: per_class_recall
   contexts:
   - four_cell_line_target_heldout_single_gene
@@ -315,16 +439,20 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: linear_normalized_expression
     steps:
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_per_class_recall
+    - code_s1pert_evaluate_metrics
+    - code_s1pert_summarize_splits
+    - code_s1pert_label_core
+    - code_s1pert_exclude_self_pairs
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   predicted_representation:
@@ -341,21 +469,23 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_per_class_recall
+    - code_s1pert_evaluate_metrics
+    - code_s1pert_summarize_splits
+    - code_s1pert_label_core
+    - code_s1pert_exclude_self_pairs
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: exclude_own_target
+    target_policy_details: prepare.py#L203-L226 (exclude_self_pairs=True by default, line 441) explicitly drops
+      q == own self-perturbation pairs when constructing the evaluated test records.npy.
     target_policy_evidence:
-    - metric_per_class_recall
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_s1pert_exclude_self_pairs
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -364,24 +494,42 @@ protocols:
   ranking_equivalence_family: class-recall
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_s1pert_evaluate_metrics
+    - code_s1pert_summarize_splits
+    - code_s1pert_label_core
+    - code_s1pert_exclude_self_pairs
+    details: Pinned liujiawen-jpg/S1Pert evaluation.py#L57-L91 computes 3-class [up, same, down] confusion-matrix
+      Macro-F1, balanced accuracy, and class-wise precision/recall/F1 (treating pred<0 as errors) over resolved
+      target-query pairs generated by label_core.py#L83-L107 with self-target pairs explicitly excluded by prepare.py#L203-L226.
   evidence:
   - metric_per_class_recall
-  confidence: explicit
+  - code_s1pert_evaluate_metrics
+  - code_s1pert_summarize_splits
+  - code_s1pert_label_core
+  - code_s1pert_exclude_self_pairs
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
   de_definition:
-    method: unknown
+    method: t_test
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: class_label
     evaluated_object: signed_classes
-    thresholds: []
-    threshold_combination: other
+    thresholds:
+    - field: adjusted_p_value
+      operator: <=
+      value: 0.05
+    - field: fold_change_ratio
+      operator: '>'
+      value: 1.2
+    threshold_combination: and
     applies_to: both
-    details: The target is a signed differential-response class rather than a generated full-expression profile.
+    details: Margin-aware scaled Welch t-test and TOST equivalence test on linear library-normalized counts (ratio=1.2,
+      alpha=0.05, BH FDR across combined 3G family, min_cells=20, min_nonzero=10) yielding Up=0, Same=1, Down=2
+      classes (label_core.py#L83-L107); unresolved pairs are excluded from evaluation.
 - id: per_class_f1
   contexts:
   - four_cell_line_target_heldout_single_gene
@@ -389,16 +537,20 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: linear_normalized_expression
     steps:
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_per_class_f1
+    - code_s1pert_evaluate_metrics
+    - code_s1pert_summarize_splits
+    - code_s1pert_label_core
+    - code_s1pert_exclude_self_pairs
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   predicted_representation:
@@ -415,21 +567,23 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_per_class_f1
+    - code_s1pert_evaluate_metrics
+    - code_s1pert_summarize_splits
+    - code_s1pert_label_core
+    - code_s1pert_exclude_self_pairs
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: exclude_own_target
+    target_policy_details: prepare.py#L203-L226 (exclude_self_pairs=True by default, line 441) explicitly drops
+      q == own self-perturbation pairs when constructing the evaluated test records.npy.
     target_policy_evidence:
-    - metric_per_class_f1
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_s1pert_exclude_self_pairs
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -438,22 +592,64 @@ protocols:
   ranking_equivalence_family: class-f1
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_s1pert_evaluate_metrics
+    - code_s1pert_summarize_splits
+    - code_s1pert_label_core
+    - code_s1pert_exclude_self_pairs
+    details: Pinned liujiawen-jpg/S1Pert evaluation.py#L57-L91 computes 3-class [up, same, down] confusion-matrix
+      Macro-F1, balanced accuracy, and class-wise precision/recall/F1 (treating pred<0 as errors) over resolved
+      target-query pairs generated by label_core.py#L83-L107 with self-target pairs explicitly excluded by prepare.py#L203-L226.
   evidence:
   - metric_per_class_f1
-  confidence: explicit
+  - code_s1pert_evaluate_metrics
+  - code_s1pert_summarize_splits
+  - code_s1pert_label_core
+  - code_s1pert_exclude_self_pairs
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
   de_definition:
-    method: unknown
+    method: t_test
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: class_label
     evaluated_object: signed_classes
-    thresholds: []
-    threshold_combination: other
+    thresholds:
+    - field: adjusted_p_value
+      operator: <=
+      value: 0.05
+    - field: fold_change_ratio
+      operator: '>'
+      value: 1.2
+    threshold_combination: and
     applies_to: both
-    details: The target is a signed differential-response class rather than a generated full-expression profile.
-reporting_pipelines: []
+    details: Margin-aware scaled Welch t-test and TOST equivalence test on linear library-normalized counts (ratio=1.2,
+      alpha=0.05, BH FDR across combined 3G family, min_cells=20, min_nonzero=10) yielding Up=0, Same=1, Down=2
+      classes (label_core.py#L83-L107); unresolved pairs are excluded from evaluation.
+reporting_pipelines:
+- id: five_split_and_pooled_cell_line_mean
+  label: Five-seed equal mean per cell line and pooled ALL_CELLS
+  inputs:
+  - macro_f1
+  - balanced_accuracy
+  - per_class_precision
+  - per_class_recall
+  - per_class_f1
+  status: encoded
+  confidence: code_backed
+  evidence:
+  - code_s1pert_summarize_splits
+  steps:
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_s1pert_summarize_splits
+    confidence: code_backed
+    details: Equal mean (and sample SD, ddof=1) across 5 repeated target-held-out seed splits per cell line and
+      pooled across ALL_CELLS (evaluation.py#L79-L91).
+  details: Split-level classification metrics are averaged equally across seeds per cell line and pooled across
+    all four cell lines (ALL_CELLS).

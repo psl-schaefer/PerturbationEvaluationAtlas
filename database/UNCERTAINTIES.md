@@ -41,11 +41,11 @@ The public challenge page establishes the adipocyte CRISPR resource but does not
 
 ## Record-level uncertainty index
 
-Generated from **47 records** containing **254 flagged objects**:
+Generated from **42 records** containing **212 flagged objects**:
 
-- `confidence=uncertain`: 168
-- `status=not_publicly_documented`: 32
-- `status=unresolved`: 82
+- `confidence=uncertain`: 136
+- `status=not_publicly_documented`: 30
+- `status=unresolved`: 66
 
 The index intentionally excludes `pipeline_completeness: partial`. Those
 labels describe documentation coverage, not a discrete unresolved claim.
@@ -118,14 +118,9 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [eVAE.yaml](records/eVAE.yaml)
 
-- `protocols[8]` — **confidence=uncertain** — The paper identifies top-DE-gene recovery ranked by log2 fold change but does not supply the exact N choice, overlap denominator, or aggregation in the canonical artifact.
-- `reporting_pipelines[0]` — **status=unresolved** — Squared empirical RBF MMD per perturbation. The paper does not specify the estimator's diagonal treatment or the final perturbation reduction.
-- `reporting_pipelines[1]` — **status=unresolved** — Exact discrete 2-Wasserstein distance with squared-Euclidean ground cost and at most 5,000 sampled cells per population; the final perturbation reduction is not documented.
-- `reporting_pipelines[2]` — **status=unresolved** — Gaussian Fréchet distance with 1e-6 identity regularization added to each PCA covariance; the final perturbation reduction is not documented.
-- `reporting_pipelines[6]` — **status=unresolved** — For each predicted delta, rank the matching observed cytokine delta among all observed perturbations by L1 distance and return 1-r/P; no feature is removed. The paper does not explicitly state the final mean over perturbations.
-- `reporting_pipelines[7]` — **status=unresolved** — For each predicted delta, rank the matching observed CRISPR delta among all observed perturbations by L1 distance after excluding the query target gene, then return 1-r/P. The paper does not explicitly state the final mean.
-- `reporting_pipelines[8]` — **status=unresolved, confidence=uncertain** — The paper identifies top-DE-gene recovery ranked by log2 fold change but does not supply the exact N choice, overlap denominator, or aggregation in the canonical artifact.
-- `reporting_pipelines[9]` — **status=unresolved** — Pearson correlation across the full predicted and observed per-gene control-delta vectors. The canonical artifact does not state the final perturbation reduction.
+- `reporting_pipelines[0]` — **status=unresolved** — Computed once per evaluation run on cells pooled across all evaluated perturbations in scripts/eval.py (no per-perturbation reduction); multi-seed table summarization across checkpoints is performed outside eval.py.
+- `reporting_pipelines[1]` — **status=unresolved** — Computed once per evaluation run on cells pooled across all evaluated perturbations in scripts/eval.py (no per-perturbation reduction); multi-seed table summarization across checkpoints is performed outside eval.py.
+- `reporting_pipelines[2]` — **status=unresolved** — Computed once per evaluation run on cells pooled across all evaluated perturbations in scripts/eval.py (no per-perturbation reduction); multi-seed table summarization across checkpoints is performed outside eval.py.
 
 ### [fengKnowledgedrivenFrameworkPredicting2026.yaml](records/fengKnowledgedrivenFrameworkPredicting2026.yaml)
 
@@ -249,27 +244,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[0]` — **confidence=uncertain** — The source defines DEGs relative to the cell-line-matched initial control profile. It does not document the DEG test or whether each run pools task conditions into one R-squared value versus reducing separate condition-level values.
 - `reporting_pipelines[0]` — **status=unresolved, confidence=uncertain** — The paper establishes five random data splits/runs and reports their mean plus standard error, but it does not identify the preceding within-run construction; conditions may be pooled into one R-squared value or scored separately and then reduced. The known seed aggregation therefore cannot be encoded as a complete ordered ReportingPipeline.
 
-### [scDFM.yaml](records/scDFM.yaml)
-
-- `protocols[2]` — **confidence=uncertain** — Elementwise MSE across rows of predicted and real cell matrices. The paper does not explain how generated and observed cells are paired, even though its formula requires row correspondence; this is not a proper distribution distance.
-- `protocols[3]` — **confidence=uncertain** — Elementwise MSE across rows of predicted and real cell matrices. The paper does not explain how generated and observed cells are paired, even though its formula requires row correspondence; this is not a proper distribution distance.
-- `protocols[4]` — **confidence=uncertain** — Elementwise MAE across rows of predicted and real cell matrices. The paper does not explain the required generated-to-observed cell pairing.
-- `protocols[5]` — **confidence=uncertain** — Elementwise MAE across rows of predicted and real cell matrices. The paper does not explain the required generated-to-observed cell pairing.
-- `protocols[10]` — **confidence=uncertain** — The appendix defines this as the average L1 difference between predicted and observed gene-wise Pearson-correlation vectors across cells, i.e. a gene-correlation-matrix discrepancy. The main text calls it pointwise reconstruction Pearson Delta, so the record follows the only explicit formula and preserves the terminology conflict.
-- `protocols[11]` — **confidence=uncertain** — The appendix defines this as the average L1 difference between predicted and observed gene-wise Pearson-correlation vectors across cells, i.e. a gene-correlation-matrix discrepancy. The main text calls it pointwise reconstruction Pearson Delta, so the record follows the only explicit formula and preserves the terminology conflict.
-- `reporting_pipelines[2]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `reporting_pipelines[3]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `reporting_pipelines[4]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `reporting_pipelines[5]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `reporting_pipelines[10]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `reporting_pipelines[11]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-
-### [scDisInFact.yaml](records/scDisInFact.yaml)
-
-- `reporting_pipelines[0]` — **status=unresolved** — Centroids are computed separately for myeloid, oligodendrocyte, and tumor cells. The exact aggregation across cell types is not documented. The target is model-denoised for scDisInFact but raw for comparators.
-- `reporting_pipelines[1]` — **status=unresolved** — Centroids are computed separately for myeloid, oligodendrocyte, and tumor cells. The exact aggregation across cell types is not documented. The target is model-denoised for scDisInFact but raw for comparators.
-- `reporting_pipelines[2]` — **status=unresolved** — Centroids are computed separately for myeloid, oligodendrocyte, and tumor cells. The exact aggregation across cell types is not documented. The target is model-denoised for scDisInFact but raw for comparators.
-
 ### [scLambda.yaml](records/scLambda.yaml)
 
 - `protocols[3]` — **confidence=uncertain** — The paper reports a top-20-DE W2 variant, but the available Jurkat code evaluates a measured nonzero-variance gene panel rather than top-20 DE genes; the exact executed top-20 implementation is not publicly documented.
@@ -280,11 +254,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 - `protocols[3]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
 - `reporting_pipelines[3]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-
-### [scVIDR.yaml](records/scVIDR.yaml)
-
-- `protocols[1]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `reporting_pipelines[1]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
 
 ### [sccausalvi.yaml](records/sccausalvi.yaml)
 
@@ -349,39 +318,13 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [tanBioDSNN2025.yaml](records/tanBioDSNN2025.yaml)
 
-- `protocols[0]` — **confidence=uncertain** — Squared error on truth-selected top-20 response genes. The printed formula and prose do not expose the exact perturbation-level and test-set reduction, so aggregation-dependent analyses must exclude this record.
 - `protocols[1]` — **confidence=uncertain** — Fraction of truth-selected top-20 response-gene predictions lying within 5% of the observed mean expression value; exact zero-denominator handling and final reduction are not documented.
-- `protocols[2]` — **confidence=uncertain** — Pearson across all genes between predicted and observed mean perturbation-minus-control expression vectors; exact final reduction is not documented.
-- `reporting_pipelines[0]` — **status=not_publicly_documented, confidence=uncertain** — Squared error on truth-selected top-20 response genes. The printed formula and prose do not expose the exact perturbation-level and test-set reduction, so aggregation-dependent analyses must exclude this record.
 - `reporting_pipelines[1]` — **status=not_publicly_documented, confidence=uncertain** — Fraction of truth-selected top-20 response-gene predictions lying within 5% of the observed mean expression value; exact zero-denominator handling and final reduction are not documented.
-- `reporting_pipelines[2]` — **status=not_publicly_documented, confidence=uncertain** — Pearson across all genes between predicted and observed mean perturbation-minus-control expression vectors; exact final reduction is not documented.
-
-### [unlasting.yaml](records/unlasting.yaml)
-
-- `protocols[1]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `protocols[2]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `protocols[4]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `protocols[5]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `reporting_pipelines[0]` — **status=unresolved** — The required score reduction could not be fully encoded.
-- `reporting_pipelines[1]` — **status=unresolved, confidence=uncertain** — The required score reduction could not be fully encoded.
-- `reporting_pipelines[2]` — **status=unresolved, confidence=uncertain** — The required score reduction could not be fully encoded.
-- `reporting_pipelines[3]` — **status=unresolved** — The required score reduction could not be fully encoded.
-- `reporting_pipelines[4]` — **status=unresolved, confidence=uncertain** — The required score reduction could not be fully encoded.
-- `reporting_pipelines[5]` — **status=unresolved, confidence=uncertain** — The required score reduction could not be fully encoded.
-
-### [vci.yaml](records/vci.yaml)
-
-- `protocols[1]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
-- `reporting_pipelines[1]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
 
 ### [wangPredictingDrugResponses2025.yaml](records/wangPredictingDrugResponses2025.yaml)
 
-- `protocols[4]` — **confidence=uncertain** — GeomLoss SampleLoss between predicted and observed single-cell expression distributions on the top-50 observed DE genes. The entropic regularization and other SampleLoss arguments are not reported, so exact implementation comparison remains unavailable.
-- `reporting_pipelines[0]` — **status=unresolved** — R2 across genes between predicted and observed post-perturbation condition means; negative values are replaced with zero. The paper shows condition/split distributions but does not specify one universal reduction reused across every scenario.
-- `reporting_pipelines[1]` — **status=unresolved** — Pearson correlation across top-50 observed DE genes between predicted and observed log-fold-change vectors.
 - `reporting_pipelines[2]` — **status=unresolved** — Spearman correlation across top-50 observed DE genes between predicted and observed log-fold-change vectors; reported for detailed condition-level analyses rather than the full headline comparison.
 - `reporting_pipelines[3]` — **status=unresolved** — Fraction of the selected genes for which predicted and observed mean log-fold changes have the same sign, computed separately per drug-by-cell-type condition.
-- `reporting_pipelines[4]` — **status=unresolved, confidence=uncertain** — GeomLoss SampleLoss between predicted and observed single-cell expression distributions on the top-50 observed DE genes. The entropic regularization and other SampleLoss arguments are not reported, so exact implementation comparison remains unavailable.
 
 ### [wangSpeciesformerLearnsConserved2026.yaml](records/wangSpeciesformerLearnsConserved2026.yaml)
 

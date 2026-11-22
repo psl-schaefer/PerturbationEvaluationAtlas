@@ -3,7 +3,8 @@ paper:
   citekey: scDisInFact
   role: model_paper
   record_type: paper
-coverage: complete_real_gbm_response_metric_panel
+coverage: complete_real_gbm_response_metric_panel; library-size-100 normalization, sum-of-squared-errors implementation
+  of MSE, Pearson, R2, and cell-type mean barplot aggregation verified in ZhangLabGT/scDisInFact
 contexts:
 - id: gbm_panobinostat_within_batch_unseen_matrix
   datasets:
@@ -60,6 +61,61 @@ evidence:
     value of predicted and gold-standard counts for each cell type.
   interpretation: Defines the comparator-dependent target, normalization, cell-type centroid representation, and
     three atomic metric identities.
+- id: gbm_norm_and_centroid_code
+  source_type: code
+  repo_url: https://github.com/ZhangLabGT/scDisInFact
+  commit: 9466ecf257d923f879cb39712c530d24826d88bc
+  file_path: test/test_GBM_prediction.py
+  permalink: https://github.com/ZhangLabGT/scDisInFact/blob/9466ecf257d923f879cb39712c530d24826d88bc/test/test_GBM_prediction.py#L225-L279
+  excerpt: "counts_scdisinfact = counts_scdisinfact/(np.sum(counts_scdisinfact, axis = 1, keepdims = True) + 1e-6)\
+    \ * 100\ncounts_gt = counts_gt/(np.sum(counts_gt, axis = 1, keepdims = True) + 1e-6) * 100\ncounts_gt_denoised\
+    \ = counts_gt_denoised/(np.sum(counts_gt_denoised, axis = 1, keepdims = True) + 1e-6) * 100\nunique_celltypes\
+    \ = [\"Myeloid\", \"Oligodendrocytes\", \"tumor\"]\nfor celltype in unique_celltypes:\n    mean_scdisinfact\
+    \ = np.mean(counts_scdisinfact[np.where(meta_input[\"mstatus\"].values.squeeze() == celltype)[0],:], axis =\
+    \ 0)\n    mean_gt = np.mean(counts_gt[np.where(meta_gt[\"mstatus\"].values.squeeze() == celltype)[0],:], axis\
+    \ = 0)\n    mean_gt_denoised = np.mean(counts_gt_denoised[np.where(meta_gt[\"mstatus\"].values.squeeze() ==\
+    \ celltype)[0],:], axis = 0)"
+  interpretation: Verifies exact per-cell total-count normalization to 100 (without log transformation) followed
+    by cell-type-specific mean expression vectors across Myeloid, Oligodendrocytes, and tumor cells (identical construction
+    repeats in lines 367-406 for the cross-batch setting).
+- id: gbm_metrics_code
+  source_type: code
+  repo_url: https://github.com/ZhangLabGT/scDisInFact
+  commit: 9466ecf257d923f879cb39712c530d24826d88bc
+  file_path: test/test_GBM_prediction.py
+  permalink: https://github.com/ZhangLabGT/scDisInFact/blob/9466ecf257d923f879cb39712c530d24826d88bc/test/test_GBM_prediction.py#L280-L309
+  excerpt: '# cell-type-specific normalized MSE
+
+    mses_scdisinfact = np.sum((mean_scdisinfacts - mean_gts_denoised) ** 2, axis = 1)
+
+    mses_scgens = np.sum((mean_scgens - mean_gts) ** 2, axis = 1)
+
+    pearsons_scdisinfact = np.array([stats.pearsonr(mean_scdisinfacts[i,:], mean_gts_denoised[i,:])[0] for i in
+    range(mean_gts.shape[0])])
+
+    r2_scdisinfact = np.array([r2_score(y_pred = mean_scdisinfacts[i,:], y_true = mean_gts_denoised[i,:]) for i
+    in range(mean_gts.shape[0])])'
+  interpretation: Verifies that the script computes sum of squared errors (squared Euclidean distance, np.sum((pred
+    - gt) ** 2, axis=1)) for the reported MSE panel, scipy.stats.pearsonr for Pearson correlation, and sklearn.metrics.r2_score
+    for R2 (repeated identically at lines 408-434 for cross-batch).
+- id: gbm_barplot_reporting_code
+  source_type: code
+  repo_url: https://github.com/ZhangLabGT/scDisInFact
+  commit: 9466ecf257d923f879cb39712c530d24826d88bc
+  file_path: test/test_GBM_prediction.py
+  permalink: https://github.com/ZhangLabGT/scDisInFact/blob/9466ecf257d923f879cb39712c530d24826d88bc/test/test_GBM_prediction.py#L474-L488
+  excerpt: 'scores = pd.read_csv(result_dir + comment + "scores_denoised.csv", index_col = 0)
+
+    sns.barplot(data = scores, x = "Prediction", hue = "Method", y = "MSE", ax = ax[0], capsize = 0.1)
+
+    sns.barplot(data = scores, x = "Prediction", hue = "Method", y = "Pearson", ax = ax[1], capsize = 0.1)
+
+    sns.barplot(data = scores, x = "Prediction", hue = "Method", y = "R2", ax = ax[2], capsize = 0.1)
+
+    sns.stripplot(data = scores, x = "Prediction", hue = "Method", y = "MSE", ax = ax[0], color = "black", dodge
+    = True)'
+  interpretation: Verifies that reported GBM bar plots summarize cell-type scores via seaborn.barplot default arithmetic
+    mean across the three evaluated cell types, with individual cell-type points overlaid.
 protocols:
 - id: mse_cell_type_centroid
   contexts:
@@ -74,21 +130,28 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: &id001
+        strategy: fixed
+        value: 100
+      evidence:
       - gold_standard_and_metrics
-      details: The source states count normalization but does not provide a controlled target.
+      - gbm_norm_and_centroid_code
+      details: Per-cell counts divided by row sum (+1e-6) and multiplied by 100 with no log transformation.
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - gbm_norm_and_centroid_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Scores use library-size-normalized expression. scDisInFact is evaluated against its own denoised held-out
-      matrix, whereas scGen and scPreGAN are evaluated against raw held-out counts.
+    pipeline_completeness: complete
+    evidence:
+    - gold_standard_and_metrics
+    - gbm_norm_and_centroid_code
+    details: Raw counts are normalized per cell to total count 100 (without log transform) and averaged across cells
+      within each cell type (Myeloid, Oligodendrocytes, tumor). scDisInFact is evaluated against its own denoised
+      held-out matrix, whereas scGen and scPreGAN are evaluated against raw held-out counts.
   predicted_representation:
     input_state:
       population: SC
@@ -98,45 +161,62 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: &id002
+        strategy: fixed
+        value: 100
+      evidence:
       - gold_standard_and_metrics
-      details: The source states count normalization but does not provide a controlled target.
+      - gbm_norm_and_centroid_code
+      details: Per-cell counts divided by row sum (+1e-6) and multiplied by 100 with no log transformation.
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - gbm_norm_and_centroid_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id002
-    details: Scores use library-size-normalized expression. scDisInFact is evaluated against its own denoised held-out
-      matrix, whereas scGen and scPreGAN are evaluated against raw held-out counts.
+    pipeline_completeness: complete
+    evidence:
+    - gold_standard_and_metrics
+    - gbm_norm_and_centroid_code
+    details: Raw counts are normalized per cell to total count 100 (without log transform) and averaged across cells
+      within each cell type (Myeloid, Oligodendrocytes, tumor). scDisInFact is evaluated against its own denoised
+      held-out matrix, whereas scGen and scPreGAN are evaluated against raw held-out counts.
   comparison_features:
     feature_set: All
     target_gene_policy: not_applicable
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: cell-type-specific MSE
-  metric_canonical: mse
-  ranking_equivalence_family: MSE
+  metric_canonical: squared_euclidean_between_means
+  ranking_equivalence_family: squared-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id005
+    outcome: code_evidence_linked
+    evidence:
+    - gbm_norm_and_centroid_code
+    - gbm_metrics_code
+    - gbm_barplot_reporting_code
+    details: Verified in ZhangLabGT/scDisInFact test/test_GBM_prediction.py (commit 9466ecf257d923f879cb39712c530d24826d88bc),
+      which normalizes counts to total 100 (linear scale) and computes np.sum((mean_pred - mean_gt) ** 2, axis=1)
+      per cell type (sum of squared errors rather than mean across genes).
+  evidence:
   - gbm_prediction_design
   - gold_standard_and_metrics
-  confidence: explicit
-  details: Centroids are computed separately for myeloid, oligodendrocyte, and tumor cells. The exact aggregation
-    across cell types is not documented. The target is model-denoised for scDisInFact but raw for comparators.
+  - gbm_norm_and_centroid_code
+  - gbm_metrics_code
+  - gbm_barplot_reporting_code
+  confidence: code_backed
+  details: Reported as cell-type-specific MSE across Myeloid, Oligodendrocytes, and tumor centroids; test/test_GBM_prediction.py
+    executes the unnormalized sum of squared errors np.sum((mean_pred - mean_gt) ** 2, axis=1) (squared Euclidean
+    distance without dividing by gene count), which preserves model rankings on the fixed gene panel. Target is
+    model-denoised for scDisInFact and raw for comparators.
 - id: pearson_cell_type_centroid
   contexts:
   - gbm_panobinostat_within_batch_unseen_matrix
@@ -150,20 +230,28 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: fixed
+        value: 100
+      evidence:
+      - gold_standard_and_metrics
+      - gbm_norm_and_centroid_code
+      details: Per-cell counts divided by row sum (+1e-6) and multiplied by 100 with no log transformation.
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - gbm_norm_and_centroid_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Scores use library-size-normalized expression. scDisInFact is evaluated against its own denoised held-out
-      matrix, whereas scGen and scPreGAN are evaluated against raw held-out counts.
+    pipeline_completeness: complete
+    evidence:
+    - gold_standard_and_metrics
+    - gbm_norm_and_centroid_code
+    details: Raw counts are normalized per cell to total count 100 (without log transform) and averaged across cells
+      within each cell type (Myeloid, Oligodendrocytes, tumor). scDisInFact is evaluated against its own denoised
+      held-out matrix, whereas scGen and scPreGAN are evaluated against raw held-out counts.
   predicted_representation:
     input_state:
       population: SC
@@ -173,28 +261,35 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: &id003
+        strategy: fixed
+        value: 100
+      evidence:
       - gold_standard_and_metrics
-      details: The source states count normalization but does not provide a controlled target.
+      - gbm_norm_and_centroid_code
+      details: Per-cell counts divided by row sum (+1e-6) and multiplied by 100 with no log transformation.
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - gbm_norm_and_centroid_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id003
-    details: Scores use library-size-normalized expression. scDisInFact is evaluated against its own denoised held-out
-      matrix, whereas scGen and scPreGAN are evaluated against raw held-out counts.
+    pipeline_completeness: complete
+    evidence:
+    - gold_standard_and_metrics
+    - gbm_norm_and_centroid_code
+    details: Raw counts are normalized per cell to total count 100 (without log transform) and averaged across cells
+      within each cell type (Myeloid, Oligodendrocytes, tumor). scDisInFact is evaluated against its own denoised
+      held-out matrix, whereas scGen and scPreGAN are evaluated against raw held-out counts.
   comparison_features:
     feature_set: All
     target_gene_policy: not_applicable
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -203,15 +298,23 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id006
+    outcome: code_evidence_linked
+    evidence:
+    - gbm_norm_and_centroid_code
+    - gbm_metrics_code
+    - gbm_barplot_reporting_code
+    details: Verified in ZhangLabGT/scDisInFact test/test_GBM_prediction.py (commit 9466ecf257d923f879cb39712c530d24826d88bc),
+      which normalizes counts to total 100 and computes scipy.stats.pearsonr per cell-type centroid.
+  evidence:
   - gbm_prediction_design
   - gold_standard_and_metrics
-  confidence: explicit
-  details: Centroids are computed separately for myeloid, oligodendrocyte, and tumor cells. The exact aggregation
-    across cell types is not documented. The target is model-denoised for scDisInFact but raw for comparators.
+  - gbm_norm_and_centroid_code
+  - gbm_metrics_code
+  - gbm_barplot_reporting_code
+  confidence: code_backed
+  details: Per-cell-type Pearson correlation (scipy.stats.pearsonr) between predicted and observed centroid profiles
+    normalized to total count 100 for Myeloid, Oligodendrocytes, and tumor cells, summarized by mean across cell
+    types in sns.barplot. Target is model-denoised for scDisInFact and raw for comparators.
 - id: r2_cell_type_centroid
   contexts:
   - gbm_panobinostat_within_batch_unseen_matrix
@@ -225,20 +328,28 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: fixed
+        value: 100
+      evidence:
+      - gold_standard_and_metrics
+      - gbm_norm_and_centroid_code
+      details: Per-cell counts divided by row sum (+1e-6) and multiplied by 100 with no log transformation.
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - gbm_norm_and_centroid_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Scores use library-size-normalized expression. scDisInFact is evaluated against its own denoised held-out
-      matrix, whereas scGen and scPreGAN are evaluated against raw held-out counts.
+    pipeline_completeness: complete
+    evidence:
+    - gold_standard_and_metrics
+    - gbm_norm_and_centroid_code
+    details: Raw counts are normalized per cell to total count 100 (without log transform) and averaged across cells
+      within each cell type (Myeloid, Oligodendrocytes, tumor). scDisInFact is evaluated against its own denoised
+      held-out matrix, whereas scGen and scPreGAN are evaluated against raw held-out counts.
   predicted_representation:
     input_state:
       population: SC
@@ -248,28 +359,35 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: &id004
+        strategy: fixed
+        value: 100
+      evidence:
       - gold_standard_and_metrics
-      details: The source states count normalization but does not provide a controlled target.
+      - gbm_norm_and_centroid_code
+      details: Per-cell counts divided by row sum (+1e-6) and multiplied by 100 with no log transformation.
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - gbm_norm_and_centroid_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id004
-    details: Scores use library-size-normalized expression. scDisInFact is evaluated against its own denoised held-out
-      matrix, whereas scGen and scPreGAN are evaluated against raw held-out counts.
+    pipeline_completeness: complete
+    evidence:
+    - gold_standard_and_metrics
+    - gbm_norm_and_centroid_code
+    details: Raw counts are normalized per cell to total count 100 (without log transform) and averaged across cells
+      within each cell type (Myeloid, Oligodendrocytes, tumor). scDisInFact is evaluated against its own denoised
+      held-out matrix, whereas scGen and scPreGAN are evaluated against raw held-out counts.
   comparison_features:
     feature_set: All
     target_gene_policy: not_applicable
     target_policy_details: No evaluated context in this protocol has a gene perturbation target.
     target_policy_evidence: []
     target_policy_confidence: explicit
-    target_policy_unresolved_reason:
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -278,43 +396,94 @@ protocols:
   ranking_equivalence_family: r2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
-  evidence: &id007
+    outcome: code_evidence_linked
+    evidence:
+    - gbm_norm_and_centroid_code
+    - gbm_metrics_code
+    - gbm_barplot_reporting_code
+    details: Verified in ZhangLabGT/scDisInFact test/test_GBM_prediction.py (commit 9466ecf257d923f879cb39712c530d24826d88bc),
+      which normalizes counts to total 100 and computes sklearn.metrics.r2_score(y_pred=..., y_true=...) per cell-type
+      centroid.
+  evidence:
   - gbm_prediction_design
   - gold_standard_and_metrics
-  confidence: explicit
-  details: Centroids are computed separately for myeloid, oligodendrocyte, and tumor cells. The exact aggregation
-    across cell types is not documented. The target is model-denoised for scDisInFact but raw for comparators.
+  - gbm_norm_and_centroid_code
+  - gbm_metrics_code
+  - gbm_barplot_reporting_code
+  confidence: code_backed
+  details: Per-cell-type coefficient of determination (sklearn.metrics.r2_score) between predicted and observed
+    centroid profiles normalized to total count 100 for Myeloid, Oligodendrocytes, and tumor cells, summarized by
+    mean across cell types in sns.barplot. Target is model-denoised for scDisInFact and raw for comparators.
 reporting_pipelines:
 - id: mse_cell_type_centroid__reported
   label: Reported cell-type-specific MSE
   inputs:
   - mse_cell_type_centroid
-  status: unresolved
-  evidence: *id005
-  confidence: explicit
-  details: Centroids are computed separately for myeloid, oligodendrocyte, and tumor cells. The exact aggregation
-    across cell types is not documented. The target is model-denoised for scDisInFact but raw for comparators.
-  steps: []
+  status: encoded
+  evidence:
+  - gbm_prediction_design
+  - gold_standard_and_metrics
+  - gbm_norm_and_centroid_code
+  - gbm_metrics_code
+  - gbm_barplot_reporting_code
+  confidence: code_backed
+  details: Per-cell-type centroid scores across Myeloid, Oligodendrocytes, and tumor cells are averaged uniformly
+    via seaborn.barplot in test/test_GBM_prediction.py. Target is model-denoised for scDisInFact and raw for comparators.
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - gbm_barplot_reporting_code
+    confidence: code_backed
+    details: Arithmetic mean across the three evaluated GBM cell types (Myeloid, Oligodendrocytes, tumor) plotted
+      by seaborn.barplot alongside individual cell-type points.
 - id: pearson_cell_type_centroid__reported
   label: Reported cell-type-specific Pearson correlation
   inputs:
   - pearson_cell_type_centroid
-  status: unresolved
-  evidence: *id006
-  confidence: explicit
-  details: Centroids are computed separately for myeloid, oligodendrocyte, and tumor cells. The exact aggregation
-    across cell types is not documented. The target is model-denoised for scDisInFact but raw for comparators.
-  steps: []
+  status: encoded
+  evidence:
+  - gbm_prediction_design
+  - gold_standard_and_metrics
+  - gbm_norm_and_centroid_code
+  - gbm_metrics_code
+  - gbm_barplot_reporting_code
+  confidence: code_backed
+  details: Per-cell-type centroid scores across Myeloid, Oligodendrocytes, and tumor cells are averaged uniformly
+    via seaborn.barplot in test/test_GBM_prediction.py. Target is model-denoised for scDisInFact and raw for comparators.
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - gbm_barplot_reporting_code
+    confidence: code_backed
+    details: Arithmetic mean across the three evaluated GBM cell types (Myeloid, Oligodendrocytes, tumor) plotted
+      by seaborn.barplot alongside individual cell-type points.
 - id: r2_cell_type_centroid__reported
   label: Reported cell-type-specific R2
   inputs:
   - r2_cell_type_centroid
-  status: unresolved
-  evidence: *id007
-  confidence: explicit
-  details: Centroids are computed separately for myeloid, oligodendrocyte, and tumor cells. The exact aggregation
-    across cell types is not documented. The target is model-denoised for scDisInFact but raw for comparators.
-  steps: []
+  status: encoded
+  evidence:
+  - gbm_prediction_design
+  - gold_standard_and_metrics
+  - gbm_norm_and_centroid_code
+  - gbm_metrics_code
+  - gbm_barplot_reporting_code
+  confidence: code_backed
+  details: Per-cell-type centroid scores across Myeloid, Oligodendrocytes, and tumor cells are averaged uniformly
+    via seaborn.barplot in test/test_GBM_prediction.py. Target is model-denoised for scDisInFact and raw for comparators.
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - gbm_barplot_reporting_code
+    confidence: code_backed
+    details: Arithmetic mean across the three evaluated GBM cell types (Myeloid, Oligodendrocytes, tumor) plotted
+      by seaborn.barplot alongside individual cell-type points.

@@ -71,14 +71,10 @@ evidence:
   commit: 283328a9b8afc6e882eeb503ac4710bbe9f37371
   file_path: notebooks/makefigure/fig5/heatmap_scores.ipynb
   permalink: https://github.com/uhlerlab/cancer_immunotherapy_data_science_challenge/blob/283328a9b8afc6e882eeb503ac4710bbe9f37371/notebooks/makefigure/fig5/heatmap_scores.ipynb#L76-L89
-  excerpt: |-
-    def get_auc(pred_rank, gt_rank):
-        auc = 0
-        for k in range(len(gt_rank)):
-            auc += len([i for i in gt_rank[:k+1] if i in pred_rank[:k+1]]) / (k+1)
-        return auc / len(gt_rank)
-    icb_ranked = [g for g, _ in sorted(icb_scores.items(), key=lambda x: x[1], reverse=True)]
-    cart_ranked = [g for g, _ in sorted(cart_scores.items(), key=lambda x: x[1], reverse=True)]
+  excerpt: "def get_auc(pred_rank, gt_rank):\n    auc = 0\n    for k in range(len(gt_rank)):\n        auc += len([i\
+    \ for i in gt_rank[:k+1] if i in pred_rank[:k+1]]) / (k+1)\n    return auc / len(gt_rank)\nicb_ranked = [g for\
+    \ g, _ in sorted(icb_scores.items(), key=lambda x: x[1], reverse=True)]\ncart_ranked = [g for g, _ in sorted(cart_scores.items(),\
+    \ key=lambda x: x[1], reverse=True)]"
   interpretation: Confirms that the released evaluator implements the paper's prefix-overlap curve as the equal
     mean over k=1,...,K and uses descending stable Python sorting without an explicit tie-breaking rule.
 - id: final_score
@@ -92,6 +88,35 @@ evidence:
     of the two averages.
   interpretation: Defines the robust final Challenge 2 composite and equal metric weighting within each Screen 2
     variant.
+- id: screen1_state_proportion_code
+  source_type: code
+  source_url: https://github.com/uhlerlab/cancer_immunotherapy_data_science_challenge/blob/283328a9b8afc6e882eeb503ac4710bbe9f37371/methods_run_screen1/utils.py#L28-L44
+  repo_url: https://github.com/uhlerlab/cancer_immunotherapy_data_science_challenge
+  commit: 283328a9b8afc6e882eeb503ac4710bbe9f37371
+  file_path: methods_run_screen1/utils.py
+  permalink: https://github.com/uhlerlab/cancer_immunotherapy_data_science_challenge/blob/283328a9b8afc6e882eeb503ac4710bbe9f37371/methods_run_screen1/utils.py#L28-L44
+  locator: utils.py lines 28-44
+  excerpt: "output = []\noutput_genes = []\nfor g in ptb_genes:\n    c = []\n    count = adata[adata.obs['gRNA_gene']==g].obs['state'].value_counts()\n\
+    \    for l in ['progenitor', 'effector', 'cycling', 'terminal exhausted', 'other']:\n        if l in count.index:\n\
+    \            c.append(count[l])\n        else:\n            c.append(0)\n    output.append(np.array(c)/np.sum(c))\n\
+    \    output_genes.append(g)"
+  interpretation: Confirms the exact 5-state composition vector construction over ['progenitor', 'effector', 'cycling',
+    'terminal exhausted', 'other'] normalized by total cell count per gRNA_gene.
+- id: challenge1_l1_code
+  source_type: code
+  source_url: https://github.com/uhlerlab/cancer_immunotherapy_data_science_challenge/blob/283328a9b8afc6e882eeb503ac4710bbe9f37371/notebooks/makefigure/fig2/barplot.ipynb#L100-L122
+  repo_url: https://github.com/uhlerlab/cancer_immunotherapy_data_science_challenge
+  commit: 283328a9b8afc6e882eeb503ac4710bbe9f37371
+  file_path: notebooks/makefigure/fig2/barplot.ipynb
+  permalink: https://github.com/uhlerlab/cancer_immunotherapy_data_science_challenge/blob/283328a9b8afc6e882eeb503ac4710bbe9f37371/notebooks/makefigure/fig2/barplot.ipynb#L100-L122
+  locator: barplot.ipynb lines 100-122
+  excerpt: "error_df = pd.DataFrame(index=gt_dict.keys(), columns=pred_dict.keys())\nfor pert in gt_dict.keys():\n\
+    \    gt = gt_dict[pert][0]\n    for method in pred_dict.keys():\n        preds = pred_dict[method]\n       \
+    \ errors = []\n        for pred in preds:\n            if pert in pred:\n                error = np.sum(np.abs(pred[pert][0]\
+    \ - gt))\n                errors.append(error)\n        if errors:\n            error_df.loc[pert, method] =\
+    \ np.mean(errors)"
+  interpretation: Confirms that Challenge 1 evaluation computes the unscaled L1 sum of absolute component errors
+    np.sum(np.abs(pred[pert][0] - gt)) over the five T-cell-state proportions, matching the paper Methods definition.
 protocols:
 - id: challenge1_state_proportion_l1
   contexts:
@@ -110,9 +135,11 @@ protocols:
       population: COMP
       space: BIO
     pipeline_completeness: partial
-    evidence: &id001
+    evidence:
     - challenge1_l1
     - objective_definitions
+    - screen1_state_proportion_code
+    - challenge1_l1_code
     details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
       these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
   predicted_representation:
@@ -132,20 +159,23 @@ protocols:
     evidence:
     - challenge1_l1
     - objective_definitions
+    - screen1_state_proportion_code
+    - challenge1_l1_code
     details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
       these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
   comparison_features:
     feature_set: All
     k: 5
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: not_applicable
+    target_policy_details: Evaluation compares 5-dimensional cell-state proportion vectors ['progenitor', 'effector',
+      'cycling', 'terminal exhausted', 'other'] in COMP/BIO space rather than gene-expression coordinates, so target-gene
+      inclusion/exclusion does not apply.
     target_policy_evidence:
     - challenge1_l1
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - screen1_state_proportion_code
+    - challenge1_l1_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: composition
@@ -154,14 +184,19 @@ protocols:
   ranking_equivalence_family: absolute-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - screen1_state_proportion_code
+    - challenge1_l1_code
   evidence:
   - challenge1_l1
-  confidence: explicit
-  details: The five coordinates are progenitor, effector, terminally exhausted, cycling, and other T-cell-state
-    proportions.
+  - screen1_state_proportion_code
+  - challenge1_l1_code
+  confidence: code_backed
+  details: The five coordinates are progenitor, effector, cycling, terminal exhausted, and other T-cell-state proportions
+    (methods_run_screen1/utils.py#L28-L44). Figure 2/3/5 evaluation notebooks (e.g., fig2/barplot.ipynb#L100-L122)
+    compute the unscaled L1 sum np.sum(np.abs(pred[pert][0] - gt)) matching the Methods text (note that helper methods_run_screen1/utils.py#L58-L66
+    divides the same sum by 2 as total variation distance).
 - id: icb_ranking_auc_filtered
   contexts:
   - tcell_screen2_intervention_ranking
@@ -179,7 +214,11 @@ protocols:
       population: COMP
       space: BIO
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - challenge1_l1
+    - objective_definitions
+    - screen1_state_proportion_code
+    - challenge1_l1_code
     details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
       these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
   predicted_representation:
@@ -261,7 +300,11 @@ protocols:
       population: COMP
       space: BIO
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - challenge1_l1
+    - objective_definitions
+    - screen1_state_proportion_code
+    - challenge1_l1_code
     details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
       these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
   predicted_representation:
@@ -342,7 +385,11 @@ protocols:
       population: COMP
       space: BIO
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - challenge1_l1
+    - objective_definitions
+    - screen1_state_proportion_code
+    - challenge1_l1_code
     details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
       these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
   predicted_representation:
@@ -424,7 +471,11 @@ protocols:
       population: COMP
       space: BIO
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - challenge1_l1
+    - objective_definitions
+    - screen1_state_proportion_code
+    - challenge1_l1_code
     details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
       these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
   predicted_representation:
@@ -506,7 +557,11 @@ protocols:
       population: COMP
       space: BIO
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - challenge1_l1
+    - objective_definitions
+    - screen1_state_proportion_code
+    - challenge1_l1_code
     details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
       these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
   predicted_representation:

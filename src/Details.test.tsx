@@ -176,10 +176,58 @@ describe('CellDetails evidence hierarchy', () => {
     expect(html).toContain('Highly variable genes (HVGs)')
     expect(html).toContain('Gene expression (GEX)')
     expect(html).toContain('Cross-condition · Pooled response')
-    expect(html).toContain('Not applicable')
+    expect(html).not.toContain('<dt>Feature ranking</dt>')
+    expect(html).not.toContain('Not applicable')
     expect(html).not.toContain('normalized_frobenius_error')
     expect(html).not.toContain('pooled_response')
     expect(html).not.toContain('code_evidence_linked')
+  })
+
+  it('consolidates feature set, ranking, universe, selection details, and DE definition into one row', () => {
+    const deg = protocol('protocol-deg', 'Pearson (top-20 DEGs)', '')
+    deg.feature_set = 'DEG'
+    deg.feature_k = '20'
+    deg.feature_ranking_basis = 'significance'
+    deg.feature_details = 'observed perturbation-versus-control Scanpy default t-test ranking'
+    deg.feature_universe_set = 'HVG'
+    deg.feature_universe_k = '2000'
+    deg.feature_universe_ranking = 'control_variance'
+    deg.feature_de_definition = JSON.stringify({
+      method: 't_test',
+      reference_population: 'control',
+      ranking_basis: 'significance',
+    })
+
+    const unknownRankingUniverse = protocol('protocol-reliflow', 'ReliFlow DEG metric', '')
+    unknownRankingUniverse.feature_set = 'DEG'
+    unknownRankingUniverse.feature_ranking_basis = 'effect'
+    unknownRankingUniverse.feature_universe_set = 'HVG'
+    unknownRankingUniverse.feature_universe_k = '5000'
+    unknownRankingUniverse.feature_universe_ranking = 'unknown'
+
+    const html = renderToStaticMarkup(<CellDetails
+      cell={{ ...cell, protocolIds: ['protocol-deg', 'protocol-reliflow'], contextIds: ['context-a'] }}
+      protocolsById={new Map([deg, unknownRankingUniverse].map((item) => [item.protocol_id, item]))}
+      contextsById={new Map([['context-a', context('context-a', 'protocol-deg')]])}
+      evidenceById={new Map()}
+    />)
+
+    expect(html).toContain(
+      'Differentially expressed genes (DEGs) · 20 · Ranked by statistical significance · Within 2,000 HVGs (control variance)',
+    )
+    expect(html).toContain('observed perturbation-versus-control Scanpy default t-test ranking')
+    expect(html).toContain('<summary>DE selection details</summary>')
+    expect(html).toContain('Differentially expressed genes (DEGs) · Ranked by effect size · Within 5,000 HVGs')
+    expect(html).not.toContain('Within 5,000 HVGs (unknown)')
+    expect(html).not.toContain('<dt>Feature selection</dt>')
+    expect(html).not.toContain('<dt>Feature ranking</dt>')
+    expect(html).not.toContain('Feature-selection DE definition')
+
+    const featureSetIndex = html.indexOf('<dt>Feature set</dt>')
+    const deDetailsIndex = html.indexOf('<summary>DE selection details</summary>')
+    const targetPolicyIndex = html.indexOf('<dt>Target-gene policy</dt>')
+    expect(featureSetIndex).toBeLessThan(deDetailsIndex)
+    expect(deDetailsIndex).toBeLessThan(targetPolicyIndex)
   })
 
   it('renders representation steps without raw identifiers or JSON fragments', () => {
@@ -233,5 +281,42 @@ describe('CellDetails evidence hierarchy', () => {
     expect(html).toContain('<dt>Centering</dt><dd>No</dd>')
     expect(html).toContain('<dt>Reference population</dt><dd>Control population</dd>')
     expect(html).toContain('<dt>Reference details</dt><dd>Non-targeting control cells</dd>')
+  })
+
+  it('renders only the compact target-gene policy label without audit metadata or details', () => {
+    const resolved = protocol('protocol-a', 'Resolved metric', '')
+    resolved.target_gene_policy = 'exclude_own_target'
+    resolved.target_policy_details = 'Query target removed before top-20 DEG selection.'
+    resolved.target_policy_confidence = 'code_backed'
+
+    const unspecified = protocol('protocol-b', 'Unspecified metric', '')
+    unspecified.target_gene_policy = 'unspecified'
+    unspecified.target_policy_details = 'The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.'
+    unspecified.target_policy_confidence = 'uncertain'
+    unspecified.target_policy_unresolved_reason = 'No pinned implementation or primary-source statement establishes target handling.'
+
+    const notApplicable = protocol('protocol-c', 'Chemical metric', '')
+    notApplicable.target_gene_policy = 'not_applicable'
+    notApplicable.target_policy_details = 'No evaluated context in this protocol has a gene perturbation target.'
+    notApplicable.target_policy_confidence = 'explicit'
+
+    const html = renderToStaticMarkup(<CellDetails
+      cell={{ ...cell, protocolIds: ['protocol-a', 'protocol-b', 'protocol-c'], contextIds: ['context-a'] }}
+      protocolsById={new Map([resolved, unspecified, notApplicable].map((item) => [item.protocol_id, item]))}
+      contextsById={new Map([['context-a', context('context-a', 'protocol-a')]])}
+      evidenceById={new Map()}
+    />)
+
+    expect(html).toContain('<dt>Target-gene policy</dt><dd>Own target excluded</dd>')
+    expect(html).toContain('<dt>Target-gene policy</dt><dd>Unspecified</dd>')
+    expect(html).toContain('<dt>Target-gene policy</dt><dd>No gene target applies</dd>')
+    expect(html).not.toContain('Target-policy details')
+    expect(html).not.toContain('Query target removed before top-20 DEG selection.')
+    expect(html).not.toContain('Unresolved target handling')
+    expect(html).not.toContain('No pinned implementation or primary-source statement')
+    expect(html).not.toContain('The available sources identify the comparison feature construction')
+    expect(html).not.toContain('No evaluated context in this protocol has a gene perturbation target.')
+    expect(html).not.toContain('Unspecified · uncertain')
+    expect(html).not.toContain('Own target excluded · code_backed')
   })
 })

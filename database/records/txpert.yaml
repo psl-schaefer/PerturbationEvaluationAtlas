@@ -139,6 +139,47 @@ evidence:
   excerpt: We compare our model's performance at predicting the effect of double perturbations using the Norman
     ... dataset ... [and] TxPert achieves a ... higher Pearson Delta.
   interpretation: Directly connects Pearson-delta to the Norman held-out-combination task.
+- id: txpert_pearson_delta_code
+  source_type: code
+  repo_url: https://github.com/valence-labs/TxPert
+  commit: 08d82eea86746b044cf7531f4ec8c5f60e1cb73f
+  file_path: gspp/metrics.py
+  permalink: https://github.com/valence-labs/TxPert/blob/08d82eea86746b044cf7531f4ec8c5f60e1cb73f/gspp/metrics.py#L223-L236
+  excerpt: "@register_metric(\"pearson_delta\", training=True, testing=True)\ndef pearson_delta(\n    pred: np.ndarray,\n\
+    \    truth: np.ndarray,\n    cell_type: str,\n    ctrl: np.ndarray,\n    adata: anndata.AnnData,\n    pert:\
+    \ str,\n    dose: str = \"1+1\",\n) -> float:\n    val = pearsonr((pred - ctrl).mean(0), (truth - ctrl).mean(0))[0]\n\
+    \    if np.isnan(val):\n        val = 0\n    return val"
+  interpretation: Verifies Pearson Delta as pearsonr((pred - ctrl).mean(0), (truth - ctrl).mean(0))[0] over all
+    genes without excluding target genes.
+- id: txpert_retrieval_code
+  source_type: code
+  repo_url: https://github.com/valence-labs/TxPert
+  commit: 08d82eea86746b044cf7531f4ec8c5f60e1cb73f
+  file_path: gspp/metrics.py
+  permalink: https://github.com/valence-labs/TxPert/blob/08d82eea86746b044cf7531f4ec8c5f60e1cb73f/gspp/metrics.py#L387-L433
+  excerpt: "class RetrievalMetric:\n    def __init__(self, subset=False, *args, **kwargs):\n        self.subset\
+    \ = subset\n        truth_deltas = PERT_MEANS[cell_type]\n        if self.subset:\n            np.random.seed(0)\n\
+    \            n = min(truth_deltas.shape[0], 100)\n            if pert not in truth_index:\n                truth_index.append(pert)\n\
+    \        for item in truth_deltas.index:\n            sims.append(\n                (pearsonr((pred - ctrl).mean(0),\
+    \ truth_deltas.loc[item])[0], item)\n            )\n        sims = sorted(sims)\n        rank = [sim[1] for\
+    \ sim in sims].index(pert)\n        return rank / len(sims)\nregister_metric(\"normed_retrieval\", slow=True)(RetrievalMetric(subset=False))\n\
+    register_metric(\"fast_retrieval\", testing=True)(RetrievalMetric(subset=True))"
+  interpretation: Verifies normed_retrieval (full reference set) and fast_retrieval (seeded 100-perturbation subset
+    plus query) via Pearson correlation of control-centered means across all genes without target-gene exclusion.
+- id: txpert_eval_loop_code
+  source_type: code
+  repo_url: https://github.com/valence-labs/TxPert
+  commit: 08d82eea86746b044cf7531f4ec8c5f60e1cb73f
+  file_path: gspp/metrics.py
+  permalink: https://github.com/valence-labs/TxPert/blob/08d82eea86746b044cf7531f4ec8c5f60e1cb73f/gspp/metrics.py#L510-L545
+  excerpt: "                    if match_cntr:\n                        control = (\n                          \
+    \  CELL_TYPE_MEAN_CONTROL[cell_type][1]\n                            .loc[results[cs.RES_EXP_BATCH][p_d_ct_mask].astype(str),\
+    \ :]\n                            .to_numpy()\n                        )\n                    value = metric_fn(\n\
+    \                        results[cs.RES_PRED][p_d_ct_mask],\n                        results[cs.RES_TRUTH][p_d_ct_mask],\n\
+    \                        cell_type,\n                        control,\n                    )\n            metrics_pert[pert][metric_name]\
+    \ = np.mean(metrics_pert[pert][metric_name])\n        metrics[metric_name] = np.mean(metrics[metric_name])"
+  interpretation: Verifies batch-and-cell-type-matched control centering (CELL_TYPE_MEAN_CONTROL) and uniform mean
+    aggregation across perturbations.
 protocols:
 - id: pearson_batch_control_all
   contexts:
@@ -158,12 +199,13 @@ protocols:
       target:
         strategy: fixed
         value: 4000
-      evidence: &id001
+      evidence:
       - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -175,7 +217,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_definitions
     details: library-size normalization to 4,000 counts per cell followed by log1p
   predicted_representation:
     input_state:
@@ -188,12 +231,13 @@ protocols:
       target:
         strategy: fixed
         value: 4000
-      evidence: &id002
+      evidence:
       - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence:
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -205,23 +249,23 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence:
+    - metric_definitions
     details: library-size normalization to 4,000 counts per cell followed by log1p
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned valence-labs/TxPert gspp/metrics.py computes Pearson correlation over all genes
+      without removing perturbed target genes.
     target_policy_evidence:
     - data_and_splits
     - dataset_identity
     - metric_definitions
     - single_gene_results
     - norman_results
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - txpert_pearson_delta_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -230,16 +274,20 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - txpert_pearson_delta_code
+    - txpert_eval_loop_code
+    details: Pinned to valence-labs/TxPert gspp/metrics.py.
   evidence:
   - data_and_splits
   - dataset_identity
   - metric_definitions
   - single_gene_results
   - norman_results
-  confidence: explicit
+  - txpert_pearson_delta_code
+  - txpert_eval_loop_code
+  confidence: code_backed
   reference_details: control cells matched by cell line and experimental batch
   details: Each observed and predicted perturbation pseudobulk is centered on the mean controls from its own cell
     line and experimental batch. The paper calls these changes log fold changes, but the displayed operation is
@@ -259,11 +307,13 @@ protocols:
       target:
         strategy: fixed
         value: 4000
-      evidence: *id001
+      evidence:
+      - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -275,7 +325,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_definitions
     details: library-size normalization to 4,000 counts per cell followed by log1p
   predicted_representation:
     input_state:
@@ -288,12 +339,13 @@ protocols:
       target:
         strategy: fixed
         value: 4000
-      evidence: &id003
+      evidence:
       - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id003
+      evidence:
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -305,23 +357,23 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
+    evidence:
+    - metric_definitions
     details: library-size normalization to 4,000 counts per cell followed by log1p
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned valence-labs/TxPert gspp/metrics.py computes Pearson correlation over all genes
+      without removing perturbed target genes.
     target_policy_evidence:
     - data_and_splits
     - dataset_identity
     - metric_definitions
     - retrieval_variants
     - single_gene_results
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - txpert_retrieval_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -330,16 +382,20 @@ protocols:
   ranking_equivalence_family: transposed-retrieval-rank-pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - txpert_retrieval_code
+    - txpert_eval_loop_code
+    details: Pinned to valence-labs/TxPert gspp/metrics.py.
   evidence:
   - data_and_splits
   - dataset_identity
   - metric_definitions
   - retrieval_variants
   - single_gene_results
-  confidence: explicit
+  - txpert_retrieval_code
+  - txpert_eval_loop_code
+  confidence: code_backed
   reference_details: control cells matched by cell line and experimental batch
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank
@@ -362,11 +418,13 @@ protocols:
       target:
         strategy: fixed
         value: 4000
-      evidence: *id001
+      evidence:
+      - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -378,7 +436,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - metric_definitions
     details: library-size normalization to 4,000 counts per cell followed by log1p
   predicted_representation:
     input_state:
@@ -391,12 +450,13 @@ protocols:
       target:
         strategy: fixed
         value: 4000
-      evidence: &id004
+      evidence:
       - metric_definitions
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id004
+      evidence:
+      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -408,23 +468,23 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
+    evidence:
+    - metric_definitions
     details: library-size normalization to 4,000 counts per cell followed by log1p
   comparison_features:
     feature_set: All
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: Pinned valence-labs/TxPert gspp/metrics.py computes Pearson correlation over all genes
+      without removing perturbed target genes.
     target_policy_evidence:
     - data_and_splits
     - dataset_identity
     - metric_definitions
     - retrieval_variants
     - single_gene_results
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - txpert_retrieval_code
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -433,16 +493,20 @@ protocols:
   ranking_equivalence_family: transposed-retrieval-rank-pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: No publicly verifiable implementation of this exact atomic protocol was located during the completed
-      code audit.
+    outcome: code_evidence_linked
+    evidence:
+    - txpert_retrieval_code
+    - txpert_eval_loop_code
+    details: Pinned to valence-labs/TxPert gspp/metrics.py.
   evidence:
   - data_and_splits
   - dataset_identity
   - metric_definitions
   - retrieval_variants
   - single_gene_results
-  confidence: explicit
+  - txpert_retrieval_code
+  - txpert_eval_loop_code
+  confidence: code_backed
   reference_details: control cells matched by cell line and experimental batch
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank
@@ -462,14 +526,16 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - metric_definitions
-    confidence: explicit
+    - txpert_eval_loop_code
+    confidence: code_backed
   evidence:
   - data_and_splits
   - dataset_identity
   - metric_definitions
   - norman_results
   - single_gene_results
-  confidence: explicit
+  - txpert_eval_loop_code
+  confidence: code_backed
 - id: normalized_retrieval_pearson__reported
   label: Reported normalized retrieval
   inputs:
@@ -482,14 +548,16 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - metric_definitions
-    confidence: explicit
+    - txpert_eval_loop_code
+    confidence: code_backed
   evidence:
   - data_and_splits
   - dataset_identity
   - metric_definitions
   - retrieval_variants
   - single_gene_results
-  confidence: explicit
+  - txpert_eval_loop_code
+  confidence: code_backed
 - id: fast_retrieval_pearson_reference100__reported
   label: Reported fast retrieval
   inputs:
@@ -502,11 +570,13 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - metric_definitions
-    confidence: explicit
+    - txpert_eval_loop_code
+    confidence: code_backed
   evidence:
   - data_and_splits
   - dataset_identity
   - metric_definitions
   - retrieval_variants
   - single_gene_results
-  confidence: explicit
+  - txpert_eval_loop_code
+  confidence: code_backed

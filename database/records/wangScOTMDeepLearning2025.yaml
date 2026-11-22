@@ -58,6 +58,38 @@ evidence:
     data.'
   interpretation: Establishes the paper's reported Common DEGs construction within the direct perturbation-response
     evaluation panel.
+- id: code_scotm_pearson2
+  source_type: code
+  repo_url: https://github.com/WangyuchenCS/scOTM
+  commit: ea48e683d2943296b10de653288490a36f66c426
+  file_path: src/evaluate.py
+  permalink: https://github.com/WangyuchenCS/scOTM/blob/ea48e683d2943296b10de653288490a36f66c426/src/evaluate.py#L105-L150
+  excerpt: "def get_pearson2(eval_adata, key_dic, n_degs=100, sample_ratio=0.8, times=100):\n    sc.tl.rank_genes_groups(eval_adata,\
+    \ groupby=condition_key, reference=ctrl_key, method=\"wilcoxon\")\n    degs = eval_adata.uns[\"rank_genes_groups\"\
+    ][\"names\"][stim_key][:n_degs]\n    for i in range(times):\n        stim = df_stim.sample(frac=sample_ratio,\
+    \ random_state=i)\n        pred = df_pred.sample(frac=sample_ratio, random_state=i)\n        stim_mean = stim.mean().values.reshape(1,\
+    \ -1)\n        pred_mean = pred.mean().values.reshape(1, -1)\n        r2_mean = (np.corrcoef(stim_mean, pred_mean)[0,\
+    \ 1]) ** 2\n        r2_degs_mean = (np.corrcoef(stim_degs_mean, pred_degs_mean)[0, 1]) ** 2\n    r2_mean = df.mean(axis=0)"
+  interpretation: Computes squared Pearson correlation (np.corrcoef(stim_mean, pred_mean)[0, 1]) ** 2 between pseudobulk
+    means across 100 random 80% cell subsamples (both all genes and top-100 Wilcoxon DEGs) rather than coefficient
+    of determination R2.
+- id: code_scotm_common_degs
+  source_type: code
+  repo_url: https://github.com/WangyuchenCS/scOTM
+  commit: ea48e683d2943296b10de653288490a36f66c426
+  file_path: src/evaluate.py
+  permalink: https://github.com/WangyuchenCS/scOTM/blob/ea48e683d2943296b10de653288490a36f66c426/src/evaluate.py#L331-L336
+  excerpt: 'sc.tl.rank_genes_groups(eval_adata, groupby=condition_key, reference=ctrl_key, method="wilcoxon")
+
+    degs_pred = eval_adata.uns["rank_genes_groups"]["names"][pred_key]
+
+    degs_ctrl = eval_adata.uns["rank_genes_groups"]["names"][stim_key]
+
+    common_degs = list(set(degs_ctrl[0:100]) & set(degs_pred[0:100]))
+
+    common_nums = len(common_degs)'
+  interpretation: Calls scanpy Wilcoxon rank_genes_groups against control and computes raw intersection count between
+    top-100 observed and predicted DEGs.
 protocols:
 - id: r2
   contexts:
@@ -79,6 +111,7 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_r2
+    - code_scotm_pearson2
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   predicted_representation:
@@ -97,37 +130,39 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_r2
+    - code_scotm_pearson2
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: not_applicable
+    target_policy_details: Evaluates non-genetic biological (Kang IFN-beta) and chemical (Kaggle belinostat) perturbations;
+      genetic target-gene policy is not applicable.
     target_policy_evidence:
-    - metric_r2
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_scotm_pearson2
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: R2
-  metric_canonical: r2
-  ranking_equivalence_family: r2
+  metric_reported: R2 (squared Pearson correlation)
+  metric_canonical: squared_pearson
+  ranking_equivalence_family: squared-pearson
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_scotm_pearson2
+    details: Pinned WangyuchenCS/scOTM src/evaluate.py#L105-L150 implements the reported R2 metric as squared Pearson
+      correlation averaged over 100 random 80% subsamples of observed and predicted cells.
   evidence:
   - metric_r2
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - code_scotm_pearson2
+  confidence: code_backed
+  details: Pinned WangyuchenCS/scOTM src/evaluate.py#L105-L150 computes squared Pearson correlation (np.corrcoef(stim_mean,
+    pred_mean)[0, 1]) ** 2 across 100 random 80% cell subsamples.
 - id: common_degs
   contexts:
   - kang_ifnb_heldout_cell_type
@@ -146,6 +181,7 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_common_degs
+    - code_scotm_common_degs
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   predicted_representation:
@@ -162,21 +198,20 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_common_degs
+    - code_scotm_common_degs
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: not_applicable
+    target_policy_details: Evaluates non-genetic biological (Kang IFN-beta) and chemical (Kaggle belinostat) perturbations;
+      genetic target-gene policy is not applicable.
     target_policy_evidence:
-    - metric_common_degs
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_scotm_common_degs
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -185,23 +220,27 @@ protocols:
   ranking_equivalence_family: topk-overlap
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_scotm_common_degs
+    details: Pinned WangyuchenCS/scOTM src/evaluate.py#L331-L336 computes common_degs as the raw intersection count
+      of top-100 observed and predicted scanpy Wilcoxon DEGs vs control.
   evidence:
   - metric_common_degs
-  confidence: explicit
+  - code_scotm_common_degs
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
   de_definition:
-    method: unknown
+    method: wilcoxon_rank_sum
     reference_population: control
-    multiple_testing: unknown
-    evidence_basis: unknown
+    multiple_testing: benjamini_hochberg
+    evidence_basis: test_statistic
     evaluated_object: top_k_set
     thresholds: []
     threshold_combination: other
     applies_to: both
-    details: The source evaluates a differential-expression set or classification object; omitted calling details
-      remain unknown.
+    ranking_basis: test_statistic
+    details: Top 100 DEGs called independently for observed stimulated and predicted cells vs control via sc.tl.rank_genes_groups(...,
+      method='wilcoxon') in src/evaluate.py#L331-L336.
 reporting_pipelines: []

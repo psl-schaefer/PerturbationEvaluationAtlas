@@ -53,32 +53,30 @@ const DISPLAY_TOKENS: Record<string, string> = {
 
 const DISPLAY_LABELS: Record<string, string> = {
   'adjusted-rand-index': 'Adjusted Rand index',
+  biased_multibandwidth_rbf_mmd_squared: 'Biased multi-bandwidth RBF MMD²',
+  biased_singlebandwidth_rbf_mmd: 'Biased single-bandwidth RBF MMD',
   'classifier-two-sample-error': 'Classifier two-sample error',
   'clipped-r2': 'R² (clipped at 0)',
   'concordance-correlation': 'Concordance correlation coefficient',
   'control-scaled-squared-error': 'Control-scaled squared error',
   'correlation-matrix-l1': 'Correlation-matrix L1 distance',
   'cross-perturbation-effect-size-agreement': 'Effect-size agreement across perturbations',
-  'cross-perturbation-effect-size-spearman': 'Effect-size Spearman across perturbations',
   'de-set-overlap-accuracy': 'DE-set overlap accuracy',
-  'deg-identification-auprc': 'DEG identification AUPRC',
-  'deg-set-intersection': 'DEG-set intersection',
   'deg-set-overlap': 'DEG-set overlap',
   'deg-set-precision': 'DEG-set precision',
   'direction-reach-at-90-percent-purity': 'Direction reach at 90% purity',
   'entropy-regularized-wasserstein': 'Entropy-regularized Wasserstein',
-  'euclidean-l2': 'Euclidean (L2) distance',
   'frechet-distance': 'Fréchet distance',
-  'hit-retrieval-average-precision': 'Hit-retrieval average precision',
   'log-likelihood': 'Importance-weighted ELBO',
   'marginal-nll': 'Per-gene marginal NLL',
+  mean_marginal_biased_singlebandwidth_rbf_mmd_squared: 'Mean marginal biased single-bandwidth RBF MMD²',
   'mean-rowwise-rmse': 'Mean row-wise RMSE',
   'mmd-rbf': 'MMD (Gaussian/RBF)',
-  'negative-log-likelihood': 'Importance-weighted NLL',
   'normalized-frobenius-error': 'Normalized Frobenius error',
   normalized_frobenius_error: 'Normalized Frobenius error',
   'neighborhood-agreement-rbo': 'Neighborhood agreement (RBO)',
   'pr-auc-trapezoidal': 'PR-AUC (trapezoidal)',
+  pr_auc_trapezoidal: 'PR-AUC (trapezoidal)',
   'recall-at-fdr': 'Recall at empirical FDR',
   'recall-at-k': 'Recall@K',
   'relative-error-within-5-percent': 'Within 5% relative error',
@@ -88,7 +86,6 @@ const DISPLAY_LABELS: Record<string, string> = {
   'retrieval-rank-topk-recall': 'Identity-retrieval rank (Top-K overlap)',
   'retrieval-top1-MAE': 'Top-1 identity retrieval (MAE)',
   'sampling-corrected-panel-MSE-ratio': 'Sampling-corrected panel MSE ratio',
-  'set-overlap-at-n': 'Set overlap@N',
   'set-overlap-at-truth-size': 'Set overlap at truth-set size',
   'similarity-matrix-frobenius': 'Similarity-matrix Frobenius distance',
   'sinkhorn-wasserstein-2': 'Sinkhorn Wasserstein-2',
@@ -96,9 +93,9 @@ const DISPLAY_LABELS: Record<string, string> = {
   'source-cell-retrieval-rank-MSE': 'Source-cell retrieval rank (MSE)',
   'squared-pearson': 'Squared Pearson correlation',
   'squared-error': 'MSE',
+  sum_marginal_wasserstein_1: 'Sum marginal Wasserstein-1',
   'symmetric-gaussian-kl': 'Symmetric Gaussian KL',
   't-test-distance': 't-test distance',
-  'three-class-accuracy': 'Three-class accuracy',
   'three-class-down-f1': 'Three-class F1: down',
   'three-class-down-precision': 'Three-class precision: down',
   'three-class-down-recall': 'Three-class recall: down',
@@ -120,22 +117,28 @@ const DISPLAY_LABELS: Record<string, string> = {
   'transposed-retrieval-reciprocal-rank-cosine': 'Prediction-query reciprocal rank (cosine)',
   'transposed-retrieval-top1-cosine': 'Prediction-query Top-1 accuracy (cosine)',
   'transposed-retrieval-top10-cosine': 'Prediction-query Top-10 accuracy (cosine)',
+  'transposed-retrieval-top5-MSE': 'Prediction-query Top-5 accuracy (MSE)',
   'transposed-retrieval-top5-cosine': 'Prediction-query Top-5 accuracy (cosine)',
   'truth-topk-predicted-rank': 'Predicted rank of observed Top-K',
+  unbiased_multibandwidth_rbf_mmd_squared: 'Unbiased multi-bandwidth RBF MMD²',
+  unbiased_singlebandwidth_rbf_mmd_squared: 'Unbiased single-bandwidth RBF MMD²',
   'wasserstein-1': 'Wasserstein-1',
   'wasserstein-2': 'Wasserstein-2',
+  wasserstein_2: 'Wasserstein-2',
   'weighted-program-proportion-L1': 'Weighted program-proportion L1',
 }
 
 const METRIC_DESCRIPTIONS: Record<string, string> = {
+  auprc: 'Area under the precision–recall curve. Groups average precision (step-function area), trapezoidal PR-AUC, and unpinned AUPRC under one heading; open a filled cell for the exact estimator and evidence.',
   'clipped-r2': 'Standard R² with every negative value replaced by zero. This can create ties among poorly performing predictions. Open a filled cell for the exact aggregation and evidence.',
   'explained-variance': 'Explained-variance score; unlike R², it does not penalize a constant prediction offset. Open a filled cell for the exact aggregation and evidence.',
   'log-likelihood': 'Importance-weighted evidence lower bound (IWELBO) over held-out cells. Higher is better; open a filled cell for the exact generative likelihood.',
   'marginal-nll': 'Mean negative log density of observed log-expression values under independently predicted per-gene distributions. The current protocols use histograms, truncated Gaussians, or zero-inflated truncated Gaussians—not Poisson or negative-binomial count likelihoods.',
-  'negative-log-likelihood': 'Negative importance-weighted evidence bound over held-out cells. Lower is better; open a filled cell for the exact generative likelihood.',
   'normalized-frobenius-error': 'Relative error for an entire response matrix: the Frobenius norm of prediction minus observation, divided by the Frobenius norm of the observation. Lower is better; 0 is perfect and 1 matches predicting no response.',
   'recall-at-k': 'Fraction of the observed truth set recovered among the top K predictions. Its truth-set denominator can differ from K.',
   r2: 'Standard coefficient of determination; may be negative. Open a filled cell for the exact aggregation and evidence.',
+  'sinkhorn-distance': 'Biased (or unpinned-debiasing) entropy-regularized optimal transport cost between cell distributions. Unlike Sinkhorn divergence, its self-distance is positive for nonzero regularization; open a filled cell for ground cost, regularization, and evidence.',
+  'sinkhorn-divergence': 'Debiased entropic optimal transport divergence between cell distributions (zero when the distributions coincide). Open a filled cell for ground cost, regularization, and evidence.',
   'squared-error': 'Metrics in this family produce the same model ranking as squared error when their stated normalization and evaluation set are fixed. Open a filled cell for the exact reported metric and formula.',
   'topk-overlap': 'Intersection of independently selected observed and predicted top-K sets. It is usually divided by K; fixed-K counts differ only by a constant scale. The construction is symmetric and equals both precision and recall when both sets contain exactly K items.',
   'topk-precision': 'Fraction of the predicted top-K or effective predicted prefix that belongs to the observed truth set.',
@@ -543,6 +546,9 @@ export function metricFamily(protocol: Protocol): string {
 }
 
 function deObject(protocol: Protocol): string {
+  if (protocol.metric_family !== 'differential_expression' && protocol.population !== 'DE') {
+    return 'N/A'
+  }
   if (!protocol.de_definition) return 'N/A'
   try {
     const value = JSON.parse(protocol.de_definition) as { evaluated_object?: string }

@@ -105,6 +105,32 @@ evidence:
     and W2 distance on the top 20 DEGs ( $\Delta$ PCC-DEG and W2-DEG). $\Delta$ PCC is defined as'
   interpretation: Establishes the paper's reported Wasserstein distance construction within the direct perturbation-response
     evaluation panel.
+- id: code_ot_gene_pert_eval
+  source_type: code
+  repo_url: https://github.com/minhchaudo/ot-gene-pert
+  commit: 970a6ef88d9e8f63445328e60a25db1a41d9de5b
+  file_path: main.py
+  permalink: https://github.com/minhchaudo/ot-gene-pert/blob/970a6ef88d9e8f63445328e60a25db1a41d9de5b/main.py#L285-L323
+  excerpt: "ctrl_x = adata_ctrl.X.toarray()\nfor i in range(len(truths)):\n    if use_emd:\n        pert_emd.append(wass2(pred_p,\
+    \ truth_p))\n    pert_mse.append(mean_squared_error(pred_p.mean(0), truth_p.mean(0)))\n    pert_r2.append(pearsonr(pred_p.mean(0)\
+    \ - ctrl_x.mean(0), truth_p.mean(0) - ctrl_x.mean(0))[0])\ngene_bools = adata.var.index.to_series().apply(lambda\
+    \ x: x in adata.uns[\"top_non_zero_de_20\"][condition_name_map[conds[i]]]).to_list()\npert_r2_de.append(pearsonr(pred_p_de.mean(0)\
+    \ - ctrl_de.mean(0), truth_p_de.mean(0) - ctrl_de.mean(0))[0])"
+  interpretation: Evaluates per-perturbation exact 2-Wasserstein distance (wass2), pseudobulk MSE, and control-centered
+    delta Pearson correlation (named pert_r2 in DataFrame, actually pearsonr on pred_p.mean(0)-ctrl_x.mean(0) vs
+    truth_p.mean(0)-ctrl_x.mean(0)) over all genes and GEARS top_non_zero_de_20 without target-gene filtering.
+- id: code_ot_gene_pert_wass2
+  source_type: code
+  repo_url: https://github.com/minhchaudo/ot-gene-pert
+  commit: 970a6ef88d9e8f63445328e60a25db1a41d9de5b
+  file_path: utils.py
+  permalink: https://github.com/minhchaudo/ot-gene-pert/blob/970a6ef88d9e8f63445328e60a25db1a41d9de5b/utils.py#L26-L65
+  excerpt: "def wass2(\n    p, q, eigenvals=None, weights1=None, weights2=None, return_matrix=False, metric=\"sqeuclidean\"\
+    ,\n):\n    p_weights = np.ones(len(p)) / len(p)\n    q_weights = np.ones(len(q)) / len(q)\n    pairwise_dist\
+    \ = np.ascontiguousarray(pairwise_distances(p, Y=q, metric=metric, n_jobs=-1))\n    result = pot.emd2(p_weights,\
+    \ q_weights, pairwise_dist, numItermax=1e7, return_matrix=return_matrix)\n    return np.sqrt(result)"
+  interpretation: Computes exact multivariate 2-Wasserstein distance as sqrt(pot.emd2(p_weights, q_weights, sqeuclidean_cost))
+    between uniform empirical single-cell distributions.
 protocols:
 - id: pearson
   contexts:
@@ -121,12 +147,15 @@ protocols:
       group_by:
       - context
       - perturbation
+    - operation: subtract_reference
+      reference_population: control
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - metric_pearson
+    - code_ot_gene_pert_eval
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   predicted_representation:
@@ -139,41 +168,46 @@ protocols:
       group_by:
       - context
       - perturbation
+    - operation: subtract_reference
+      reference_population: control
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - metric_pearson
+    - code_ot_gene_pert_eval
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: main.py#L290-L315 evaluates all genes and top_non_zero_de_20 without excluding or force-including
+      perturbed target genes.
     target_policy_evidence:
-    - metric_pearson
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_ot_gene_pert_eval
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: Pearson correlation
+  metric_reported: Delta Pearson correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
-  reference_population: none
+  reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_ot_gene_pert_eval
+    details: Pinned minhchaudo/ot-gene-pert main.py#L285-L315 computes control-centered delta Pearson correlation
+      pearsonr(pred_p.mean(0) - ctrl_x.mean(0), truth_p.mean(0) - ctrl_x.mean(0))[0] (stored under column pert_r2)
+      over all genes and top_non_zero_de_20.
   evidence:
   - metric_pearson
-  confidence: explicit
+  - code_ot_gene_pert_eval
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
 - id: mse
@@ -197,6 +231,7 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_mse
+    - code_ot_gene_pert_eval
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   predicted_representation:
@@ -215,35 +250,37 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_mse
+    - code_ot_gene_pert_eval
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: main.py#L295,L313 evaluates pseudobulk MSE over all genes and top_non_zero_de_20 without
+      target-gene filtering.
     target_policy_evidence:
-    - metric_mse
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_ot_gene_pert_eval
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Mean squared error
   metric_canonical: mse
-  ranking_equivalence_family: mse
+  ranking_equivalence_family: squared-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_ot_gene_pert_eval
+    details: Pinned minhchaudo/ot-gene-pert main.py#L295,L313 computes pseudobulk mean_squared_error(pred_p.mean(0),
+      truth_p.mean(0)) over all genes and top_non_zero_de_20.
   evidence:
   - metric_mse
-  confidence: explicit
+  - code_ot_gene_pert_eval
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
 - id: mmd
@@ -301,8 +338,9 @@ protocols:
   reference_population: none
   code_review:
     outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    details: 'Inspected pinned minhchaudo/ot-gene-pert commit 970a6ef88d9e8f63445328e60a25db1a41d9de5b (main.py,
+      utils.py, train.py, de_analysis.ipynb): no MMD evaluation metric is implemented; the paper''s MMD mention
+      is a bibliography citation to Feydy et al. (2019).'
   evidence:
   - metric_mmd
   confidence: explicit
@@ -325,6 +363,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_wasserstein
+    - code_ot_gene_pert_eval
+    - code_ot_gene_pert_wass2
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   predicted_representation:
@@ -339,35 +379,41 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_wasserstein
+    - code_ot_gene_pert_eval
+    - code_ot_gene_pert_wass2
     details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
       uncertainty.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: main.py#L294,L312 evaluates exact 2-Wasserstein over all genes and top_non_zero_de_20
+      without target-gene filtering.
     target_policy_evidence:
-    - metric_wasserstein
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_ot_gene_pert_eval
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
-  metric_family: marginal_distribution
-  metric_reported: Wasserstein distance
-  metric_canonical: wasserstein
-  ranking_equivalence_family: wasserstein
+  metric_family: joint_distribution
+  metric_reported: 2-Wasserstein distance
+  metric_canonical: exact_wasserstein_2
+  ranking_equivalence_family: wasserstein-2
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_ot_gene_pert_eval
+    - code_ot_gene_pert_wass2
+    details: Pinned minhchaudo/ot-gene-pert main.py#L294,L312 and utils.py#L26-L65 compute exact multivariate 2-Wasserstein
+      distance np.sqrt(pot.emd2(p_weights, q_weights, sqeuclidean_cost)) between predicted and observed single-cell
+      matrices over all genes and top_non_zero_de_20.
   evidence:
   - metric_wasserstein
-  confidence: explicit
+  - code_ot_gene_pert_eval
+  - code_ot_gene_pert_wass2
+  confidence: code_backed
   details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
     interpretation, inverse design, and unrelated generative tasks are excluded.
 reporting_pipelines: []

@@ -168,6 +168,115 @@ evidence:
     GEARS and scLAMBDA.
   interpretation: Establishes the paper's reported DEG classification AUROC construction within the direct perturbation-response
     evaluation panel.
+- id: code_pinned_deps
+  source_type: code
+  repo_url: https://github.com/MCalabroCode/SPECTRA
+  commit: bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91
+  file_path: requirements.txt
+  permalink: https://github.com/MCalabroCode/SPECTRA/blob/bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91/requirements.txt#L24-L146
+  excerpt: 'cell-eval==0.6.6
+
+    pertpy==1.0.3'
+  interpretation: Pins the exact benchmark dependency versions `cell-eval==0.6.6` and `pertpy==1.0.3`.
+- id: code_pertpy_metric_wrappers
+  source_type: code
+  repo_url: https://github.com/MCalabroCode/SPECTRA
+  commit: bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91
+  file_path: src/spectra/evaluation/metrics.py
+  permalink: https://github.com/MCalabroCode/SPECTRA/blob/bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91/src/spectra/evaluation/metrics.py#L723-L766
+  excerpt: 'Distance = pt.tools.Distance(metric=''mse'', layer_key=''X'')
+
+    control_mean = adata_control.X.mean(axis=0)
+
+    adata_imputed.X = adata_imputed.X - control_mean
+
+    adata_stimulated.X = adata_stimulated.X - control_mean
+
+    Distance = pt.tools.Distance(metric=''pearson_distance'', layer_key=''X'')
+
+    adata_sub = subsample_groups(adata_sub, n_samples=1000)
+
+    Distance = pt.tools.Distance(metric=''edistance'', layer_key=''X'')
+
+    Distance = pt.tools.Distance(metric=''wasserstein'', layer_key=''X'')
+
+    Distance = pt.tools.Distance(metric=''sym_kldiv'', layer_key=''X'')
+
+    return round(np.log2(pairwise_df[''stimulated''] + 1), 4)'
+  interpretation: Implements per-perturbation MSE, control-centered Pearson distance (`pearson_distance`), energy
+    distance, OTT-JAX Sinkhorn Wasserstein (`wasserstein`), and log2(1 + sym_kldiv) via `pertpy.tools.Distance`
+    on all genes (subsampling to 1,000 cells for distribution metrics).
+- id: code_pertpy_v103_distances
+  source_type: code
+  repo_url: https://github.com/scverse/pertpy
+  commit: 79dcab4ac67618ed57c1e97d04f73b24e8018912
+  file_path: pertpy/tools/_distances/_distances.py
+  permalink: https://github.com/scverse/pertpy/blob/79dcab4ac67618ed57c1e97d04f73b24e8018912/pertpy/tools/_distances/_distances.py#L659-L925
+  excerpt: "class Edistance(AbstractDistance):\n    return 2 * delta - sigma_X - sigma_Y\nclass WassersteinDistance(AbstractDistance):\n\
+    \    self.solver = jax.jit(Sinkhorn())\n    geom = PointCloud(X, Y)\nclass MeanSquaredDistance(AbstractDistance):\n\
+    \    np.linalg.norm( self.aggregation_func(X, axis=0) - self.aggregation_func(Y, axis=0), ord=2, **kwargs )\
+    \ ** 2 / X.shape[1]\nclass PearsonDistance(AbstractDistance):\n    return 1 - pearsonr(self.aggregation_func(X,\
+    \ axis=0), self.aggregation_func(Y, axis=0))[0]\nclass SymmetricKLDivergence(AbstractDistance):\n    kl = np.log(y_std\
+    \ / x_std) + (x_std**2 + (x_mean - y_mean) ** 2) / (2 * y_std**2) - 1 / 2\n    return sum(kl_all) / len(kl_all)"
+  interpretation: 'Verifies exact `pertpy==1.0.3` formulas: `edistance` (joint Euclidean energy distance), `wasserstein`
+    (joint multivariate OTT-JAX Sinkhorn on `PointCloud`), `mse` (pseudobulk MSE), `pearson_distance` (`1 - pearsonr`
+    on pseudobulk means), and `sym_kldiv` (mean per-gene 1D Gaussian symmetrized KL divergence).'
+- id: code_robust_des_precision_f1
+  source_type: code
+  repo_url: https://github.com/MCalabroCode/SPECTRA
+  commit: bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91
+  file_path: src/spectra/evaluation/metrics.py
+  permalink: https://github.com/MCalabroCode/SPECTRA/blob/bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91/src/spectra/evaluation/metrics.py#L36-L246
+  excerpt: "DEG_LFC_THRESHOLD = 0.3\nDEG_ALPHA = 0.01\ndef _core_precision(self, adata_true, adata_pred, perturbation_key,\
+    \ perturb_label, control_label):\n    TP = G_pred.intersection(G_true)\n    score = len(TP)/n_pred\ndef _core_f1(self,\
+    \ adata_true, adata_pred, perturbation_key, perturb_label, control_label):\n    precision = len(TP)/(n_pred\
+    \ + 1e-8)\n    recall = len(TP)/(n_true + 1e-8)\n    f1_score = 2*(precision * recall)/(precision + recall +\
+    \ 1e-8)"
+  interpretation: Implements binary DEG-set precision and F1 using a fast tie- and continuity-corrected Wilcoxon
+    rank-sum test with BH-FDR < 0.01 and |log2FC| > 0.3 over all genes without target-gene removal.
+- id: code_deg_auprc
+  source_type: code
+  repo_url: https://github.com/MCalabroCode/SPECTRA
+  commit: bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91
+  file_path: src/spectra/evaluation/metrics.py
+  permalink: https://github.com/MCalabroCode/SPECTRA/blob/bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91/src/spectra/evaluation/metrics.py#L447-L551
+  excerpt: 'pvals, z = mwu_vs_sorted_control(X_pert, ctrl.sorted, ctrl.tie)
+
+    "pvals_adj": false_discovery_control(pvals, method="bh"),
+
+    "logfoldchanges": _logfc(X_pert, ctrl.mean, eps),
+
+    return ((np.asarray(st["pvals_adj"]) < alpha) & (np.abs(np.asarray(st["logfoldchanges"])) > lfc_threshold) &
+    np.asarray(eligible, dtype=bool))
+
+    R = np.abs(st["logfoldchanges"]) * (st["pvals_adj"] < fdr_thresh)
+
+    model_results[pert] = average_precision_score(Z[elig], R[elig])'
+  interpretation: Computes DEG recovery AUPRC via `sklearn.metrics.average_precision_score` using ground-truth Wilcoxon
+    BH-FDR < 0.01 & |log2FC| > 0.3 binary labels and predicted score `|log2FC| * (pvals_adj < 0.01)` across all
+    aligned genes.
+- id: code_benchmark_cell_eval_runner
+  source_type: code
+  repo_url: https://github.com/MCalabroCode/SPECTRA
+  commit: bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91
+  file_path: benchmark/benchmark_cell_eval.ipynb
+  permalink: https://github.com/MCalabroCode/SPECTRA/blob/bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91/benchmark/benchmark_cell_eval.ipynb#L102-L136
+  excerpt: "from cell_eval import MetricsEvaluator\nevaluator = MetricsEvaluator(\n    adata_pred=adata_pred,\n\
+    \    adata_real=adata_true,\n    control_pert=\"non-targeting\",\n    pert_col=\"target_gene\",\n    num_threads=64,\n\
+    )\nagg_results = evaluator.compute()[1]\nmask = agg_results[\"statistic\"] == \"mean\""
+  interpretation: Runs `cell-eval==0.6.6` `MetricsEvaluator(...).compute()` (including `roc_auc`) and extracts the
+    equal mean across perturbations (`statistic == 'mean'`).
+- id: code_celleval_v066_roc_auc
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
+  file_path: src/cell_eval/metrics/_de.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/metrics/_de.py#L207-L263
+  excerpt: "def compute_roc_auc(data: DEComparison) -> dict[str, float]:\n    return compute_generic_auc(data, method=\"\
+    roc\")\n(pl.col(real_fdr_col) < 0.05).cast(pl.Float32).alias(\"label\")\n(-pl.col(pred_fdr_col).replace(0, 1e-10).log10()).alias(\"\
+    nlp\")\ncase \"roc\":\n    fpr, tpr, _ = roc_curve(labels, scores)\n    results[pert] = float(auc(fpr, tpr))"
+  interpretation: 'Verifies `cell-eval==0.6.6` `roc_auc`: per-perturbation ROC-AUC (`roc_curve` + `auc`) using observed
+    `pdex` Mann-Whitney U BH-FDR < 0.05 labels and predicted `-log10(fdr)` scores across all genes.'
 protocols:
 - id: mse
   contexts:
@@ -212,31 +321,35 @@ protocols:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`src/spectra/evaluation/metrics.py` passes all shared genes to `pertpy.tools.Distance`
+      without removing or force-including perturbation targets.'
     target_policy_evidence:
-    - metric_mse
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_pertpy_metric_wrappers
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Mean squared error
   metric_canonical: mse
-  ranking_equivalence_family: mse
+  ranking_equivalence_family: squared-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_pinned_deps
+    - code_pertpy_metric_wrappers
+    - code_pertpy_v103_distances
+    details: Verified in official repository `MCalabroCode/SPECTRA` at commit `bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91`
+      with pinned `pertpy==1.0.3` and `cell-eval==0.6.6` implementations.
   evidence:
   - metric_mse
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - code_pinned_deps
+  - code_pertpy_metric_wrappers
+  - code_pertpy_v103_distances
+  confidence: code_backed
+  details: Pseudobulk mean squared error computed via `pertpy==1.0.3` `Distance(metric='mse')` across all genes.
 - id: pearson_delta
   contexts:
   - vcc_crispri_unseen_single_gene
@@ -284,31 +397,36 @@ protocols:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`src/spectra/evaluation/metrics.py` passes all shared genes to `pertpy.tools.Distance`
+      without removing or force-including perturbation targets.'
     target_policy_evidence:
-    - metric_pearson_delta
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_pertpy_metric_wrappers
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Pearson delta
-  metric_canonical: pearson
+  metric_canonical: pearson_distance
   ranking_equivalence_family: pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_pinned_deps
+    - code_pertpy_metric_wrappers
+    - code_pertpy_v103_distances
+    details: Verified in official repository `MCalabroCode/SPECTRA` at commit `bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91`
+      with pinned `pertpy==1.0.3` and `cell-eval==0.6.6` implementations.
   evidence:
   - metric_pearson_delta
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - code_pinned_deps
+  - code_pertpy_metric_wrappers
+  - code_pertpy_v103_distances
+  confidence: code_backed
+  details: Control-centered pseudobulk Pearson distance (`1 - pearsonr`) computed via `pertpy==1.0.3` `Distance(metric='pearson_distance')`
+    across all genes.
 - id: energy
   contexts:
   - vcc_crispri_unseen_single_gene
@@ -344,15 +462,13 @@ protocols:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`src/spectra/evaluation/metrics.py` passes all shared genes to `pertpy.tools.Distance`
+      without removing or force-including perturbation targets.'
     target_policy_evidence:
-    - metric_energy
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_pertpy_metric_wrappers
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -361,14 +477,21 @@ protocols:
   ranking_equivalence_family: energy-distance
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_pinned_deps
+    - code_pertpy_metric_wrappers
+    - code_pertpy_v103_distances
+    details: Verified in official repository `MCalabroCode/SPECTRA` at commit `bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91`
+      with pinned `pertpy==1.0.3` and `cell-eval==0.6.6` implementations.
   evidence:
   - metric_energy
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - code_pinned_deps
+  - code_pertpy_metric_wrappers
+  - code_pertpy_v103_distances
+  confidence: code_backed
+  details: Joint Euclidean energy distance (`2*delta - sigma_X - sigma_Y`) computed via `pertpy==1.0.3` `Distance(metric='edistance')`
+    after subsampling up to 1,000 cells per group.
 - id: wasserstein
   contexts:
   - vcc_crispri_unseen_single_gene
@@ -404,31 +527,36 @@ protocols:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`src/spectra/evaluation/metrics.py` passes all shared genes to `pertpy.tools.Distance`
+      without removing or force-including perturbation targets.'
     target_policy_evidence:
-    - metric_wasserstein
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_pertpy_metric_wrappers
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
-  metric_family: marginal_distribution
+  metric_family: joint_distribution
   metric_reported: Wasserstein distance
-  metric_canonical: wasserstein
-  ranking_equivalence_family: wasserstein
+  metric_canonical: sinkhorn_wasserstein
+  ranking_equivalence_family: sinkhorn-wasserstein
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_pinned_deps
+    - code_pertpy_metric_wrappers
+    - code_pertpy_v103_distances
+    details: Verified in official repository `MCalabroCode/SPECTRA` at commit `bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91`
+      with pinned `pertpy==1.0.3` and `cell-eval==0.6.6` implementations.
   evidence:
   - metric_wasserstein
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - code_pinned_deps
+  - code_pertpy_metric_wrappers
+  - code_pertpy_v103_distances
+  confidence: code_backed
+  details: Joint multivariate entropy-regularized Wasserstein distance (OTT-JAX `Sinkhorn` on `PointCloud(X, Y)`)
+    computed via `pertpy==1.0.3` `Distance(metric='wasserstein')` after subsampling up to 1,000 cells per group.
 - id: kl
   contexts:
   - vcc_crispri_unseen_single_gene
@@ -464,31 +592,36 @@ protocols:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`src/spectra/evaluation/metrics.py` passes all shared genes to `pertpy.tools.Distance`
+      without removing or force-including perturbation targets.'
     target_policy_evidence:
-    - metric_kl
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_pertpy_metric_wrappers
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: marginal_distribution
   metric_reported: KL divergence
-  metric_canonical: kl_divergence
-  ranking_equivalence_family: kl-divergence
+  metric_canonical: symmetric_gaussian_kl
+  ranking_equivalence_family: symmetric-gaussian-kl
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_pinned_deps
+    - code_pertpy_metric_wrappers
+    - code_pertpy_v103_distances
+    details: Verified in official repository `MCalabroCode/SPECTRA` at commit `bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91`
+      with pinned `pertpy==1.0.3` and `cell-eval==0.6.6` implementations.
   evidence:
   - metric_kl
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - code_pinned_deps
+  - code_pertpy_metric_wrappers
+  - code_pertpy_v103_distances
+  confidence: code_backed
+  details: Mean per-gene 1D Gaussian symmetrized KL divergence via `pertpy==1.0.3` `Distance(metric='sym_kldiv')`
+    (subsampled to 1,000 cells per group), transformed by `log2(d + 1)` in `src/spectra/evaluation/metrics.py`.
 - id: precision
   contexts:
   - vcc_crispri_unseen_single_gene
@@ -528,42 +661,51 @@ protocols:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`RobustDES` evaluates all genes in `adata.var_names` without excluding or force-including
+      targets.'
     target_policy_evidence:
-    - metric_precision
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_robust_des_precision_f1
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: DEG classification precision
-  metric_canonical: per_class_precision
-  ranking_equivalence_family: class-precision
+  metric_canonical: precision
+  ranking_equivalence_family: deg-set-precision
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_robust_des_precision_f1
+    - code_deg_auprc
+    details: Verified in official repository `MCalabroCode/SPECTRA` at commit `bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91`
+      with pinned `pertpy==1.0.3` and `cell-eval==0.6.6` implementations.
   evidence:
   - metric_precision
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - code_robust_des_precision_f1
+  - code_deg_auprc
+  confidence: code_backed
+  details: Binary DEG-set precision `|G_pred ∩ G_true| / |G_pred|` (1.0 if both sets empty) using Wilcoxon rank-sum
+    BH-FDR < 0.01 and |log2FC| > 0.3 (`RobustDES._core_precision`).
   de_definition:
-    method: unknown
+    method: wilcoxon_rank_sum
     reference_population: control
-    multiple_testing: unknown
-    evidence_basis: unknown
-    evaluated_object: top_k_set
-    thresholds: []
-    threshold_combination: other
+    multiple_testing: benjamini_hochberg
+    evidence_basis: mixed
+    evaluated_object: binary_calls
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.01
+    - quantity: abs_log2_fold_change
+      operator: gt
+      value: 0.3
+    threshold_combination: all
     applies_to: both
-    details: The source evaluates a differential-expression set or classification object; omitted calling details
-      remain unknown.
+    details: Two-sided asymptotic tie- and continuity-corrected Wilcoxon rank-sum test against `non-targeting` control
+      with BH-FDR < 0.01 and |log2FC| > 0.3 (log2 ratio of mean expm1).
 - id: f1
   contexts:
   - vcc_crispri_unseen_single_gene
@@ -603,15 +745,13 @@ protocols:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`RobustDES` evaluates all genes in `adata.var_names` without excluding or force-including
+      targets.'
     target_policy_evidence:
-    - metric_f1
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_robust_des_precision_f1
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -620,25 +760,35 @@ protocols:
   ranking_equivalence_family: f1
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_robust_des_precision_f1
+    - code_deg_auprc
+    details: Verified in official repository `MCalabroCode/SPECTRA` at commit `bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91`
+      with pinned `pertpy==1.0.3` and `cell-eval==0.6.6` implementations.
   evidence:
   - metric_f1
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - code_robust_des_precision_f1
+  - code_deg_auprc
+  confidence: code_backed
+  details: Binary DEG-set F1 score using Wilcoxon rank-sum BH-FDR < 0.01 and |log2FC| > 0.3 (`RobustDES._core_f1`).
   de_definition:
-    method: unknown
+    method: wilcoxon_rank_sum
     reference_population: control
-    multiple_testing: unknown
-    evidence_basis: unknown
-    evaluated_object: top_k_set
-    thresholds: []
-    threshold_combination: other
+    multiple_testing: benjamini_hochberg
+    evidence_basis: mixed
+    evaluated_object: binary_calls
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.01
+    - quantity: abs_log2_fold_change
+      operator: gt
+      value: 0.3
+    threshold_combination: all
     applies_to: both
-    details: The source evaluates a differential-expression set or classification object; omitted calling details
-      remain unknown.
+    details: Two-sided asymptotic tie- and continuity-corrected Wilcoxon rank-sum test against `non-targeting` control
+      with BH-FDR < 0.01 and |log2FC| > 0.3 (log2 ratio of mean expm1).
 - id: auprc
   contexts:
   - vcc_crispri_unseen_single_gene
@@ -678,42 +828,51 @@ protocols:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`calc_auprc` intersects `adata_true.var_names` and `adata_pred.var_names` and evaluates
+      all eligible genes without excluding target genes.'
     target_policy_evidence:
-    - metric_auprc
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_deg_auprc
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: DEG classification AUPRC
-  metric_canonical: auprc
-  ranking_equivalence_family: deg-identification-auprc
+  metric_canonical: average_precision
+  ranking_equivalence_family: average-precision
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_deg_auprc
+    - code_robust_des_precision_f1
+    details: Verified in official repository `MCalabroCode/SPECTRA` at commit `bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91`
+      with pinned `pertpy==1.0.3` and `cell-eval==0.6.6` implementations.
   evidence:
   - metric_auprc
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - code_deg_auprc
+  - code_robust_des_precision_f1
+  confidence: code_backed
+  details: Per-perturbation `sklearn.metrics.average_precision_score` using ground-truth Wilcoxon BH-FDR < 0.01
+    & |log2FC| > 0.3 binary labels and predicted scores `|log2FC| * (pvals_adj < 0.01)`.
   de_definition:
-    method: unknown
+    method: wilcoxon_rank_sum
     reference_population: control
-    multiple_testing: unknown
-    evidence_basis: unknown
-    evaluated_object: top_k_set
-    thresholds: []
-    threshold_combination: other
+    multiple_testing: benjamini_hochberg
+    evidence_basis: mixed
+    evaluated_object: ranked_genes
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.01
+    - quantity: abs_log2_fold_change
+      operator: gt
+      value: 0.3
+    threshold_combination: all
     applies_to: both
-    details: The source evaluates a differential-expression set or classification object; omitted calling details
-      remain unknown.
+    details: Ground-truth binary DE labels (Wilcoxon BH-FDR < 0.01 and |log2FC| > 0.3) scored by predicted `|log2FC|
+      * (pvals_adj < 0.01)` via `average_precision_score`.
 - id: auroc
   contexts:
   - vcc_crispri_unseen_single_gene
@@ -753,40 +912,49 @@ protocols:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
       by the DE object when applicable.
-    target_gene_policy: unspecified
-    target_policy_details: The available sources identify the comparison feature construction but do not resolve
-      a target-specific inclusion or exclusion operation.
+    target_gene_policy: ordinary
+    target_policy_details: '`cell-eval==0.6.6` `compute_roc_auc` joins all genes present in observed and predicted
+      DE tables without target-gene exclusion.'
     target_policy_evidence:
-    - metric_auroc
-    target_policy_confidence: uncertain
-    target_policy_unresolved_reason: No pinned implementation or primary-source statement establishes whether target
-      genes enter the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes
-      were not treated as evaluation evidence.
+    - code_benchmark_cell_eval_runner
+    - code_celleval_v066_roc_auc
+    target_policy_confidence: code_backed
+    target_policy_unresolved_reason: null
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: DEG classification AUROC
   metric_canonical: auroc
-  ranking_equivalence_family: deg-identification-auroc
+  ranking_equivalence_family: auroc
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: The primary manuscript's code-availability information was inspected; no evaluator pinned to a 40-character
-      revision and exact line range was recoverable for this construction.
+    outcome: code_evidence_linked
+    evidence:
+    - code_pinned_deps
+    - code_benchmark_cell_eval_runner
+    - code_celleval_v066_roc_auc
+    details: Verified in official repository `MCalabroCode/SPECTRA` at commit `bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91`
+      with pinned `pertpy==1.0.3` and `cell-eval==0.6.6` implementations.
   evidence:
   - metric_auroc
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - code_pinned_deps
+  - code_benchmark_cell_eval_runner
+  - code_celleval_v066_roc_auc
+  confidence: code_backed
+  details: Per-perturbation ROC-AUC (`roc_curve` + `auc`) via `cell-eval==0.6.6` (`MetricsEvaluator`) using observed
+    `pdex` Mann-Whitney U BH-FDR < 0.05 labels and predicted `-log10(fdr)` scores.
   de_definition:
-    method: unknown
+    method: wilcoxon_rank_sum
     reference_population: control
-    multiple_testing: unknown
-    evidence_basis: unknown
-    evaluated_object: top_k_set
-    thresholds: []
-    threshold_combination: other
+    multiple_testing: benjamini_hochberg
+    evidence_basis: adjusted_p_value
+    evaluated_object: ranked_genes
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    threshold_combination: all
     applies_to: both
-    details: The source evaluates a differential-expression set or classification object; omitted calling details
-      remain unknown.
+    details: '`cell-eval==0.6.6` `pdex` Mann-Whitney U test against `non-targeting` control with BH-FDR; observed
+      FDR < 0.05 binary labels ranked by predicted `-log10(fdr)`.'
 reporting_pipelines: []
