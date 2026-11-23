@@ -9,6 +9,7 @@ const errors = []
 const ontology = readJson('content/ontology.json')
 const references = readJson('content/references.json')
 const software = readJson('content/software.json')
+const chartIds = new Set(readJson('content/charts.json'))
 const release = readJson('content/release.json')
 const packageMetadata = readJson('package.json')
 const papers = readJson('public/data/papers.json')
@@ -44,7 +45,7 @@ for (const node of ontology.nodes ?? []) {
   if (node.parent && !nodeIds.has(node.parent)) fail(`Unknown parent '${node.parent}' for ontology node '${node.id}'`)
 }
 
-const standalonePageSlugs = ['home', 'guiding-criteria']
+const standalonePageSlugs = ['home', 'guiding-criteria', 'evaluation-diversity']
 const expectedPageSlugs = new Set([...standalonePageSlugs, ...nodePages])
 for (const slug of expectedPageSlugs) {
   if (!pageSlugs.has(slug)) fail(`Required Markdown page does not exist: content/pages/${slug}.md`)
@@ -71,6 +72,9 @@ for (const filename of pageFiles) {
   }
   for (const match of markdown.matchAll(/\]\(#\/framework\/([A-Za-z0-9_-]+)\)/g)) {
     if (!nodePages.has(match[1])) fail(`${filename}: unknown framework link #/framework/${match[1]}`)
+  }
+  for (const match of markdown.matchAll(/^```chart\n([^\n]*)\n```$/gm)) {
+    if (!chartIds.has(match[1].trim())) fail(`${filename}: unknown chart '${match[1].trim()}' (see content/charts.json)`)
   }
   for (const match of markdown.matchAll(/!\[[^\]]*\]\((\/assets\/[^)]+)\)/g)) {
     if (!existsSync(new URL(`public${match[1]}`, root))) fail(`${filename}: missing public asset ${match[1]}`)

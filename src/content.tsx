@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import 'katex/dist/katex.min.css'
 import { citationKeys, referencesByKey, type Reference } from './contentData'
+import { chartBlockId, type HastNode } from './markdownCharts'
 
 function linkedCitations(markdown: string): { markdown: string; references: Reference[] } {
   const used = citationKeys(markdown)
@@ -25,12 +26,14 @@ function ContentLink({ href = '', children, ...props }: ComponentPropsWithoutRef
   return <a href={href} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined} {...props}>{children}</a>
 }
 
+type ChartRenderer = (id: string) => ReactNode
+
 function ContentImage({ src = '', alt = '', ...props }: ComponentPropsWithoutRef<'img'>) {
   const resolved = src.startsWith('/assets/') ? `${import.meta.env.BASE_URL}${src.slice(1)}` : src
   return <img src={resolved} alt={alt} {...props} />
 }
 
-export function MarkdownContent({ markdown, showReferences = true, referenceMarkdown }: { markdown: string; showReferences?: boolean; referenceMarkdown?: string }) {
+export function MarkdownContent({ markdown, showReferences = true, referenceMarkdown, chart }: { markdown: string; showReferences?: boolean; referenceMarkdown?: string; chart?: ChartRenderer }) {
   const prepared = linkedCitations(markdown)
   const references = referenceMarkdown ? linkedCitations(referenceMarkdown).references : prepared.references
   return (
@@ -38,7 +41,14 @@ export function MarkdownContent({ markdown, showReferences = true, referenceMark
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[rehypeKatex]}
-        components={{ a: ContentLink, img: ContentImage }}
+        components={{
+          a: ContentLink,
+          img: ContentImage,
+          pre: ({ node, children, ...props }) => {
+            const id = chart ? chartBlockId(node as HastNode) : null
+            return id && chart ? <>{chart(id)}</> : <pre {...props}>{children}</pre>
+          },
+        }}
       >
         {prepared.markdown}
       </ReactMarkdown>

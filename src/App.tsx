@@ -11,10 +11,12 @@ import { SiteShell } from './SiteShell'
 import { SoftwarePage } from './SoftwarePage'
 
 const SITE_TITLE = 'Perturbation Evaluation Atlas'
+const EVALUATION_DIVERSITY_ROUTE = '/analysis/evaluation-diversity'
 const ONTOLOGY_BY_PAGE = new Map(ontologyNodes.map((node) => [node.page, node]))
 
 const AtlasPage = lazy(() => import('./AtlasPage').then((module) => ({ default: module.AtlasPage })))
 const PapersPage = lazy(() => import('./PapersPage').then((module) => ({ default: module.PapersPage })))
+const EvaluationDiversityPage = lazy(() => import('./analysis/EvaluationDiversityPage').then((module) => ({ default: module.EvaluationDiversityPage })))
 const PaperDetailPage = lazy(() => import('./PaperDetailPage').then((module) => ({ default: module.PaperDetailPage })))
 
 function safeDecode(value: string): string {
@@ -75,6 +77,7 @@ function routeTitle(route: string): string {
     const node = ONTOLOGY_BY_PAGE.get(slug)
     return node ? `${node.title} · Evaluation Framework · ${SITE_TITLE}` : `Page not found · ${SITE_TITLE}`
   }
+  if (route === EVALUATION_DIVERSITY_ROUTE) return `Evaluation Diversity · ${SITE_TITLE}`
   if (route === '/papers') return `Sources · ${SITE_TITLE}`
   if (route.startsWith('/papers/')) {
     const paperId = safeDecode(route.slice('/papers/'.length))
@@ -92,6 +95,7 @@ function routePage(route: string) {
   if (route === '/criteria' || route === '/framework/protocol-assessment') return <GuidingCriteriaPage />
   if (route.startsWith('/framework/')) return <FrameworkPage slug={safeDecode(route.slice('/framework/'.length))} />
   if (route === '/atlas') return <AtlasPage />
+  if (route === EVALUATION_DIVERSITY_ROUTE) return <EvaluationDiversityPage />
   if (route === '/papers') return <PapersPage />
   if (route.startsWith('/papers/')) return <PaperDetailPage paperId={safeDecode(route.slice('/papers/'.length))} />
   if (route === '/software') return <SoftwarePage />

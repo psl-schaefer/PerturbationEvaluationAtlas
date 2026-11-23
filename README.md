@@ -31,6 +31,9 @@ intervention-conditioned single-cell response prediction. It provides:
 - the original dense Evaluation Atlas heatmap and evidence panels;
 - a paper catalogue filterable by publication role, dataset, prediction task,
   perturbation modality, generalization target, and publication year;
+- an evaluation-diversity analysis (`#/analysis/evaluation-diversity`, linked
+  from the homepage) with a census of protocol disagreement between works, the
+  effect of protocol choice on model rankings, and a protocol-pair explorer;
 - a deliberately curated software overview; and
 - citation, contributor, and contribution information.
 
@@ -53,6 +56,14 @@ The build fails if a page, internal framework link, or citekey does not resolve.
 
 The small software catalogue is maintained in `content/software.json`, and team
 information is maintained in `content/team.json`.
+
+The evaluation-diversity page reads its prose from
+`content/pages/evaluation-diversity.md`, where fenced `chart` blocks place the
+charts listed in `content/charts.json`. Its data are a frozen snapshot in
+`public/data/analyses/evaluation-diversity/`, exported by
+`analyses.web_export` in scPertEval-reproducibility. The manifest there records
+the Atlas and scPertEval revisions and the source-data checksums. Replace the
+snapshot only by rerunning that export.
 
 ## Local development
 
