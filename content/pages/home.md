@@ -2,7 +2,7 @@
 
 ### Evaluation practice varies
 
-Evaluation protocols differ substantially across studies, making it difficult to interpret and compare reported model performance—and therefore to judge whether the field is making genuine progress. [Explore the Atlas](#/atlas) · [See the analysis](#/analysis/evaluation-diversity)
+Evaluation protocols differ substantially across studies, making it difficult to interpret and compare reported model performance—and therefore to judge whether the field is making genuine progress. [Explore the Atlas](#/atlas)
 
 ### A shared taxonomy
 
@@ -20,7 +20,7 @@ We propose five criteria to guide the choice of evaluation protocols. **Work in 
 
 Predicting single-cell responses to perturbations is a central task for emerging virtual-cell models. We systematically reviewed evaluation practices for this task across model papers, public model releases, independent benchmark papers, and community challenges. Even sources evaluating the same prediction task on the same dataset often used different evaluation protocols. Ideally, an evaluation protocol should reflect the scientific question a model is expected to answer or the application it is intended to support. In practice, the rationale for choosing a particular representation or metric was often not made explicit.
 
-Choosing an evaluation protocol that reflects the intended use becomes particularly important when models trade off different aspects of performance rather than one model performing best under every protocol. Results reported across the literature already suggest such trade-offs. To examine these trade-offs, we conducted a controlled benchmark using predictions from a selection of models and observed that model rankings and the model identified as best-performing changed across response representations and metrics. [See the analysis](#/analysis/evaluation-diversity) of how much evaluation practice diverges and how often the choice of protocol changes the winning model.
+Choosing an evaluation protocol that reflects the intended use becomes particularly important when models trade off different aspects of performance rather than one model performing best under every protocol. Results reported across the literature already suggest such trade-offs. To examine these trade-offs, we conducted a controlled benchmark using predictions from a selection of models and observed that model rankings and the model identified as best-performing changed across response representations and metrics. [Explore the analysis](#/analysis/evaluation-diversity) of how much evaluation practice diverges and how often the choice of protocol changes the winning model.
 
 For model developers, this makes it unclear which aspects of performance they should optimize. For researchers seeking to use these models, it is difficult to judge which model is suited to their intended use.
 
