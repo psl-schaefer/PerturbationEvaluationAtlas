@@ -59,7 +59,7 @@ export const METRIC_GROUPED_BAND_ORDER: readonly MatrixBandKey[] = [
   'size', 'targetPolicy', 'weighting', 'deObject',
 ]
 export type ColumnGrouping = 'metric-grouped' | 'representation-first'
-export const DEFAULT_COLUMN_GROUPING: ColumnGrouping = 'representation-first'
+export const DEFAULT_COLUMN_GROUPING: ColumnGrouping = 'metric-grouped'
 
 export function bandOrderForGrouping(grouping: ColumnGrouping): readonly MatrixBandKey[] {
   return grouping === 'metric-grouped' ? METRIC_GROUPED_BAND_ORDER : MATRIX_BAND_ORDER
@@ -90,8 +90,46 @@ export function itemTypeLabel(value = ''): string {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase()
 }
 
+const COVERAGE_TERM_CASE: Record<string, string> = {
+  auprc: 'AUPRC',
+  auroc: 'AUROC',
+  de: 'DE',
+  deg: 'DEG',
+  gears: 'GEARS',
+  hvg: 'HVG',
+  k562: 'K562',
+  lfc: 'LFC',
+  mae: 'MAE',
+  mmd: 'MMD',
+  mse: 'MSE',
+  nadig: 'Nadig',
+  norman: 'Norman',
+  pearson: 'Pearson',
+  pereggrn: 'PEREGGRN',
+  perturbqa: 'PerturbQA',
+  replogle: 'Replogle',
+  rmse: 'RMSE',
+  sciplex: 'SciPlex',
+}
+
 export function formatCoverageNote(value = ''): string {
-  const spaced = value.replaceAll('_', ' ').replace(/\s+/g, ' ').trim()
+  const spaced = value
+    .replaceAll('_', ' ')
+    .replace(/\s+/g, ' ')
+    .replace(
+      /\bexcluding ablations runtime biological interpretation inverse design and unrelated generation\b/gi,
+      'excluding ablations, runtime, biological interpretation, inverse design, and unrelated generation',
+    )
+    .replace(
+      /\bexcluding ablations runtime support stratification and biological interpretation\b/gi,
+      'excluding ablations, runtime, support stratification, and biological interpretation',
+    )
+    .replace(
+      /\bexcluding representation benchmarks ablations and compute\b/gi,
+      'excluding representation benchmarks, ablations, and compute',
+    )
+    .replace(/\b([a-z0-9]+)\b/g, (word) => COVERAGE_TERM_CASE[word] ?? word)
+    .trim()
   if (!spaced) return ''
   return spaced.charAt(0).toUpperCase() + spaced.slice(1)
 }

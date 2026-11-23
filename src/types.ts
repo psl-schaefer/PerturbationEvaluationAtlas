@@ -34,16 +34,16 @@ export interface Paper {
 
 export interface Protocol {
   protocol_id: string
-  work_id: string
+  work_id?: string
   paper: string
-  role: PublicationRole
+  role?: PublicationRole
   population: string
   centering: string
-  record_type: string
+  record_type?: string
   coverage: string
-  reporting_tiers: string
-  contexts: string
-  datasets: string
+  reporting_tiers?: string
+  contexts?: string
+  datasets?: string
   observed_representation: string
   predicted_representation: string
   reference_population: string
@@ -58,17 +58,17 @@ export interface Protocol {
   feature_universe_ranking: string
   feature_de_definition: string
   target_gene_policy: string
-  target_policy_details: string
-  target_policy_evidence_ids: string
-  target_policy_confidence: string
-  target_policy_unresolved_reason: string
+  target_policy_details?: string
+  target_policy_evidence_ids?: string
+  target_policy_confidence?: string
+  target_policy_unresolved_reason?: string
   space: string
-  space_method: string
+  space_method?: string
   weighting: string
   weight_source: string
-  weight_reference: string
-  weight_data: string
-  weight_transform: string
+  weight_reference?: string
+  weight_data?: string
+  weight_transform?: string
   metric_family: string
   metric_reported: string
   metric_canonical: string
@@ -77,67 +77,67 @@ export interface Protocol {
   matrix_column: string
   confidence: string
   evidence_ids: string
-  evaluation_sampling: string
+  evaluation_sampling?: string
   cross_perturbation_group: string
-  cross_perturbation_method: string
+  cross_perturbation_method?: string
   de_definition: string
   code_review_outcome: string
-  code_review_evidence_ids: string
+  code_review_evidence_ids?: string
   code_review_details: string
   details: string
-  [key: string]: string
+  [key: string]: string | undefined
 }
 
 export interface ProtocolContext {
   protocol_context_id: string
   protocol_id: string
-  work_id: string
+  work_id?: string
   paper: string
-  role: PublicationRole
-  context_id: string
+  role?: PublicationRole
+  context_id?: string
   dataset: string
-  dataset_reported: string
-  dataset_identity_relation: string
-  dataset_identity_details: string
-  subset_scope: string
-  subset_ids: string
-  additional_subset_details: string
+  dataset_reported?: string
+  dataset_identity_relation?: string
+  dataset_identity_details?: string
+  subset_scope?: string
+  subset_ids?: string
+  additional_subset_details?: string
   intervention_compositions: string
   target_context_data: string
-  target_context_combination_component_support: string
-  dose_generalization: string
-  time_generalization: string
-  composition_reporting: string
-  split_provenance: string
-  external_training_provenance: string
-  evaluation_sampling: string
+  target_context_combination_component_support?: string
+  dose_generalization?: string
+  time_generalization?: string
+  composition_reporting?: string
+  split_provenance?: string
+  external_training_provenance?: string
+  evaluation_sampling?: string
   reporting_tier: string
-  reporting_tier_evidence_ids: string
-  reporting_tier_details: string
+  reporting_tier_evidence_ids?: string
+  reporting_tier_details?: string
   evidence_ids: string
-  details: string
+  details?: string
 }
 
 export interface Evidence {
   evidence_id: string
-  work_id: string
-  paper: string
+  work_id?: string
+  paper?: string
   source_type: string
   source_url: string
-  document_sha256: string
-  line_start: string
-  line_end: string
+  document_sha256?: string
+  line_start?: string
+  line_end?: string
   locator: string
   excerpt: string
   interpretation: string
-  repo_url: string
+  repo_url?: string
   commit: string
   file_path: string
   permalink: string
-  protocol_ids: string
-  context_ids: string
-  reporting_pipeline_ids: string
-  [key: string]: string
+  protocol_ids?: string
+  context_ids?: string
+  reporting_pipeline_ids?: string
+  [key: string]: string | undefined
 }
 
 export interface ReportingPipeline {
@@ -197,8 +197,6 @@ export interface AtlasData {
   papers: Paper[]
   protocols: Protocol[]
   contexts: ProtocolContext[]
-  evidence: Evidence[]
-  reportingPipelines: ReportingPipeline[]
   datasets: Dataset[]
   manifest: Manifest
 }

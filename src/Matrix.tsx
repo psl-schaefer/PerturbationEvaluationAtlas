@@ -1,4 +1,4 @@
-import type { CSSProperties, MouseEvent } from 'react'
+import { memo, useEffect, useRef, type CSSProperties, type MouseEvent } from 'react'
 import {
   bandValueDescription, bandValueExpandedLabel, bandValueLabel, cellKey, MATRIX_BAND_ORDER,
   matrixPaperLabel, visiblePublicationRole, wideProtocolDisplayTitle, type MatrixBandKey,
@@ -63,12 +63,16 @@ function runs(protocols: WideProtocol[], field: keyof WideProtocol) {
 
 function point(event: MouseEvent) {
   return {
-    x: Math.min(event.clientX + 14, window.innerWidth - 370),
-    y: Math.min(event.clientY + 14, window.innerHeight - 240),
+    x: Math.max(8, Math.min(event.clientX + 14, window.innerWidth - 370)),
+    y: Math.max(8, Math.min(event.clientY + 14, window.innerHeight - 240)),
   }
 }
 
-export function Matrix({
+const ROW_HEIGHT = 23
+const PAPER_COL_WIDTH = 180
+const PROTOCOL_COL_WIDTH = 20
+
+export const Matrix = memo(function Matrix({
   papers,
   protocols,
   cells,
@@ -89,6 +93,57 @@ export function Matrix({
   emptyTitle?: string
   emptyMessage?: string
 }) {
+  const headerPaneRef = useRef<HTMLDivElement>(null)
+  const headerScrollRef = useRef<HTMLDivElement>(null)
+  const bodyScrollRef = useRef<HTMLDivElement>(null)
+  const scrollSyncSourceRef = useRef<'header' | 'body' | null>(null)
+  const hoveringRef = useRef(false)
+
+  useEffect(() => {
+    const headerScroll = headerScrollRef.current
+    const bodyScroll = bodyScrollRef.current
+    if (!headerScroll || !bodyScroll) return
+
+    const syncScrollbarGutter = () => {
+      const scrollbarWidth = Math.max(0, bodyScroll.offsetWidth - bodyScroll.clientWidth)
+      headerScroll.style.marginRight = scrollbarWidth ? `${scrollbarWidth}px` : ''
+      if (headerScroll.scrollLeft !== bodyScroll.scrollLeft) {
+        headerScroll.scrollLeft = bodyScroll.scrollLeft
+      }
+    }
+
+    syncScrollbarGutter()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(syncScrollbarGutter)
+    observer.observe(bodyScroll)
+    return () => observer.disconnect()
+  }, [papers.length, protocols.length])
+
+  useEffect(() => {
+    const headerPane = headerPaneRef.current
+    const bodyScroll = bodyScrollRef.current
+    if (!headerPane || !bodyScroll) return
+
+    const handleWheel = (event: WheelEvent) => {
+      if (event.deltaY === 0 && event.deltaX === 0) return
+      const scaleY = event.deltaMode === 1 ? ROW_HEIGHT : event.deltaMode === 2 ? bodyScroll.clientHeight : 1
+      const scaleX = event.deltaMode === 1 ? PROTOCOL_COL_WIDTH : event.deltaMode === 2 ? bodyScroll.clientWidth : 1
+      const deltaY = event.deltaY * scaleY
+      const deltaX = event.deltaX * scaleX
+      if (deltaY !== 0) {
+        bodyScroll.scrollTop += deltaY
+        if (deltaX !== 0) bodyScroll.scrollLeft += deltaX
+        event.preventDefault()
+      } else if (!headerScrollRef.current?.contains(event.target as Node) && deltaX !== 0) {
+        bodyScroll.scrollLeft += deltaX
+        event.preventDefault()
+      }
+    }
+
+    headerPane.addEventListener('wheel', handleWheel, { passive: false })
+    return () => headerPane.removeEventListener('wheel', handleWheel)
+  }, [papers.length, protocols.length])
+
   if (!papers.length || !protocols.length) {
     return (
       <div className="empty-state">
@@ -99,104 +154,184 @@ export function Matrix({
   }
 
   const bandFields = bandOrder.map((key) => ({ key, ...BAND_CONFIG[key] }))
+  const protocolsWidth = protocols.length * PROTOCOL_COL_WIDTH
+  const totalWidth = PAPER_COL_WIDTH + protocolsWidth
+
+  const reportHover = (value: Hover) => {
+    hoveringRef.current = value !== null
+    onHover(value)
+  }
+
+  const clearHoverOnScroll = () => {
+    if (hoveringRef.current) {
+      hoveringRef.current = false
+      onHover(null)
+    }
+  }
+
+  const handleBodyScroll = () => {
+    clearHoverOnScroll()
+    const bodyScroll = bodyScrollRef.current
+    const headerScroll = headerScrollRef.current
+    if (!bodyScroll || !headerScroll) return
+    if (scrollSyncSourceRef.current === 'header') {
+      scrollSyncSourceRef.current = null
+      return
+    }
+    if (headerScroll.scrollLeft !== bodyScroll.scrollLeft) {
+      scrollSyncSourceRef.current = 'body'
+      headerScroll.scrollLeft = bodyScroll.scrollLeft
+    }
+  }
+
+  const handleHeaderScroll = () => {
+    clearHoverOnScroll()
+    const bodyScroll = bodyScrollRef.current
+    const headerScroll = headerScrollRef.current
+    if (!bodyScroll || !headerScroll) return
+    if (scrollSyncSourceRef.current === 'body') {
+      scrollSyncSourceRef.current = null
+      return
+    }
+    if (bodyScroll.scrollLeft !== headerScroll.scrollLeft) {
+      scrollSyncSourceRef.current = 'header'
+      bodyScroll.scrollLeft = headerScroll.scrollLeft
+    }
+  }
 
   return (
-    <table
-      className="matrix-table"
-      style={{ width: 180 + protocols.length * 20 } as CSSProperties}
-    >
-      <colgroup>
-        <col style={{ width: 180 }} />
-        {protocols.map((protocol) => <col key={protocol.id} style={{ width: 20 }} />)}
-      </colgroup>
-      <thead>
-        {bandFields.map((band, bandIndex) => {
-          const isBottomRow = bandIndex === bandFields.length - 1
-          return (
-            <tr key={band.key} className={isBottomRow ? 'header-bottom-row' : ''}>
-              <th className="band-name" style={{ top: bandIndex * 23 }}>{band.label}</th>
-              {runs(protocols, band.key).map((run, index) => {
-                const tone = bandValueTone(run.value)
-                const useColor = tone === 'normal'
-                const accentColor = band.key === 'metric'
-                  ? colorFor('metricGroup', run.metricFamily)
-                  : colorFor(band.colorKey, run.value)
-                const displayValue = bandValueLabel(band.key, run.value)
-                const expandedValue = bandValueExpandedLabel(band.key, run.value)
-                const minimum = Math.max(2, Math.ceil(displayValue.length / 3.2))
-                const classNames = [
-                  'band-cell',
-                  band.key === 'metric' ? 'major-band' : '',
-                  isBottomRow ? 'header-bottom-cell' : '',
-                  tone === 'recessed' ? 'band-cell--recessed' : '',
-                  tone === 'unspecified' ? 'band-cell--unspecified' : '',
-                  useColor ? 'band-cell--colored' : '',
-                ].filter(Boolean).join(' ')
-                const cellStyle: CSSProperties = useColor
-                  ? ({ top: bandIndex * 23, '--band-accent': accentColor } as CSSProperties)
-                  : { top: bandIndex * 23 }
-                return (
-                  <th
-                    key={`${run.value}-${index}`}
-                    colSpan={run.length}
-                    className={classNames}
-                    style={cellStyle}
-                    title={expandedValue}
-                    onMouseMove={(event) => onHover({
-                      type: 'band', label: band.label, value: expandedValue,
-                      description: bandValueDescription(band.key, run.value) || band.description,
-                      columnCount: run.length, ...point(event),
-                    })}
-                    onMouseLeave={() => onHover(null)}
-                  >
-                    {run.length >= minimum ? <span className="band-cell-label">{displayValue}</span> : null}
-                  </th>
-                )
-              })}
-            </tr>
-          )
-        })}
-      </thead>
-      <tbody>
-        {papers.map((paper, paperIndex) => {
-          const roleChanged = paperIndex === 0
-            || visiblePublicationRole(papers[paperIndex - 1].publication_role) !== visiblePublicationRole(paper.publication_role)
-          return (
-            <tr key={paper.paper} className={roleChanged ? 'role-start' : ''}>
-              <th className="paper-cell">
-                <button
-                  type="button"
-                  onMouseMove={(event) => onHover({
-                    type: 'paper', paper, ...point(event),
-                    visibleCount: visibleCountByPaper.get(paper.paper) ?? 0,
+    <div className="matrix-shell">
+      <div className="matrix-header-pane" ref={headerPaneRef}>
+        <div className="matrix-header-corner">
+          {bandFields.map((band, bandIndex) => {
+            const isBottomRow = bandIndex === bandFields.length - 1
+            return (
+              <div
+                key={band.key}
+                className={isBottomRow ? 'band-name header-bottom-cell' : 'band-name'}
+              >
+                {band.label}
+              </div>
+            )
+          })}
+        </div>
+        <div
+          className="matrix-header-scroll"
+          ref={headerScrollRef}
+          onScroll={handleHeaderScroll}
+        >
+          <div
+            className="matrix-header-grid"
+            role="region"
+            aria-label="Evaluation protocol bands"
+            style={{ width: protocolsWidth }}
+          >
+            {bandFields.map((band, bandIndex) => {
+              const isBottomRow = bandIndex === bandFields.length - 1
+              return (
+                <div key={band.key} className={isBottomRow ? 'matrix-header-row header-bottom-row' : 'matrix-header-row'}>
+                  {runs(protocols, band.key).map((run, index) => {
+                    const tone = bandValueTone(run.value)
+                    const useColor = tone === 'normal'
+                    const accentColor = band.key === 'metric'
+                      ? colorFor('metricGroup', run.metricFamily)
+                      : colorFor(band.colorKey, run.value)
+                    const displayValue = bandValueLabel(band.key, run.value)
+                    const expandedValue = bandValueExpandedLabel(band.key, run.value)
+                    const minimum = Math.max(2, Math.ceil(displayValue.length / 3.2))
+                    const spanWidth = run.length * PROTOCOL_COL_WIDTH
+                    const classNames = [
+                      'band-cell',
+                      band.key === 'metric' ? 'major-band' : '',
+                      isBottomRow ? 'header-bottom-cell' : '',
+                      tone === 'recessed' ? 'band-cell--recessed' : '',
+                      tone === 'unspecified' ? 'band-cell--unspecified' : '',
+                      useColor ? 'band-cell--colored' : '',
+                    ].filter(Boolean).join(' ')
+                    const cellStyle: CSSProperties = useColor
+                      ? ({ width: spanWidth, flexBasis: spanWidth, '--band-accent': accentColor } as CSSProperties)
+                      : { width: spanWidth, flexBasis: spanWidth }
+                    return (
+                      <div
+                        key={`${run.value}-${index}`}
+                        className={classNames}
+                        style={cellStyle}
+                        title={expandedValue}
+                        aria-label={`${band.label}: ${expandedValue}`}
+                        onMouseMove={(event) => reportHover({
+                          type: 'band', label: band.label, value: expandedValue,
+                          description: bandValueDescription(band.key, run.value) || band.description,
+                          columnCount: run.length, ...point(event),
+                        })}
+                        onMouseLeave={() => reportHover(null)}
+                      >
+                        {run.length >= minimum ? <span className="band-cell-label">{displayValue}</span> : null}
+                      </div>
+                    )
                   })}
-                  onMouseLeave={() => onHover(null)}
-                  onClick={() => onSelect({ type: 'paper', paperId: paper.paper })}
-                >
-                  {matrixPaperLabel(paper)}
-                </button>
-              </th>
-              {protocols.map((protocol) => {
-                const cell = cells.get(cellKey(paper.paper, protocol.id))
-                return (
-                  <td key={protocol.id} className={cell ? 'filled' : ''}>
-                    {cell ? (
-                      <button
-                        type="button"
-                        aria-label={`${paper.title}: ${wideProtocolDisplayTitle(protocol)}`}
-                        onMouseMove={(event) => onHover({ type: 'cell', cell, protocol, ...point(event) })}
-                        onMouseLeave={() => onHover(null)}
-                        onClick={() => onSelect({ type: 'cell', cell })}
-                      />
-                    ) : null}
-                  </td>
-                )}
-              )}
-            </tr>
-          )
-        })}
-      </tbody>
-    </table>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div
+        className="matrix-body-scroll"
+        ref={bodyScrollRef}
+        onScroll={handleBodyScroll}
+      >
+        <table
+          className="matrix-table matrix-body-table"
+          aria-label="Sources and reported evaluation protocols"
+          style={{ width: totalWidth } as CSSProperties}
+        >
+          <colgroup>
+            <col style={{ width: PAPER_COL_WIDTH }} />
+            {protocols.map((protocol) => <col key={protocol.id} style={{ width: PROTOCOL_COL_WIDTH }} />)}
+          </colgroup>
+          <tbody>
+            {papers.map((paper, paperIndex) => {
+              const roleChanged = paperIndex === 0
+                || visiblePublicationRole(papers[paperIndex - 1].publication_role) !== visiblePublicationRole(paper.publication_role)
+              return (
+                <tr key={paper.paper} className={roleChanged ? 'role-start' : ''}>
+                  <th className="paper-cell">
+                    <button
+                      type="button"
+                      onMouseMove={(event) => reportHover({
+                        type: 'paper', paper, ...point(event),
+                        visibleCount: visibleCountByPaper.get(paper.paper) ?? 0,
+                      })}
+                      onMouseLeave={() => reportHover(null)}
+                      onClick={() => onSelect({ type: 'paper', paperId: paper.paper })}
+                    >
+                      {matrixPaperLabel(paper)}
+                    </button>
+                  </th>
+                  {protocols.map((protocol) => {
+                    const cell = cells.get(cellKey(paper.paper, protocol.id))
+                    return (
+                      <td key={protocol.id} className={cell ? 'filled' : ''}>
+                        {cell ? (
+                          <button
+                            type="button"
+                            aria-label={`${paper.title}: ${wideProtocolDisplayTitle(protocol)}`}
+                            onMouseMove={(event) => reportHover({ type: 'cell', cell, protocol, ...point(event) })}
+                            onMouseLeave={() => reportHover(null)}
+                            onClick={() => onSelect({ type: 'cell', cell })}
+                          />
+                        ) : null}
+                      </td>
+                    )
+                  })}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
   )
-}
+})
 

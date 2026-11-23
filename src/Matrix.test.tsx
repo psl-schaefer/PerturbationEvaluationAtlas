@@ -100,4 +100,21 @@ describe('Matrix header band styling', () => {
     expect(html).toContain('band-cell--recessed')
     expect(html).toContain('band-cell--unspecified')
   })
+
+  it('exposes accessible titles and aria-labels on single-column Metric header cells', () => {
+    const html = renderToStaticMarkup(<Matrix
+      papers={[samplePaper]}
+      protocols={sampleProtocols}
+      cells={new Map()}
+      visibleCountByPaper={new Map([['paper-1', 0]])}
+      onHover={() => {}}
+      onSelect={() => {}}
+    />)
+
+    expect(html).not.toContain('metric-leaf-row')
+    expect(html).toContain('aria-label="Metric: Pearson"')
+    expect(html).toContain('title="Pearson"')
+    expect(html).toContain('aria-label="Metric: MAE"')
+    expect(html).toContain('aria-label="Metric: L1"')
+  })
 })

@@ -1,7 +1,5 @@
 # Towards principled evaluation of virtual cells
 
-[//]: # (Alternative homepage headline: A shared language for evaluating virtual cells)
-
 ### Evaluation practice varies
 
 Evaluation protocols differ substantially across studies, making it difficult to interpret and compare reported model performance—and therefore to judge whether the field is making genuine progress. [Explore the Atlas](#/atlas)

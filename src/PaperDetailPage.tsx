@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import {
   compareBandValues, formatCoverageNote, formatToken, itemTypeLabel, METRIC_FAMILY_ORDER,
   protocolValueLabel, ROLE_LABELS, taskKey, taskLabel,
@@ -6,9 +7,14 @@ import { useAtlasData } from './useAtlasData'
 
 export function PaperDetailPage({ paperId }: { paperId: string }) {
   const { data, error } = useAtlasData()
+  const paper = data?.papers.find((item) => item.paper === paperId)
+  useEffect(() => {
+    if (paper) {
+      document.title = `${paper.title} · Sources · Perturbation Evaluation Atlas`
+    }
+  }, [paper])
   if (error) return <div className="state-message"><h1>Could not load source</h1><p>{error}</p></div>
   if (!data) return <div className="state-message"><p>Loading source…</p></div>
-  const paper = data.papers.find((item) => item.paper === paperId)
   if (!paper) return <div className="state-message"><h1>Source not found</h1><p><a href="#/papers">Return to the source catalogue</a></p></div>
   const contexts = data.contexts.filter((item) => item.paper === paper.paper)
   const protocols = data.protocols.filter((item) => item.paper === paper.paper)

@@ -10,7 +10,7 @@ export function HomePage() {
   const introduction = sectionStart === -1 ? markdown : markdown.slice(0, sectionStart)
   const body = sectionStart === -1 ? '' : markdown.slice(sectionStart)
   const image = introduction.match(/!\[[^\]]*\]\([^)]+\)/)?.[0] ?? ''
-  const heroCopy = introduction.replace(image, '').trim()
+  const heroCopy = introduction.replace(image, '').replace(/^### /gm, '## ').trim()
   return (
     <>
       <section className="home-hero page-width" aria-label="Introduction">
@@ -34,8 +34,8 @@ export function HomePage() {
           <h2 id="home-about-heading">A shared resource for the community</h2>
         </div>
         <div className="home-about-links">
-          <a href="#/about"><strong>Cite the work</strong><span>Copy the preprint citation or BibTeX.</span></a>
-          <a href="#/about"><strong>Meet the contributors</strong><span>See the authors, affiliations, roles, and ORCIDs.</span></a>
+          <a href="#/about#cite"><strong>Cite the work</strong><span>Copy the preprint citation or BibTeX.</span></a>
+          <a href="#/about#team"><strong>Meet the contributors</strong><span>See the authors, affiliations, roles, and ORCIDs.</span></a>
           <a href="#/contribute"><strong>Contribute</strong><span>Suggest a resource, correction, or evaluation question.</span></a>
         </div>
       </section>

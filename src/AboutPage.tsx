@@ -11,9 +11,46 @@ const BIBTEX = `@article{Schafer_2026_scPertEval,
   doi     = {10.64898/2026.07.23.740433}
 }`
 
+async function copyText(value: string): Promise<boolean> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value)
+      return true
+    } catch {
+      // Fall through to legacy textarea copy.
+    }
+  }
+  try {
+    const textarea = document.createElement('textarea')
+    textarea.value = value
+    textarea.setAttribute('readonly', '')
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(textarea)
+    return ok
+  } catch {
+    return false
+  }
+}
+
 function CopyButton({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = useState(false)
-  return <button type="button" onClick={() => navigator.clipboard.writeText(value).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500) })}>{copied ? 'Copied' : label}</button>
+  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void copyText(value).then((ok) => {
+          setStatus(ok ? 'copied' : 'failed')
+          window.setTimeout(() => setStatus('idle'), 1500)
+        })
+      }}
+    >
+      {status === 'copied' ? 'Copied' : status === 'failed' ? 'Copy failed' : label}
+    </button>
+  )
 }
 
 export function AboutPage() {
@@ -21,7 +58,7 @@ export function AboutPage() {
     <div className="about-page page-width">
       <header className="page-hero compact"><p className="page-kicker">About</p><h1>Built to make evaluation comparable and discussable</h1><p>The Atlas extends the taxonomy and evidence base introduced in the accompanying preprint. Its current scope centers on intervention-conditioned single-cell response and cell-state prediction; inverse-design evaluation can be added as the field and its evaluation questions mature.</p></header>
       <section className="citation-panel" id="cite"><div><p className="page-kicker">Cite this work</p><h2>Towards Principled Evaluation of Single-Cell Perturbation Prediction Models</h2><p>{CITATION}</p><div className="button-row"><CopyButton value={CITATION} label="Copy citation" /><CopyButton value={BIBTEX} label="Copy BibTeX" /><a href={site.preprint} target="_blank" rel="noreferrer">Open preprint</a><a href={`${import.meta.env.BASE_URL}CITATION.cff`} download>Download CITATION.cff</a></div></div><pre><code>{BIBTEX}</code></pre></section>
-      <section className="team-section"><div className="section-heading-row"><div><p className="page-kicker">Team</p><h2>Authors</h2></div></div><div className="team-grid">{team.map((person) => <article className="team-card" key={person.name}><h3>{person.name}</h3><p className="affiliations">{person.affiliations.join(' · ')}</p><p>{person.contribution}</p><div className="source-links"><a href={person.orcid} target="_blank" rel="noreferrer">ORCID</a>{person.email ? <a href={`mailto:${person.email}`}>Email</a> : null}</div></article>)}</div></section>
+      <section className="team-section" id="team"><div className="section-heading-row"><div><p className="page-kicker">Team</p><h2>Authors</h2></div></div><div className="team-grid">{team.map((person) => <article className="team-card" key={person.name}><h3>{person.name}</h3><p className="affiliations">{person.affiliations.join(' · ')}</p><p>{person.contribution}</p><div className="source-links"><a href={person.orcid} target="_blank" rel="noreferrer">ORCID</a>{person.email ? <a href={`mailto:${person.email}`}>Email</a> : null}</div></article>)}</div></section>
     </div>
   )
 }

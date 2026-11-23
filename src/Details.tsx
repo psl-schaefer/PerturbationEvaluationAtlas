@@ -133,6 +133,7 @@ export function PaperDetails({ paper, visibleCount }: { paper: Paper; visibleCou
       <div className="source-links">
         {paper.doi ? <a href={`https://doi.org/${paper.doi}`} target="_blank" rel="noreferrer">DOI</a> : null}
         {paper.url ? <a href={paper.url} target="_blank" rel="noreferrer">Source</a> : null}
+        {paper.repository_url ? <a href={paper.repository_url} target="_blank" rel="noreferrer">Repository</a> : null}
       </div>
     </div>
   )

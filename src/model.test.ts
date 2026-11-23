@@ -515,6 +515,14 @@ describe('exported public snapshot', () => {
     expect(formatCoverageNote('complete_reported_eight_metric_Cell_Eval_panel')).toBe(
       'Complete reported eight metric Cell Eval panel',
     )
+    expect(formatCoverageNote('complete_reported_pearson_protocols_on_four_gears_datasets')).toBe(
+      'Complete reported Pearson protocols on four GEARS datasets',
+    )
+    expect(formatCoverageNote(
+      'complete_direct_response_panel_excluding_ablations_runtime_biological_interpretation_inverse_design_and_unrelated_generation',
+    )).toBe(
+      'Complete direct response panel excluding ablations, runtime, biological interpretation, inverse design, and unrelated generation',
+    )
     expect(interventionLabel('chemical:1+genetic:1')).toBe('1 compound + 1 gene')
     expect(bandValueDescription('size', '51-250')).toContain('51–250 range')
     expect(bandValueDescription('size', 'truth-set-sized')).not.toContain('truth-set-sized range')

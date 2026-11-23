@@ -36,12 +36,27 @@ export function SiteShell({ route, children }: { route: string; children: ReactN
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     document.documentElement.style.colorScheme = theme
-    localStorage.setItem('atlas-theme', theme)
+    try {
+      localStorage.setItem('atlas-theme', theme)
+    } catch {
+      // Ignore storage errors in restricted browsing contexts.
+    }
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#101a22' : '#ffffff')
   }, [theme])
   return (
     <div className="site-shell">
-      <a className="skip-link" href="#main-content">Skip to content</a>
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(event) => {
+          event.preventDefault()
+          const main = document.getElementById('main-content')
+          main?.focus()
+          main?.scrollIntoView({ behavior: 'auto', block: 'start' })
+        }}
+      >
+        Skip to content
+      </a>
       <header className="global-header">
         <a className="brand" href="#/" aria-label={`${site.title} home`}>
           <span className="brand-mark" aria-hidden="true">PE</span>
@@ -66,7 +81,7 @@ export function SiteShell({ route, children }: { route: string; children: ReactN
           </button>
         </div>
       </header>
-      <main id="main-content">{children}</main>
+      <main id="main-content" tabIndex={-1}>{children}</main>
       <footer className="global-footer">
         <div className="page-width">
           <p><strong>Perturbation Evaluation Atlas</strong><br />A shared vocabulary for evaluating virtual-cell models.</p>

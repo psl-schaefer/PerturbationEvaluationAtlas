@@ -23,7 +23,66 @@ TABLES = {
     "protocols.csv": "protocols.json",
     "protocol_contexts.csv": "contexts.json",
     "evidence.csv": "evidence.json",
-    "reporting_pipelines.csv": "reporting_pipelines.json",
+}
+PUBLIC_TABLE_FIELDS: dict[str, tuple[str, ...]] = {
+    "protocols.csv": (
+        "protocol_id",
+        "paper",
+        "coverage",
+        "observed_representation",
+        "predicted_representation",
+        "population",
+        "centering",
+        "reference_population",
+        "reference_details",
+        "feature_set",
+        "feature_ranking_basis",
+        "feature_details",
+        "feature_k",
+        "feature_k_bin",
+        "feature_universe_set",
+        "feature_universe_k",
+        "feature_universe_ranking",
+        "feature_de_definition",
+        "target_gene_policy",
+        "space",
+        "weighting",
+        "weight_source",
+        "metric_family",
+        "metric_reported",
+        "metric_canonical",
+        "ranking_equivalence_family",
+        "wide_display_family",
+        "matrix_column",
+        "confidence",
+        "evidence_ids",
+        "cross_perturbation_group",
+        "de_definition",
+        "code_review_outcome",
+        "code_review_details",
+        "details",
+    ),
+    "protocol_contexts.csv": (
+        "protocol_context_id",
+        "protocol_id",
+        "paper",
+        "dataset",
+        "intervention_compositions",
+        "target_context_data",
+        "reporting_tier",
+        "evidence_ids",
+    ),
+    "evidence.csv": (
+        "evidence_id",
+        "source_type",
+        "source_url",
+        "locator",
+        "excerpt",
+        "interpretation",
+        "commit",
+        "file_path",
+        "permalink",
+    ),
 }
 PRIVATE_MARKERS = ("/Users/", "/home/", "file://", "../LiteratureDB", "\\\\Users\\")
 POSIX_PRIVATE_PATH = re.compile(
@@ -80,15 +139,21 @@ def normalized_date(value: str | None) -> tuple[str, str, str, int | None]:
     if not source:
         return "", "missing", "9999-12-31", None
     day = re.fullmatch(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})", source)
-    month = re.fullmatch(r"(\d{4})-(\d{1,2})", source)
+    month = re.fullmatch(r"(\d{4})[-/](\d{1,2})", source)
+    month_first = re.fullmatch(r"(\d{1,2})/(\d{4})", source)
     year_only = re.fullmatch(r"(\d{4})", source)
     if day:
         year, month_value, day_value = map(int, day.groups())
-        return source, "day", f"{year:04d}-{month_value:02d}-{day_value:02d}", year
+        iso = f"{year:04d}-{month_value:02d}-{day_value:02d}"
+        return iso, "day", iso, year
     if month:
         year, month_value = map(int, month.groups())
         last_day = calendar.monthrange(year, month_value)[1]
-        return source, "month", f"{year:04d}-{month_value:02d}-{last_day:02d}", year
+        return f"{year:04d}-{month_value:02d}", "month", f"{year:04d}-{month_value:02d}-{last_day:02d}", year
+    if month_first:
+        month_value, year = map(int, month_first.groups())
+        last_day = calendar.monthrange(year, month_value)[1]
+        return f"{year:04d}-{month_value:02d}", "month", f"{year:04d}-{month_value:02d}-{last_day:02d}", year
     if year_only:
         year = int(year_only.group(1))
         return source, "year", f"{year:04d}-12-31", year
@@ -187,7 +252,7 @@ def main() -> int:
             "citation_count": None,
             "citation_source": "",
             "citation_retrieved_at": "",
-            "repository_url": release.get("repository_url") or "",
+            "repository_url": release.get("repository_url") or record["paper"].get("repository_url") or "",
             "software_version": release.get("version") or "",
             "source_commit": release.get("source_commit") or "",
             "software_license": release.get("license") or "",
@@ -223,14 +288,32 @@ def main() -> int:
                 for subset in item.get("named_subsets", [])
             ],
         })
+    provisional_dataset_display = {
+        "otf": (
+            "OTF (AlphaCell)",
+            "OTF transcription-factor overexpression screen (provisional)",
+        ),
+        "grnpfn_combination_screens": (
+            "GRN-PFN combination screens",
+            "GRN-PFN gene-combination screens (provisional)",
+        ),
+        "wfr_mfm_synthetic_perturbations": (
+            "WFR-MFM synthetic perturbations",
+            "WFR-MFM synthetic perturbation benchmark (provisional)",
+        ),
+    }
     contexts = read_csv(DATA / "protocol_contexts.csv")
     datasets_by_id = {item["id"]: item for item in datasets}
     for dataset_id in sorted({row["dataset"] for row in contexts}):
+        short_name, full_name = provisional_dataset_display.get(
+            dataset_id,
+            (dataset_id.replace("_", " ").title(), dataset_id.replace("_", " ").title()),
+        )
         datasets_by_id.setdefault(dataset_id, {
             "id": dataset_id,
             "record_kind": "dataset",
-            "short_name": dataset_id.replace("_", " ").title(),
-            "name": dataset_id.replace("_", " ").title(),
+            "short_name": short_name,
+            "name": full_name,
             "status": "provisional",
             "source_year": None,
             "organism_taxonomy_ids": [],
@@ -246,11 +329,20 @@ def main() -> int:
     datasets = [datasets_by_id[key] for key in sorted(datasets_by_id)]
 
     tables = {name: read_csv(DATA / name) for name in TABLES}
-    public_tables = sanitize_public(tables)
+    reporting_pipelines = read_csv(DATA / "reporting_pipelines.csv")
+    projected_tables = {
+        name: [
+            {field: row.get(field, "") for field in PUBLIC_TABLE_FIELDS[name]}
+            for row in rows
+        ]
+        for name, rows in tables.items()
+    }
+    public_tables = sanitize_public(projected_tables)
     PUBLIC.mkdir(parents=True, exist_ok=True)
-    obsolete = PUBLIC / "summaries.json"
-    if obsolete.exists():
-        obsolete.unlink()
+    for obsolete_name in ("summaries.json", "reporting_pipelines.json"):
+        obsolete = PUBLIC / obsolete_name
+        if obsolete.exists():
+            obsolete.unlink()
     paper_fields = [
         "work_id", "paper", "citekey", "display_name", "title", "authors", "date",
         "date_precision", "sort_date", "year", "publication_role", "item_type",
@@ -283,14 +375,13 @@ def main() -> int:
         "source_repository": "PerturbationEvaluationAtlas",
         "source_commit": commit,
         "source_dirty": dirty,
-        "audit_baseline": "MetricHub ffc0697a",
         "counts": {
             "papers": len(papers),
             "datasets": len(datasets),
             "protocols": len(tables["protocols.csv"]),
             "contexts": len(contexts),
             "evidence": len(tables["evidence.csv"]),
-            "reporting_pipelines": len(tables["reporting_pipelines.csv"]),
+            "reporting_pipelines": len(reporting_pipelines),
             "model_papers": sum(paper["publication_role"] == "model_paper" for paper in papers),
             "model_releases": sum(paper["publication_role"] == "model_release" for paper in papers),
             "benchmark_papers": sum(paper["publication_role"] == "benchmark_paper" for paper in papers),

@@ -1,4 +1,4 @@
-import type { AtlasData, Manifest } from './types'
+import type { AtlasData, Evidence, Manifest } from './types'
 
 async function json<T>(path: string): Promise<T> {
   const response = await fetch(`${import.meta.env.BASE_URL}data/${path}`)
@@ -6,21 +6,23 @@ async function json<T>(path: string): Promise<T> {
   return response.json() as Promise<T>
 }
 
-export async function loadAtlasData(): Promise<AtlasData> {
-  const [papers, protocols, contexts, evidence, reportingPipelines, datasets, manifest] =
+export async function loadAtlasData(existingManifest?: Manifest | null): Promise<AtlasData> {
+  const [papers, protocols, contexts, datasets, manifest] =
     await Promise.all([
       json<AtlasData['papers']>('papers.json'),
       json<AtlasData['protocols']>('protocols.json'),
       json<AtlasData['contexts']>('contexts.json'),
-      json<AtlasData['evidence']>('evidence.json'),
-      json<AtlasData['reportingPipelines']>('reporting_pipelines.json'),
       json<AtlasData['datasets']>('datasets.json'),
-      json<AtlasData['manifest']>('manifest.json'),
+      existingManifest ? Promise.resolve(existingManifest) : loadAtlasManifest(),
     ])
   if (manifest.schema_version !== 4) {
     throw new Error(`Unsupported atlas schema ${manifest.schema_version}; expected v4`)
   }
-  return { papers, protocols, contexts, evidence, reportingPipelines, datasets, manifest }
+  return { papers, protocols, contexts, datasets, manifest }
+}
+
+export async function loadAtlasEvidence(): Promise<Evidence[]> {
+  return json<Evidence[]>('evidence.json')
 }
 
 export async function loadAtlasManifest(): Promise<Manifest> {
@@ -30,4 +32,3 @@ export async function loadAtlasManifest(): Promise<Manifest> {
   }
   return manifest
 }
-

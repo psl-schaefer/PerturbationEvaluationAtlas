@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type SyntheticEvent } from 'react'
 import { AtlasScopeFilters } from './AtlasScopeFilters'
-import { loadAtlasData } from './data'
 import { CellDetails, HoverCard, PaperDetails } from './Details'
 import { Matrix } from './Matrix'
 import { bandValueTone, colorFor } from './palette'
@@ -12,9 +11,10 @@ import {
   visiblePublicationRole, wideProtocol, type ColumnGrouping, type VisiblePublicationRole,
 } from './model'
 import type {
-  AtlasData, ReportingTier, WideProtocol,
+  ReportingTier, WideProtocol,
 } from './types'
 import type { Hover, Selection } from './ui-types'
+import { useAtlasData, useAtlasEvidence } from './useAtlasData'
 
 const DEFAULT_INTERVENTION = 'genetic:1'
 const DEFAULT_YEAR_TO = new Date().getFullYear()
@@ -56,6 +56,18 @@ const GUIDE_PROTOCOL_ROWS = [
   { key: 'metric', label: 'Metric', first: 'Pearson', second: 'Cosine', colorKey: 'metricGroup', colorValue: 'Expression centroid', changed: true },
 ]
 
+function closeSiblingDetails(event: SyntheticEvent<HTMLDetailsElement>) {
+  const target = event.currentTarget
+  if (!target.open) return
+  const parent = target.parentElement
+  if (!parent) return
+  for (const sibling of parent.children) {
+    if (sibling instanceof HTMLDetailsElement && sibling !== target && sibling.open) {
+      sibling.open = false
+    }
+  }
+}
+
 function MultiFilter({
   filterKey, values, selected, onChange,
 }: {
@@ -66,7 +78,7 @@ function MultiFilter({
 }) {
   if (values.length < 2) return null
   return (
-    <details className="filter-menu">
+    <details className="filter-menu" onToggle={closeSiblingDetails}>
       <summary>{FILTER_LABELS[filterKey]}{selected.size ? <span>{selected.size}</span> : null}</summary>
       <div className="filter-popover">
         {values.map((value) => {
@@ -89,8 +101,8 @@ function MultiFilter({
 }
 
 export function AtlasPage() {
-  const [data, setData] = useState<AtlasData | null>(null)
-  const [error, setError] = useState('')
+  const { data, error } = useAtlasData()
+  const { evidence } = useAtlasEvidence()
   const [selectedInterventions, setSelectedInterventions] = useState<Set<string>>(
     () => new Set([DEFAULT_INTERVENTION]),
   )
@@ -108,11 +120,32 @@ export function AtlasPage() {
   const [selection, setSelection] = useState<Selection>(null)
   const [hover, setHover] = useState<Hover>(null)
   const [guideOpen, setGuideOpen] = useState(false)
+  const protocolControlsRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    loadAtlasData().then(setData).catch((reason: unknown) => {
-      setError(reason instanceof Error ? reason.message : String(reason))
-    })
+    const closeOpenPopovers = () => {
+      const root = protocolControlsRef.current
+      if (!root) return false
+      const openMenus = root.querySelectorAll('details[open]')
+      if (!openMenus.length) return false
+      for (const menu of openMenus) menu.removeAttribute('open')
+      return true
+    }
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!protocolControlsRef.current?.contains(event.target as Node)) {
+        closeOpenPopovers()
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (!closeOpenPopovers()) setSelection(null)
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
   }, [])
 
   const protocolsById = useMemo(
@@ -125,7 +158,7 @@ export function AtlasPage() {
     () => new Map(data?.papers.map((value) => [value.paper, value]) ?? []), [data],
   )
   const evidenceById = useMemo(
-    () => new Map(data?.evidence.map((value) => [value.evidence_id, value]) ?? []), [data],
+    () => new Map(evidence?.map((value) => [value.evidence_id, value]) ?? []), [evidence],
   )
   const datasetNamesById = useMemo(
     () => new Map(data?.datasets.map((value) => [value.id, value.name]) ?? []), [data],
@@ -223,7 +256,7 @@ export function AtlasPage() {
     if (!data) return []
     return data.papers.filter((paper) =>
       roles.has(visiblePublicationRole(paper.publication_role)) &&
-      (paper.year ?? 9999) >= yearFrom && (paper.year ?? 9999) <= yearTo,
+      (paper.year === null || (paper.year >= yearFrom && paper.year <= yearTo)),
     )
   }, [data, roles, yearFrom, yearTo])
 
@@ -338,8 +371,13 @@ export function AtlasPage() {
     setSelection(null)
   }
 
-  if (error) return <main className="state-message"><h1>Could not load the atlas</h1><p>{error}</p></main>
-  if (!data) return <main className="state-message"><p>Loading curated evidence…</p></main>
+  const handleSelect = useCallback((value: Selection) => {
+    setHover(null)
+    setSelection(value)
+  }, [])
+
+  if (error) return <div className="state-message"><h1>Could not load the atlas</h1><p>{error}</p></div>
+  if (!data) return <div className="state-message"><p>Loading curated evidence…</p></div>
 
   const selectedPaper = selection?.type === 'paper' ? papersById.get(selection.paperId) : undefined
   const selectedCell = selection?.type === 'cell' ? selection.cell : undefined
@@ -372,12 +410,12 @@ export function AtlasPage() {
             ? ` Registered members (${selectedCollection.constituent_scope}): ${selectedCollection.constituent_dataset_ids.map((id) => datasetNamesById.get(id) ?? formatToken(id)).join(', ')}.`
             : ` Registered membership is ${selectedCollection.constituent_scope}; no local constituent records are listed yet.`}
         </p> : null}
-        <div className="protocol-controls"><span className="protocol-filter-label">Protocol filters</span>
+        <div className="protocol-controls" ref={protocolControlsRef}><span className="protocol-filter-label">Protocol filters</span>
           {PRIMARY_PROTOCOL_FILTERS.map((key) => <MultiFilter
             key={key} filterKey={key} values={protocolFilterValues[key]}
             selected={protocolFilters[key]} onChange={toggleProtocolFilter}
           />)}
-          <details className="more-filters">
+          <details className="more-filters" onToggle={closeSiblingDetails}>
             <summary>More filters{SECONDARY_PROTOCOL_FILTERS.reduce((count, key) => count + protocolFilters[key].size, 0) ? (
               <span>{SECONDARY_PROTOCOL_FILTERS.reduce((count, key) => count + protocolFilters[key].size, 0)}</span>
             ) : null}</summary>
@@ -391,7 +429,7 @@ export function AtlasPage() {
           {Object.values(protocolFilters).some((value) => value.size) ? <button
             className="clear-button" type="button" onClick={() => setProtocolFilters(emptyFilters())}
           >Clear protocol filters</button> : null}
-          <details className="more-filters atlas-view-options">
+          <details className="more-filters atlas-view-options" onToggle={closeSiblingDetails}>
             <summary>View options</summary>
             <div className="atlas-view-options-popover">
               <label><span>Reporting tier</span><select value={tier} onChange={(event) => setTier(event.target.value as ReportingTier)}>
@@ -419,16 +457,16 @@ export function AtlasPage() {
             <div className="segmented-control">
               <button
                 type="button"
-                aria-pressed={columnGrouping === 'representation-first'}
-                className={columnGrouping === 'representation-first' ? 'is-active' : ''}
-                onClick={() => setColumnGrouping('representation-first')}
-              >Representation</button>
-              <button
-                type="button"
                 aria-pressed={columnGrouping === 'metric-grouped'}
                 className={columnGrouping === 'metric-grouped' ? 'is-active' : ''}
                 onClick={() => setColumnGrouping('metric-grouped')}
               >Metric</button>
+              <button
+                type="button"
+                aria-pressed={columnGrouping === 'representation-first'}
+                className={columnGrouping === 'representation-first' ? 'is-active' : ''}
+                onClick={() => setColumnGrouping('representation-first')}
+              >Representation</button>
             </div>
           </div>
           <div className="matrix-intro">
@@ -501,7 +539,8 @@ export function AtlasPage() {
         <section className="matrix-scroll" aria-label="Evaluation protocol matrix">
           <Matrix
             papers={visiblePapers} protocols={visibleProtocols} cells={cells}
-            visibleCountByPaper={visibleCountByPaper} onHover={setHover} onSelect={setSelection}
+            visibleCountByPaper={visibleCountByPaper} onHover={setHover}
+            onSelect={handleSelect}
             bandOrder={bandOrder}
             emptyTitle={selectedInterventions.size === 0 || selectedDatasetIds.size === 0 || effectiveTargetContexts.size === 0
               ? 'No evaluation scope selected'

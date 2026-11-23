@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { MarkdownContent, PageContainer } from './content'
 import { ontologyNodes, pageMarkdown, type OntologyNode } from './contentData'
-import { TaxonomyRelationshipsPrototype } from './TaxonomyRelationshipsPrototype'
+import { NotFoundPage } from './NotFoundPage'
+import { TaxonomyDiagram } from './TaxonomyDiagram'
 
 const CATEGORY_ORDER = ['Representation', 'Metrics', 'Cross-perturbation', 'Reporting']
 
@@ -48,12 +49,12 @@ function TopicPage({ node }: { node: OntologyNode }) {
 export function FrameworkPage({ slug }: { slug?: string }) {
   if (slug) {
     const node = ontologyNodes.find((item) => item.page === slug)
-    if (node) return <TopicPage node={node} />
+    return node ? <TopicPage node={node} /> : <NotFoundPage />
   }
   return (
     <PageContainer className="framework-page">
       <header className="framework-taxonomy-header"><h1>Evaluation protocol taxonomy</h1></header>
-      <TaxonomyRelationshipsPrototype />
+      <TaxonomyDiagram />
       <FrameworkTree />
     </PageContainer>
   )
