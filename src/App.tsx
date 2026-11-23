@@ -1,23 +1,23 @@
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Component, useEffect, useState, type ReactNode } from 'react'
 import './App.css'
 import { AboutPage } from './AboutPage'
+import { EvaluationDiversityPage } from './analysis/EvaluationDiversityPage'
+import { AtlasPage } from './AtlasPage'
+import { isChunkLoadError, reloadOnceForStaleChunk } from './chunkRecovery'
 import { ContributePage } from './ContributePage'
 import { ontologyNodes } from './contentData'
 import { FrameworkPage } from './FrameworkPage'
 import { GuidingCriteriaPage } from './GuidingCriteriaPage'
 import { HomePage } from './HomePage'
 import { NotFoundPage } from './NotFoundPage'
+import { PaperDetailPage } from './PaperDetailPage'
+import { PapersPage } from './PapersPage'
 import { SiteShell } from './SiteShell'
 import { SoftwarePage } from './SoftwarePage'
 
 const SITE_TITLE = 'Perturbation Evaluation Atlas'
 const EVALUATION_DIVERSITY_ROUTE = '/analysis/evaluation-diversity'
 const ONTOLOGY_BY_PAGE = new Map(ontologyNodes.map((node) => [node.page, node]))
-
-const AtlasPage = lazy(() => import('./AtlasPage').then((module) => ({ default: module.AtlasPage })))
-const PapersPage = lazy(() => import('./PapersPage').then((module) => ({ default: module.PapersPage })))
-const EvaluationDiversityPage = lazy(() => import('./analysis/EvaluationDiversityPage').then((module) => ({ default: module.EvaluationDiversityPage })))
-const PaperDetailPage = lazy(() => import('./PaperDetailPage').then((module) => ({ default: module.PaperDetailPage })))
 
 function safeDecode(value: string): string {
   try {
@@ -114,13 +114,24 @@ class RouteErrorBoundary extends Component<
     return { error }
   }
 
+  componentDidCatch(error: Error) {
+    if (isChunkLoadError(error)) {
+      reloadOnceForStaleChunk()
+    }
+  }
+
   render() {
     if (this.state.error) {
       return (
         <div className="state-message">
           <h1>Something went wrong</h1>
           <p>{this.state.error.message || 'An unexpected error occurred while rendering this page.'}</p>
-          <p><a href="#/">Return home</a></p>
+          <p className="state-message-actions">
+            <button type="button" className="button-primary" onClick={() => window.location.reload()}>
+              Reload page
+            </button>
+            <a href="#/">Return home</a>
+          </p>
         </div>
       )
     }
@@ -136,9 +147,7 @@ export default function App() {
   return (
     <SiteShell route={route}>
       <RouteErrorBoundary key={route}>
-        <Suspense fallback={<div className="state-message"><p>Loading curated evidence…</p></div>}>
-          {routePage(route)}
-        </Suspense>
+        {routePage(route)}
       </RouteErrorBoundary>
     </SiteShell>
   )

@@ -22,7 +22,7 @@ Predicting single-cell responses to perturbations is a central task for emerging
 
 Choosing an evaluation protocol that reflects the intended use becomes particularly important when models trade off different aspects of performance rather than one model performing best under every protocol. Results reported across the literature already suggest such trade-offs. To examine these trade-offs, we conducted a controlled benchmark using predictions from a selection of models and observed that model rankings and the model identified as best-performing changed across response representations and metrics. [Explore the analysis](#/analysis/evaluation-diversity) of how much evaluation practice diverges and how often the choice of protocol changes the winning model.
 
-For model developers, this makes it unclear which aspects of performance they should optimize. For researchers seeking to use these models, it is difficult to judge which model is suited to their intended use.
+The lack of consensus makes it unclear for which aspects of performance model developers should optimize for. Similarly, for researchers seeking to use these models, it is difficult to judge which model is best suited to their intended use.
 
 ## Better evaluation requires community discussion [Contribute](#/contribute)
 
