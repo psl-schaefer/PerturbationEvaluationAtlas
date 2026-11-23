@@ -69,7 +69,6 @@ function point(event: MouseEvent) {
 }
 
 const ROW_HEIGHT = 23
-const PAPER_COL_WIDTH = 180
 const PROTOCOL_COL_WIDTH = 20
 
 export const Matrix = memo(function Matrix({
@@ -95,36 +94,45 @@ export const Matrix = memo(function Matrix({
 }) {
   const headerPaneRef = useRef<HTMLDivElement>(null)
   const headerScrollRef = useRef<HTMLDivElement>(null)
+  const papersScrollRef = useRef<HTMLDivElement>(null)
   const bodyScrollRef = useRef<HTMLDivElement>(null)
-  const scrollSyncSourceRef = useRef<'header' | 'body' | null>(null)
+  const hSyncSourceRef = useRef<'header' | 'body' | null>(null)
+  const vSyncSourceRef = useRef<'papers' | 'body' | null>(null)
   const hoveringRef = useRef(false)
 
   useEffect(() => {
     const headerScroll = headerScrollRef.current
+    const papersScroll = papersScrollRef.current
     const bodyScroll = bodyScrollRef.current
-    if (!headerScroll || !bodyScroll) return
+    if (!headerScroll || !papersScroll || !bodyScroll) return
 
-    const syncScrollbarGutter = () => {
-      const scrollbarWidth = Math.max(0, bodyScroll.offsetWidth - bodyScroll.clientWidth)
-      headerScroll.style.marginRight = scrollbarWidth ? `${scrollbarWidth}px` : ''
+    const syncScrollbarGutters = () => {
+      const vScrollbarWidth = Math.max(0, bodyScroll.offsetWidth - bodyScroll.clientWidth)
+      headerScroll.style.marginRight = vScrollbarWidth ? `${vScrollbarWidth}px` : ''
+      const hScrollbarHeight = Math.max(0, bodyScroll.offsetHeight - bodyScroll.clientHeight)
+      papersScroll.style.marginBottom = hScrollbarHeight ? `${hScrollbarHeight}px` : ''
       if (headerScroll.scrollLeft !== bodyScroll.scrollLeft) {
         headerScroll.scrollLeft = bodyScroll.scrollLeft
       }
+      if (papersScroll.scrollTop !== bodyScroll.scrollTop) {
+        papersScroll.scrollTop = bodyScroll.scrollTop
+      }
     }
 
-    syncScrollbarGutter()
+    syncScrollbarGutters()
     if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(syncScrollbarGutter)
+    const observer = new ResizeObserver(syncScrollbarGutters)
     observer.observe(bodyScroll)
     return () => observer.disconnect()
   }, [papers.length, protocols.length])
 
   useEffect(() => {
     const headerPane = headerPaneRef.current
+    const papersScroll = papersScrollRef.current
     const bodyScroll = bodyScrollRef.current
-    if (!headerPane || !bodyScroll) return
+    if (!headerPane || !papersScroll || !bodyScroll) return
 
-    const handleWheel = (event: WheelEvent) => {
+    const handleHeaderWheel = (event: WheelEvent) => {
       if (event.deltaY === 0 && event.deltaX === 0) return
       const scaleY = event.deltaMode === 1 ? ROW_HEIGHT : event.deltaMode === 2 ? bodyScroll.clientHeight : 1
       const scaleX = event.deltaMode === 1 ? PROTOCOL_COL_WIDTH : event.deltaMode === 2 ? bodyScroll.clientWidth : 1
@@ -140,8 +148,23 @@ export const Matrix = memo(function Matrix({
       }
     }
 
-    headerPane.addEventListener('wheel', handleWheel, { passive: false })
-    return () => headerPane.removeEventListener('wheel', handleWheel)
+    const handlePapersWheel = (event: WheelEvent) => {
+      if (event.deltaX === 0) return
+      const scaleX = event.deltaMode === 1 ? PROTOCOL_COL_WIDTH : event.deltaMode === 2 ? bodyScroll.clientWidth : 1
+      const scaleY = event.deltaMode === 1 ? ROW_HEIGHT : event.deltaMode === 2 ? bodyScroll.clientHeight : 1
+      bodyScroll.scrollLeft += event.deltaX * scaleX
+      if (event.deltaY !== 0) {
+        bodyScroll.scrollTop += event.deltaY * scaleY
+      }
+      event.preventDefault()
+    }
+
+    headerPane.addEventListener('wheel', handleHeaderWheel, { passive: false })
+    papersScroll.addEventListener('wheel', handlePapersWheel, { passive: false })
+    return () => {
+      headerPane.removeEventListener('wheel', handleHeaderWheel)
+      papersScroll.removeEventListener('wheel', handlePapersWheel)
+    }
   }, [papers.length, protocols.length])
 
   if (!papers.length || !protocols.length) {
@@ -155,7 +178,6 @@ export const Matrix = memo(function Matrix({
 
   const bandFields = bandOrder.map((key) => ({ key, ...BAND_CONFIG[key] }))
   const protocolsWidth = protocols.length * PROTOCOL_COL_WIDTH
-  const totalWidth = PAPER_COL_WIDTH + protocolsWidth
 
   const reportHover = (value: Hover) => {
     hoveringRef.current = value !== null
@@ -173,14 +195,25 @@ export const Matrix = memo(function Matrix({
     clearHoverOnScroll()
     const bodyScroll = bodyScrollRef.current
     const headerScroll = headerScrollRef.current
-    if (!bodyScroll || !headerScroll) return
-    if (scrollSyncSourceRef.current === 'header') {
-      scrollSyncSourceRef.current = null
-      return
-    }
-    if (headerScroll.scrollLeft !== bodyScroll.scrollLeft) {
-      scrollSyncSourceRef.current = 'body'
+    const papersScroll = papersScrollRef.current
+    if (!bodyScroll) return
+
+    if (hSyncSourceRef.current === 'header') {
+      hSyncSourceRef.current = null
+    } else if (headerScroll && headerScroll.scrollLeft !== bodyScroll.scrollLeft) {
+      const prev = headerScroll.scrollLeft
+      hSyncSourceRef.current = 'body'
       headerScroll.scrollLeft = bodyScroll.scrollLeft
+      if (headerScroll.scrollLeft === prev) hSyncSourceRef.current = null
+    }
+
+    if (vSyncSourceRef.current === 'papers') {
+      vSyncSourceRef.current = null
+    } else if (papersScroll && papersScroll.scrollTop !== bodyScroll.scrollTop) {
+      const prev = papersScroll.scrollTop
+      vSyncSourceRef.current = 'body'
+      papersScroll.scrollTop = bodyScroll.scrollTop
+      if (papersScroll.scrollTop === prev) vSyncSourceRef.current = null
     }
   }
 
@@ -189,13 +222,32 @@ export const Matrix = memo(function Matrix({
     const bodyScroll = bodyScrollRef.current
     const headerScroll = headerScrollRef.current
     if (!bodyScroll || !headerScroll) return
-    if (scrollSyncSourceRef.current === 'body') {
-      scrollSyncSourceRef.current = null
+    if (hSyncSourceRef.current === 'body') {
+      hSyncSourceRef.current = null
       return
     }
     if (bodyScroll.scrollLeft !== headerScroll.scrollLeft) {
-      scrollSyncSourceRef.current = 'header'
+      const prev = bodyScroll.scrollLeft
+      hSyncSourceRef.current = 'header'
       bodyScroll.scrollLeft = headerScroll.scrollLeft
+      if (bodyScroll.scrollLeft === prev) hSyncSourceRef.current = null
+    }
+  }
+
+  const handlePapersScroll = () => {
+    clearHoverOnScroll()
+    const bodyScroll = bodyScrollRef.current
+    const papersScroll = papersScrollRef.current
+    if (!bodyScroll || !papersScroll) return
+    if (vSyncSourceRef.current === 'body') {
+      vSyncSourceRef.current = null
+      return
+    }
+    if (bodyScroll.scrollTop !== papersScroll.scrollTop) {
+      const prev = bodyScroll.scrollTop
+      vSyncSourceRef.current = 'papers'
+      bodyScroll.scrollTop = papersScroll.scrollTop
+      if (bodyScroll.scrollTop === prev) vSyncSourceRef.current = null
     }
   }
 
@@ -276,60 +328,83 @@ export const Matrix = memo(function Matrix({
         </div>
       </div>
 
-      <div
-        className="matrix-body-scroll"
-        ref={bodyScrollRef}
-        onScroll={handleBodyScroll}
-      >
-        <table
-          className="matrix-table matrix-body-table"
-          aria-label="Sources and reported evaluation protocols"
-          style={{ width: totalWidth } as CSSProperties}
+      <div className="matrix-body-pane">
+        <div
+          className="matrix-papers-scroll"
+          ref={papersScrollRef}
+          onScroll={handlePapersScroll}
         >
-          <colgroup>
-            <col style={{ width: PAPER_COL_WIDTH }} />
-            {protocols.map((protocol) => <col key={protocol.id} style={{ width: PROTOCOL_COL_WIDTH }} />)}
-          </colgroup>
-          <tbody>
+          <div
+            className="matrix-papers-list"
+            role="region"
+            aria-label="Sources and benchmarks"
+          >
             {papers.map((paper, paperIndex) => {
               const roleChanged = paperIndex === 0
                 || visiblePublicationRole(papers[paperIndex - 1].publication_role) !== visiblePublicationRole(paper.publication_role)
               return (
-                <tr key={paper.paper} className={roleChanged ? 'role-start' : ''}>
-                  <th className="paper-cell">
-                    <button
-                      type="button"
-                      onMouseMove={(event) => reportHover({
-                        type: 'paper', paper, ...point(event),
-                        visibleCount: visibleCountByPaper.get(paper.paper) ?? 0,
-                      })}
-                      onMouseLeave={() => reportHover(null)}
-                      onClick={() => onSelect({ type: 'paper', paperId: paper.paper })}
-                    >
-                      {matrixPaperLabel(paper)}
-                    </button>
-                  </th>
-                  {protocols.map((protocol) => {
-                    const cell = cells.get(cellKey(paper.paper, protocol.id))
-                    return (
-                      <td key={protocol.id} className={cell ? 'filled' : ''}>
-                        {cell ? (
-                          <button
-                            type="button"
-                            aria-label={`${paper.title}: ${wideProtocolDisplayTitle(protocol)}`}
-                            onMouseMove={(event) => reportHover({ type: 'cell', cell, protocol, ...point(event) })}
-                            onMouseLeave={() => reportHover(null)}
-                            onClick={() => onSelect({ type: 'cell', cell })}
-                          />
-                        ) : null}
-                      </td>
-                    )
-                  })}
-                </tr>
+                <div
+                  key={paper.paper}
+                  className={roleChanged ? 'paper-cell role-start' : 'paper-cell'}
+                >
+                  <button
+                    type="button"
+                    onMouseMove={(event) => reportHover({
+                      type: 'paper', paper, ...point(event),
+                      visibleCount: visibleCountByPaper.get(paper.paper) ?? 0,
+                    })}
+                    onMouseLeave={() => reportHover(null)}
+                    onClick={() => onSelect({ type: 'paper', paperId: paper.paper })}
+                  >
+                    {matrixPaperLabel(paper)}
+                  </button>
+                </div>
               )
             })}
-          </tbody>
-        </table>
+          </div>
+        </div>
+
+        <div
+          className="matrix-body-scroll"
+          ref={bodyScrollRef}
+          onScroll={handleBodyScroll}
+        >
+          <table
+            className="matrix-table matrix-body-table"
+            aria-label="Sources and reported evaluation protocols"
+            style={{ width: protocolsWidth } as CSSProperties}
+          >
+            <colgroup>
+              {protocols.map((protocol) => <col key={protocol.id} style={{ width: PROTOCOL_COL_WIDTH }} />)}
+            </colgroup>
+            <tbody>
+              {papers.map((paper, paperIndex) => {
+                const roleChanged = paperIndex === 0
+                  || visiblePublicationRole(papers[paperIndex - 1].publication_role) !== visiblePublicationRole(paper.publication_role)
+                return (
+                  <tr key={paper.paper} className={roleChanged ? 'role-start' : ''}>
+                    {protocols.map((protocol) => {
+                      const cell = cells.get(cellKey(paper.paper, protocol.id))
+                      return (
+                        <td key={protocol.id} className={cell ? 'filled' : ''}>
+                          {cell ? (
+                            <button
+                              type="button"
+                              aria-label={`${paper.title}: ${wideProtocolDisplayTitle(protocol)}`}
+                              onMouseMove={(event) => reportHover({ type: 'cell', cell, protocol, ...point(event) })}
+                              onMouseLeave={() => reportHover(null)}
+                              onClick={() => onSelect({ type: 'cell', cell })}
+                            />
+                          ) : null}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   )

@@ -117,4 +117,23 @@ describe('Matrix header band styling', () => {
     expect(html).toContain('aria-label="Metric: MAE"')
     expect(html).toContain('aria-label="Metric: L1"')
   })
+
+  it('renders paper labels in a dedicated left pane outside the scrollable matrix table', () => {
+    const html = renderToStaticMarkup(<Matrix
+      papers={[samplePaper]}
+      protocols={sampleProtocols}
+      cells={new Map()}
+      visibleCountByPaper={new Map([['paper-1', 0]])}
+      onHover={() => {}}
+      onSelect={() => {}}
+    />)
+
+    expect(html).toContain('class="matrix-body-pane"')
+    expect(html).toContain('class="matrix-papers-scroll"')
+    expect(html).toContain('class="paper-cell role-start"')
+    expect(html).not.toContain('<th class="paper-cell"')
+    const tableMarkup = html.slice(html.indexOf('<table'))
+    expect(tableMarkup).not.toContain('paper-cell')
+    expect((tableMarkup.match(/<col /g) ?? []).length).toBe(sampleProtocols.length)
+  })
 })
