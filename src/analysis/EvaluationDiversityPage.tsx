@@ -154,7 +154,7 @@ function WinnerShares({ ranking }: { ranking: Ranking }) {
   return (
     <ChartFigure
       title="How often each model wins"
-      caption="Share of protocols under which a model wins; ties share the win. Models that never win are omitted."
+      caption="Share of protocols under which a model wins. Models that never win are omitted."
     >
       <div className="analysis-multiples">
         {ranking.tasks.map((task) => {

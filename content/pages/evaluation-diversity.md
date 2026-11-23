@@ -26,7 +26,7 @@ To test whether the divergence matters, we scored the same model predictions und
 - **Genetic single, zero-shot:** genetic context transfer across four cell lines (K562, RPE1, HepG2, Jurkat), each held out in turn. Four models and three baselines.
 - **Chemical single, zero-shot:** chemical context transfer across the three sci-Plex3 cell lines (A549, K562, MCF7). Six models and three baselines.
 
-The baselines are the training mean of each fold (Fold mean), a linear model, and No change (the control profile). Under each protocol, scores were averaged within each fold and then across folds, and the model with the best average is the winner (ties share the win). Two protocols are compared on the evaluation units both of them define.
+The baselines are the training mean of each fold (Fold mean), a linear model, and No change (the control profile). Under each protocol, scores were averaged within each fold and then across folds, and the model with the best average is the winner. Two protocols are compared on the evaluation units both of them define.
 
 ```chart
 ranking-task-disagreement
