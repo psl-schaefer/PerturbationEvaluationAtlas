@@ -38,10 +38,12 @@ function censusLegend(census: Census) {
   return census.tasks.map((task) => ({ key: task.name, label: taskCase(task.name), color: taskColor(task.name), hollow: !isFewShot(task.name) }))
 }
 
-function CensusChart({ census, mode, highlight, setHighlight }: { census: Census; mode: 'single' | 'cumulative'; highlight: string | null; setHighlight: (task: string | null) => void }) {
+const SINGLE_CHOICE_TITLE = 'Disagree on this choice alone'
+const COMBINED_TITLE = 'Disagree on any of the choices combined so far'
+
+/** Rows of one census panel: the seven choices, then the full protocol below a rule (as in the paper). */
+function censusRows(census: Census, mode: 'single' | 'cumulative'): DotRow[] {
   const source = mode === 'single' ? census.single_choice : census.cumulative
-  const tasks = census.tasks.map((task) => task.name)
-  const rowsFor = (choice: string) => source.filter((row) => row.choice === choice)
   const point = (row: CensusRow, label: string) => ({
     series: row.task,
     value: row.disagreement,
@@ -50,43 +52,54 @@ function CensusChart({ census, mode, highlight, setHighlight }: { census: Census
     tooltip: pairsTooltip(row.task, label, row),
   })
   const rows: DotRow[] = census.choices.map((choice, index) => {
-    const items = rowsFor(choice.key)
-    const label = mode === 'single' || index === 0 ? choice.label : `+ ${choice.label}`
+    const items = source.filter((row) => row.choice === choice.key)
+    const bar = mode === 'single' ? median(items.map((row) => row.disagreement)) : undefined
     return {
       key: choice.key,
-      label: mode === 'cumulative' && index === census.choices.length - 1 ? `${label} = full protocol` : label,
-      bar: mode === 'single' ? median(items.map((row) => row.disagreement)) : undefined,
-      barTooltip: mode === 'single' ? <span>Median over tasks: {percent(median(items.map((row) => row.disagreement)))}</span> : undefined,
-      points: items.map((row) => point(row, mode === 'single' ? choice.label : `Choices up to ${choice.label.toLowerCase()}`)),
+      label: mode === 'single' || index === 0 ? choice.label : `+ ${choice.label}`,
+      bar,
+      barTooltip: bar === undefined ? undefined : <span>Median over tasks: {percent(bar)}</span>,
+      points: items.map((row) => point(row, mode === 'single' ? `${choice.label} alone` : `Choices up to ${choice.label.toLowerCase()}`)),
     }
   })
-  if (mode === 'single') {
-    const full = census.tasks.map((task) => ({ task: task.name, choice: 'full', disagreeing_pairs: task.disagreeing_pairs, pairs: task.pairs, disagreement: task.disagreement }))
-    rows.push({
-      key: 'full',
-      label: 'All choices (full protocol)',
-      separated: true,
-      bar: median(full.map((row) => row.disagreement)),
-      barTooltip: <span>Median over tasks: {percent(median(full.map((row) => row.disagreement)))}</span>,
-      points: full.map((row) => point(row, 'Full protocol')),
-    })
-  }
-  const title = mode === 'single' ? 'Pairs of works that disagree on one evaluation choice' : 'Pairs of works that disagree on any of the choices combined so far'
-  const tableRows = rows.flatMap((row) => (row.points ?? []).map((item) => ({ row: row.label, task: item.series, value: item.value })))
+  const full = census.tasks.map((task) => ({ task: task.name, choice: 'full', disagreeing_pairs: task.disagreeing_pairs, pairs: task.pairs, disagreement: task.disagreement }))
+  const fullBar = mode === 'single' ? median(full.map((row) => row.disagreement)) : undefined
+  rows.push({
+    key: 'full',
+    label: mode === 'single' ? 'All choices (full protocol)' : '= Full protocol',
+    separated: true,
+    bar: fullBar,
+    barTooltip: fullBar === undefined ? undefined : <span>Median over tasks: {percent(fullBar)}</span>,
+    points: full.map((row) => point(row, 'Full protocol')),
+  })
+  return rows
+}
+
+function CensusFigure({ census, highlight, setHighlight }: { census: Census; highlight: string | null; setHighlight: (task: string | null) => void }) {
+  const tasks = census.tasks.map((task) => task.name)
+  const single = censusRows(census, 'single')
+  const cumulative = censusRows(census, 'cumulative')
+  const value = (rows: DotRow[], key: string, task: string) => rows.find((row) => row.key === key)?.points?.find((item) => item.series === task)?.value ?? NaN
   return (
     <ChartFigure
-      title={title}
-      caption={mode === 'single'
-        ? 'Points are tasks; the grey bar is the median over tasks. Filled points are few-shot tasks, open points zero-shot tasks. Hover or tap a point for counts; select a task in the legend to highlight it.'
-        : 'Each row adds its choice to the rows above it; lines follow one task as choices accumulate. The last row compares the full protocol.'}
+      title="Pairs of works that share no evaluation protocol, choice by choice"
+      caption={(
+        <>
+          Points are tasks; filled points are few-shot tasks and open points zero-shot tasks. Left: the grey bar is the median over tasks; rows do not depend on each other.
+          Right: each row adds its choice to the rows above it, in taxonomy order, so how much a row adds depends on that order; lines follow one task, and the last step is repeated as the full protocol.
+          Hover or tap a point for counts; select a task to highlight it in both panels.
+        </>
+      )}
       data={(
         <table className="analysis-data-table">
-          <thead><tr><th scope="col">Evaluation choice</th>{tasks.map((task) => <th key={task} scope="col">{taskCase(task)}</th>)}</tr></thead>
+          <thead>
+            <tr><th scope="col">Evaluation choice</th>{tasks.map((task) => <th key={task} scope="col">{taskCase(task)}</th>)}</tr>
+          </thead>
           <tbody>
-            {rows.map((row) => (
+            {single.map((row) => (
               <tr key={row.key}>
                 <th scope="row">{row.label}</th>
-                {tasks.map((task) => <td key={task}>{percent(tableRows.find((item) => item.row === row.label && item.task === task)?.value ?? NaN)}</td>)}
+                {tasks.map((task) => <td key={task}>{percent(value(single, row.key, task))}{row.key === 'full' ? '' : ` (${percent(value(cumulative, row.key, task))} combined)`}</td>)}
               </tr>
             ))}
           </tbody>
@@ -94,14 +107,16 @@ function CensusChart({ census, mode, highlight, setHighlight }: { census: Census
       )}
     >
       <SeriesLegend items={censusLegend(census)} active={highlight} onChange={setHighlight} label="Highlight a census task" />
-      <DotRows
-        rows={rows}
-        ariaLabel={title}
-        axisLabel="Pairs of works sharing no protocol on these choices"
-        highlight={highlight}
-        connect={mode === 'cumulative'}
-        seriesOrder={tasks}
-      />
+      <div className="analysis-panels">
+        <div className="analysis-panel">
+          <h4>{SINGLE_CHOICE_TITLE}</h4>
+          <DotRows rows={single} ariaLabel={`Pairs of works that ${SINGLE_CHOICE_TITLE.toLowerCase()}`} axisLabel="Pairs of works" highlight={highlight} seriesOrder={tasks} maxLabelWidth={175} narrowBelow={400} />
+        </div>
+        <div className="analysis-panel">
+          <h4>{COMBINED_TITLE}</h4>
+          <DotRows rows={cumulative} ariaLabel={`Pairs of works that ${COMBINED_TITLE.toLowerCase()}`} axisLabel="Pairs of works" highlight={highlight} connect seriesOrder={tasks} maxLabelWidth={160} narrowBelow={400} />
+        </div>
+      </div>
     </ChartFigure>
   )
 }
@@ -254,8 +269,7 @@ type ChartRender = (data: AnalysisData, highlight: string | null, setHighlight: 
 /** Charts that content/pages/evaluation-diversity.md places with ```chart blocks (ids in content/charts.json). */
 // oxlint-disable-next-line react/only-export-components -- the registry is checked against content/charts.json in tests
 export const CHARTS: Record<string, ChartRender> = {
-  'census-single-choice': (data, highlight, setHighlight) => <CensusChart census={data.summaries.census} mode="single" highlight={highlight} setHighlight={setHighlight} />,
-  'census-cumulative': (data, highlight, setHighlight) => <CensusChart census={data.summaries.census} mode="cumulative" highlight={highlight} setHighlight={setHighlight} />,
+  'census-disagreement': (data, highlight, setHighlight) => <CensusFigure census={data.summaries.census} highlight={highlight} setHighlight={setHighlight} />,
   'ranking-task-disagreement': (data) => <TaskDisagreement ranking={data.summaries.ranking} />,
   'ranking-winner-shares': (data) => <WinnerShares ranking={data.summaries.ranking} />,
   'ranking-choice-sensitivity': (data) => <ChoiceSensitivity ranking={data.summaries.ranking} />,

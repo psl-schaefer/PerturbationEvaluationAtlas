@@ -11,16 +11,12 @@ Works were grouped into prediction tasks by intervention modality and order (for
 For every pair of works in a task, we asked whether they share a protocol. Because most works report several protocols, two works share a protocol if **at least one** protocol of each matches on every choice compared. The charts show the opposite: the share of pairs of works that disagree.
 
 ```chart
-census-single-choice
+census-disagreement
 ```
 
-Four choices are rarely contested: at most 15% of pairs disagree on the representation, embedding, effect isolation, or feature weighting. Feature selection (46–62%), the metric (27–51%), and the target-gene policy (31–49%) are where works part ways.
+Taken one at a time (left), four choices are rarely contested: at most 15% of pairs disagree on the representation, embedding, effect isolation, or feature weighting. Feature selection (46–62%), the metric (27–51%), and the target-gene policy (31–49%) are where works part ways.
 
-```chart
-census-cumulative
-```
-
-Disagreement accumulates as choices are combined. Once feature selection is added, 62–74% of pairs share no protocol; with all seven choices, 84–94% do not. A row adds its choice to every row above it, so how much a row adds depends on the order of the choices, which here follows the taxonomy.
+Combined (right), the disagreement accumulates. Once feature selection is added, 62–74% of pairs share no protocol; with all seven choices, 84–94% do not. A row adds its choice to every row above it, so how much a row adds depends on the order of the choices, which here follows the taxonomy.
 
 ## Do these differences change which model wins?
 

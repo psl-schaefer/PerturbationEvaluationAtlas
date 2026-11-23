@@ -74,6 +74,7 @@ export function DotRows({
   connect = false,
   seriesOrder = [],
   maxLabelWidth = 230,
+  narrowBelow = 560,
 }: {
   rows: DotRow[]
   ariaLabel: string
@@ -82,10 +83,12 @@ export function DotRows({
   connect?: boolean
   seriesOrder?: string[]
   maxLabelWidth?: number
+  /** Container width below which row labels move above their rows. */
+  narrowBelow?: number
 }) {
   const { ref, width } = useElementWidth<HTMLDivElement>()
   const tooltip = useTooltip()
-  const narrow = width < 560
+  const narrow = width < narrowBelow
   const hasNotes = rows.some((row) => row.note)
   const labelWidth = narrow ? 0 : Math.min(maxLabelWidth, width * 0.36)
   const noteWidth = hasNotes ? (narrow ? 80 : 100) : 14
@@ -149,17 +152,24 @@ export function DotRows({
               {row.note ? <text className="analysis-note" x={left + plotWidth + 14} y={centre + 4}>{row.note}</text> : null}
             </g>
           ))}
-          {connect ? seriesOrder.map((series) => {
-            const path = layout
-              .map(({ row, centre }) => {
-                const point = row.points?.find((item) => item.series === series)
-                return point ? `${x(point.value)},${pointY(centre, series)}` : null
-              })
-              .filter(Boolean)
-            const color = layout.flatMap(({ row }) => row.points ?? []).find((point) => point.series === series)?.color
-            return path.length > 1 ? (
-              <polyline key={series} className="analysis-connector" points={path.join(' ')} style={{ stroke: color, opacity: highlight && series !== highlight ? 0.12 : 0.55 }} />
-            ) : null
+          {connect ? seriesOrder.flatMap((series) => {
+            // A solid line follows one series down the rows; the segment into a row below the
+            // separator is dotted, because that row repeats a value rather than adding a step.
+            const stops = layout.flatMap(({ row, centre }) => {
+              const point = row.points?.find((item) => item.series === series)
+              return point ? [{ x: x(point.value), y: pointY(centre, series), color: point.color, separated: Boolean(row.separated) }] : []
+            })
+            return stops.slice(1).map((stop, index) => (
+              <line
+                key={`${series}-${index}`}
+                className={stop.separated ? 'analysis-connector dotted' : 'analysis-connector'}
+                x1={stops[index].x}
+                y1={stops[index].y}
+                x2={stop.x}
+                y2={stop.y}
+                style={{ stroke: stop.color, opacity: highlight && series !== highlight ? 0.12 : 0.7 }}
+              />
+            ))
           }) : null}
           {layout.flatMap(({ row, centre }) => (row.points ?? []).map((point) => {
             const cx = x(point.value)
