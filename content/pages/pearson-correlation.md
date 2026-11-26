@@ -18,6 +18,7 @@ Pearson correlation measures linear association across evaluated features. It em
 - Pearson correlation is undefined when either evaluated vector is constant.
 - On absolute expression, strong baseline expression can dominate perturbation-associated changes.
 - On control-centered deltas, it measures directional agreement in the perturbation effect but can be unstable when the observed effect is close to zero.
+- For weak perturbations, a low score need not indicate a poor prediction. Control-centered deltas are approximately zero-mean, so Pearson correlation on deltas behaves like cosine similarity: even a perfect prediction has an expected correlation of about $\sqrt{\operatorname{SNR}/(\operatorname{SNR}+1)}$, and an independent replicate about $\operatorname{SNR}/(\operatorname{SNR}+1)$, both approaching zero as the effect's signal-to-noise ratio falls [@yeungJointAnalysisMultiply2026]. The derivation is on the [cosine similarity](#/framework/cosine-similarity) page under *Expected similarity under measurement noise*.
 - Reusing the same noisy control estimate in predictions and targets can spuriously inflate correlation; independent-control scoring avoids that shared noise [@nicolSpuriousCorrelationInflates2026].
 
 ## Related evaluation components
