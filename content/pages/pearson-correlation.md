@@ -1,11 +1,13 @@
 # Pearson correlation
 
-For observed and predicted centroid vectors $\mathbf{y}^{(obs)}$ and $\mathbf{y}^{(pred)}$, Pearson correlation is
+For observed and predicted centroid vectors $\mathbf{y}^{(obs)}$ and $\mathbf{y}^{(pred)}$ over $N_G$ features, Pearson correlation is
 
 $$
-r = \frac{\sum_g (y_g^{(obs)}-\bar y^{(obs)})(y_g^{(pred)}-\bar y^{(pred)})}
-{\sqrt{\sum_g (y_g^{(obs)}-\bar y^{(obs)})^2}\sqrt{\sum_g (y_g^{(pred)}-\bar y^{(pred)})^2}}.
+r = \frac{\sum_{g=1}^{N_G} (y_g^{(obs)}-\bar y^{(obs)})(y_g^{(pred)}-\bar y^{(pred)})}
+{\sqrt{\sum_{g=1}^{N_G} (y_g^{(obs)}-\bar y^{(obs)})^2}\sqrt{\sum_{g=1}^{N_G} (y_g^{(pred)}-\bar y^{(pred)})^2}}.
 $$
+
+The same definition applies to reference-centered delta vectors $\Delta^{(obs)}:=\mathbf{y}^{(obs)}-\mathbf{y}^{(ref)}$ and $\Delta^{(pred)}:=\mathbf{y}^{(pred)}-\mathbf{y}^{(ref)}$ by substituting them for $\mathbf{y}^{(obs)}$ and $\mathbf{y}^{(pred)}$.
 
 Pearson distance is commonly defined as $1-r$.
 
@@ -18,7 +20,7 @@ Pearson correlation measures linear association across evaluated features. It em
 - Pearson correlation is undefined when either evaluated vector is constant.
 - On absolute expression, strong baseline expression can dominate perturbation-associated changes.
 - On control-centered deltas, it measures directional agreement in the perturbation effect but can be unstable when the observed effect is close to zero.
-- For weak perturbations, a low score need not indicate a poor prediction. Control-centered deltas are approximately zero-mean, so Pearson correlation on deltas behaves like cosine similarity: even a perfect prediction has an expected correlation of about $\sqrt{\operatorname{SNR}/(\operatorname{SNR}+1)}$, and an independent replicate about $\operatorname{SNR}/(\operatorname{SNR}+1)$, both approaching zero as the effect's signal-to-noise ratio falls [@yeungJointAnalysisMultiply2026]. The derivation is on the [cosine similarity](#/framework/cosine-similarity) page under *Expected similarity under measurement noise*.
+- For weak perturbations, a low score need not indicate a poor prediction. Control-centered deltas are approximately zero-mean, so Pearson correlation between $\Delta^{(obs)}$ and $\Delta^{(pred)}$ behaves like cosine similarity: even a perfect prediction, $\Delta^{(pred)}$ equal to the true effect, has an expected correlation of about $\sqrt{\operatorname{SNR}/(\operatorname{SNR}+1)}$, and an independent replicate about $\operatorname{SNR}/(\operatorname{SNR}+1)$, both approaching zero as the effect's signal-to-noise ratio falls [@yeungJointAnalysisMultiply2026]. The derivation is on the [cosine similarity](#/framework/cosine-similarity) page under *Expected similarity under measurement noise*.
 - Reusing the same noisy control estimate in predictions and targets can spuriously inflate correlation; independent-control scoring avoids that shared noise [@nicolSpuriousCorrelationInflates2026].
 
 ## Related evaluation components
