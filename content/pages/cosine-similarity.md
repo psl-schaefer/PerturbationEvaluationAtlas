@@ -8,6 +8,8 @@ $$
 {\|\mathbf{y}^{(obs)}\|_2\,\|\mathbf{y}^{(pred)}\|_2}.
 $$
 
+The same definition applies to reference-centered delta vectors $\Delta^{(obs)}:=\mathbf{y}^{(obs)}-\mathbf{y}^{(ref)}$ and $\Delta^{(pred)}:=\mathbf{y}^{(pred)}-\mathbf{y}^{(ref)}$ by substituting them for $\mathbf{y}^{(obs)}$ and $\mathbf{y}^{(pred)}$.
+
 Cosine distance is commonly defined as $1-\operatorname{CosineSim}$.
 
 ## Interpretation
@@ -23,28 +25,28 @@ Cosine similarity measures angular agreement. It is invariant to positive global
 
 ## Expected similarity under measurement noise
 
-Write the observed delta as the true perturbation effect plus estimation noise, $\mathbf{y}^{(obs)}=\boldsymbol{\mu}+\boldsymbol{\varepsilon}$, where $\boldsymbol{\varepsilon}$ has mean zero and covariance $\boldsymbol{\Sigma}$ across the $G$ evaluated features. Define the effect's signal-to-noise ratio as
+Write the observed delta as the true perturbation effect plus estimation noise, $\Delta^{(obs)}=\boldsymbol{\mu}+\boldsymbol{\varepsilon}$, where $\boldsymbol{\varepsilon}$ has mean zero and covariance $\boldsymbol{\Sigma}$ across the $N_G$ evaluated features. Define the effect's signal-to-noise ratio as
 
 $$
 \operatorname{SNR}=\frac{\|\boldsymbol{\mu}\|_2^2}{\operatorname{tr}(\boldsymbol{\Sigma})}.
 $$
 
-Assume the prediction is independent of $\boldsymbol{\varepsilon}$. When $G$ is large and no single feature dominates the noise, $\boldsymbol{\mu}^\top\boldsymbol{\varepsilon}$ averages to zero and $\|\boldsymbol{\mu}+\boldsymbol{\varepsilon}\|_2^2$ concentrates around $\|\boldsymbol{\mu}\|_2^2+\operatorname{tr}(\boldsymbol{\Sigma})$.
+Assume the prediction is independent of $\boldsymbol{\varepsilon}$. When $N_G$ is large and no single feature dominates the noise, $\boldsymbol{\mu}^\top\boldsymbol{\varepsilon}$ averages to zero and $\|\boldsymbol{\mu}+\boldsymbol{\varepsilon}\|_2^2$ concentrates around $\|\boldsymbol{\mu}\|_2^2+\operatorname{tr}(\boldsymbol{\Sigma})$.
 
-**Perfect prediction.** For $\mathbf{y}^{(pred)}=\boldsymbol{\mu}$,
+**Perfect prediction.** For $\Delta^{(pred)}=\boldsymbol{\mu}$,
 
 $$
-\mathbb{E}\!\left[\operatorname{CosineSim}(\mathbf{y}^{(obs)},\boldsymbol{\mu})\right]
+\mathbb{E}\!\left[\operatorname{CosineSim}(\Delta^{(obs)},\Delta^{(pred)})\right]
 \approx\frac{\|\boldsymbol{\mu}\|_2^2}{\|\boldsymbol{\mu}\|_2\sqrt{\|\boldsymbol{\mu}\|_2^2+\operatorname{tr}(\boldsymbol{\Sigma})}}
 =\sqrt{\frac{\operatorname{SNR}}{\operatorname{SNR}+1}},
 $$
 
-with fluctuations around this value of order $1/\sqrt{G}$.
+with fluctuations around this value of order $1/\sqrt{N_G}$.
 
-**Independent replicate.** For $\mathbf{y}^{(pred)}=\boldsymbol{\mu}+\boldsymbol{\varepsilon}'$, with $\boldsymbol{\varepsilon}'$ independent of $\boldsymbol{\varepsilon}$ and of equal covariance,
+**Independent replicate.** For $\Delta^{(pred)}=\boldsymbol{\mu}+\boldsymbol{\varepsilon}'$, with $\boldsymbol{\varepsilon}'$ independent of $\boldsymbol{\varepsilon}$ and of equal covariance,
 
 $$
-\mathbb{E}\!\left[\operatorname{CosineSim}(\mathbf{y}^{(obs)},\mathbf{y}^{(pred)})\right]
+\mathbb{E}\!\left[\operatorname{CosineSim}(\Delta^{(obs)},\Delta^{(pred)})\right]
 \approx\frac{\|\boldsymbol{\mu}\|_2^2}{\|\boldsymbol{\mu}\|_2^2+\operatorname{tr}(\boldsymbol{\Sigma})}
 =\frac{\operatorname{SNR}}{\operatorname{SNR}+1},
 $$
@@ -53,7 +55,7 @@ which is the replicate reproducibility benchmark derived in [@yeungJointAnalysis
 
 Both expressions approach zero as $\operatorname{SNR}\to 0$: at $\operatorname{SNR}=0.1$, a perfect prediction is expected to score about $0.30$ and a replicate about $0.09$. Per-perturbation scores are therefore more interpretable when read against this ceiling or stratified by effect strength.
 
-For standardized deltas such as Wald $z$-statistics, $\boldsymbol{\Sigma}\approx\mathbf{I}_G$, so $\tfrac{1}{G}\|\mathbf{y}^{(obs)}\|_2^2\approx\operatorname{SNR}+1$ gives a plug-in estimate of SNR. Because control-centered deltas are approximately zero-mean, the same approximations hold for [Pearson correlation](#/framework/pearson-correlation) on deltas. Reusing the observed control estimate when forming the predicted delta violates the independence assumption; see [perturbation-effect isolation](#/framework/effect-isolation).
+For standardized deltas such as Wald $z$-statistics, $\boldsymbol{\Sigma}\approx\mathbf{I}_{N_G}$, so $\tfrac{1}{N_G}\|\Delta^{(obs)}\|_2^2\approx\operatorname{SNR}+1$ gives a plug-in estimate of SNR. Because control-centered deltas are approximately zero-mean, the same approximations hold for [Pearson correlation](#/framework/pearson-correlation) on deltas. Reusing the observed control estimate when forming the predicted delta violates the independence assumption; see [perturbation-effect isolation](#/framework/effect-isolation).
 
 ## Related evaluation components
 
