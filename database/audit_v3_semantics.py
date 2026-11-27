@@ -164,7 +164,11 @@ def review_protocol(
         if population == "VAR" and "compute_gene_variance" not in operations:
             representation_ok = False
             issues.append(f"representation:{side_name}_missing_variance_step")
-        if population == "COMP" and "compute_cell_state_composition" not in operations:
+        if (
+            population == "COMP"
+            and block["input_state"]["population"] != "COMP"
+            and "compute_cell_state_composition" not in operations
+        ):
             representation_ok = False
             issues.append(f"representation:{side_name}_missing_composition_step")
         if (
@@ -349,7 +353,7 @@ def main() -> None:
     for path in sorted(DATA_DIR.glob("*.yaml")):
         document = yaml.safe_load(path.read_text())
         for protocol in document["protocols"]:
-            cross[protocol.get("cross_perturbation_group", "ordinary_per_case")] += 1
+            cross[protocol.get("cross_perturbation_group", "ordinary_per_case") or "unresolved"] += 1
             code[protocol["code_review"]["outcome"]] += 1
             if f"{document['paper']['citekey']}__{protocol['id']}" in MANUALLY_REVIEWED_EVIDENCE:
                 manual += 1

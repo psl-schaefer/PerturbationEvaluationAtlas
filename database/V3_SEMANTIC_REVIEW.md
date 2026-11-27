@@ -6,10 +6,10 @@ coherence, feature, target-gene-policy and DE semantics, metric registry compati
 cross-perturbation construction, mandatory code-review disposition, and
 ReportingPipeline linkage.
 
-- AtomicProtocols reviewed: **1535**
-- Semantic review: **1535 pass**, **0 require review**
-- Code-review outcomes: `{'code_evidence_linked': 1057, 'no_verifiable_code': 478}`
-- Cross-perturbation classification: `{'pooled_response': 44, 'identity_matching': 93, 'ordinary_per_case': 1350, 'effect_size': 25, 'hit_retrieval': 14, 'relational_structure': 9}`
+- AtomicProtocols reviewed: **1591**
+- Semantic review: **1591 pass**, **0 require review**
+- Code-review outcomes: `{'code_evidence_linked': 1091, 'no_verifiable_code': 500}`
+- Cross-perturbation classification: `{'pooled_response': 49, 'identity_matching': 95, 'ordinary_per_case': 1397, 'effect_size': 25, 'hit_retrieval': 14, 'relational_structure': 9, 'unresolved': 2}`
 - Conservative evidence-token exceptions manually adjudicated: **5**
 
 The audit validates the ontology-level scientific construction against the

@@ -41,11 +41,11 @@ The public challenge page establishes the adipocyte CRISPR resource but does not
 
 ## Record-level uncertainty index
 
-Generated from **46 records** containing **224 flagged objects**:
+Generated from **51 records** containing **232 flagged objects**:
 
-- `confidence=uncertain`: 148
+- `confidence=uncertain`: 156
 - `status=not_publicly_documented`: 30
-- `status=unresolved`: 71
+- `status=unresolved`: 74
 
 The index intentionally excludes `pipeline_completeness: partial`. Those
 labels describe documentation coverage, not a discrete unresolved claim.
@@ -118,6 +118,10 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 - `reporting_pipelines[0]` — **status=unresolved** — The evaluator uses a Seaborn line plot over ten resampled EMD values for each drug, mode, and trajectory time, and separately computes five random-half lower-bound values. It does not define a scalar reduction across trajectory times or drugs, so the paper-level reporting construction remains source-underdetermined.
 
+### [fuBenchmarkingGeneExpression2026.yaml](records/fuBenchmarkingGeneExpression2026.yaml)
+
+- `protocols[1]` — **confidence=uncertain** — For the plotted column, score Spearman rank correlation across genes on the observed and decoded treatment-minus-control mean log-expression vectors. The Methods instead define the inputs as Scanpy log-fold changes and restrict to genes with defined values on both sides. These transformations can rank genes differently.
+
 ### [grape.yaml](records/grape.yaml)
 
 - `reporting_pipelines[0]` — **status=unresolved** — Table 1 reports mean plus/minus a dispersion and Figure 4 shows sample-level DAC/PCC distributions, but the number of random 70/30 splits, within-sample and across-sample reduction, repeat weighting, dispersion identity, and missing/degenerate-case handling are not stated. No aggregation step is guessed.
@@ -168,9 +172,20 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[4]` — **confidence=uncertain** — The prose calls this a per-perturbation Spearman correlation of predicted and observed log-fold changes over observed FDR<0.05 genes, but the printed equation uses the previously defined absolute-delta vectors. The signed-versus-absolute construction is therefore unresolved.
 - `reporting_pipelines[2]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
 
+### [lpm.yaml](records/lpm.yaml)
+
+- `protocols[4]` — **confidence=uncertain** — Pearson correlation of predicted and measured changes in log-normalized expression. The released scores do not establish whether entries were pooled before correlation or correlations were first computed per condition.
+- `protocols[5]` — **confidence=uncertain** — Pearson correlation of predicted and measured changes in log-normalized expression. The released scores do not establish whether entries were pooled before correlation or correlations were first computed per condition.
+- `reporting_pipelines[0]` — **status=unresolved, confidence=uncertain** — One value is available per model, dataset and seed. The reduction from held-out perturbation responses to each value, including the ordering of correlation and aggregation, could not be verified.
+
 ### [luoDirectionConstrained2025.yaml](records/luoDirectionConstrained2025.yaml)
 
 - `reporting_pipelines[2]` — **status=unresolved** — For each held-out response, count the selected genes whose predicted mean expression lies within five percent of the observed mean and divide by twenty. The paper does not publish the implementation or exact across-condition reducer for this diagnostic.
+
+### [martellMechPertMechanisticConsensus2026.yaml](records/martellMechPertMechanisticConsensus2026.yaml)
+
+- `protocols[0]` — **confidence=uncertain** — Per held-out query, compare the predicted RNA-response vector with its measured counterpart by C20 Pearson. The publication leaves control subtraction, feature ranking and target handling unspecified.
+- `reporting_pipelines[0]` — **status=unresolved, confidence=uncertain** — Table 1 reports a pooled mean and SEM for each training budget. Appendix B.4 reports per-line means and SEM. At N=50 the four published confidence-weighted means average to 0.5396, whereas Table 1 gives 0.583. The weighting and SEM units cannot be recovered.
 
 ### [martensEnhancingGenerativePerturbation2024a.yaml](records/martensEnhancingGenerativePerturbation2024a.yaml)
 
@@ -350,6 +365,10 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `reporting_pipelines[2]` — **status=unresolved** — Spearman correlation across top-50 observed DE genes between predicted and observed log-fold-change vectors; reported for detailed condition-level analyses rather than the full headline comparison.
 - `reporting_pipelines[3]` — **status=unresolved** — Fraction of the selected genes for which predicted and observed mean log-fold changes have the same sign, computed separately per drug-by-cell-type condition.
 
+### [wangRegVeloGeneregulatoryinformedDynamics2026.yaml](records/wangRegVeloGeneregulatoryinformedDynamics2026.yaml)
+
+- `protocols[0]` — **confidence=uncertain** — One overlap fraction per knockout, as plotted in Figure S9C (bottom). The numerator counts overlapping DEGs; whether it requires the same direction and which list size supplies the denominator remain unresolved. The upper panel is a separate enrichment test.
+
 ### [wangSpeciesformerLearnsConserved2026.yaml](records/wangSpeciesformerLearnsConserved2026.yaml)
 
 - `protocols[0]` — **confidence=uncertain** — Full-gene mean-expression MSE delegated to an unpinned Cell-Eval implementation.
@@ -391,6 +410,10 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 - `reporting_pipelines[0]` — **status=not_publicly_documented** — PCC is computed across genes within each test perturbation. The paper reports a bar mean with replicate variability but does not release the exact score-reduction code, so aggregation is excluded from scheme comparisons.
 - `reporting_pipelines[1]` — **status=not_publicly_documented** — PCC is computed across observed significant DEGs within each perturbation; the exact perturbation/replicate reduction is not released.
+
+### [xiongLLMGuidedRetrievalPrediction2026.yaml](records/xiongLLMGuidedRetrievalPrediction2026.yaml)
+
+- `reporting_pipelines[1]` — **status=unresolved, confidence=uncertain** — The manuscript identifies the gene-level metrics and shows summary bars. Only sign accuracy has an explicit final averaging rule; pooling and weighting for the other five summaries could not be verified.
 
 ### [yanCellRFTReinforcementFineTuning2026.yaml](records/yanCellRFTReinforcementFineTuning2026.yaml)
 

@@ -8,12 +8,12 @@ handling unless the source establishes that the same matrix is scored.
 
 | Policy | Protocols | Distinct works |
 | --- | ---: | ---: |
-| `exclude_all_panel_targets` | 24 | 3 |
-| `exclude_own_target` | 83 | 28 |
+| `exclude_all_panel_targets` | 25 | 4 |
+| `exclude_own_target` | 84 | 29 |
 | `force_include_target` | 55 | 18 |
-| `not_applicable` | 438 | 100 |
-| `ordinary` | 643 | 108 |
-| `unspecified` | 292 | 72 |
+| `not_applicable` | 457 | 106 |
+| `ordinary` | 668 | 114 |
+| `unspecified` | 302 | 77 |
 
 ## Global family replication
 
@@ -23,23 +23,23 @@ target policy; the ‘after’ identity includes it.
 
 | Distinct-work threshold | Families before | Families after | Change |
 | ---: | ---: | ---: | ---: |
-| 1 | 578 | 799 | +221 |
-| 2 | 179 | 177 | -2 |
-| 3 | 96 | 89 | -7 |
-| 5 | 52 | 39 | -13 |
+| 1 | 596 | 823 | +227 |
+| 2 | 183 | 183 | +0 |
+| 3 | 98 | 92 | -6 |
+| 5 | 53 | 40 | -13 |
 
 For the current global-eligibility threshold of two independent works,
-the eligible-family count changes from **179**
-to **177**.
+the eligible-family count changes from **183**
+to **183**.
 
 ## Families split by target policy
 
-**145** pre-policy families split into multiple target-policy families.
+**149** pre-policy families split into multiple target-policy families.
 The complete mapping is in `audit_outputs/target_gene_policy_family_splits.csv`.
 
 ## Unresolved cases
 
-**292 protocols across 72 works** remain unresolved.
+**302 protocols across 77 works** remain unresolved.
 They are retained as `unspecified`, never silently treated as ordinary.
 The machine-readable audit contains the evidence reviewed and the reason for
 each unresolved row. Work-level counts are:
@@ -59,6 +59,7 @@ each unresolved row. Work-level counts are:
 - `davidReliFlowReliabilityCalibratedResidual2026`: 8
 - `dbDiffusion`: 1
 - `dcaf`: 3
+- `dibaeiniaVirtualCellsNeed2026`: 4
 - `difrancescoDifferentiableRetrievalAugmentedGeneration2026`: 5
 - `doFormer`: 14
 - `doPredictingSinglecellResponses2026`: 1
@@ -73,7 +74,9 @@ each unresolved row. Work-level counts are:
 - `kalyginaWhereSimpleBaselines`: 8
 - `liControlAnchoredResidualFlow2026`: 5
 - `lingshuCell`: 6
+- `lpm`: 2
 - `maPredictingContextAwareTranscriptional2026`: 2
+- `martellMechPertMechanisticConsensus2026`: 1
 - `martensEnhancingGenerativePerturbation2024a`: 4
 - `mejjadScDisentangleSequentialDisentanglement2026`: 9
 - `miaoCytoWavePerturbationCentricPretraining2026`: 3
@@ -103,9 +106,11 @@ each unresolved row. Work-level counts are:
 - `velez-arceSignalsCellsMultimodal2024`: 1
 - `vermaSpectralAdaptiveRepositioning2026`: 7
 - `wangGraphstructuredJointembeddingPrediction2026`: 1
+- `wangRegVeloGeneregulatoryinformedDynamics2026`: 1
 - `weiBenchmarkingAlgorithmsGeneralizable2025`: 1
 - `weiCAPRAPredictsSinglecell2026`: 17
 - `weiHowMuchCan2026`: 12
+- `wuPerturbCellRLVerifierGuidedReinforcement2026`: 2
 - `wuScLDMConditionalDiffusion2026`: 1
 - `wuSynergyAwareResidualFlow2026`: 2
 - `x-pert`: 1
