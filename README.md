@@ -1,7 +1,9 @@
 # Perturbation Evaluation Atlas
 
-An interactive, evidence-backed map of evaluation practices in single-cell
-perturbation-response modeling.
+An interactive, evidence-backed map of how models are evaluated against
+perturbation responses measured by single-cell RNA sequencing.
+The focus includes expression profiles and outcomes derived from them, such as
+differential expression and cell-state proportions.
 
 This repository is the canonical public home of the evaluation-protocol
 ontology, curated records, registries, validation, research-ready CSV tables,
@@ -85,6 +87,9 @@ npm run sync:registry
 ```
 
 This command does not copy PDFs, extracted Markdown, or local artifact paths.
+Committed public metadata for a code-only `model_release` is retained when no
+corresponding scholarly work exists in LiteratureDB. Missing papers and other
+scholarly evidence still stop the sync.
 
 ## Checks
 

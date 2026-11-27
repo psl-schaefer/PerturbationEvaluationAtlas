@@ -25,13 +25,7 @@ Cosine similarity measures angular agreement. It is invariant to positive global
 
 ## Expected similarity under measurement noise
 
-The observed delta $\Delta^{(obs)}$ is estimated from a finite number of cells, so it is a random vector over the $N_G$ evaluated features. Its expected value is the true perturbation effect,
-
-$$
-\mathbb{E}\big[\Delta^{(obs)}\big]=:\boldsymbol{\mu},
-$$
-
-the delta that would be obtained from infinitely many cells. The estimation noise is the deviation from this expectation, $\boldsymbol{\varepsilon}:=\Delta^{(obs)}-\boldsymbol{\mu}$, so that
+The observed delta $\Delta^{(obs)}$ is estimated from a finite number of cells, so it is a random vector over the $N_G$ evaluated features. 
 
 $$
 \Delta^{(obs)}=\boldsymbol{\mu}+\boldsymbol{\varepsilon},
@@ -39,7 +33,7 @@ $$
 \mathbb{E}[\boldsymbol{\varepsilon}]=\mathbf{0},\;\;\mathbb{V}[\boldsymbol{\varepsilon}]=\boldsymbol{\Sigma}.
 $$
 
-Throughout, the prediction is assumed to be independent of $\boldsymbol{\varepsilon}$.
+Its expected value is the true perturbation effect, $\mathbb{E}\big[\Delta^{(obs)}\big]=\boldsymbol{\mu}$.
 
 **How large is the observed delta / how strong is the overall perturbation effect?** On average the observed delta points to the true effect, but noise does not average out of its size. Taking the expectation of its squared norm,
 

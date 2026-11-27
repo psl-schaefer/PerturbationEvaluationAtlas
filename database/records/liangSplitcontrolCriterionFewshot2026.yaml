@@ -1,0 +1,214 @@
+paper:
+  work_id: lit_01M5Y5BQYZHS1MQFSNKVCHG3T5
+  citekey: liangSplitcontrolCriterionFewshot2026
+  display_name: SafeDelta
+  role: independent_benchmark
+  record_type: paper
+coverage: 'Selected forward panel: Figure 1b, Tahoe deep plate, held-out improvement over the shared predictor under
+  disjoint calibration and scoring controls. External datasets, the shared-control comparison, calibration-only
+  criteria and tissue localization are outside this record.'
+contexts:
+- id: tahoe_deep_plate
+  datasets:
+  - tahoe100m
+  intervention_compositions:
+  - chemical: 1
+  target_context_data: perturbation_responses_available
+  split_provenance: For each target cell line, fit a correction using k=5 or 20 measured drug responses; score the
+    other drug responses in that line. Predictions and response measurements use separate target-control halves.
+  details: For each target cell line, fit a correction using k=5 or 20 measured drug responses; score the other
+    drug responses in that line. Predictions and response measurements use separate target-control halves.
+  evidence:
+  - plate
+  - heldout
+  - figure_1b
+evidence:
+- id: plate
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.10.05.756906v1
+  document_sha256: c2fc422e63f327a0294e3acb5ab0cbfbc0a89e549f9c22945a0da15c46632ba1
+  line_start: 126
+  line_end: 128
+  locator: Methods, Data
+  excerpt: 7,007 of these genes were matched on the deep plate
+  interpretation: The deep Tahoe plate is scored in a fixed 7,007-gene panel.
+- id: response
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.10.05.756906v1
+  document_sha256: c2fc422e63f327a0294e3acb5ab0cbfbc0a89e549f9c22945a0da15c46632ba1
+  line_start: 134
+  line_end: 135
+  locator: Methods, Responses, scores and the two control regimes
+  excerpt: A perturbation response was the treated profile minus the control profile.
+  interpretation: Tahoe counts are normalized to 10,000 then log1p-transformed before averaging cells within condition
+    and subtracting reference expression.
+- id: heldout
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.10.05.756906v1
+  document_sha256: c2fc422e63f327a0294e3acb5ab0cbfbc0a89e549f9c22945a0da15c46632ba1
+  line_start: 215
+  line_end: 216
+  locator: Methods, held-out gain after adaptation
+  excerpt: the mean, over the perturbations outside the calibration set, of the difference in correlation
+  interpretation: The matched comparator is the shared predictor. The prediction uses control half A and the observed
+    effects use disjoint half B.
+- id: figure_1b
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.10.05.756906v1
+  document_sha256: c2fc422e63f327a0294e3acb5ab0cbfbc0a89e549f9c22945a0da15c46632ba1
+  line_start: 370
+  line_end: 370
+  locator: Figure 1b caption
+  excerpt: deep plate, 16 cell lines, 20 calibration draws per line
+  interpretation: Five- and twenty-response calibration budgets are compared over measured drugs withheld from calibration.
+- id: shared_model
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.10.05.756906v1
+  document_sha256: c2fc422e63f327a0294e3acb5ab0cbfbc0a89e549f9c22945a0da15c46632ba1
+  line_start: 25
+  line_end: 25
+  locator: Results, baseline for target-context adaptation
+  excerpt: mean response to the same perturbation in the other contexts
+  interpretation: Defines the pooled predictor supplying the reference score for held-out gain.
+- id: independent_scorer
+  source_type: code
+  repo_url: https://github.com/yyb2020/safedelta
+  commit: 6789706cc63dfe0a60e7a717fb51c63590452422
+  file_path: src/safedelta/core.py
+  permalink: https://github.com/yyb2020/safedelta/blob/6789706cc63dfe0a60e7a717fb51c63590452422/src/safedelta/core.py#L144-L155
+  excerpt: "for f in (0, 1):\n        preds = predict(h[f])\n        for regime, c in [(\"shared\", h[f]), (\"independent\"\
+    , h[1 - f])]:\n            for t in targets:\n                y = truth_of(t, c)\n                out.append(\n\
+    \                    dict(\n                        fold=f,\n                        regime=regime,\n      \
+    \                  target=t,\n                        pcc=pcc(preds[t], y),\n                        inner=inner(preds[t],\
+    \ y),"
+  interpretation: The reusable dual-regime scorer evaluates the predictions built with one reference against target
+    effects from either reference; the independent path uses the other half.
+protocols:
+- id: independent_response_pcc
+  contexts:
+  - tahoe_deep_plate
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: Normalize and log-transform before condition averaging, then subtract control half B.
+    evidence:
+    - plate
+    - response
+    - heldout
+    - figure_1b
+    - shared_model
+    - independent_scorer
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: An adapter fitted to calibration effects referenced to half A outputs an effect vector; the shared
+      predictor averages the corresponding drug effect across other contexts.
+    evidence:
+    - plate
+    - response
+    - heldout
+    - figure_1b
+    - shared_model
+    - independent_scorer
+  comparison_features:
+    feature_set: Curated
+    details: 7,007 genes on the deep plate matched to the study’s cross-screen panel.
+    k: 7007
+    target_gene_policy: not_applicable
+    target_policy_evidence:
+    - plate
+    - response
+    - heldout
+    - figure_1b
+    - shared_model
+    target_policy_confidence: explicit
+    target_policy_details: There is no perturbed gene for this intervention.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Independent-control PCC
+  metric_canonical: pearson_correlation
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - independent_scorer
+    details: The released independent-control utility confirms the A/B reference convention. Figure-specific trial
+      membership is established from the paper.
+  evidence:
+  - plate
+  - response
+  - heldout
+  - figure_1b
+  - shared_model
+  - independent_scorer
+  confidence: code_backed
+  details: Pearson correlation across genes for each held-out drug. The reported gain subtracts the same-drug shared-predictor
+    score before averaging.
+  reference_details: Calibration effects reference A; measured held-out responses reference independent B. Both
+    scores in the gain use the same B-referenced truth.
+reporting_pipelines:
+- id: heldout_gain
+  label: Mean held-out PCC gain over the shared predictor
+  inputs:
+  - independent_response_pcc
+  status: encoded
+  steps:
+  - operation: baseline_normalization
+    reference_scope:
+    - perturbation
+    negative_reference: other
+    formula: difference_from_baseline
+    orientation: higher_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    details: Subtract the PCC of the frozen predictor, the mean response to the same drug in the other contexts.
+    evidence:
+    - heldout
+    - shared_model
+    - figure_1b
+    confidence: explicit
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    details: Average paired gains over drugs outside the calibration set within each trial.
+    evidence:
+    - heldout
+    - shared_model
+    - figure_1b
+    confidence: explicit
+  evidence:
+  - heldout
+  - shared_model
+  - figure_1b
+  confidence: explicit

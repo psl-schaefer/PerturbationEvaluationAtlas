@@ -56,7 +56,14 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 export function AboutPage() {
   return (
     <div className="about-page page-width">
-      <header className="page-hero compact"><p className="page-kicker">About</p><h1>Built to make evaluation comparable and discussable</h1><p>The Atlas extends the taxonomy and evidence base introduced in the accompanying preprint. Its current scope centers on intervention-conditioned single-cell response and cell-state prediction; inverse-design evaluation can be added as the field and its evaluation questions mature.</p></header>
+      <header className="page-hero compact">
+        <p className="page-kicker">About</p>
+        <h1>Built to make evaluation comparable and discussable</h1>
+      </header>
+      <section className="about-scope" aria-labelledby="scope">
+        <h2 id="scope">Scope</h2>
+        <p>The Atlas currently focuses on forward prediction of perturbation responses measured by single-cell RNA sequencing. The Atlas includes comparisons of outcomes derived from those profiles, such as differentially expressed genes and cell-state proportions. Models that exclusively focus on inverse-design are currently excluded.</p>
+      </section>
       <section className="citation-panel" id="cite"><div><p className="page-kicker">Cite this work</p><h2>Towards Principled Evaluation of Single-Cell Perturbation Prediction Models</h2><p>{CITATION}</p><div className="button-row"><CopyButton value={CITATION} label="Copy citation" /><CopyButton value={BIBTEX} label="Copy BibTeX" /><a href={site.preprint} target="_blank" rel="noreferrer">Open preprint</a><a href={`${import.meta.env.BASE_URL}CITATION.cff`} download>Download CITATION.cff</a></div></div><pre><code>{BIBTEX}</code></pre></section>
       <section className="team-section" id="team"><div className="section-heading-row"><div><p className="page-kicker">Team</p><h2>Authors</h2></div></div><div className="team-grid">{team.map((person) => <article className="team-card" key={person.name}><h3>{person.name}</h3><p className="affiliations">{person.affiliations.join(' · ')}</p><p>{person.contribution}</p><div className="source-links"><a href={person.orcid} target="_blank" rel="noreferrer">ORCID</a>{person.email ? <a href={`mailto:${person.email}`}>Email</a> : null}</div></article>)}</div></section>
     </div>

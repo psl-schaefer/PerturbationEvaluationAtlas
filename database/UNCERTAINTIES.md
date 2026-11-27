@@ -41,11 +41,11 @@ The public challenge page establishes the adipocyte CRISPR resource but does not
 
 ## Record-level uncertainty index
 
-Generated from **40 records** containing **199 flagged objects**:
+Generated from **46 records** containing **224 flagged objects**:
 
-- `confidence=uncertain`: 123
+- `confidence=uncertain`: 148
 - `status=not_publicly_documented`: 30
-- `status=unresolved`: 66
+- `status=unresolved`: 71
 
 The index intentionally excludes `pipeline_completeness: partial`. Those
 labels describe documentation coverage, not a discrete unresolved claim.
@@ -135,6 +135,10 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `reporting_pipelines[2]` — **status=unresolved** — The sensitivity metric is named and its conclusions reported, but the paper does not state whether per-perturbation cosine values are averaged within folds.
 - `reporting_pipelines[3]` — **status=unresolved, confidence=uncertain** — Metric identity is resolved as Spearman correlation; only the reduction across test perturbations and folds remains unresolved.
 
+### [houAccessibleReproducibleDeployment2026.yaml](records/houAccessibleReproducibleDeployment2026.yaml)
+
+- `reporting_pipelines[0]` — **status=unresolved, confidence=uncertain** — Figure 5e reports retrieval results; the main-text methods do not establish the exact study-level AUROC reducer.
+
 ### [kalyginaWhereSimpleBaselines.yaml](records/kalyginaWhereSimpleBaselines.yaml)
 
 - `protocols[6]` — **confidence=uncertain** — The headline panel and raw tables report a lower-is-better cosine rank, but the submission's metric appendix defines cosine-distance PDS rather than cosine rank. Candidate direction, rank normalization, tie handling, and per-row reduction therefore remain unresolved. Headline reporting is nevertheless explicit: median over the fixed reliability-filtered conditions pooled across datasets within scenario.
@@ -182,6 +186,24 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `reporting_pipelines[1]` — **status=unresolved, confidence=uncertain** — The supplementary Wasserstein-accuracy diagnostic is explicitly gene-wise marginal, making marginal-distribution the strongest available interpretation for the ordinary Wasserstein score. No public code is accessible and the paper still does not publish the order, ground cost, estimator, or ordinary score's exact across-gene reducer, so those implementation details remain unresolved.
 - `reporting_pipelines[3]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
 
+### [pengSparseKGFlowVirtualCell2026.yaml](records/pengSparseKGFlowVirtualCell2026.yaml)
+
+- `protocols[1]` — **confidence=uncertain** — Mean squared error across genes of matched-control deltas. Eqs. 1–6 imply the same errors as absolute expression when the same control is subtracted. Tahoe Table 3 gives different values.
+- `protocols[2]` — **confidence=uncertain** — Fraction of genes with matching effect signs. Eqs. 16–17 give full-panel and DE-only variants. The unqualified label suggests the full panel, with zero handling unresolved.
+- `protocols[12]` — **confidence=uncertain** — Mean squared error across genes of matched-control deltas. Eqs. 1–6 imply the same errors as absolute expression when the same control is subtracted. Tahoe Table 3 gives different values.
+- `protocols[13]` — **confidence=uncertain** — Fraction of genes with matching effect signs. Eqs. 16–17 give full-panel and DE-only variants. The unqualified label suggests the full panel, with zero handling unresolved.
+- `protocols[14]` — **confidence=uncertain** — Rank genes independently by absolute control-relative effect, intersect the two top sets and divide by K. Table 6 does not give the numerical cutoff.
+- `protocols[15]` — **confidence=uncertain** — MSE compares two condition profiles across genes. Subtracting a shared control cancels in the error formulas, but the published absolute and delta rows differ. Table-producing code is unavailable.
+- `protocols[16]` — **confidence=uncertain** — MAE compares two condition profiles across genes. Subtracting a shared control cancels in the error formulas, but the published absolute and delta rows differ. Table-producing code is unavailable.
+- `protocols[17]` — **confidence=uncertain** — MAE–Δ compares two condition profiles across genes. Subtracting a shared control cancels in the error formulas, but the published absolute and delta rows differ. Table-producing code is unavailable.
+- `protocols[20]` — **confidence=uncertain** — PR-AUC across genes within a condition. Observed DE status supplies the labels and absolute predicted delta provides the continuous score. Numerical integration is unspecified.
+- `protocols[22]` — **confidence=uncertain** — Figure 2c labels both axes logFC for gemcitabine in three lines at 5 µM. The caption describes mean expression. The figure-specific transformation and selected genes are unresolved.
+- `protocols[23]` — **confidence=uncertain** — Figure 2d compares predicted and measured changes on significant-response genes in SW480 after gemcitabine at 5 µM. Exact plotted indices are unavailable.
+- `reporting_pipelines[1]` — **status=unresolved, confidence=uncertain** — The tables give one value per method per primary split. Table S2 pairs line summaries for four scores. The reductions over doses, drugs and lines are unspecified.
+- `reporting_pipelines[2]` — **confidence=uncertain** — The upstream reduction within each line is unspecified. Applies to Test-NewCell only.
+- `reporting_pipelines[3]` — **confidence=uncertain** — Figure S3 adds a t-based 95% interval. The within-seed reduction to each split score is unspecified.
+- `reporting_pipelines[6]` — **status=unresolved, confidence=uncertain** — Figure 2a displays normalized scores for each method and split. Exact transformations for the individual axes are unspecified.
+
 ### [pertMind.yaml](records/pertMind.yaml)
 
 - `reporting_pipelines[0]` — **status=not_publicly_documented** — Accuracy for detecting changed versus strong-no-effect target-gene labels over eligible held-out-cell-line triplets. The paper reports standard deviation over five runs, but neither the paper nor the released project/inference repository exposes the exact reduction order over examples, held-out cell lines, and runs.
@@ -220,10 +242,21 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `reporting_pipelines[2]` — **status=unresolved** — Coefficient of determination across genes between predicted and observed per-gene standard-deviation vectors.
 - `reporting_pipelines[3]` — **status=unresolved** — Coefficient of determination between predicted and observed per-gene standard-deviation vectors on the observed-data top-100 DEG panel.
 
+### [sadriaScVAEDerIntegratingDeep2025.yaml](records/sadriaScVAEDerIntegratingDeep2025.yaml)
+
+- `protocols[0]` — **confidence=uncertain** — The reported correlation compares condition means across genes. Its mathematical definition is unresolved: the figures do not identify Pearson, squared Pearson or predictive R².
+
 ### [scDCA.yaml](records/scDCA.yaml)
 
 - `protocols[0]` — **confidence=uncertain** — The source defines DEGs relative to the cell-line-matched initial control profile. It does not document the DEG test or whether each run pools task conditions into one R-squared value versus reducing separate condition-level values.
 - `reporting_pipelines[0]` — **status=unresolved, confidence=uncertain** — The paper establishes five random data splits/runs and reports their mean plus standard error, but it does not identify the preceding within-run construction; conditions may be pooled into one R-squared value or scored separately and then reduced. The known seed aggregation therefore cannot be encoded as a complete ordered ReportingPipeline.
+
+### [scLDM.yaml](records/scLDM.yaml)
+
+- `protocols[1]` — **confidence=uncertain** — Squared Gaussian-kernel discrepancy. Diagonal handling differs between the paper and the released helper.
+- `protocols[7]` — **confidence=uncertain** — Squared Gaussian-kernel discrepancy. Diagonal handling differs between the paper and the released helper.
+- `protocols[12]` — **confidence=uncertain** — Overlap of DE sets. Figure 16 does not identify the overlap key, cutoff, list size or denominator.
+- `protocols[15]` — **confidence=uncertain** — Normalized rank of the matched measured response among candidates for a predicted response under L1 distance. The May 2026 upstream implementation uses signed effects; release 0.5.42 takes absolute effects. Figure 16 does not identify its revision.
 
 ### [scLambda.yaml](records/scLambda.yaml)
 
@@ -255,6 +288,12 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `reporting_pipelines[4]` — **status=unresolved** — The main article does not state how condition-level intersection counts are reduced for Figure 1.
 - `reporting_pipelines[5]` — **status=unresolved** — The main article does not state how condition-level intersection counts are reduced for Supplementary Figure S1.
 - `reporting_pipelines[6]` — **status=unresolved** — The main article does not state how condition-level intersection counts are reduced for Figure 1.
+
+### [sharmaHowFarCan2026.yaml](records/sharmaHowFarCan2026.yaml)
+
+- `protocols[3]` — **confidence=uncertain** — GenePert unseen-condition agreement after removing the mean perturbation effect. Figure S3a specifies correlation but gives no formula.
+- `protocols[4]` — **confidence=uncertain** — State unseen-condition agreement after removing the mean perturbation effect. Figure S3a specifies correlation but gives no formula.
+- `reporting_pipelines[2]` — **status=unresolved, confidence=uncertain** — One value is plotted per model and seen/unseen stratum. The order and weighting across target knockdowns and lines are not documented.
 
 ### [squidiff.yaml](records/squidiff.yaml)
 
@@ -296,6 +335,10 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 - `reporting_pipelines[0]` — **status=unresolved** — Pearson correlation across all genes represented in the evaluated regulatory/embedding model, computed separately for each TF-knockdown experiment; Figure 4 shows the resulting distributions rather than one universal reduced score.
 - `reporting_pipelines[1]` — **status=unresolved** — MSE across all modeled genes between predicted and observed knockdown-minus-control vectors, computed per TF-knockdown experiment and transformed with log2 for Figure 4. The monotone display transform is not treated as a separate wide-table metric family.
+
+### [sungScDEBARTPredictingSilico2026.yaml](records/sungScDEBARTPredictingSilico2026.yaml)
+
+- `reporting_pipelines[0]` — **status=unresolved, confidence=uncertain** — Figure 2 reports mean performance over test perturbations across three seeds with 95% intervals. The nesting or pooling of seed and target observations is not resolved.
 
 ### [tanBioDSNN2025.yaml](records/tanBioDSNN2025.yaml)
 

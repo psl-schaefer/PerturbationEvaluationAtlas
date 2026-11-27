@@ -1,0 +1,607 @@
+paper:
+  work_id: lit_01M7AR2KHA478YS97TEK2RBBTP
+  citekey: sungScDEBARTPredictingSilico2026
+  display_name: scDEBART
+  role: model_paper
+  record_type: paper
+coverage: 'Selected forward evaluation: Figure 2, Nadig HepG2 CRISPRi, scDEBART cosine similarity over observed
+  top-K response genes for K=50, 100, 200, 300, 400, 500. Other datasets, metrics, count-based baselines and inverse
+  identification are outside this record.'
+contexts:
+- id: hepg2_unseen_gene
+  datasets:
+  - nadig2025_hepg2
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
+  split_provenance: Gene-level 80/10/10 train/validation/test design within the HepG2 screen. Exact per-seed membership
+    of this panel is not independently verified.
+  details: Gene-level 80/10/10 train/validation/test design within the HepG2 screen. Exact per-seed membership of
+    this panel is not independently verified.
+  evidence:
+  - genetic_split
+  - hepg2
+evidence:
+- id: genetic_split
+  source_type: paper
+  source_url: https://openreview.net/pdf?id=pJyidZg93y
+  document_sha256: 780263ff87f3093087ddc12b83e1c4ad77891b79a296e4f962ccda9e92af04b5
+  line_start: 142
+  line_end: 148
+  locator: Section 4.1 and Figure 2 caption
+  excerpt: We evaluated held-out test genes (80/10/10 splits)
+  interpretation: Fine-tuning partitions by perturbed gene. Figure 2 compares measured and predicted log fold changes,
+    and summarizes over test perturbations and three seeds.
+- id: hepg2
+  source_type: paper
+  source_url: https://openreview.net/pdf?id=pJyidZg93y
+  document_sha256: 780263ff87f3093087ddc12b83e1c4ad77891b79a296e4f962ccda9e92af04b5
+  line_start: 142
+  line_end: 148
+  locator: Figure 2 and accompanying results
+  excerpt: Nadig HepG2
+  interpretation: The selected analysis uses the Nadig HepG2 single-target screen.
+- id: observed_effect
+  source_type: paper
+  source_url: https://openreview.net/pdf?id=pJyidZg93y
+  document_sha256: 780263ff87f3093087ddc12b83e1c4ad77891b79a296e4f962ccda9e92af04b5
+  line_start: 401
+  line_end: 403
+  locator: Appendix A, perturbation-aware scVI DE
+  excerpt: posterior median log fold-change (logFC) computed from 1,000 samples
+  interpretation: Observed scDEBART scoring targets are posterior median per-gene log fold changes versus unperturbed
+    controls; genes with insufficient detection are masked.
+- id: metric
+  source_type: paper
+  source_url: https://openreview.net/pdf?id=pJyidZg93y
+  document_sha256: 780263ff87f3093087ddc12b83e1c4ad77891b79a296e4f962ccda9e92af04b5
+  line_start: 562
+  line_end: 567
+  locator: Appendix A.4.3, cosine similarity
+  excerpt: Cosine similarity measures the directional agreement between predicted and true logFC profiles
+  interpretation: Top K is determined by absolute observed logFC. Evaluation restricts to genes with non-zero proportions
+    of at least 0.3 in both populations.
+- id: topk_cosine
+  source_type: code
+  repo_url: https://github.com/Jieun-Sung/scDEBART
+  commit: 8996c7ca8c336d636de4ba06a4d5d97b2bbe2ce8
+  file_path: Finetune_perturbseq/evaluate_scDEBART.py
+  permalink: https://github.com/Jieun-Sung/scDEBART/blob/8996c7ca8c336d636de4ba06a4d5d97b2bbe2ce8/Finetune_perturbseq/evaluate_scDEBART.py#L51-L64
+  excerpt: "mask = (~np.isnan(pred)) & (~np.isnan(true)) & (true != 0.0)\n        pred, true = pred[mask], true[mask]\n\
+    \        if len(pred) < 3:\n            continue\n        pcc_all, _ = pearsonr(pred, true)\n        spc_all,\
+    \ _ = spearmanr(pred, true)\n        cossim_all = cosine_similarity(pred.reshape(1, -1), true.reshape(1, -1))[0][0]\n\
+    \        true_top_idx = np.argsort(-np.abs(true))[:topn]\n        pred_top_idx = np.argsort(-np.abs(pred))[:topn]\n\
+    \        union_idx = true_top_idx if only_true_top else np.union1d(true_top_idx, pred_top_idx)\n        if len(union_idx)\
+    \ > 3:\n            pcc_top, _ = pearsonr(pred[union_idx], true[union_idx])\n            spc_top, _ = spearmanr(pred[union_idx],\
+    \ true[union_idx])\n            cossim_top = cosine_similarity(pred[union_idx].reshape(1, -1), true[union_idx].reshape(1,\
+    \ -1))[0][0]"
+  interpretation: The helper masks missing and exactly zero observed entries; with only_true_top it selects by absolute
+    observed response, then computes cosine across the resulting genes.
+protocols:
+- id: cosine_top50
+  contexts:
+  - hepg2_unseen_gene
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: The scoring input is the per-target scVI posterior median logFC vector relative to unperturbed HepG2
+      cells; it is already an estimated condition effect.
+    evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    - topk_cosine
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: scDEBART directly predicts a condition-level logFC vector on the matched gene vocabulary.
+    evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    - topk_cosine
+  comparison_features:
+    feature_set: DEG
+    details: The 50 largest absolute observed logFC values among genes passing detection/masking. The evaluated
+      scDEBART outputs and target response are signed logFC vectors.
+    k: 50
+    feature_ranking_basis: effect
+    de_definition:
+      method: other
+      reference_population: control
+      multiple_testing: none
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      top_k: 50
+    target_gene_policy: unspecified
+    target_policy_evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    target_policy_confidence: uncertain
+    target_policy_details: The scored panel is described, but the full upstream inclusion or removal rule for the
+      perturbed gene is not established.
+    target_policy_unresolved_reason: The cited scoring evidence does not establish target-specific handling across
+      preprocessing and final feature selection.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Cosine similarity, top 50
+  metric_canonical: cosine_similarity
+  ranking_equivalence_family: cosine
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - topk_cosine
+    details: The source implementation exposes true-top and union variants. The manuscript specifies the true-top
+      variant for these comparisons.
+  evidence:
+  - genetic_split
+  - hepg2
+  - observed_effect
+  - metric
+  - topk_cosine
+  confidence: code_backed
+  details: Unsigned feature ranking selects genes; the cosine itself uses the signed predicted and measured responses.
+- id: cosine_top100
+  contexts:
+  - hepg2_unseen_gene
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: The scoring input is the per-target scVI posterior median logFC vector relative to unperturbed HepG2
+      cells; it is already an estimated condition effect.
+    evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    - topk_cosine
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: scDEBART directly predicts a condition-level logFC vector on the matched gene vocabulary.
+    evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    - topk_cosine
+  comparison_features:
+    feature_set: DEG
+    details: The 100 largest absolute observed logFC values among genes passing detection/masking. The evaluated
+      scDEBART outputs and target response are signed logFC vectors.
+    k: 100
+    feature_ranking_basis: effect
+    de_definition:
+      method: other
+      reference_population: control
+      multiple_testing: none
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      top_k: 100
+    target_gene_policy: unspecified
+    target_policy_evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    target_policy_confidence: uncertain
+    target_policy_details: The scored panel is described, but the full upstream inclusion or removal rule for the
+      perturbed gene is not established.
+    target_policy_unresolved_reason: The cited scoring evidence does not establish target-specific handling across
+      preprocessing and final feature selection.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Cosine similarity, top 100
+  metric_canonical: cosine_similarity
+  ranking_equivalence_family: cosine
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - topk_cosine
+    details: The source implementation exposes true-top and union variants. The manuscript specifies the true-top
+      variant for these comparisons.
+  evidence:
+  - genetic_split
+  - hepg2
+  - observed_effect
+  - metric
+  - topk_cosine
+  confidence: code_backed
+  details: Unsigned feature ranking selects genes; the cosine itself uses the signed predicted and measured responses.
+- id: cosine_top200
+  contexts:
+  - hepg2_unseen_gene
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: The scoring input is the per-target scVI posterior median logFC vector relative to unperturbed HepG2
+      cells; it is already an estimated condition effect.
+    evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    - topk_cosine
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: scDEBART directly predicts a condition-level logFC vector on the matched gene vocabulary.
+    evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    - topk_cosine
+  comparison_features:
+    feature_set: DEG
+    details: The 200 largest absolute observed logFC values among genes passing detection/masking. The evaluated
+      scDEBART outputs and target response are signed logFC vectors.
+    k: 200
+    feature_ranking_basis: effect
+    de_definition:
+      method: other
+      reference_population: control
+      multiple_testing: none
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      top_k: 200
+    target_gene_policy: unspecified
+    target_policy_evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    target_policy_confidence: uncertain
+    target_policy_details: The scored panel is described, but the full upstream inclusion or removal rule for the
+      perturbed gene is not established.
+    target_policy_unresolved_reason: The cited scoring evidence does not establish target-specific handling across
+      preprocessing and final feature selection.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Cosine similarity, top 200
+  metric_canonical: cosine_similarity
+  ranking_equivalence_family: cosine
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - topk_cosine
+    details: The source implementation exposes true-top and union variants. The manuscript specifies the true-top
+      variant for these comparisons.
+  evidence:
+  - genetic_split
+  - hepg2
+  - observed_effect
+  - metric
+  - topk_cosine
+  confidence: code_backed
+  details: Unsigned feature ranking selects genes; the cosine itself uses the signed predicted and measured responses.
+- id: cosine_top300
+  contexts:
+  - hepg2_unseen_gene
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: The scoring input is the per-target scVI posterior median logFC vector relative to unperturbed HepG2
+      cells; it is already an estimated condition effect.
+    evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    - topk_cosine
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: scDEBART directly predicts a condition-level logFC vector on the matched gene vocabulary.
+    evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    - topk_cosine
+  comparison_features:
+    feature_set: DEG
+    details: The 300 largest absolute observed logFC values among genes passing detection/masking. The evaluated
+      scDEBART outputs and target response are signed logFC vectors.
+    k: 300
+    feature_ranking_basis: effect
+    de_definition:
+      method: other
+      reference_population: control
+      multiple_testing: none
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      top_k: 300
+    target_gene_policy: unspecified
+    target_policy_evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    target_policy_confidence: uncertain
+    target_policy_details: The scored panel is described, but the full upstream inclusion or removal rule for the
+      perturbed gene is not established.
+    target_policy_unresolved_reason: The cited scoring evidence does not establish target-specific handling across
+      preprocessing and final feature selection.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Cosine similarity, top 300
+  metric_canonical: cosine_similarity
+  ranking_equivalence_family: cosine
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - topk_cosine
+    details: The source implementation exposes true-top and union variants. The manuscript specifies the true-top
+      variant for these comparisons.
+  evidence:
+  - genetic_split
+  - hepg2
+  - observed_effect
+  - metric
+  - topk_cosine
+  confidence: code_backed
+  details: Unsigned feature ranking selects genes; the cosine itself uses the signed predicted and measured responses.
+- id: cosine_top400
+  contexts:
+  - hepg2_unseen_gene
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: The scoring input is the per-target scVI posterior median logFC vector relative to unperturbed HepG2
+      cells; it is already an estimated condition effect.
+    evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    - topk_cosine
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: scDEBART directly predicts a condition-level logFC vector on the matched gene vocabulary.
+    evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    - topk_cosine
+  comparison_features:
+    feature_set: DEG
+    details: The 400 largest absolute observed logFC values among genes passing detection/masking. The evaluated
+      scDEBART outputs and target response are signed logFC vectors.
+    k: 400
+    feature_ranking_basis: effect
+    de_definition:
+      method: other
+      reference_population: control
+      multiple_testing: none
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      top_k: 400
+    target_gene_policy: unspecified
+    target_policy_evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    target_policy_confidence: uncertain
+    target_policy_details: The scored panel is described, but the full upstream inclusion or removal rule for the
+      perturbed gene is not established.
+    target_policy_unresolved_reason: The cited scoring evidence does not establish target-specific handling across
+      preprocessing and final feature selection.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Cosine similarity, top 400
+  metric_canonical: cosine_similarity
+  ranking_equivalence_family: cosine
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - topk_cosine
+    details: The source implementation exposes true-top and union variants. The manuscript specifies the true-top
+      variant for these comparisons.
+  evidence:
+  - genetic_split
+  - hepg2
+  - observed_effect
+  - metric
+  - topk_cosine
+  confidence: code_backed
+  details: Unsigned feature ranking selects genes; the cosine itself uses the signed predicted and measured responses.
+- id: cosine_top500
+  contexts:
+  - hepg2_unseen_gene
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: The scoring input is the per-target scVI posterior median logFC vector relative to unperturbed HepG2
+      cells; it is already an estimated condition effect.
+    evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    - topk_cosine
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: scDEBART directly predicts a condition-level logFC vector on the matched gene vocabulary.
+    evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    - topk_cosine
+  comparison_features:
+    feature_set: DEG
+    details: The 500 largest absolute observed logFC values among genes passing detection/masking. The evaluated
+      scDEBART outputs and target response are signed logFC vectors.
+    k: 500
+    feature_ranking_basis: effect
+    de_definition:
+      method: other
+      reference_population: control
+      multiple_testing: none
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      top_k: 500
+    target_gene_policy: unspecified
+    target_policy_evidence:
+    - genetic_split
+    - hepg2
+    - observed_effect
+    - metric
+    target_policy_confidence: uncertain
+    target_policy_details: The scored panel is described, but the full upstream inclusion or removal rule for the
+      perturbed gene is not established.
+    target_policy_unresolved_reason: The cited scoring evidence does not establish target-specific handling across
+      preprocessing and final feature selection.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Cosine similarity, top 500
+  metric_canonical: cosine_similarity
+  ranking_equivalence_family: cosine
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - topk_cosine
+    details: The source implementation exposes true-top and union variants. The manuscript specifies the true-top
+      variant for these comparisons.
+  evidence:
+  - genetic_split
+  - hepg2
+  - observed_effect
+  - metric
+  - topk_cosine
+  confidence: code_backed
+  details: Unsigned feature ranking selects genes; the cosine itself uses the signed predicted and measured responses.
+reporting_pipelines:
+- id: mean_test_seed
+  label: Mean cosine over held-out perturbations and seeds
+  inputs:
+  - cosine_top50
+  - cosine_top100
+  - cosine_top200
+  - cosine_top300
+  - cosine_top400
+  - cosine_top500
+  status: unresolved
+  steps: []
+  evidence:
+  - genetic_split
+  confidence: uncertain
+  details: Figure 2 reports mean performance over test perturbations across three seeds with 95% intervals. The
+    nesting or pooling of seed and target observations is not resolved.

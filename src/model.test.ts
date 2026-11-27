@@ -471,7 +471,7 @@ describe('exported public snapshot', () => {
     const options = eligibleDatasets(datasets, contexts, protocolsById)
 
     expect(MIN_DATASET_PAPERS).toBe(10)
-    expect(options).toHaveLength(16)
+    expect(options).toHaveLength(18)
     expect(options.some((item) => item.id === 'ursu2020_tp53_kras_variants')).toBe(false)
     expect(options.some((item) => item.id === 'replogle2022_k562_essential')).toBe(true)
     expect(options.some((item) => item.id === 'lotfollahi2023_sciplex_combo')).toBe(true)

@@ -1,0 +1,186 @@
+paper:
+  work_id: lit_01M8C5VFJ8R4P9VQJK551VS60W
+  citekey: velez-arceSignalsCellsMultimodal2024
+  display_name: TDC-2
+  role: independent_benchmark
+  record_type: paper
+coverage: 'Selected forward evaluation: Table 2, Replogle RPE1 genetic benchmark, MSE@20DEG on unseen single targets.
+  The Norman, K562, chemical-response and non-response tasks are not encoded.'
+contexts:
+- id: rpe1_unseen_single
+  datasets:
+  - replogle2022_rpe1_essential
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
+  split_provenance: Replogle RPE1 is split by perturbed gene. No cell carrying a held-out target is used for fitting;
+    other measured responses in the same line are available.
+  details: Replogle RPE1 is split by perturbed gene. No cell carrying a held-out target is used for fitting; other
+    measured responses in the same line are available.
+  evidence:
+  - split
+  - metric_table
+evidence:
+- id: split
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/biorxiv/early/2024/11/12/2024.06.12.598655.full.pdf
+  document_sha256: d9391e4bfad73e6e0aeca5fe8757cb9146ff23f87317265736a6d59382b8f26e
+  line_start: 262
+  line_end: 262
+  locator: Methods, TDC.PerturbOutcome – Genetic
+  excerpt: we split the data by single genes and test on unseen single-gene perturbations
+  interpretation: RPE1 evaluates unseen single-gene perturbations in a measured target context.
+- id: method
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/biorxiv/early/2024/11/12/2024.06.12.598655.full.pdf
+  document_sha256: d9391e4bfad73e6e0aeca5fe8757cb9146ff23f87317265736a6d59382b8f26e
+  line_start: 77
+  line_end: 79
+  locator: Genetic perturbation response prediction
+  excerpt: the mean squared error between the predicted gene expression after perturbation and the actual post-perturbation
+    expression
+  interpretation: The endpoint is the held-out expression profile; errors are restricted to twenty selected response
+    genes.
+- id: metric_table
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/biorxiv/early/2024/11/12/2024.06.12.598655.full.pdf
+  document_sha256: d9391e4bfad73e6e0aeca5fe8757cb9146ff23f87317265736a6d59382b8f26e
+  line_start: 85
+  line_end: 96
+  locator: Table 2, MSE@20DEG, Replogle RPE1 rows
+  excerpt: We used the sc.tl.rank_genes_groups() function with default parameters in Scanpy
+  interpretation: Table reports results on log-normalized expression; its caption describes absolute t-test-score
+    ranking and dropout filtering.
+- id: tdc_scorer
+  source_type: code
+  repo_url: https://github.com/mims-harvard/TDC
+  commit: c310c35f27e3f506411018ac43d97b8ba23ca652
+  file_path: tdc/benchmark_group/geneperturb_group.py
+  permalink: https://github.com/mims-harvard/TDC/blob/c310c35f27e3f506411018ac43d97b8ba23ca652/tdc/benchmark_group/geneperturb_group.py#L74-L84
+  excerpt: "A = test.var.gene_name.values\n        de_20 = {\n            i.split('_')[1]:\n                np.array(\n\
+    \                    [np.where(A == b)[0][0] if b in A else -1 for b in j[:20]])\n            for i, j in test.uns['rank_genes_groups_cov_all'].items()\n\
+    \        }\n        mse_20_de = []\n        for i, j in mean_truth.items():\n            mse_20_de.append(np.mean((pred[i][de_20[i]]\
+    \ - j[de_20[i]])**2))\n        mse_20_de = np.mean(mse_20_de)"
+  interpretation: Look up the first 20 entries of the supplied condition-specific gene ranking, compute mean squared
+    error and average condition scores.
+- id: tdc_centroid
+  source_type: code
+  repo_url: https://github.com/mims-harvard/TDC
+  commit: c310c35f27e3f506411018ac43d97b8ba23ca652
+  file_path: tdc/benchmark_group/geneperturb_group.py
+  permalink: https://github.com/mims-harvard/TDC/blob/c310c35f27e3f506411018ac43d97b8ba23ca652/tdc/benchmark_group/geneperturb_group.py#L58-L66
+  excerpt: "def evaluate(self, pred):\n        # pred is a dictionary with perturbation name in the format of X+X,\
+    \ where single gene is X+ctrl\n        from scipy.stats import pearsonr\n        test = self.test\n        ctrl\
+    \ = self.ctrl\n        mean_truth = {}\n        for condition in test.obs.condition.unique():\n            out\
+    \ = test[test.obs.condition == condition].X\n            mean_truth[condition] = np.array(np.mean(out, axis=0)).reshape(-1,)"
+  interpretation: The reference vector is the mean expression of held-out cells with the same perturbation; predictions
+    are passed as condition-indexed vectors.
+protocols:
+- id: mse_20deg
+  contexts:
+  - rpe1_unseen_single
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: Average the log-normalized expression vectors of cells with the tested condition.
+    evidence:
+    - split
+    - method
+    - metric_table
+    - tdc_scorer
+    - tdc_centroid
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: The benchmark accepts a predicted post-treatment expression vector for each query condition.
+    evidence:
+    - split
+    - method
+    - metric_table
+    - tdc_scorer
+    - tdc_centroid
+  comparison_features:
+    feature_set: DEG
+    details: Twenty observed genes from the precomputed perturbation-specific ranking. The paper calls the ranking
+      absolute differential expression and specifies absolute Scanpy t-test scores with dropout filtering.
+    k: 20
+    feature_ranking_basis: significance
+    de_definition:
+      method: t_test
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      top_k: 20
+    target_gene_policy: unspecified
+    target_policy_evidence:
+    - split
+    - method
+    - metric_table
+    target_policy_confidence: uncertain
+    target_policy_details: The scored panel is described, but the full upstream inclusion or removal rule for the
+      perturbed gene is not established.
+    target_policy_unresolved_reason: The cited scoring evidence does not establish target-specific handling across
+      preprocessing and final feature selection.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: MSE@20DEG
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - tdc_scorer
+    details: The released TDC evaluator consumes a precomputed feature ranking and condition means. The code does
+      not repeat the upstream dropout filtering.
+  evidence:
+  - split
+  - method
+  - metric_table
+  - tdc_scorer
+  - tdc_centroid
+  confidence: code_backed
+  details: MSE across the selected genes in treated expression space. Control affects feature ranking; the scoring
+    vectors are uncentered.
+reporting_pipelines:
+- id: mean_condition_error
+  label: Mean MSE@20DEG over test perturbations
+  inputs:
+  - mse_20deg
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    details: Unweighted mean over test conditions after computing the per-condition error.
+    evidence:
+    - tdc_scorer
+    - metric_table
+    confidence: explicit
+  evidence:
+  - tdc_scorer
+  - metric_table
+  confidence: explicit

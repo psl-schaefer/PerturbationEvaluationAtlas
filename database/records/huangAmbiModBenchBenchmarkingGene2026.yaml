@@ -1,0 +1,189 @@
+paper:
+  work_id: lit_01M8C5VFHJH417KVT5PT48ET88
+  citekey: huangAmbiModBenchBenchmarkingGene2026
+  display_name: AmbiModBench
+  role: independent_benchmark
+  record_type: paper
+coverage: 'Selected forward panel: RPE1 primary D100 sign agreement and its paired contrast to the training mean across
+  the six target splits (Tables 3 and 4). Other gene selections and the Norman and K562 evaluations remain outside
+  this record.'
+contexts:
+- id: rpe1_gene_holdout
+  datasets:
+  - replogle2022_rpe1_essential
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
+  split_provenance: Six training/test target partitions each with 871/218 RPE1 perturbations. The all-six analysis
+    includes the locked seed-42 split.
+  details: Six training/test target partitions each with 871/218 RPE1 perturbations. The all-six analysis includes
+    the locked seed-42 split.
+  evidence:
+  - rpe1
+  - reported
+evidence:
+- id: rpe1
+  source_type: paper
+  source_url: https://arxiv.org/abs/2609.32527
+  document_sha256: e7ff5e5d7697e0849ba9724cc04f25223eff64d3a738ff4d04ed43d493a7407c
+  line_start: 307
+  line_end: 307
+  locator: Appendix B, RPE1 response construction and target splits
+  excerpt: six 871/218 target splits
+  interpretation: Of 1,089 targets, 871 are available in each split and 218 held out. The measured response subtracts
+    a shared control mean in the 4,063-gene intersection.
+- id: score
+  source_type: paper
+  source_url: https://arxiv.org/abs/2609.32527
+  document_sha256: e7ff5e5d7697e0849ba9724cc04f25223eff64d3a738ff4d04ed43d493a7407c
+  line_start: 85
+  line_end: 93
+  locator: Section 4.2, Equation 2 and RPE1 primary score
+  excerpt: A zero prediction receives half credit.
+  interpretation: Select the largest 100 observed absolute changes and compare signs, granting a half point to a zero
+    prediction.
+- id: paired
+  source_type: paper
+  source_url: https://arxiv.org/abs/2609.32527
+  document_sha256: e7ff5e5d7697e0849ba9724cc04f25223eff64d3a738ff4d04ed43d493a7407c
+  line_start: 75
+  line_end: 81
+  locator: Section 4.1, Equation 1
+  excerpt: The subtraction is performed on scores
+  interpretation: Subtract agreement of the split-specific training-mean predictor on the same test target; average
+    over target–split records.
+- id: reported
+  source_type: paper
+  source_url: https://arxiv.org/abs/2609.32527
+  document_sha256: e7ff5e5d7697e0849ba9724cc04f25223eff64d3a738ff4d04ed43d493a7407c
+  line_start: 367
+  line_end: 378
+  locator: Appendix B, Tables 3–4
+  excerpt: RPE1 primary paired effects in percentage points
+  interpretation: The all-six comparison contains 1,308 records of 792 unique test targets. Intervals bootstrap clusters
+    of target identities.
+protocols:
+- id: rpe1_direction100
+  contexts:
+  - rpe1_gene_holdout
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: Mean stored counts in perturbed cells minus mean stored counts across all non-targeting controls.
+    evidence:
+    - rpe1
+    - score
+    - paired
+    - reported
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: The model predicts a signed response vector. The baseline is the split-specific mean of training-target
+      responses.
+    evidence:
+    - rpe1
+    - score
+    - paired
+    - reported
+  comparison_features:
+    feature_set: DEG
+    details: 100 strongest absolute observed changes from 4,063 scored genes with deterministic tie breaking. Membership
+      does not depend on a significance test.
+    k: 100
+    feature_ranking_basis: effect
+    de_definition:
+      method: other
+      reference_population: control
+      multiple_testing: none
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      top_k: 100
+    target_gene_policy: unspecified
+    target_policy_evidence:
+    - rpe1
+    - score
+    - paired
+    - reported
+    target_policy_confidence: uncertain
+    target_policy_details: The scored panel is described, but the full upstream inclusion or removal rule for the
+      perturbed gene is not established.
+    target_policy_unresolved_reason: The cited scoring evidence does not establish target-specific handling across
+      preprocessing and final feature selection.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: D100 direction agreement
+  metric_canonical: direction_agreement
+  ranking_equivalence_family: direction-agreement
+  reference_population: control
+  code_review:
+    outcome: no_verifiable_code
+    details: Section 7 points to the anonymous ambimod-4D5B release. No immutable version of the table-producing evaluator
+      was established; Equation 2 defines the tie and zero rules.
+  evidence:
+  - rpe1
+  - score
+  - paired
+  - reported
+  confidence: explicit
+  details: Compare predicted/observed signs with half credit for a zero prediction, otherwise one point for matching
+    signs and zero for disagreement. Divide by 100.
+reporting_pipelines:
+- id: paired_trmean
+  label: Training-mean contrast for RPE1
+  inputs:
+  - rpe1_direction100
+  status: encoded
+  steps:
+  - operation: baseline_normalization
+    reference_scope:
+    - perturbation
+    negative_reference: training_perturbation_mean
+    formula: difference_from_baseline
+    orientation: higher_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    details: Compute model score minus the split-specific training-mean predictor score for every test target.
+    evidence:
+    - paired
+    - score
+    - reported
+    confidence: explicit
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    details: Average the paired differences over 1,308 target–split observations. Express the result in percentage
+      points. Use 10,000 target-cluster bootstrap draws for 95% intervals (Section 4.2).
+    evidence:
+    - paired
+    - score
+    - reported
+    confidence: explicit
+  evidence:
+  - paired
+  - score
+  - reported
+  confidence: explicit

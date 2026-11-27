@@ -173,7 +173,10 @@ def review_protocol(
         ):
             representation_ok = False
             issues.append(f"representation:{side_name}_missing_de_step")
-        if space not in {"GEX", "NR"} and "embed" not in operations:
+        if (
+            space not in {"GEX", "NR", block["input_state"]["space"]}
+            and "embed" not in operations
+        ):
             representation_ok = False
             issues.append(f"representation:{side_name}_missing_embedding_step")
         if block["pipeline_completeness"] == "partial" and not (

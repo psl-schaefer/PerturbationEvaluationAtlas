@@ -45,6 +45,9 @@ Free-text, evidence-backed detail about how evaluation conditions were separated
 **External Training Provenance**:
 Free-text, evidence-backed detail about whether evaluation interventions were present in or explicitly removed from external pretraining resources. It documents leakage controls without changing Target-Context Data, which concerns task-specific training and adaptation.
 
+**Current Readout Focus**:
+Prioritize evaluation panels whose observed response comes from non-spatial single-cell RNA sequencing. Defer panels that score spatial transcriptomic readouts, including assays with single-cell resolution. The score can use individual RNA profiles or quantities derived from those profiles, including pseudobulk changes, differentially expressed genes, and cell-state proportions. For multimodal experiments, identify which measured modality supplies the response being scored. A paper can qualify through its RNA panel even when it also reports other readouts.
+
 **Prediction-Task Admission Rule**:
 An evaluation enters the Atlas only when the response for the exact evaluated condition is absent from task-specific training and adaptation data. The exact condition includes every applicable intervention, biological-context, dose, and time coordinate. Holding out cells or replicates from an otherwise observed exact condition is reconstruction or interpolation over observations, not perturbation-response prediction.
 

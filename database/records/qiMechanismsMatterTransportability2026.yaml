@@ -1,0 +1,184 @@
+paper:
+  work_id: lit_01M7YJ7DSM15PE5VJA9G4EXHN7
+  citekey: qiMechanismsMatterTransportability2026
+  display_name: Mechanisms Matter
+  role: independent_benchmark
+  record_type: paper
+coverage: 'Selected measured cross-context evaluation in manuscript v3, Figure 4 top: DEG-restricted Pearson delta
+  on Zhu CD4+ T-cell perturbations. The matched within-context cell split, the synthetic CausalDGP tests, and other
+  scores and datasets are not encoded.'
+contexts:
+- id: zhu_donor_activation
+  datasets:
+  - zhu2025_cd4_crispri
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
+  split_provenance: Hold out half the target context’s non-control perturbations and retain these targets in other
+    contexts. The six target contexts combine two donors with three activation states.
+  details: Hold out half the target context’s non-control perturbations and retain these targets in other contexts.
+    The six target contexts combine two donors with three activation states.
+  evidence:
+  - split
+  - panel
+evidence:
+- id: split
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.05.08.723625v3
+  document_sha256: 942c9a98af898b404a3ad602b98e28d6360d1502adfd10a71785f542ff3fe9ef
+  line_start: 674
+  line_end: 680
+  locator: Appendix C, cross-context split and fairness alignment
+  excerpt: creating unseen (perturbation, context) combinations
+  interpretation: Half of the non-control perturbations are withheld in the target context while source contexts
+    include those perturbations. Other perturbations remain available in the target.
+- id: panel
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.05.08.723625v3
+  document_sha256: 942c9a98af898b404a3ad602b98e28d6360d1502adfd10a71785f542ff3fe9ef
+  line_start: 187
+  line_end: 187
+  locator: Figure 4, top, Zhu25
+  excerpt: six Zhu25 test contexts
+  interpretation: Evaluates held-out perturbation–context pairs in six donor–activation-state contexts (two donors
+    and three activation states).
+- id: metric
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.05.08.723625v3
+  document_sha256: 942c9a98af898b404a3ad602b98e28d6360d1502adfd10a71785f542ff3fe9ef
+  line_start: 719
+  line_end: 732
+  locator: Appendix D, Pearson delta and DEG restriction
+  excerpt: We report the median over perturbations.
+  interpretation: Pearson is computed on observed and predicted control-relative mean effects, restricting genes
+    by a Welch t-test with Benjamini–Hochberg FDR 0.05.
+- id: pearson_mask
+  source_type: code
+  repo_url: https://github.com/microsoft/mechanisms_matter
+  commit: ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13
+  file_path: transportability/src/perturbations/metrics/perturbation_effect/pearson.py
+  permalink: https://github.com/microsoft/mechanisms_matter/blob/ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13/transportability/src/perturbations/metrics/perturbation_effect/pearson.py#L35-L48
+  excerpt: "else:\n        delta_obs = X_obs - reference\n        delta_pred = X_pred - reference\n\n    if DEGs\
+    \ is not None:\n        if DEGs.sum() >= 2:\n            delta_obs = delta_obs[DEGs]\n            delta_pred\
+    \ = delta_pred[DEGs]\n        else:\n            # if there is only 1 DEG, we cannot compute a meaningful Pearson\
+    \ correlation\n            return np.nan\n\n    if np.std(delta_obs) > 1e-6 and np.std(delta_pred) > 1e-6:\n\
+    \        return float(cast(Any, pearsonr(delta_obs, delta_pred))[0])"
+  interpretation: The arithmetic-delta branch subtracts the reference from both condition vectors, applies a DEG
+    mask and returns Pearson. Fewer than two selected genes return NaN.
+protocols:
+- id: zhu_pearson_delta_de
+  contexts:
+  - zhu_donor_activation
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: Condition mean expression, minus the corresponding control mean, before correlating across the selected
+      response genes.
+    evidence:
+    - split
+    - panel
+    - metric
+    - pearson_mask
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: Condition mean expression, minus the corresponding control mean, before correlating across the selected
+      response genes.
+    evidence:
+    - split
+    - panel
+    - metric
+    - pearson_mask
+  comparison_features:
+    feature_set: DEG
+    details: Per-perturbation BH-adjusted Welch t-test on observed treatment versus control cells. No fixed panel
+      size.
+    feature_ranking_basis: significance
+    de_definition:
+      method: t_test
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: adjusted_p_value
+      evaluated_object: binary_calls
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      applies_to: observed
+    target_gene_policy: unspecified
+    target_policy_evidence:
+    - split
+    - panel
+    - metric
+    target_policy_confidence: uncertain
+    target_policy_details: The scored panel is described, but the full upstream inclusion or removal rule for the
+      perturbed gene is not established.
+    target_policy_unresolved_reason: The cited scoring evidence does not establish target-specific handling across
+      preprocessing and final feature selection.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: DEG-restricted Pearson delta
+  metric_canonical: pearson_correlation
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - pearson_mask
+    details: The released function establishes the DEG restriction and arithmetic-reference path; the manuscript
+      identifies the panel shown.
+  evidence:
+  - split
+  - panel
+  - metric
+  - pearson_mask
+  confidence: code_backed
+  details: Compute a Pearson correlation across selected response genes for each withheld perturbation in each test
+    donor/activation context.
+reporting_pipelines:
+- id: median_test_targets
+  label: Median across held-out perturbations
+  inputs:
+  - zhu_pearson_delta_de
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: median
+    weight_source: uniform
+    details: Summarize per-target gene correlations within each evaluated context.
+    evidence:
+    - panel
+    - metric
+    confidence: explicit
+  evidence:
+  - panel
+  - metric
+  confidence: explicit

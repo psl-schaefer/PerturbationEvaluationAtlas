@@ -1,0 +1,183 @@
+paper:
+  work_id: lit_01M8C81X3B1H1XVJJVDWMX3AFH
+  citekey: zhangLowrankDecoderBottleneck2026
+  role: independent_benchmark
+  record_type: paper
+coverage: Partial. Appendix B.1, Table 4 full held-out support, predicted-cell decoder configurations. The distance-stratified
+  subset and data-reproducibility reference are outside this record.
+contexts:
+- id: four_line_few_shot
+  datasets:
+  - replogle_nadig_four_cell_lines
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
+  split_provenance: Each target line holds out perturbations from its own training conditions. All perturbations
+    from the other three lines and remaining target-line training perturbations are available.
+  details: Each target line holds out perturbations from its own training conditions. All perturbations from the
+    other three lines and remaining target-line training perturbations are available.
+  evidence:
+  - split
+  - report
+  dataset_selections:
+    replogle_nadig_four_cell_lines:
+      subset_scope: selected
+      additional_subset_details: Cell-line test sizes on common support are K562 963, RPE1 1,029, HepG2 903, and
+        Jurkat 1,077.
+evidence:
+- id: split
+  source_type: paper
+  source_url: http://arxiv.org/abs/2611.05849
+  document_sha256: 7f84c95089cece4f14d06617526f476512925a9fce593b7853082dba13acda58
+  line_start: 42
+  line_end: 44
+  locator: Data and protocol, notation
+  excerpt: all perturbations of the other three cell lines
+  interpretation: A separate decoder is trained for each target line. Other perturbations from that line and all
+    three source lines are available.
+- id: score
+  source_type: paper
+  source_url: http://arxiv.org/abs/2611.05849
+  document_sha256: 7f84c95089cece4f14d06617526f476512925a9fce593b7853082dba13acda58
+  line_start: 44
+  line_end: 50
+  locator: Equation 1
+  excerpt: the model's prediction for the control condition
+  interpretation: Pearson compares observed and predicted change from their respective control means.
+- id: features
+  source_type: paper
+  source_url: http://arxiv.org/abs/2611.05849
+  document_sha256: 7f84c95089cece4f14d06617526f476512925a9fce593b7853082dba13acda58
+  line_start: 389
+  line_end: 391
+  locator: Appendix A.1, Table 2
+  excerpt: Genes scored (HVGs)
+  interpretation: The gene axis has 2,000 HVGs.
+- id: report
+  source_type: paper
+  source_url: http://arxiv.org/abs/2611.05849
+  document_sha256: 7f84c95089cece4f14d06617526f476512925a9fce593b7853082dba13acda58
+  line_start: 457
+  line_end: 465
+  locator: Appendix B.1, Table 4
+  excerpt: Mean PDC on all held-out perturbations
+  interpretation: Per-line means use common support. The table also reports a mean over the four lines.
+- id: implementation
+  source_type: code
+  repo_url: https://github.com/HowIII/lowrank-decoder-reliability
+  commit: 698e70edc0eff32ddc59fd2ac87e0df5e24cbc5f
+  file_path: src/lowrank_reliability/metrics.py
+  permalink: https://github.com/HowIII/lowrank-decoder-reliability/blob/698e70edc0eff32ddc59fd2ac87e0df5e24cbc5f/src/lowrank_reliability/metrics.py#L153-L174
+  excerpt: "def pdc(predicted, observed):\n    \"\"\"Pearson delta correlation between predicted and observed responses.\n\
+    \n    Both inputs are responses (expression minus control mean). For 1-D inputs\n    the result is a float;\
+    \ for 2-D inputs it is one correlation per row,\n    computed across columns (genes). A row with zero variance\
+    \ gives NaN.\n    \"\"\"\n    a = np.asarray(predicted, dtype=np.float64)\n    b = np.asarray(observed, dtype=np.float64)\n\
+    \    if a.shape != b.shape:\n        raise ValueError(f\"shape mismatch {a.shape} vs {b.shape}\")\n    one_dim\
+    \ = a.ndim == 1\n    a = np.atleast_2d(a)\n    b = np.atleast_2d(b)\n    a = a - a.mean(axis=1, keepdims=True)\n\
+    \    b = b - b.mean(axis=1, keepdims=True)\n    denom = np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1)\n\
+    \    out = np.full(a.shape[0], np.nan)\n    ok = np.isfinite(denom) & (denom >= 1e-12)\n    out[ok] = (a[ok]\
+    \ * b[ok]).sum(axis=1) / denom[ok]\n    return float(out[0]) if one_dim else out"
+  interpretation: PDC is implemented by mean-centering along the gene axis separately for each vector and taking
+    a normalized dot product.
+protocols:
+- id: pearson_delta
+  contexts:
+  - four_line_few_shot
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: Observed control mean in target line.
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - score
+    details: Observed target-cell condition mean minus measured control mean.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: Model prediction for the control condition.
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - score
+    details: Average predicted post-perturbation profiles and subtract predicted control.
+  comparison_features:
+    feature_set: HVG
+    details: The 2,000 evaluation HVGs used for the matched comparisons.
+    target_gene_policy: unspecified
+    target_policy_details: The sources do not specify a separate rule for scoring the directly perturbed gene.
+    target_policy_evidence:
+    - score
+    - features
+    - implementation
+    target_policy_confidence: uncertain
+    target_policy_unresolved_reason: Panel eligibility alone does not establish target-specific handling.
+    k: 2000
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Pearson delta correlation (PDC)
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - implementation
+    details: PDC is implemented by mean-centering along the gene axis separately for each vector and taking a normalized
+      dot product.
+  evidence:
+  - score
+  - features
+  - implementation
+  confidence: explicit
+  details: Equation 1 uses each side’s own control reference.
+reporting_pipelines:
+- id: pearson_delta_reporting
+  inputs:
+  - pearson_delta
+  label: Table 4 per-line test means and four-line macro mean.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - report
+    confidence: explicit
+    details: Mean on common held-out support within each cell line.
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - report
+    confidence: explicit
+    details: Arithmetic mean across the four cell-line means in the Mean column.
+  status: encoded
+  evidence:
+  - report
+  confidence: explicit
+  details: Table 4 per-line test means and four-line macro mean.
