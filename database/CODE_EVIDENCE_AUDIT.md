@@ -1,14 +1,14 @@
 # Code evidence audit
 
-This network-backed audit resolves every code evidence record to the exact repository, commit, file, and line range stored in the pilot. Token recall is a source-fidelity check, not a substitute for semantic review.
+This network-backed audit resolves every code evidence record to the exact repository, commit, file, and line range stored in the Atlas. Token recall is a source-fidelity check, not a substitute for semantic review.
 
-- Code evidence records: 980
-- Supported by pinned range: 980
+- Code evidence records: 983
+- Supported by pinned range: 983
 - Records requiring repair or manual adjudication: 0
 
 ## Status counts
 
-- `supported_by_pinned_range`: 980
+- `supported_by_pinned_range`: 983
 
 ## Records requiring attention
 

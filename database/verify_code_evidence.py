@@ -152,7 +152,7 @@ def main() -> None:
         "# Code evidence audit",
         "",
         "This network-backed audit resolves every code evidence record to the exact "
-        "repository, commit, file, and line range stored in the pilot. Token recall is "
+        "repository, commit, file, and line range stored in the Atlas. Token recall is "
         "a source-fidelity check, not a substitute for semantic review.",
         "",
         f"- Code evidence records: {len(results)}",

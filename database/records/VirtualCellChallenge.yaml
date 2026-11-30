@@ -308,6 +308,29 @@ evidence:
     den=pl.col("log2_fold_change").abs().mean()'
   interpretation: Implements the target-excluded observed-significant gate, zero substitution for missing predicted
     LFC values, minimum gate checks, and normalized absolute LFC error.
+- id: vcc_mse_ontarget_exclude_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval2
+  commit: 551849dc25354dff724edceb39a6108d997bf876
+  file_path: src/cell_eval2/metrics/delta.py
+  permalink: https://github.com/ArcInstitute/cell-eval2/blob/551849dc25354dff724edceb39a6108d997bf876/src/cell_eval2/metrics/delta.py#L278-L358
+  excerpt: "def _drop_on_target(summed, a_means, a_rows, b_means, b_rows, n_genes, cols):\n    for k, col in cols.items():\n\
+    \        out[k] -= (a_means[a_rows[k], col] - b_means[b_rows[k], col]) ** 2\n        n_row[k] = n_genes - 1\n\
+    \    return out, n_row"
+  interpretation: Implements own-target coordinate exclusion for expr_mse_unbiased_capped and expr_distance_unbiased
+    by subtracting each perturbation's own target gene squared difference and dividing by G - 1.
+- id: vcc_direction_ontarget_exclude_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval2
+  commit: 551849dc25354dff724edceb39a6108d997bf876
+  file_path: src/cell_eval2/metrics/direction.py
+  permalink: https://github.com/ArcInstitute/cell-eval2/blob/551849dc25354dff724edceb39a6108d997bf876/src/cell_eval2/metrics/direction.py#L282-L408
+  excerpt: "def _ontarget_excluded_frame(prepared: PreparedDE) -> pl.DataFrame:\n    return _memo(prepared, _EXCLUDED_CACHE_ATTR,\n\
+    \                 lambda: _exclude_on_target(_direction_frame(prepared), prepared))\ndef _components(prepared:\
+    \ PreparedDE) -> pl.DataFrame:\n    scored = _ontarget_excluded_frame(prepared).filter(\n        (pl.col(\"\
+    p_adj_pred\") < alpha) & pl.col(\"in_denom\")\n    )"
+  interpretation: Confirms that _fidelity_family (backing de_direction_fidelity_yield) reads _components(prepared),
+    which filters _ontarget_excluded_frame to exclude each perturbation's own target gene.
 protocols:
 - id: pds_cosine
   contexts:
@@ -495,6 +518,7 @@ protocols:
       evidence:
       - mse_definition
       - vcc_mse_code
+      - vcc_mse_ontarget_exclude_code
       details: The current perturbation's target gene is removed before expression-error or DE scoring; DE protocols
         apply the removal to their eligible/ranked tables before the final metric.
   feature_weighting:
@@ -510,6 +534,7 @@ protocols:
     - vcc2026_config_code
     - vcc_pseudobulk_code
     - vcc_mse_code
+    - vcc_mse_ontarget_exclude_code
   evidence:
   - suite_overview
   - mse_definition
@@ -616,6 +641,7 @@ protocols:
       confidence: code_backed
       evidence:
       - vcc_fidelity_code
+      - vcc_direction_ontarget_exclude_code
       details: The current perturbation's target gene is removed before expression-error or DE scoring; DE protocols
         apply the removal to their eligible/ranked tables before the final metric.
   feature_weighting:
@@ -632,6 +658,7 @@ protocols:
     - vcc_de_compute_code
     - vcc_de_bh_code
     - vcc_fidelity_code
+    - vcc_direction_ontarget_exclude_code
   evidence:
   - suite_overview
   - de_definition
