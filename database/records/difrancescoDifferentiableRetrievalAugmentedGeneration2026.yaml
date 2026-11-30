@@ -53,8 +53,8 @@ evidence:
     on differentially expressed genes [DEGs]); (2) Expression reconstruction accuracy (MSE ${ }_{\mathrm{PCA} 50}$
     ); (3) Distributional similarity in PCA space ( $W_{1}, W_{2}$, Energy distance). Statistical significance is
     assessed via the Mann-Whitney U test with Benjamini-Hochberg FDR correction (details in Appendix G).'
-  interpretation: Establishes the paper's reported Pearson, Spearman, PCA-50 MSE, and energy-distance evaluation
-    panel.
+  interpretation: Establishes the paper's reported DEG-restricted Pearson and Spearman correlations, PCA-50 MSE,
+    and PCA-space W1/W2/Energy distributional metrics.
 - id: metric_wasserstein
   source_type: paper
   source_url: https://arxiv.org/abs/2603.07233
@@ -71,6 +71,44 @@ evidence:
     on K562 (Table 12), suggesting that retrieval benefits may be cell-type-dependent.'
   interpretation: Establishes the paper's reported Wasserstein distance construction within the direct perturbation-response
     evaluation panel.
+- id: ptrag_compute_metrics_code
+  source_type: code
+  repo_url: https://github.com/difra100/PT-RAG_NIPS
+  commit: b155c90bc1fa67b11314dcecf6d461dcf27c1aa3
+  file_path: scripts/compute_metrics.py
+  permalink: https://github.com/difra100/PT-RAG_NIPS/blob/b155c90bc1fa67b11314dcecf6d461dcf27c1aa3/scripts/compute_metrics.py#L25-L84
+  excerpt: |-
+    def _fit_deg_fast(self, real_data):
+        _, pvalues = _stats.ttest_ind(real_data, self.control_data, axis=0, equal_var=False)
+        is_deg = (np.abs(log2fc) >= self.config.deg_lfc) & (pvalues <= self.config.deg_pval)
+    metrics = [
+        MeanPearsonCorrelation(space="deg", deg_lfc=0.05, deg_pval=0.1),
+        MeanSpearmanCorrelation(space="deg", deg_lfc=0.05, deg_pval=0.1),
+        RSquared(space="deg", deg_lfc=0.05, deg_pval=0.1),
+        MSEDistance(space="pca", n_components=50),
+        Wasserstein2Distance(space="pca", n_components=50),
+        Wasserstein1Distance(space="pca", n_components=50),
+        EnergyDistance(space="pca", n_components=50),
+    ]
+    evaluate_lazy(real_path=os.path.join(a.eval_dir, "adata_real.h5ad"),
+                  generated_path=os.path.join(a.eval_dir, "adata_pred.h5ad"),
+                  condition_columns=["gene", "cell_line"], output_dir=out,
+                  metrics=metrics, verbose=True, control_key=a.control)
+  interpretation: Verifies PT-RAG's vectorized Welch t-test DEG filter (equal_var=False, |log2fc| >= 0.05, unadjusted
+    p <= 0.1, per condition, no target-gene exclusion) for DEG-space MeanPearsonCorrelation and MeanSpearmanCorrelation,
+    and 50-component PCA space for MSEDistance, Wasserstein1Distance, Wasserstein2Distance, and EnergyDistance over
+    full adata_real.h5ad/adata_pred.h5ad without target-gene exclusion.
+- id: ptrag_requirements_code
+  source_type: code
+  repo_url: https://github.com/difra100/PT-RAG_NIPS
+  commit: b155c90bc1fa67b11314dcecf6d461dcf27c1aa3
+  file_path: requirements.txt
+  permalink: https://github.com/difra100/PT-RAG_NIPS/blob/b155c90bc1fa67b11314dcecf6d461dcf27c1aa3/requirements.txt#L8-L9
+  excerpt: |-
+    cell-eval==0.7.0
+    gge-eval==1.0.1
+  interpretation: Pins PT-RAG's exact evaluation package versions (cell-eval==0.7.0 and gge-eval==1.0.1) used in
+    the official NeurIPS repository.
 protocols:
 - id: pearson
   contexts:
@@ -87,14 +125,18 @@ protocols:
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_panel_overview
+      - ptrag_compute_metrics_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - ptrag_compute_metrics_code
+    details: MeanPearsonCorrelation in gge-eval==1.0.1 computes per-condition mean expression profiles across cells
+      within the per-condition observed DEG panel; upstream normalization remains partially specified.
   predicted_representation:
     input_state:
       population: SC
@@ -105,28 +147,48 @@ protocols:
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_panel_overview
+      - ptrag_compute_metrics_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - ptrag_compute_metrics_code
+    details: MeanPearsonCorrelation in gge-eval==1.0.1 computes per-condition mean expression profiles across cells
+      within the per-condition observed DEG panel; upstream normalization remains partially specified.
   comparison_features:
-    feature_set: All
-    details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
-      by the DE object when applicable.
+    feature_set: DEG
+    details: Per-condition observed DEGs selected by vectorized Welch t-test (|log2fc| >= 0.05 and unadjusted p <=
+      0.1, n_top_degs=None, fallback to all genes if empty).
+    de_definition:
+      method: t_test
+      reference_population: control
+      multiple_testing: none
+      evidence_basis: mixed
+      evaluated_object: binary_calls
+      thresholds:
+      - quantity: abs_log2_fold_change
+        operator: gte
+        value: 0.05
+      - quantity: p_value
+        operator: lte
+        value: 0.1
+      threshold_combination: all
+      applies_to: observed
+      details: Vectorized Welch two-sample t-test (scipy.stats.ttest_ind(..., equal_var=False)) per condition against
+        control with no multiple-testing adjustment; selects genes with |log2((mean_pert + 1) / (mean_ctrl + 1))| >=
+        0.05 and p <= 0.1 (n_top_degs=None; falls back to all genes if no DEG passes).
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
-      - metric_panel_overview
-      details: The available sources identify the comparison feature construction but do not resolve a target-specific
-        inclusion or exclusion operation.
-      unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter
-        the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were
-        not treated as evaluation evidence.
+      - ptrag_compute_metrics_code
+      - ptrag_requirements_code
+      details: Pinned scripts/compute_metrics.py (_fit_deg_fast) computes the Welch t-test and log2FC DEG mask across
+        all columns of adata_real/adata_pred without removing perturbed target genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -135,17 +197,20 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: 'Inspected official repository difra100/PT-RAG_ICLR at commit 3c19b33f26371c91afd06274ce0b1cf539cd21c5:
-      src/state/_cli/_tx/_predict.py#L962-L990 configures DEG-space Welch Pearson/Spearman (deg_lfc=0.05, deg_pval=0.1)
-      and PCA-50 MSE/W1/W2/Energy via gengeneeval==0.6.2 (requirements.txt), but gengeneeval==0.6.2 is unavailable
-      (404 on PyPI and no 0.6.2 tag or commit in AndreaRubbi/GGE), so internal metric formulas cannot be pinned
-      to a verifiable 40-character commit.'
+    outcome: code_evidence_linked
+    evidence:
+    - ptrag_compute_metrics_code
+    - ptrag_requirements_code
+    details: 'Pinned to official NeurIPS repository difra100/PT-RAG_NIPS (commit b155c90bc1fa67b11314dcecf6d461dcf27c1aa3):
+      scripts/compute_metrics.py#L25-L84 configures MeanPearsonCorrelation(space="deg", deg_lfc=0.05, deg_pval=0.1)
+      with patched vectorized Welch t-test _fit_deg_fast under gge-eval==1.0.1 (requirements.txt#L8-L9).'
   evidence:
   - metric_panel_overview
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - ptrag_compute_metrics_code
+  - ptrag_requirements_code
+  confidence: code_backed
+  details: Direct comparison of predicted and observed per-condition pseudobulk mean expression restricted to observed
+    per-condition DEGs (Welch t-test p <= 0.1 and |log2fc| >= 0.05, unadjusted).
 - id: spearman
   contexts:
   - replogle_nadig_cross_cell_type
@@ -161,14 +226,18 @@ protocols:
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_panel_overview
+      - ptrag_compute_metrics_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - ptrag_compute_metrics_code
+    details: MeanSpearmanCorrelation in gge-eval==1.0.1 computes per-condition mean expression profiles across cells
+      within the per-condition observed DEG panel; upstream normalization remains partially specified.
   predicted_representation:
     input_state:
       population: SC
@@ -179,39 +248,48 @@ protocols:
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_panel_overview
+      - ptrag_compute_metrics_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - ptrag_compute_metrics_code
+    details: MeanSpearmanCorrelation in gge-eval==1.0.1 computes per-condition mean expression profiles across cells
+      within the per-condition observed DEG panel; upstream normalization remains partially specified.
   comparison_features:
     feature_set: DEG
-    details: The source reports Spearman over a differential-expression-restricted panel.
+    details: Per-condition observed DEGs selected by vectorized Welch t-test (|log2fc| >= 0.05 and unadjusted p <=
+      0.1, n_top_degs=None, fallback to all genes if empty).
     de_definition:
-      method: unknown
+      method: t_test
       reference_population: control
-      multiple_testing: unknown
-      evidence_basis: unknown
+      multiple_testing: none
+      evidence_basis: mixed
       evaluated_object: binary_calls
-      thresholds: []
+      thresholds:
+      - quantity: abs_log2_fold_change
+        operator: gte
+        value: 0.05
+      - quantity: p_value
+        operator: lte
+        value: 0.1
+      threshold_combination: all
       applies_to: observed
-      ranking_basis: significance
-      details: The source establishes a differential-expression-restricted panel but does not fully report the DEG
-        caller or threshold.
+      details: Vectorized Welch two-sample t-test (scipy.stats.ttest_ind(..., equal_var=False)) per condition against
+        control with no multiple-testing adjustment; selects genes with |log2((mean_pert + 1) / (mean_ctrl + 1))| >=
+        0.05 and p <= 0.1 (n_top_degs=None; falls back to all genes if no DEG passes).
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
-      - metric_panel_overview
-      details: The available sources identify the comparison feature construction but do not resolve a target-specific
-        inclusion or exclusion operation.
-      unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter
-        the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were
-        not treated as evaluation evidence.
-    feature_ranking_basis: significance
+      - ptrag_compute_metrics_code
+      - ptrag_requirements_code
+      details: Pinned scripts/compute_metrics.py (_fit_deg_fast) computes the Welch t-test and log2FC DEG mask across
+        all columns of adata_real/adata_pred without removing perturbed target genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -220,17 +298,20 @@ protocols:
   ranking_equivalence_family: spearman
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: 'Inspected official repository difra100/PT-RAG_ICLR at commit 3c19b33f26371c91afd06274ce0b1cf539cd21c5:
-      src/state/_cli/_tx/_predict.py#L962-L990 configures DEG-space Welch Pearson/Spearman (deg_lfc=0.05, deg_pval=0.1)
-      and PCA-50 MSE/W1/W2/Energy via gengeneeval==0.6.2 (requirements.txt), but gengeneeval==0.6.2 is unavailable
-      (404 on PyPI and no 0.6.2 tag or commit in AndreaRubbi/GGE), so internal metric formulas cannot be pinned
-      to a verifiable 40-character commit.'
+    outcome: code_evidence_linked
+    evidence:
+    - ptrag_compute_metrics_code
+    - ptrag_requirements_code
+    details: 'Pinned to official NeurIPS repository difra100/PT-RAG_NIPS (commit b155c90bc1fa67b11314dcecf6d461dcf27c1aa3):
+      scripts/compute_metrics.py#L25-L84 configures MeanSpearmanCorrelation(space="deg", deg_lfc=0.05, deg_pval=0.1)
+      with patched vectorized Welch t-test _fit_deg_fast under gge-eval==1.0.1 (requirements.txt#L8-L9).'
   evidence:
   - metric_panel_overview
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - ptrag_compute_metrics_code
+  - ptrag_requirements_code
+  confidence: code_backed
+  details: Direct comparison of predicted and observed per-condition pseudobulk mean expression restricted to observed
+    per-condition DEGs (Welch t-test p <= 0.1 and |log2fc| >= 0.05, unadjusted).
 - id: mse_pca
   contexts:
   - replogle_nadig_cross_cell_type
@@ -242,56 +323,71 @@ protocols:
       space: GEX
       expression_scale: unknown
     steps:
+    - operation: embed
+      method: PCA
+      dimensions: 50
+      evidence:
+      - metric_panel_overview
+      - ptrag_compute_metrics_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
-    - operation: embed
-      method: PCA
-      dimensions: 50
+      evidence:
+      - metric_panel_overview
+      - ptrag_compute_metrics_code
     output:
       population: PBULK
       space: PCA
     pipeline_completeness: partial
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - ptrag_compute_metrics_code
+    details: gge-eval==1.0.1 SpaceTransformer projects single-cell profiles into 50-component PCA fit on observed
+      data, followed by per-condition centroid averaging in MSEDistance; upstream normalization remains partially
+      specified.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: unknown
     steps:
+    - operation: embed
+      method: PCA
+      dimensions: 50
+      evidence:
+      - metric_panel_overview
+      - ptrag_compute_metrics_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
-    - operation: embed
-      method: PCA
-      dimensions: 50
+      evidence:
+      - metric_panel_overview
+      - ptrag_compute_metrics_code
     output:
       population: PBULK
       space: PCA
     pipeline_completeness: partial
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - ptrag_compute_metrics_code
+    details: gge-eval==1.0.1 SpaceTransformer projects single-cell profiles into 50-component PCA fit on observed
+      data, followed by per-condition centroid averaging in MSEDistance; upstream normalization remains partially
+      specified.
   comparison_features:
     feature_set: All
-    details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
-      by the DE object when applicable.
+    details: All 50 principal components fit on observed expression over the full input gene matrix via gge-eval==1.0.1
+      MSEDistance(space="pca", n_components=50).
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
-      - metric_panel_overview
-      details: The available sources identify the comparison feature construction but do not resolve a target-specific
-        inclusion or exclusion operation.
-      unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter
-        the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were
-        not treated as evaluation evidence.
+      - ptrag_compute_metrics_code
+      - ptrag_requirements_code
+      details: Pinned scripts/compute_metrics.py passes full adata_real.h5ad and adata_pred.h5ad to gge-eval==1.0.1
+        evaluate_lazy with MSEDistance(space="pca", n_components=50), fitting 50D PCA across all input genes without
+        removing perturbed target genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -300,17 +396,19 @@ protocols:
   ranking_equivalence_family: squared-error
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: 'Inspected official repository difra100/PT-RAG_ICLR at commit 3c19b33f26371c91afd06274ce0b1cf539cd21c5:
-      src/state/_cli/_tx/_predict.py#L962-L990 configures DEG-space Welch Pearson/Spearman (deg_lfc=0.05, deg_pval=0.1)
-      and PCA-50 MSE/W1/W2/Energy via gengeneeval==0.6.2 (requirements.txt), but gengeneeval==0.6.2 is unavailable
-      (404 on PyPI and no 0.6.2 tag or commit in AndreaRubbi/GGE), so internal metric formulas cannot be pinned
-      to a verifiable 40-character commit.'
+    outcome: code_evidence_linked
+    evidence:
+    - ptrag_compute_metrics_code
+    - ptrag_requirements_code
+    details: 'Pinned to official NeurIPS repository difra100/PT-RAG_NIPS (commit b155c90bc1fa67b11314dcecf6d461dcf27c1aa3):
+      scripts/compute_metrics.py#L71-L84 configures MSEDistance(space="pca", n_components=50) under gge-eval==1.0.1
+      (requirements.txt#L8-L9).'
   evidence:
   - metric_panel_overview
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - ptrag_compute_metrics_code
+  - ptrag_requirements_code
+  confidence: code_backed
+  details: Mean squared error between observed and predicted per-condition mean embeddings across 50 PCA components.
 - id: wasserstein
   contexts:
   - replogle_nadig_cross_cell_type
@@ -321,43 +419,58 @@ protocols:
       population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
+    steps:
+    - operation: embed
+      method: PCA
+      dimensions: 50
+      evidence:
+      - metric_panel_overview
+      - ptrag_compute_metrics_code
     output:
       population: SC
-      space: GEX
+      space: PCA
     pipeline_completeness: partial
     evidence:
+    - metric_panel_overview
     - metric_wasserstein
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - ptrag_compute_metrics_code
+    details: gge-eval==1.0.1 SpaceTransformer projects single-cell profiles into 50-component PCA fit on observed
+      data for Wasserstein1Distance and Wasserstein2Distance; upstream normalization remains partially specified.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
+    steps:
+    - operation: embed
+      method: PCA
+      dimensions: 50
+      evidence:
+      - metric_panel_overview
+      - ptrag_compute_metrics_code
     output:
       population: SC
-      space: GEX
+      space: PCA
     pipeline_completeness: partial
     evidence:
+    - metric_panel_overview
     - metric_wasserstein
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - ptrag_compute_metrics_code
+    details: gge-eval==1.0.1 SpaceTransformer projects single-cell profiles into 50-component PCA fit on observed
+      data for Wasserstein1Distance and Wasserstein2Distance; upstream normalization remains partially specified.
   comparison_features:
     feature_set: All
-    details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
-      by the DE object when applicable.
+    details: All 50 principal components fit on observed expression over the full input gene matrix via gge-eval==1.0.1
+      Wasserstein1Distance and Wasserstein2Distance (space="pca", n_components=50).
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
-      - metric_wasserstein
-      details: The available sources identify the comparison feature construction but do not resolve a target-specific
-        inclusion or exclusion operation.
-      unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter
-        the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were
-        not treated as evaluation evidence.
+      - ptrag_compute_metrics_code
+      - ptrag_requirements_code
+      details: Pinned scripts/compute_metrics.py passes full adata_real.h5ad and adata_pred.h5ad to gge-eval==1.0.1
+        evaluate_lazy with Wasserstein1Distance/Wasserstein2Distance(space="pca", n_components=50), fitting 50D PCA
+        across all input genes without removing perturbed target genes.
   feature_weighting:
     weighting: uniform
   metric_family: marginal_distribution
@@ -366,17 +479,21 @@ protocols:
   ranking_equivalence_family: wasserstein
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: 'Inspected official repository difra100/PT-RAG_ICLR at commit 3c19b33f26371c91afd06274ce0b1cf539cd21c5:
-      src/state/_cli/_tx/_predict.py#L962-L990 configures DEG-space Welch Pearson/Spearman (deg_lfc=0.05, deg_pval=0.1)
-      and PCA-50 MSE/W1/W2/Energy via gengeneeval==0.6.2 (requirements.txt), but gengeneeval==0.6.2 is unavailable
-      (404 on PyPI and no 0.6.2 tag or commit in AndreaRubbi/GGE), so internal metric formulas cannot be pinned
-      to a verifiable 40-character commit.'
+    outcome: code_evidence_linked
+    evidence:
+    - ptrag_compute_metrics_code
+    - ptrag_requirements_code
+    details: 'Pinned to official NeurIPS repository difra100/PT-RAG_NIPS (commit b155c90bc1fa67b11314dcecf6d461dcf27c1aa3):
+      scripts/compute_metrics.py#L71-L84 configures Wasserstein1Distance(space="pca", n_components=50) and Wasserstein2Distance(space="pca",
+      n_components=50) under gge-eval==1.0.1 (requirements.txt#L8-L9).'
   evidence:
+  - metric_panel_overview
   - metric_wasserstein
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - ptrag_compute_metrics_code
+  - ptrag_requirements_code
+  confidence: code_backed
+  details: Marginal 1D Wasserstein distances (W1 and W2) computed per principal component in 50-component PCA space
+    and averaged across components via gge-eval==1.0.1.
 - id: energy
   contexts:
   - replogle_nadig_cross_cell_type
@@ -387,43 +504,56 @@ protocols:
       population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
+    steps:
+    - operation: embed
+      method: PCA
+      dimensions: 50
+      evidence:
+      - metric_panel_overview
+      - ptrag_compute_metrics_code
     output:
       population: SC
-      space: GEX
+      space: PCA
     pipeline_completeness: partial
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - ptrag_compute_metrics_code
+    details: gge-eval==1.0.1 SpaceTransformer projects single-cell profiles into 50-component PCA fit on observed
+      data for EnergyDistance; upstream normalization remains partially specified.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
+    steps:
+    - operation: embed
+      method: PCA
+      dimensions: 50
+      evidence:
+      - metric_panel_overview
+      - ptrag_compute_metrics_code
     output:
       population: SC
-      space: GEX
+      space: PCA
     pipeline_completeness: partial
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - ptrag_compute_metrics_code
+    details: gge-eval==1.0.1 SpaceTransformer projects single-cell profiles into 50-component PCA fit on observed
+      data for EnergyDistance; upstream normalization remains partially specified.
   comparison_features:
     feature_set: All
-    details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
-      by the DE object when applicable.
+    details: All 50 principal components fit on observed expression over the full input gene matrix via gge-eval==1.0.1
+      EnergyDistance(space="pca", n_components=50).
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
-      - metric_panel_overview
-      details: The available sources identify the comparison feature construction but do not resolve a target-specific
-        inclusion or exclusion operation.
-      unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter
-        the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were
-        not treated as evaluation evidence.
+      - ptrag_compute_metrics_code
+      - ptrag_requirements_code
+      details: Pinned scripts/compute_metrics.py passes full adata_real.h5ad and adata_pred.h5ad to gge-eval==1.0.1
+        evaluate_lazy with EnergyDistance(space="pca", n_components=50), fitting 50D PCA across all input genes without
+        removing perturbed target genes.
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -432,15 +562,18 @@ protocols:
   ranking_equivalence_family: energy-distance
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: 'Inspected official repository difra100/PT-RAG_ICLR at commit 3c19b33f26371c91afd06274ce0b1cf539cd21c5:
-      src/state/_cli/_tx/_predict.py#L962-L990 configures DEG-space Welch Pearson/Spearman (deg_lfc=0.05, deg_pval=0.1)
-      and PCA-50 MSE/W1/W2/Energy via gengeneeval==0.6.2 (requirements.txt), but gengeneeval==0.6.2 is unavailable
-      (404 on PyPI and no 0.6.2 tag or commit in AndreaRubbi/GGE), so internal metric formulas cannot be pinned
-      to a verifiable 40-character commit.'
+    outcome: code_evidence_linked
+    evidence:
+    - ptrag_compute_metrics_code
+    - ptrag_requirements_code
+    details: 'Pinned to official NeurIPS repository difra100/PT-RAG_NIPS (commit b155c90bc1fa67b11314dcecf6d461dcf27c1aa3):
+      scripts/compute_metrics.py#L71-L84 configures EnergyDistance(space="pca", n_components=50) under gge-eval==1.0.1
+      (requirements.txt#L8-L9).'
   evidence:
   - metric_panel_overview
-  confidence: explicit
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  - ptrag_compute_metrics_code
+  - ptrag_requirements_code
+  confidence: code_backed
+  details: Energy distance computed in 50-component PCA space via gge-eval==1.0.1 EnergyDistance (implemented as per-component
+    1D energy distance averaged across the 50 PCs).
 reporting_pipelines: []

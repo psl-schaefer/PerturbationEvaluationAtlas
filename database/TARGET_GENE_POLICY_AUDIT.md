@@ -9,11 +9,11 @@ handling unless the source establishes that the same matrix is scored.
 | Policy | Protocols | Distinct works |
 | --- | ---: | ---: |
 | `exclude_all_panel_targets` | 25 | 4 |
-| `exclude_own_target` | 84 | 29 |
+| `exclude_own_target` | 85 | 30 |
 | `force_include_target` | 55 | 18 |
-| `not_applicable` | 457 | 106 |
-| `ordinary` | 668 | 114 |
-| `unspecified` | 302 | 77 |
+| `not_applicable` | 459 | 107 |
+| `ordinary` | 676 | 116 |
+| `unspecified` | 290 | 75 |
 
 ## Global family replication
 
@@ -23,14 +23,14 @@ target policy; the ‘after’ identity includes it.
 
 | Distinct-work threshold | Families before | Families after | Change |
 | ---: | ---: | ---: | ---: |
-| 1 | 596 | 823 | +227 |
-| 2 | 183 | 183 | +0 |
-| 3 | 98 | 92 | -6 |
-| 5 | 53 | 40 | -13 |
+| 1 | 598 | 826 | +228 |
+| 2 | 186 | 184 | -2 |
+| 3 | 98 | 91 | -7 |
+| 5 | 52 | 40 | -12 |
 
 For the current global-eligibility threshold of two independent works,
-the eligible-family count changes from **183**
-to **183**.
+the eligible-family count changes from **186**
+to **184**.
 
 ## Families split by target policy
 
@@ -39,7 +39,7 @@ The complete mapping is in `audit_outputs/target_gene_policy_family_splits.csv`.
 
 ## Unresolved cases
 
-**302 protocols across 77 works** remain unresolved.
+**290 protocols across 75 works** remain unresolved.
 They are retained as `unspecified`, never silently treated as ordinary.
 The machine-readable audit contains the evidence reviewed and the reason for
 each unresolved row. Work-level counts are:
@@ -60,7 +60,6 @@ each unresolved row. Work-level counts are:
 - `dbDiffusion`: 1
 - `dcaf`: 3
 - `dibaeiniaVirtualCellsNeed2026`: 4
-- `difrancescoDifferentiableRetrievalAugmentedGeneration2026`: 5
 - `doFormer`: 14
 - `doPredictingSinglecellResponses2026`: 1
 - `dynamo`: 3
@@ -104,7 +103,6 @@ each unresolved row. Work-level counts are:
 - `tanBioDSNN2025`: 1
 - `tarikereExploringRepresentationAwareModel2026`: 1
 - `velez-arceSignalsCellsMultimodal2024`: 1
-- `vermaSpectralAdaptiveRepositioning2026`: 7
 - `wangGraphstructuredJointembeddingPrediction2026`: 1
 - `wangRegVeloGeneregulatoryinformedDynamics2026`: 1
 - `weiBenchmarkingAlgorithmsGeneralizable2025`: 1

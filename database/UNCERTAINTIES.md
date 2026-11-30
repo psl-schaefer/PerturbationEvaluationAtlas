@@ -41,9 +41,9 @@ The public challenge page establishes the adipocyte CRISPR resource but does not
 
 ## Record-level uncertainty index
 
-Generated from **103 records** containing **534 flagged objects**:
+Generated from **101 records** containing **522 flagged objects**:
 
-- `confidence=uncertain`: 458
+- `confidence=uncertain`: 446
 - `status=not_publicly_documented`: 30
 - `status=unresolved`: 74
 
@@ -191,14 +191,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The downstream HVG universe is given. No separate treatment of the directly perturbed gene at scoring is reported.
 - `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The downstream HVG universe is given. No separate treatment of the directly perturbed gene at scoring is reported.
 - `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The downstream HVG universe is given. No separate treatment of the directly perturbed gene at scoring is reported.
-
-### [difrancescoDifferentiableRetrievalAugmentedGeneration2026.yaml](records/difrancescoDifferentiableRetrievalAugmentedGeneration2026.yaml)
-
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 
 ### [doFormer.yaml](records/doFormer.yaml)
 
@@ -699,16 +691,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 ### [velez-arceSignalsCellsMultimodal2024.yaml](records/velez-arceSignalsCellsMultimodal2024.yaml)
 
 - `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The scored panel is described, but the full upstream inclusion or removal rule for the perturbed gene is not established.
-
-### [vermaSpectralAdaptiveRepositioning2026.yaml](records/vermaSpectralAdaptiveRepositioning2026.yaml)
-
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 
 ### [wangGraphstructuredJointembeddingPrediction2026.yaml](records/wangGraphstructuredJointembeddingPrediction2026.yaml)
 
