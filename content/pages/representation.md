@@ -6,7 +6,7 @@ Representation choice determines which information is retained, which metrics ar
 
 - [Normalization](#/framework/normalization) chooses the expression scale.
 - [Feature selection and weighting](#/framework/feature-selection) determines which genes or features contribute.
-- [Embedding](#/framework/embedding) defines a transformed coordinate space.
+- [Embedding & enrichment](#/framework/embedding) maps responses into learned latent coordinates or biological-program scores.
 - [Population summarization](#/framework/population-summarization) retains cells or summarizes a population.
 - [Perturbation-effect isolation](#/framework/effect-isolation) expresses responses relative to a reference.
 

@@ -1,6 +1,6 @@
-# Embedding
+# Embedding & enrichment
 
-An embedding maps cell profiles or aggregate responses from gene-expression space into a transformed coordinate system. The map may be fitted to the benchmark dataset, learned by a pretrained model, or defined by enrichment scores over gene sets.
+An embedding maps cell profiles or aggregate responses from gene-expression space into a transformed coordinate system. The map may be fitted to the benchmark dataset, learned by a pretrained model, or defined by [enrichment analysis](#/framework/enrichment-analysis) over biological gene sets.
 
 Examples include PCA, scVI-like latent spaces, foundation-model embeddings, pathway scores, and other learned representations.
 

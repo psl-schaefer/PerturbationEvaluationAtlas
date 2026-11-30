@@ -2,7 +2,7 @@
 
 Composition metrics compare vectors of cell-type or cell-state proportions. These vectors lie on a simplex: entries are non-negative and sum to one.
 
-Common examples include total variation distance, Jensen–Shannon divergence, and Aitchison distance. A composition-aware protocol typically evaluates state proportions separately from state-specific expression profiles.
+Common examples include [total variation distance](#/framework/total-variation-distance), [Jensen–Shannon divergence](#/framework/jensen-shannon-divergence), and [Aitchison distance](#/framework/aitchison-distance). A composition-aware protocol typically evaluates state proportions separately from state-specific expression profiles.
 
 ## Interpretation
 

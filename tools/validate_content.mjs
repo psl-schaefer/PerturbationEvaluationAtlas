@@ -7,12 +7,14 @@ const fail = (message) => errors.push(message)
 const errors = []
 
 const ontology = readJson('content/ontology.json')
+const ontologyReference = readJson('content/ontology_reference.json')
 const references = readJson('content/references.json')
 const software = readJson('content/software.json')
 const chartIds = new Set(readJson('content/charts.json'))
 const release = readJson('content/release.json')
 const packageMetadata = readJson('package.json')
 const papers = readJson('public/data/papers.json')
+const protocols = readJson('public/data/protocols.json')
 const pagesDir = new URL('content/pages/', root)
 const pageFiles = readdirSync(pagesDir).filter((name) => name.endsWith('.md'))
 const pageSlugs = new Set(pageFiles.map((name) => basename(name, '.md')))
@@ -106,6 +108,47 @@ for (const item of software) {
 const rootCitation = readFileSync(new URL('CITATION.cff', root), 'utf8')
 const publicCitation = readFileSync(new URL('public/CITATION.cff', root), 'utf8')
 if (rootCitation !== publicCitation) fail('CITATION.cff and public/CITATION.cff differ')
+
+const protocolIds = new Set(protocols.map((item) => item.protocol_id))
+if (!Array.isArray(ontologyReference.entities) || !ontologyReference.entities.length) {
+  fail('content/ontology_reference.json must define a non-empty entities array')
+}
+if (!ontologyReference.vocabularies || typeof ontologyReference.vocabularies !== 'object') {
+  fail('content/ontology_reference.json must define a vocabularies object')
+}
+const vocabIds = new Set(Object.keys(ontologyReference.vocabularies ?? {}))
+for (const entity of ontologyReference.entities ?? []) {
+  for (const field of entity.fields ?? []) {
+    if (field.vocabulary_id && !vocabIds.has(field.vocabulary_id)) {
+      fail(`content/ontology_reference.json entity '${entity.id}' field '${field.name}' links to unknown vocabulary '${field.vocabulary_id}'`)
+    }
+  }
+}
+for (const band of ontologyReference.matrix_bands ?? []) {
+  if (band.vocabulary_id && !vocabIds.has(band.vocabulary_id)) {
+    fail(`content/ontology_reference.json matrix band '${band.key}' links to unknown vocabulary '${band.vocabulary_id}'`)
+  }
+}
+for (const [vocabId, vocab] of Object.entries(ontologyReference.vocabularies ?? {})) {
+  if (vocab.framework_page && !nodePages.has(vocab.framework_page)) {
+    fail(`content/ontology_reference.json vocabulary '${vocabId}' links to unknown framework page '${vocab.framework_page}'`)
+  }
+  for (const [termKey, term] of Object.entries(vocab.terms ?? {})) {
+    if (term.framework_page && !nodePages.has(term.framework_page)) {
+      fail(`content/ontology_reference.json term '${vocabId}.${termKey}' links to unknown framework page '${term.framework_page}'`)
+    }
+  }
+}
+for (const [metricId, slug] of Object.entries(ontologyReference.framework_metric_links ?? {})) {
+  if (!nodePages.has(slug)) {
+    fail(`content/ontology_reference.json framework_metric_links['${metricId}'] points to unknown framework page '${slug}'`)
+  }
+}
+for (const example of ontologyReference.examples ?? []) {
+  if (!protocolIds.has(example.protocol_id)) {
+    fail(`content/ontology_reference.json example '${example.id}' references unknown protocol_id '${example.protocol_id}'`)
+  }
+}
 
 if (errors.length) {
   console.error(`Content validation failed with ${errors.length} error${errors.length === 1 ? '' : 's'}:`)

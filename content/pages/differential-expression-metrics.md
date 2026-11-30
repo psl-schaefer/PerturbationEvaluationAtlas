@@ -2,7 +2,7 @@
 
 Differential-expression metrics compare gene-level summaries obtained by contrasting a perturbation response with a reference population. The evaluated object may be a continuous score, ranked gene list, thresholded DEG set, or direction label.
 
-Examples include correlation of log fold changes, [Top-K overlap](#/framework/topk-overlap), precision or recall against an observed DEG set, AUROC, AUPRC, and multi-class direction metrics.
+Examples include correlation of log fold changes, [Top-K overlap](#/framework/topk-overlap), [Jaccard similarity](#/framework/jaccard-similarity), [precision, recall & Macro-F1](#/framework/deg-classification-f1), [AUROC](#/framework/auroc), [AUPRC](#/framework/auprc), and [directionality agreement](#/framework/directionality-agreement).
 
 ## Interpretation
 

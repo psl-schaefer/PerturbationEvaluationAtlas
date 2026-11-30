@@ -1,18 +1,26 @@
 # Baseline normalization
 
-Baseline normalization transforms a raw score relative to one or more reference predictions. A lower reference might predict no perturbation effect or the training-set mean. A positive reference may approximate experimental reproducibility using disjoint technical duplicates.
+Raw metric scores are often hard to interpret in isolation because their scale depends on the representation, metric, and perturbation effect size. Baseline normalization transforms a raw score relative to one or more reference predictions so scores reflect genuine predictive gain beyond simple alternatives.
 
-## Interpretation
+## Lower reference
 
-Normalized scores can answer whether a model improves over a simple alternative and how much of an empirically available performance range it closes. This is different from simply ranking models by raw score.
+A lower (negative) reference anchors the score of an uninformative or simple baseline predictor, such as:
+
+- **No-change baseline:** predicting that perturbed cells remain identical to unperturbed controls.
+- **Training-mean baseline:** predicting the average perturbed response observed across training perturbations (which captures shared systematic perturbation shifts).
+
+Common transformations report the difference from the baseline, the error ratio relative to the baseline, or improvement clipped at zero (note that clipping hides how far below baseline weak models fall).
+
+## Positive reference
+
+A positive reference approximates the attainable ceiling set by experimental reproducibility—most commonly a **technical duplicate**, constructed by splitting observed cells for each perturbation into two disjoint subsets and scoring one subset against the other. Rescaling a model score between the lower reference and the positive reference expresses what fraction of the empirically attainable gap is closed.
 
 ## Practical considerations
 
-- Define every reference prediction and ensure it obeys the same split constraints as the model.
-- A positive reference is only useful if the protocol reliably scores it better than an uninformative reference.
-- Technical duplicates depend on cell count and split construction.
-- Shared noisy controls can inflate both model and reference scores; [independent-control evaluation](#/framework/effect-isolation) avoids that shared term [@nicolSpuriousCorrelationInflates2026].
-- Report behavior outside the nominal reference interval rather than silently clipping it.
+- Every reference predictor must obey the exact same train–test split constraints as evaluated models.
+- Normalization between lower and positive references is only interpretable when the protocol consistently separates positive references from uninformative lower references (see [Guiding criteria](#/criteria)).
+- Technical-duplicate scores depend on cell count and split construction; shared noisy controls can inflate both model and baseline scores unless [independent controls](#/framework/effect-isolation) are used [@nicolSpuriousCorrelationInflates2026].
+- Report behavior outside the reference interval rather than silently clipping scores.
 
 ## Related evaluation components
 

@@ -33,6 +33,31 @@ function emptyFilters(): ProtocolFilters {
   }
 }
 
+const PROTOCOL_FILTER_KEYS: readonly ProtocolFilterKey[] = [
+  'metricFamily', 'metric', 'population', 'referencePopulation',
+  'featureSet', 'size', 'targetPolicy', 'space', 'weighting', 'deObject',
+]
+
+function parseAtlasQuery(query = ''): {
+  allInterventions: boolean
+  interventions: string[]
+  evaluationScope: EvaluationScope
+  protocolFilters: ProtocolFilters
+} {
+  const params = new URLSearchParams(query)
+  const rawInterventions = params.getAll('intervention').flatMap((v) => v.split(',')).filter(Boolean)
+  const allInterventions = rawInterventions.includes('all')
+  const interventions = allInterventions ? [] : rawInterventions
+  const rawScope = params.get('evaluationScope')
+  const evaluationScope: EvaluationScope = rawScope === 'cross-condition' ? 'cross-condition' : 'per-condition'
+  const protocolFilters = emptyFilters()
+  for (const key of PROTOCOL_FILTER_KEYS) {
+    const values = params.getAll(key).filter(Boolean)
+    if (values.length) protocolFilters[key] = new Set(values)
+  }
+  return { allInterventions, interventions, evaluationScope, protocolFilters }
+}
+
 const FILTER_LABELS: Record<ProtocolFilterKey, string> = {
   metricFamily: 'Metric family', metric: 'Metric', population: 'Representation',
   referencePopulation: 'Reference population', featureSet: 'Feature set',
@@ -100,23 +125,26 @@ function MultiFilter({
   )
 }
 
-export function AtlasPage() {
+export function AtlasPage({ query = '' }: { query?: string }) {
+  const initialQuery = useMemo(() => parseAtlasQuery(query), [query])
   const { data, error } = useAtlasData()
   const { evidence } = useAtlasEvidence()
-  const [selectedInterventions, setSelectedInterventions] = useState<Set<string>>(
-    () => new Set([DEFAULT_INTERVENTION]),
+  const [selectedInterventionsState, setSelectedInterventions] = useState<Set<string> | null>(() =>
+    initialQuery.allInterventions
+      ? null
+      : new Set(initialQuery.interventions.length ? initialQuery.interventions : [DEFAULT_INTERVENTION]),
   )
   const [excludedDatasetIds, setExcludedDatasetIds] = useState<Set<string>>(() => new Set())
   const [selectedTargetContexts, setSelectedTargetContexts] = useState<Set<string>>(
     () => new Set(TARGET_CONTEXT_ORDER),
   )
   const [tier, setTier] = useState<ReportingTier>(DEFAULT_REPORTING_TIER)
-  const [evaluationScope, setEvaluationScope] = useState<EvaluationScope>('per-condition')
+  const [evaluationScope, setEvaluationScope] = useState<EvaluationScope>(initialQuery.evaluationScope)
   const [columnGrouping, setColumnGrouping] = useState<ColumnGrouping>(DEFAULT_COLUMN_GROUPING)
   const [roles, setRoles] = useState<Set<VisiblePublicationRole>>(new Set(VISIBLE_ROLE_ORDER))
   const [yearFrom, setYearFrom] = useState(2019)
   const [yearTo, setYearTo] = useState(DEFAULT_YEAR_TO)
-  const [protocolFilters, setProtocolFilters] = useState<ProtocolFilters>(emptyFilters)
+  const [protocolFilters, setProtocolFilters] = useState<ProtocolFilters>(() => initialQuery.protocolFilters)
   const [selection, setSelection] = useState<Selection>(null)
   const [hover, setHover] = useState<Hover>(null)
   const [guideOpen, setGuideOpen] = useState(false)
@@ -168,6 +196,10 @@ export function AtlasPage() {
     if (!data) return []
     return availableInterventionKeys(data.contexts, protocolsById)
   }, [data, protocolsById])
+  const selectedInterventions = useMemo(
+    () => selectedInterventionsState ?? new Set(interventionOptions),
+    [selectedInterventionsState, interventionOptions],
+  )
   const datasetOptions = useMemo(() => {
     if (!data) return []
     return eligibleDatasetsForInterventions(
@@ -310,7 +342,7 @@ export function AtlasPage() {
   }
   function toggleIntervention(value: string) {
     setSelectedInterventions((current) => {
-      const next = new Set(current)
+      const next = new Set(current ?? interventionOptions)
       if (next.has(value)) next.delete(value)
       else next.add(value)
       return next
@@ -496,7 +528,7 @@ export function AtlasPage() {
               <span>Each column is one evaluation protocol configuration. Read its stacked bands from top to bottom: they describe how predictions and observations are represented (<a className="atlas-guide-inline-link" href="#/framework/representation">Representation</a>) and compared (<a className="atlas-guide-inline-link" href="#/framework/metrics">Metrics</a>). Colors distinguish categories.</span>
             </div>
             <div><strong>Read sources and cells.</strong><span>Each row is an evidence-backed source. A filled cell means that the source reported using that protocol in the selected context.</span></div>
-            <div><strong>Inspect the evidence.</strong><span>Hover for a preview and click to view details.</span></div>
+            <div><strong>Inspect the evidence.</strong><span>Hover for a preview and click to view details. For the full schema, controlled vocabularies, and metric registries, open the <a className="atlas-guide-inline-link" href="#/framework/ontology#vocabularies">Technical Ontology Explorer</a>.</span></div>
           </div>
         </div>
 

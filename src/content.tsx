@@ -33,6 +33,24 @@ function ContentImage({ src = '', alt = '', ...props }: ComponentPropsWithoutRef
   return <img src={resolved} alt={alt} {...props} />
 }
 
+function textContent(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(textContent).join('')
+  if (node && typeof node === 'object' && 'props' in node) {
+    return textContent((node as { props?: { children?: ReactNode } }).props?.children)
+  }
+  return ''
+}
+
+function headingSlug(children: ReactNode): string | undefined {
+  const slug = textContent(children)
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  return slug || undefined
+}
+
 export function MarkdownContent({ markdown, showReferences = true, referenceMarkdown, chart }: { markdown: string; showReferences?: boolean; referenceMarkdown?: string; chart?: ChartRenderer }) {
   const prepared = linkedCitations(markdown)
   const references = referenceMarkdown ? linkedCitations(referenceMarkdown).references : prepared.references
@@ -44,6 +62,8 @@ export function MarkdownContent({ markdown, showReferences = true, referenceMark
         components={{
           a: ContentLink,
           img: ContentImage,
+          h2: ({ children, id, ...props }) => <h2 id={id ?? headingSlug(children)} {...props}>{children}</h2>,
+          h3: ({ children, id, ...props }) => <h3 id={id ?? headingSlug(children)} {...props}>{children}</h3>,
           pre: ({ node, children, ...props }) => {
             const id = chart ? chartBlockId(node as HastNode) : null
             return id && chart ? <>{chart(id)}</> : <pre {...props}>{children}</pre>

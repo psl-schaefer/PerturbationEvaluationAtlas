@@ -14,6 +14,11 @@ from typing import Any, Iterable
 
 import yaml
 
+try:
+    from tools.build_ontology_reference import build_ontology_reference
+except ModuleNotFoundError:  # Direct execution: python tools/build_public_data.py
+    from build_ontology_reference import build_ontology_reference
+
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
@@ -367,11 +372,23 @@ def main() -> int:
         capture_output=True, text=True,
     ).stdout.strip())
     release = json.loads((ROOT / "content" / "release.json").read_text(encoding="utf-8"))
+    generated_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    ontology_reference = sanitize_public(build_ontology_reference(
+        papers=papers,
+        datasets=datasets,
+        protocols=tables["protocols.csv"],
+        contexts=contexts,
+        evidence=tables["evidence.csv"],
+        reporting_pipelines=reporting_pipelines,
+        generated_at=generated_at,
+    ))
+    write_json(PUBLIC / "ontology_reference.json", ontology_reference)
+
     manifest = {
         "schema_version": 4,
         "atlas_version": release["version"],
         "release_status": release["status"],
-        "generated_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        "generated_at": generated_at,
         "source_repository": "PerturbationEvaluationAtlas",
         "source_commit": commit,
         "source_dirty": dirty,
@@ -395,6 +412,7 @@ def main() -> int:
         "papers": papers,
         "datasets": datasets,
         "tables": public_tables,
+        "ontology_reference": ontology_reference,
     })
     if findings:
         raise SystemExit("Private paths detected:\n" + "\n".join(findings[:20]))

@@ -1,16 +1,25 @@
 # Effect-size evaluation
 
-Effect-size evaluation asks whether predictions preserve the relative magnitude of responses across perturbations. The effect for each perturbation may be defined by a norm, distance from a reference, or another scalar summary; predicted and observed effect sizes are then compared across the panel.
+Effect-size evaluation summarizes the total impact of each perturbation by a single scalar magnitude and asks whether predicted magnitudes agree with observed magnitudes across a panel of perturbations. This complements directional metrics such as [Pearson correlation](#/framework/pearson-correlation) or [cosine similarity](#/framework/cosine-similarity), which are invariant to global rescaling.
 
-## Interpretation
+## Magnitude summaries
 
-This construction separates “did the model predict a response in the right direction?” from “did it predict how strong the response would be?” It can be useful when experimental prioritization depends on response magnitude.
+Common scalar summaries of perturbation strength include:
+
+- **Delta norm:** the Euclidean ($\mathrm{L2}$) or $\mathrm{L1}$ norm of a control-centered pseudobulk delta vector, compatible with models that predict only mean responses.
+- **DEG count:** the number of statistically significant differentially expressed genes relative to control cells, applicable when models output cell-level distributions suitable for differential-expression testing (sensitive to cell count per perturbation).
+
+## Cross-perturbation agreement
+
+Once every perturbation has an observed and predicted scalar magnitude, cross-perturbation agreement can be summarized either as:
+
+- **Correlation across perturbations:** for example, Spearman correlation between predicted and observed DEG counts or delta norms across the perturbation panel.
+- **Significant-effect discrimination (AUROC):** labeling perturbations whose observed delta norm exceeds an empirical null as active, and scoring predicted delta norms by AUROC (often paired with a second-stage directional evaluation restricted to active perturbations, since cosine similarity becomes noise-dominated near zero [@yeungJointAnalysisMultiply2026]).
 
 ## Practical considerations
 
-- The per-perturbation effect definition, reference, feature set, and normalization are part of the protocol.
-- Near-zero effects make directional comparisons unstable and may warrant separate treatment.
-- A high across-perturbation association can coexist with poor per-gene or per-cell reconstruction.
+- The per-perturbation magnitude definition, reference population, feature set, and cell-count handling are all part of the protocol.
+- Strong across-perturbation magnitude agreement does not imply accurate gene-level or cell-level reconstruction—pair effect-size evaluation with directional or distributional metrics.
 
 ## Related evaluation components
 

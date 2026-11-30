@@ -1,3 +1,4 @@
+import type { OntologyReferenceData } from './ontologyReferenceTypes'
 import type { AtlasData, Evidence, Manifest } from './types'
 
 async function json<T>(path: string): Promise<T> {
@@ -31,4 +32,16 @@ export async function loadAtlasManifest(): Promise<Manifest> {
     throw new Error(`Unsupported atlas schema ${manifest.schema_version}; expected v4`)
   }
   return manifest
+}
+
+let cachedOntologyReference: Promise<OntologyReferenceData> | null = null
+
+export function loadOntologyReference(): Promise<OntologyReferenceData> {
+  if (!cachedOntologyReference) {
+    cachedOntologyReference = json<OntologyReferenceData>('ontology_reference.json').catch((err) => {
+      cachedOntologyReference = null
+      throw err
+    })
+  }
+  return cachedOntologyReference
 }

@@ -1,20 +1,28 @@
 # Retrieval-based evaluation
 
-Retrieval-based evaluation converts predicted responses into rankings over candidate perturbations and asks whether relevant interventions appear near the top.
+Retrieval-based evaluation converts predicted responses into rankings over a candidate set of perturbations and asks whether relevant interventions appear near the top. Following the taxonomy in [@schaferTowardsPrincipledEvaluation2026], retrieval protocols divide into **prioritization** tasks and **mode-collapse** checks.
 
-Common formulations include:
+## Retrieval rank
 
-- **Retrieval rank:** use an observed response as the query and rank predicted responses.
-- **Transposed retrieval rank:** use a prediction as the query and rank observed responses, exposing response collapse.
-- **Hit retrieval:** define multiple relevant perturbations from observed data or prior biology and evaluate a predicted ranking with AUROC, average precision, or recall at a budget.
-- **Phenocopy retrieval:** recover perturbations whose observed effects resemble an anchor response.
+For a target perturbation $a$, treat its observed response $\mathcal{X}^{(a,\mathrm{obs})}$ as the query and rank all predicted perturbation responses by their distance or similarity to that query. The score is determined by the rank of $a$'s own prediction. This asks directly whether the model would prioritize perturbation $a$ to achieve its observed state, though a single-hit target can underestimate performance when several perturbations induce nearly indistinguishable phenotypes.
+
+## Hit retrieval
+
+Hit retrieval relaxes the single-hit assumption by allowing multiple perturbations to count as relevant hits when they induce a desired biological outcome (such as activating or repressing a target pathway). Observed responses define the binary hit set; model predictions produce a ranking score for every candidate perturbation, which is evaluated by AUROC, AUPRC, or recall at a fixed experimental budget or empirical FDR.
+
+## Phenocopy retrieval
+
+Phenocopy retrieval evaluates whether predicted responses preserve similarity relationships among perturbations—for instance, identifying druggable perturbations that mimic an undruggable anchor target $a$. Observed data define the top-$K$ true phenocopies of $a$, and predictions are scored (e.g. via Recall@$K$) on how well predicted similarities recover those phenocopies.
+
+## Transposed retrieval rank
+
+Transposed retrieval rank flips the query direction: fix the **predicted** response $\mathcal{X}^{(a,\mathrm{pred})}$ as the query and rank all **observed** perturbation responses by similarity to it (used in Perturbation Discrimination Score / PDS and centroid accuracy). This formulation specifically exposes **mode collapse**, where a model predicts nearly identical profiles across perturbations and therefore fails to match each prediction back to its own observed perturbation.
 
 ## Practical considerations
 
-- Define the query, candidate set, hit truth, scoring representation, distance, ranking orientation, and summary statistic.
-- A single-hit retrieval rank can penalize biologically equivalent candidates.
-- Prior-knowledge hits may reward models that already encode the same prior.
-- Retrieval can be more aligned with experimental prioritization than a per-condition absolute error, but it answers a different question.
+- Define the query direction, candidate set, hit truth, representation, distance/similarity measure, target-gene handling, and ranking summary.
+- L1- and L2-based transposed retrieval can become sensitive to the overall scale of predicted delta vectors; scale-invariant similarities (such as cosine similarity) avoid magnitude-driven ranking artifacts.
+- Prior-knowledge hit definitions may reward models that already encode the same biological prior.
 
 ## Related evaluation components
 

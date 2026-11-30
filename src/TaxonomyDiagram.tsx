@@ -85,9 +85,10 @@ const featureSelectionRow: TransformationRowDefinition = {
 
 const transformationGroupLinks: Record<string, string> = {
   Normalization: '#/framework/normalization',
-  'Feature selection and weighting': '#/framework/feature-selection',
-  'Perturbation effect isolation': '#/framework/effect-isolation',
-  'Feature-space transformation': '#/framework/embedding',
+  'Feature selection & weighting': '#/framework/feature-selection',
+  'Embedding & enrichment': '#/framework/embedding',
+  'Population summarization': '#/framework/population-summarization',
+  'Perturbation-effect isolation': '#/framework/effect-isolation',
 }
 
 function MetricNode({ metricId, dependent = false, compact = false }: { metricId: string; dependent?: boolean; compact?: boolean }) {
@@ -148,8 +149,8 @@ function ReportingStage({ cardRef, labelRef }: { cardRef?: RefObject<HTMLElement
       <a className="trp-downstream-domain-label" href="#/framework/reporting" ref={labelRef}><span>Score transformation</span><span>&amp; reporting</span></a>
       <div className="trp-downstream-links-stacked">
         <a href="#/framework/baseline-normalization">Baseline normalization</a>
-        <a href="#/framework/aggregation-reporting">Score aggregation</a>
-        <a href="#/framework/aggregation-reporting">Result stratification</a>
+        <a href="#/framework/aggregation-reporting#perturbations-and-contexts">Aggregation</a>
+        <a href="#/framework/aggregation-reporting#stratified-reporting">Stratification</a>
       </div>
     </section>
   )
@@ -478,7 +479,7 @@ function FeatureSelectionGroup() {
   return (
     <section className="trp-transformation-group" aria-labelledby={groupId}>
       <div className="trp-transformation-group-title">
-        <a href={transformationGroupLinks['Feature selection and weighting']} id={groupId}>Feature selection and weighting</a>
+        <a href={transformationGroupLinks['Feature selection & weighting']} id={groupId}>Feature selection &amp; weighting</a>
       </div>
       <div className="trp-transformation-group-rows">
         <article className="trp-transformation-row trp-transformation-row-stacked-formats trp-transformation-row-with-arrows">
@@ -504,7 +505,7 @@ function AggregationNetwork() {
   return (
     <section className="trp-transformation-group" aria-labelledby="trp-network-aggregation-title">
       <div className="trp-transformation-group-title">
-        <a href="#/framework/population-summarization" id="trp-network-aggregation-title">Aggregation</a>
+        <a href={transformationGroupLinks['Population summarization']} id="trp-network-aggregation-title">Population summarization</a>
       </div>
       <article className="trp-normalization-network-row trp-aggregation-annotation-row">
         <div className="trp-transformation-source"><span>Single-cell distribution</span></div>
@@ -531,7 +532,7 @@ function ContrastingNetwork() {
   return (
     <section className="trp-transformation-group" aria-labelledby="trp-network-contrasting-title">
       <div className="trp-transformation-group-title">
-        <a href={transformationGroupLinks['Perturbation effect isolation']} id="trp-network-contrasting-title">Perturbation effect isolation</a>
+        <a href={transformationGroupLinks['Perturbation-effect isolation']} id="trp-network-contrasting-title">Perturbation-effect isolation</a>
       </div>
       <article className="trp-normalization-network-row trp-contrasting-row">
         <div className="trp-transformation-source">{sources.map((source) => <span key={source}>{source}</span>)}</div>
@@ -553,7 +554,7 @@ function FeatureSpaceNetwork() {
   return (
     <section className="trp-transformation-group" aria-labelledby="trp-network-feature-space-title">
       <div className="trp-transformation-group-title">
-        <a href={transformationGroupLinks['Feature-space transformation']} id="trp-network-feature-space-title">Feature-space transformation</a>
+        <a href={transformationGroupLinks['Embedding & enrichment']} id="trp-network-feature-space-title">Embedding &amp; enrichment</a>
       </div>
       <article className="trp-normalization-network-row">
         <div className="trp-transformation-source">{formats.map((format) => <span key={format}>{format}</span>)}</div>
@@ -582,64 +583,512 @@ function FormatCompatibility({ format }: { format: ComparisonFormat }) {
   )
 }
 
-export function TaxonomyDiagram() {
+export type TaxonomyDiagramView = 'overview' | 'composable'
+
+interface OverviewMetricFamily {
+  id: string
+  label: string
+  examples: string
+  href: string
+}
+
+const overviewMetricFamilies: OverviewMetricFamily[] = [
+  {
+    id: 'centroid',
+    label: 'Centroid metrics',
+    examples: 'L1 / L2 · Pearson / Spearman · Cosine',
+    href: '#/framework/centroid-metrics',
+  },
+  {
+    id: 'marginal',
+    label: 'Marginal distribution',
+    examples: "Welch's t · KS · Poisson / NB NLL",
+    href: '#/framework/marginal-distribution-metrics',
+  },
+  {
+    id: 'joint',
+    label: 'Joint distribution',
+    examples: 'Wasserstein · MMD · Energy',
+    href: '#/framework/joint-distribution-metrics',
+  },
+  {
+    id: 'composition',
+    label: 'Composition metrics',
+    examples: 'JSD · Aitchison · Total variation',
+    href: '#/framework/composition-metrics',
+  },
+  {
+    id: 'de',
+    label: 'Differential expression',
+    examples: 'F1 · AUROC / AUPRC · Top-K',
+    href: '#/framework/differential-expression-metrics',
+  },
+]
+
+const overviewPreprocessingSteps: Array<{ id: string; label: string; href: string }> = [
+  { id: 'normalize', label: 'Normalization', href: '#/framework/normalization' },
+  { id: 'select-weight', label: 'Feature selection & weighting', href: '#/framework/feature-selection' },
+  { id: 'embed-enrich', label: 'Embedding & enrichment', href: '#/framework/embedding' },
+]
+
+function elbowPath(xStart: number, yStart: number, xEnd: number, yEnd: number): string {
+  const dy = yEnd - yStart
+  if (Math.abs(dy) < 1) {
+    return `M${xStart} ${yEnd} L${xEnd} ${yEnd}`
+  }
+  const xMid = xStart + (xEnd - xStart) * 0.5
+  const r = Math.min(5, Math.abs(dy) / 2, Math.max(0, (xMid - xStart) - 1), Math.max(0, (xEnd - xMid) - 1))
+  const sign = dy > 0 ? 1 : -1
+  return [
+    `M${xStart} ${yStart}`,
+    `H${xMid - r}`,
+    `Q${xMid} ${yStart} ${xMid} ${yStart + sign * r}`,
+    `V${yEnd - sign * r}`,
+    `Q${xMid} ${yEnd} ${xMid + r} ${yEnd}`,
+    `H${xEnd}`,
+  ].join(' ')
+}
+
+function RefEdgeConnectors({
+  fromRefs,
+  toRefs,
+  edges,
+  markerId,
+  className = '',
+  stemTargetIndex,
+  skipHeadTargets,
+}: {
+  fromRefs: ReadonlyArray<RefObject<HTMLElement | null>>
+  toRefs: ReadonlyArray<RefObject<HTMLElement | null>>
+  edges: ReadonlyArray<[number, number]>
+  markerId: string
+  className?: string
+  stemTargetIndex?: number
+  skipHeadTargets?: ReadonlyArray<number>
+}) {
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const fallbackHeight = 360
+
+  const [geom, setGeom] = useState(() => ({
+    width: 26,
+    height: fallbackHeight,
+    fromCenters: Array.from({ length: fromRefs.length }, (_, i) => ((i + 0.5) / Math.max(1, fromRefs.length)) * fallbackHeight),
+    toCenters: Array.from({ length: toRefs.length }, (_, i) => ((i + 0.5) / Math.max(1, toRefs.length)) * fallbackHeight),
+  }))
+
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current
+    if (!wrap) return
+    let active = true
+
+    const measure = () => {
+      if (!active || !wrapRef.current) return
+      const rect = wrapRef.current.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) return
+
+      const measureList = (refs: ReadonlyArray<RefObject<HTMLElement | null>>) =>
+        refs.map((ref, idx) => {
+          const el = ref.current
+          if (!el) return ((idx + 0.5) / Math.max(1, refs.length)) * rect.height
+          const r = el.getBoundingClientRect()
+          return r.height > 0 ? r.top + r.height / 2 - rect.top : ((idx + 0.5) / Math.max(1, refs.length)) * rect.height
+        })
+
+      const fromCenters = measureList(fromRefs)
+      const toCenters = measureList(toRefs)
+      if (stemTargetIndex !== undefined && fromRefs.length === 1 && toCenters[stemTargetIndex] !== undefined) {
+        const sourceEl = fromRefs[0].current
+        const targetY = toCenters[stemTargetIndex]
+        if (sourceEl) {
+          const sr = sourceEl.getBoundingClientRect()
+          const minY = sr.top - rect.top + 14
+          const maxY = sr.bottom - rect.top - 14
+          fromCenters[0] = Math.min(maxY, Math.max(minY, targetY))
+        } else {
+          fromCenters[0] = targetY
+        }
+      }
+      const width = rect.width
+      const height = rect.height
+
+      setGeom((current) => {
+        const sameDims = Math.abs(current.width - width) < 0.5 && Math.abs(current.height - height) < 0.5
+        const sameFrom = current.fromCenters.length === fromCenters.length && current.fromCenters.every((v, i) => Math.abs(v - fromCenters[i]) < 0.5)
+        const sameTo = current.toCenters.length === toCenters.length && current.toCenters.every((v, i) => Math.abs(v - toCenters[i]) < 0.5)
+        return sameDims && sameFrom && sameTo ? current : { width, height, fromCenters, toCenters }
+      })
+    }
+
+    measure()
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    if (observer) {
+      observer.observe(wrap)
+      if (wrap.parentElement) observer.observe(wrap.parentElement)
+      for (const ref of fromRefs) if (ref.current) observer.observe(ref.current)
+      for (const ref of toRefs) if (ref.current) observer.observe(ref.current)
+    }
+    window.addEventListener('resize', measure)
+    document.fonts?.ready.then(measure)
+
+    return () => {
+      active = false
+      observer?.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [fromRefs, toRefs, stemTargetIndex])
+
+  const xStart = 0
+  const xEnd = Math.max(xStart + 10, geom.width - 2)
+
+  return (
+    <div className={`trp-ov-connectors-wrap${className ? ` ${className}` : ''}`} ref={wrapRef} aria-hidden="true">
+      <svg className="trp-ov-connectors" viewBox={`0 0 ${geom.width} ${geom.height}`}>
+        {edges.map(([fromIndex, toIndex]) => {
+          const yStart = geom.fromCenters[fromIndex] ?? geom.height / 2
+          const yEnd = geom.toCenters[toIndex] ?? geom.height / 2
+          const skipHead = skipHeadTargets?.includes(toIndex) ?? false
+          return <path d={elbowPath(xStart, yStart, skipHead ? geom.width : xEnd, yEnd)} key={`${markerId}-${fromIndex}-${toIndex}`} />
+        })}
+        {edges.map(([, toIndex], edgeIndex) =>
+          !(skipHeadTargets?.includes(toIndex)) &&
+          edges.findLastIndex(([, target]) => target === toIndex) === edgeIndex ? (
+            <path
+              className="trp-relationship-arrowhead"
+              d={chevronPath(xEnd, geom.toCenters[toIndex] ?? geom.height / 2, 'right')}
+              key={`${markerId}-head-${toIndex}`}
+            />
+          ) : null,
+        )}
+      </svg>
+      <RouteArrow className="trp-ov-mobile-arrow" />
+    </div>
+  )
+}
+
+function OverviewTaxonomyDiagram() {
+  const prepRef = useRef<HTMLDivElement>(null)
+  const summarizeRef = useRef<HTMLAnchorElement>(null)
+  const singleCellRef = useRef<HTMLDivElement>(null)
+  const proportionsRef = useRef<HTMLAnchorElement>(null)
+  const deTestRef = useRef<HTMLAnchorElement>(null)
+
+  const pseudobulkRef = useRef<HTMLDivElement>(null)
+  const deltaRef = useRef<HTMLDivElement>(null)
+  const compositionRef = useRef<HTMLDivElement>(null)
+  const deStatsRef = useRef<HTMLDivElement>(null)
+
+  const centroidMetricRef = useRef<HTMLAnchorElement>(null)
+  const marginalMetricRef = useRef<HTMLAnchorElement>(null)
+  const jointMetricRef = useRef<HTMLAnchorElement>(null)
+  const compositionMetricRef = useRef<HTMLAnchorElement>(null)
+  const deMetricRef = useRef<HTMLAnchorElement>(null)
+
+  const metricsPanelRef = useRef<HTMLElement>(null)
+  const crossCardRef = useRef<HTMLElement>(null)
+  const reportingCardRef = useRef<HTMLElement>(null)
+
+  const inputToRepRefs = useMemo(() => [singleCellRef], [])
+  const inputToRepEdges = useMemo<ReadonlyArray<[number, number]>>(() => [[0, 0]], [])
+
+  const prepFromRefs = useMemo(() => [prepRef], [])
+  const prepToRefs = useMemo(() => [summarizeRef, singleCellRef, proportionsRef, deTestRef], [])
+  const prepEdges = useMemo<ReadonlyArray<[number, number]>>(() => [[0, 0], [0, 1], [0, 2], [0, 3]], [])
+  const prepSkipHeadTargets = useMemo<ReadonlyArray<number>>(() => [1], [])
+
+  const repToMetricFromRefs = useMemo(
+    () => [pseudobulkRef, deltaRef, singleCellRef, compositionRef, deStatsRef],
+    [],
+  )
+  const repToMetricToRefs = useMemo(
+    () => [centroidMetricRef, marginalMetricRef, jointMetricRef, compositionMetricRef, deMetricRef],
+    [],
+  )
+  const repToMetricEdges = useMemo<ReadonlyArray<[number, number]>>(
+    () => [[0, 0], [1, 0], [2, 1], [2, 2], [3, 3], [4, 4]],
+    [],
+  )
+
+  const metricToDownstreamFromRefs = useMemo(() => [metricsPanelRef], [])
+  const metricToDownstreamToRefs = useMemo(() => [crossCardRef, reportingCardRef], [])
+  const metricToDownstreamEdges = useMemo<ReadonlyArray<[number, number]>>(() => [[0, 0], [0, 1]], [])
+
+  const metricRefs = [centroidMetricRef, marginalMetricRef, jointMetricRef, compositionMetricRef, deMetricRef]
+
+  return (
+    <section className="trp-variant trp-ov-frame" aria-labelledby="trp-overview-title">
+      <h2 className="sr-only" id="trp-overview-title">Evaluation protocol overview pipeline</h2>
+
+      <div className="trp-ov-board">
+        <section className="trp-ov-stage trp-ov-input" aria-label="Input data">
+          <span className="trp-ov-stage-pill trp-ov-stage-pill-neutral">Input</span>
+          <div className="trp-ov-input-cards">
+            <div className="trp-ov-input-card">
+              <strong>Observed</strong>
+              <div className="trp-ov-input-pills">
+                <span className="is-muted">Control</span>
+                <span>Perturbed</span>
+              </div>
+            </div>
+            <div className="trp-ov-input-card">
+              <strong>Predicted</strong>
+              <div className="trp-ov-input-pills">
+                <span className="is-predicted">Perturbed</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <RefEdgeConnectors
+          className="trp-ov-inline-connectors"
+          edges={inputToRepEdges}
+          fromRefs={inputToRepRefs}
+          markerId="trp-ov-input-rep"
+          toRefs={inputToRepRefs}
+        />
+
+        <section className="trp-ov-stage trp-ov-representation" aria-label="Representation stage">
+          <a className="trp-ov-stage-pill trp-ov-stage-pill-rep" href="#/framework/representation">
+            Representation
+          </a>
+          <div className="trp-ov-rep-body">
+            <div className="trp-ov-prep-box" ref={prepRef}>
+              <span className="trp-ov-prep-label">Preprocessing</span>
+              <div className="trp-ov-prep-steps">
+                {overviewPreprocessingSteps.map((step, index) => (
+                  <div className="trp-ov-prep-step-item" key={step.id}>
+                    {index > 0 ? <span className="trp-ov-step-down" aria-hidden="true">↓</span> : null}
+                    <a className="trp-ov-op-pill" href={step.href}>
+                      {step.label}
+                    </a>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <RefEdgeConnectors
+              className="trp-ov-prep-connectors"
+              edges={prepEdges}
+              fromRefs={prepFromRefs}
+              markerId="trp-ov-prep"
+              skipHeadTargets={prepSkipHeadTargets}
+              stemTargetIndex={1}
+              toRefs={prepToRefs}
+            />
+
+            <div className="trp-ov-rep-tracks">
+              <div className="trp-ov-track trp-ov-track-centroid">
+                <div className="trp-ov-track-subrow">
+                  <a className="trp-ov-op-pill" href="#/framework/population-summarization" ref={summarizeRef}>
+                    Summarize
+                  </a>
+                  <RouteArrow className="trp-ov-mini-arrow" />
+                  <div className="trp-ov-data-box" ref={pseudobulkRef}>
+                    <strong>Pseudobulk</strong>
+                  </div>
+                </div>
+                <div className="trp-ov-track-subrow trp-ov-track-subrow-bridge" aria-hidden="true">
+                  <span className="trp-ov-step-down">↓</span>
+                </div>
+                <div className="trp-ov-track-subrow">
+                  <a className="trp-ov-op-pill" href="#/framework/effect-isolation">
+                    Centering
+                  </a>
+                  <RouteArrow className="trp-ov-mini-arrow" />
+                  <div className="trp-ov-data-box" ref={deltaRef}>
+                    <strong>Delta vector</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div className="trp-ov-track trp-ov-track-sc">
+                <RouteArrow className="trp-ov-mini-arrow trp-ov-sc-pass-arrow" />
+                <div className="trp-ov-data-box" ref={singleCellRef}>
+                  <strong>Single-cell matrix</strong>
+                </div>
+              </div>
+
+              <div className="trp-ov-track trp-ov-track-comp">
+                <a className="trp-ov-op-pill" href="#/framework/population-summarization" ref={proportionsRef}>
+                  Group proportions
+                </a>
+                <RouteArrow className="trp-ov-mini-arrow" />
+                <div className="trp-ov-data-box" ref={compositionRef}>
+                  <strong>Composition</strong>
+                </div>
+              </div>
+
+              <div className="trp-ov-track trp-ov-track-de">
+                <a className="trp-ov-op-pill" href="#/framework/effect-isolation" ref={deTestRef}>
+                  DE test
+                </a>
+                <RouteArrow className="trp-ov-mini-arrow" />
+                <div className="trp-ov-data-box" ref={deStatsRef}>
+                  <strong>DE statistics</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <RefEdgeConnectors
+          className="trp-ov-rep-metric-connectors"
+          edges={repToMetricEdges}
+          fromRefs={repToMetricFromRefs}
+          markerId="trp-ov-rep-metric"
+          toRefs={repToMetricToRefs}
+        />
+
+        <section className="trp-ov-stage trp-ov-metrics" ref={metricsPanelRef} aria-label="Metrics stage">
+          <a className="trp-ov-stage-pill trp-ov-stage-pill-metric" href="#/framework/metrics">
+            Metrics
+          </a>
+          <div className="trp-ov-metric-list">
+            {overviewMetricFamilies.map((family, index) => (
+              <a className="trp-ov-metric-card" href={family.href} key={family.id} ref={metricRefs[index]}>
+                <strong>{family.label}</strong>
+                <span>{family.examples}</span>
+              </a>
+            ))}
+          </div>
+        </section>
+
+        <RefEdgeConnectors
+          className="trp-ov-downstream-connectors"
+          edges={metricToDownstreamEdges}
+          fromRefs={metricToDownstreamFromRefs}
+          markerId="trp-ov-downstream"
+          toRefs={metricToDownstreamToRefs}
+        />
+
+        <div className="trp-ov-downstream">
+          <section
+            className="trp-ov-stage trp-ov-cross"
+            ref={crossCardRef}
+            style={{ '--trp-color': TAXONOMY_COLORS.crossPerturbation } as CSSProperties}
+            aria-label="Cross-perturbation evaluation"
+          >
+            <a className="trp-ov-stage-pill trp-ov-stage-pill-cross" href="#/framework/cross-perturbation">
+              Cross-perturbation evaluation
+            </a>
+            <div className="trp-ov-downstream-cards">
+              <a className="trp-ov-downstream-item" href="#/framework/retrieval-based-evaluation">
+                <strong>Retrieval-based evaluation</strong>
+              </a>
+              <a className="trp-ov-downstream-item" href="#/framework/effect-size-evaluation">
+                <strong>Effect-size evaluation</strong>
+              </a>
+            </div>
+          </section>
+
+          <div className="trp-ov-downstream-between" aria-hidden="true">
+            <RouteArrow />
+          </div>
+
+          <section
+            className="trp-ov-stage trp-ov-reporting"
+            ref={reportingCardRef}
+            style={{ '--trp-color': TAXONOMY_COLORS.reporting } as CSSProperties}
+            aria-label="Score transformation and reporting"
+          >
+            <a className="trp-ov-stage-pill trp-ov-stage-pill-reporting" href="#/framework/reporting">
+              Score transformation &amp; reporting
+            </a>
+            <div className="trp-ov-downstream-cards">
+              <a className="trp-ov-downstream-item" href="#/framework/baseline-normalization">
+                <strong>Baseline normalization</strong>
+              </a>
+              <a className="trp-ov-downstream-item" href="#/framework/aggregation-reporting">
+                <strong>Aggregation &amp; stratification</strong>
+              </a>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <footer className="trp-ov-legend">
+        <div className="trp-ov-legend-items">
+          <span><i className="trp-ov-swatch trp-ov-swatch-op" aria-hidden="true" /> Operation / design choice</span>
+          <span><i className="trp-ov-swatch trp-ov-swatch-data" aria-hidden="true" /> Data representation</span>
+          <span><i className="trp-ov-swatch trp-ov-swatch-opt" aria-hidden="true" /> Optional step</span>
+        </div>
+      </footer>
+    </section>
+  )
+}
+
+function ComposableTaxonomyDiagram() {
   const inputRef = useRef<HTMLDivElement>(null)
   const outputRef = useRef<HTMLDivElement>(null)
+
+  return (
+    <section className="trp-variant trp-stacked trp-group-box" aria-labelledby="trp-stacked-title">
+      <h2 className="sr-only" id="trp-stacked-title">Composable protocol grammar</h2>
+      <div className="trp-stacked-column trp-stacked-operations-column">
+        <a className="trp-stacked-domain-label" href="#/framework/representation">Representation</a>
+        <section className="trp-grammar-rule trp-stacked-rule" aria-label="Input representation transformed by a sequence of atomic operations into an output representation">
+          <div ref={inputRef}><strong>Input representation</strong><span>Observed or predicted form</span></div>
+          <RouteArrow />
+          <div className="trp-grammar-operations">
+            <div className="trp-grammar-operation-title"><strong>Atomic operations</strong><span>× N</span></div>
+            <span>Composed sequentially</span>
+          </div>
+          <RouteArrow />
+          <div ref={outputRef}><strong>Output representation</strong><span>Can feed the next operation</span></div>
+          <CompositionLoop inputRef={inputRef} outputRef={outputRef} />
+        </section>
+
+        <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
+          <h3 className="sr-only" id="trp-stacked-transformations-title">How operations transform representations</h3>
+          <div className="trp-transformation-rows">
+            <NormalizationNetwork />
+            <FeatureSelectionGroup />
+            <FeatureSpaceNetwork />
+            <AggregationNetwork />
+            <ContrastingNetwork />
+          </div>
+        </section>
+      </div>
+
+      <div className="trp-stacked-continuation" aria-hidden="true"><RouteArrow /></div>
+
+      <div className="trp-stacked-metric-column">
+        <div className="trp-stacked-column trp-stacked-comparison-column">
+          <a className="trp-stacked-domain-label" href="#/framework/metrics">Metrics</a>
+          <section className="trp-stacked-comparison" aria-labelledby="trp-stacked-comparison-title">
+            <h3 className="sr-only" id="trp-stacked-comparison-title">Comparison formats and atomic metrics</h3>
+            <div className="trp-stacked-stage-header" aria-hidden="true">
+              <div><strong>Comparison format</strong><span>Matched observed and predicted forms</span></div>
+              <RouteArrow />
+              <div className="trp-stacked-metric-stage"><strong>Atomic metrics</strong><span>Produce scores</span></div>
+            </div>
+            <div className="trp-stacked-format-grid">
+              {fundamentalComparisonFormats.map((format) => <FormatCompatibility format={format} key={format.id} />)}
+            </div>
+          </section>
+        </div>
+        <StackedDownstreamStages />
+      </div>
+    </section>
+  )
+}
+
+export function TaxonomyDiagram({
+  view = 'overview',
+}: {
+  view?: TaxonomyDiagramView
+}) {
   const style = useMemo(() => ({
     '--trp-representation': TAXONOMY_COLORS.representation,
     '--trp-metric': TAXONOMY_COLORS.metric,
   }) as CSSProperties, [])
 
   return (
-    <section className="trp-shell trp-shell-stacked" style={style} aria-label="Evaluation protocol taxonomy">
-      <section className="trp-variant trp-stacked trp-group-box" aria-labelledby="trp-stacked-title">
-        <h2 className="sr-only" id="trp-stacked-title">Stacked protocol grammar</h2>
-        <div className="trp-stacked-column trp-stacked-operations-column">
-          <a className="trp-stacked-domain-label" href="#/framework/representation">Representation</a>
-          <section className="trp-grammar-rule trp-stacked-rule" aria-label="Input representation transformed by a sequence of atomic operations into an output representation">
-            <div ref={inputRef}><strong>Input representation</strong><span>Observed or predicted form</span></div>
-            <RouteArrow />
-            <div className="trp-grammar-operations">
-              <div className="trp-grammar-operation-title"><strong>Atomic operations</strong><span>× N</span></div>
-              <span>Composed sequentially</span>
-            </div>
-            <RouteArrow />
-            <div ref={outputRef}><strong>Output representation</strong><span>Can feed the next operation</span></div>
-            <CompositionLoop inputRef={inputRef} outputRef={outputRef} />
-          </section>
-
-          <section className="trp-stacked-transformations" aria-labelledby="trp-stacked-transformations-title">
-            <h3 className="sr-only" id="trp-stacked-transformations-title">How operations transform representations</h3>
-            <div className="trp-transformation-rows">
-              <NormalizationNetwork />
-              <FeatureSelectionGroup />
-              <AggregationNetwork />
-              <ContrastingNetwork />
-              <FeatureSpaceNetwork />
-            </div>
-          </section>
-        </div>
-
-        <div className="trp-stacked-continuation" aria-hidden="true"><RouteArrow /></div>
-
-        <div className="trp-stacked-metric-column">
-          <div className="trp-stacked-column trp-stacked-comparison-column">
-            <a className="trp-stacked-domain-label" href="#/framework/metrics">Metric</a>
-            <section className="trp-stacked-comparison" aria-labelledby="trp-stacked-comparison-title">
-              <h3 className="sr-only" id="trp-stacked-comparison-title">Comparison formats and atomic metrics</h3>
-              <div className="trp-stacked-stage-header" aria-hidden="true">
-                <div><strong>Comparison format</strong><span>Matched observed and predicted forms</span></div>
-                <RouteArrow />
-                <div className="trp-stacked-metric-stage"><strong>Atomic metrics</strong><span>Produce scores</span></div>
-              </div>
-              <div className="trp-stacked-format-grid">
-                {fundamentalComparisonFormats.map((format) => <FormatCompatibility format={format} key={format.id} />)}
-              </div>
-            </section>
-          </div>
-          <StackedDownstreamStages />
-        </div>
-      </section>
+    <section
+      className={`trp-shell trp-shell-stacked${view === 'overview' ? ' trp-shell-overview' : ''}`}
+      style={style}
+      aria-label="Evaluation protocol taxonomy"
+    >
+      {view === 'overview' ? <OverviewTaxonomyDiagram /> : <ComposableTaxonomyDiagram />}
     </section>
   )
 }

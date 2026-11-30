@@ -1,6 +1,12 @@
 import ontologySource from '../content/ontology.json'
 import referenceSource from '../content/references.json'
 
+export interface OntologyNodeSection {
+  label: string
+  anchor: string
+  summary: string
+}
+
 export interface OntologyNode {
   id: string
   title: string
@@ -9,6 +15,7 @@ export interface OntologyNode {
   summary: string
   page: string
   draft?: boolean
+  sections?: OntologyNodeSection[]
 }
 
 export interface Reference {

@@ -10,6 +10,7 @@ import { FrameworkPage } from './FrameworkPage'
 import { GuidingCriteriaPage } from './GuidingCriteriaPage'
 import { HomePage } from './HomePage'
 import { NotFoundPage } from './NotFoundPage'
+import { OntologyExplorerPage } from './OntologyExplorerPage'
 import { PaperDetailPage } from './PaperDetailPage'
 import { PapersPage } from './PapersPage'
 import { SiteShell } from './SiteShell'
@@ -27,15 +28,18 @@ function safeDecode(value: string): string {
   }
 }
 
-function parseHash(): { route: string; section: string } {
+function parseHash(): { route: string; query: string; section: string } {
   const raw = window.location.hash.replace(/^#/, '')
-  if (!raw || raw === 'main-content') return { route: '/', section: '' }
+  if (!raw || raw === 'main-content') return { route: '/', query: '', section: '' }
   const hashIndex = raw.indexOf('#')
-  const pathPart = (hashIndex === -1 ? raw : raw.slice(0, hashIndex)).split('?')[0]
+  const beforeSection = hashIndex === -1 ? raw : raw.slice(0, hashIndex)
+  const queryIndex = beforeSection.indexOf('?')
+  const pathPart = queryIndex === -1 ? beforeSection : beforeSection.slice(0, queryIndex)
+  const query = queryIndex === -1 ? '' : beforeSection.slice(queryIndex + 1)
   const section = hashIndex === -1 ? '' : safeDecode(raw.slice(hashIndex + 1))
   const withSlash = pathPart.startsWith('/') ? pathPart : `/${pathPart}`
   const route = withSlash.length > 1 ? withSlash.replace(/\/+$/, '') : '/'
-  return { route, section }
+  return { route, query, section }
 }
 
 function useHashRoute() {
@@ -62,13 +66,14 @@ function useHashRoute() {
       window.scrollTo({ top: 0, behavior: 'auto' })
     }
   }, [location])
-  return location.route
+  return location
 }
 
 function routeTitle(route: string): string {
   if (route === '/') return SITE_TITLE
   if (route === '/atlas') return `Evaluation Atlas · ${SITE_TITLE}`
   if (route === '/framework') return `Evaluation Framework · ${SITE_TITLE}`
+  if (route === '/framework/ontology') return `Technical Ontology · Evaluation Framework · ${SITE_TITLE}`
   if (route === '/criteria' || route === '/framework/protocol-assessment') {
     return `Guiding Criteria · ${SITE_TITLE}`
   }
@@ -89,12 +94,14 @@ function routeTitle(route: string): string {
   return `Page not found · ${SITE_TITLE}`
 }
 
-function routePage(route: string) {
+function routePage(location: { route: string; query: string; section: string }) {
+  const { route, query, section } = location
   if (route === '/') return <HomePage />
   if (route === '/framework') return <FrameworkPage />
+  if (route === '/framework/ontology') return <OntologyExplorerPage initialSection={section} />
   if (route === '/criteria' || route === '/framework/protocol-assessment') return <GuidingCriteriaPage />
   if (route.startsWith('/framework/')) return <FrameworkPage slug={safeDecode(route.slice('/framework/'.length))} />
-  if (route === '/atlas') return <AtlasPage />
+  if (route === '/atlas') return <AtlasPage query={query} />
   if (route === EVALUATION_DIVERSITY_ROUTE) return <EvaluationDiversityPage />
   if (route === '/papers') return <PapersPage />
   if (route.startsWith('/papers/')) return <PaperDetailPage paperId={safeDecode(route.slice('/papers/'.length))} />
@@ -140,14 +147,14 @@ class RouteErrorBoundary extends Component<
 }
 
 export default function App() {
-  const route = useHashRoute()
+  const location = useHashRoute()
   useEffect(() => {
-    document.title = routeTitle(route)
-  }, [route])
+    document.title = routeTitle(location.route)
+  }, [location.route])
   return (
-    <SiteShell route={route}>
-      <RouteErrorBoundary key={route}>
-        {routePage(route)}
+    <SiteShell route={location.route}>
+      <RouteErrorBoundary key={`${location.route}?${location.query}`}>
+        {routePage(location)}
       </RouteErrorBoundary>
     </SiteShell>
   )

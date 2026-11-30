@@ -1,0 +1,843 @@
+{
+  "schema_version": 4,
+  "entities": [
+    {
+      "id": "scholarly_record",
+      "name": "ScholarlyRecord",
+      "layer": "Source & Provenance",
+      "parent": null,
+      "cardinality": "One per paper, benchmark, challenge, or model release",
+      "summary": "Top-level container for one scholarly source. Holds bibliographic metadata, publication role, curation coverage, and all contexts, protocols, reporting pipelines, and evidence extracted from that source.",
+      "rationale": [
+        "Separates artifact type (record_type: paper, challenge, or model_release) from scientific contribution (role: model_paper, independent_benchmark, or model_release). ML competitions and challenges are encoded as record_type: challenge with role: independent_benchmark, and surface as Competitions in the Evaluation Atlas.",
+        "Figure, table, and leaderboard occurrences attach directly as Evidence on the AtomicProtocol or ReportingPipeline they support.",
+        "Model releases are searchable in the source catalog with versioned software metadata and enter the Evaluation Atlas matrix once evaluation evidence is available."
+      ],
+      "relationships": [
+        { "target": "evaluation_context", "label": "declares" },
+        { "target": "atomic_protocol", "label": "defines" },
+        { "target": "reporting_pipeline", "label": "defines" },
+        { "target": "evidence", "label": "owns" }
+      ],
+      "fields": [
+        { "name": "paper.work_id", "type": "string (required)", "vocabulary_id": null, "description": "Stable scholarly-work identifier synced from the public work registry." },
+        { "name": "paper.citekey", "type": "string (required)", "vocabulary_id": null, "description": "Human-readable citation key used across records and URLs." },
+        { "name": "paper.record_type", "type": "enum (required)", "vocabulary_id": "record_type", "description": "Kind of scholarly source represented by the record." },
+        { "name": "paper.role", "type": "enum (required)", "vocabulary_id": "role", "description": "Scientific contribution role (model paper, independent benchmark—including ML challenges/competitions—or model release)." },
+        { "name": "coverage", "type": "string (required)", "vocabulary_id": null, "description": "Notes whether all in-scope evaluation protocols were curated or which panels were excluded." }
+      ]
+    },
+    {
+      "id": "evaluation_context",
+      "name": "EvaluationContext",
+      "layer": "Task & Dataset Scope",
+      "parent": "scholarly_record",
+      "cardinality": "Multiple per scholarly source",
+      "summary": "Pairs one or more Canonical Datasets with a structured prediction-task definition: what intervention is predicted and what task-specific data from the target biological context are available.",
+      "rationale": [
+        "Describes prediction tasks along two orthogonal axes: intervention_compositions (what perturbation is predicted) and target_context_data (what observations from the target context are available during training or adaptation).",
+        "Admission rule: an evaluation enters the Atlas only when the exact evaluated condition (intervention, biological context, dose, and time) is withheld from training and adaptation data. Holding out random cells or replicates from an observed condition is reconstruction, not prediction.",
+        "Dose generalization, time generalization, combination component support, split provenance, and external training provenance stay as optional fields so they capture experimental nuance without multiplying top-level task categories."
+      ],
+      "relationships": [
+        { "target": "canonical_dataset", "label": "evaluates on" },
+        { "target": "atomic_protocol", "label": "scopes" },
+        { "target": "evidence", "label": "supported by" }
+      ],
+      "fields": [
+        { "name": "datasets", "type": "list[slug] (required)", "vocabulary_id": null, "description": "Canonical dataset or collection slugs evaluated in this context (source aliases resolve through the dataset catalog)." },
+        { "name": "dataset_selections", "type": "map (optional)", "vocabulary_id": "subset_scope", "description": "Records whether the complete screen or a selected subset (named subsets and/or paper-specific details) was evaluated." },
+        { "name": "intervention_compositions", "type": "list[map] (required)", "vocabulary_id": "intervention_component_kind", "description": "Typed component counts (genetic, chemical, biological). Multiple entries appear only when a source irreducibly pools them." },
+        { "name": "target_context_data", "type": "enum (required)", "vocabulary_id": "target_context_data", "description": "Task-specific observations from the target biological context available to the model." },
+        { "name": "target_context_combination_component_support", "type": "object (optional)", "vocabulary_id": null, "description": "For combinatorial targets, counts how many constituent single-perturbation responses are available in the target context." },
+        { "name": "dose_generalization", "type": "enum (optional)", "vocabulary_id": "ordered_axis_generalization", "description": "Interpolation, extrapolation, or unspecified position when another experimental dose of the same intervention and context is available." },
+        { "name": "time_generalization", "type": "enum (optional)", "vocabulary_id": "ordered_axis_generalization", "description": "Interpolation, extrapolation, or unspecified position when another experimental time point of the same intervention and context is available." },
+        { "name": "evaluation_sampling", "type": "enum (optional)", "vocabulary_id": "evaluation_sampling", "description": "Whether all perturbation–context cases or a downsampled subset were scored." },
+        { "name": "split_provenance", "type": "string (optional)", "vocabulary_id": null, "description": "Evidence-backed free text describing how held-out conditions were split (for example, scaffold-disjoint compound splits)." },
+        { "name": "external_training_provenance", "type": "string (optional)", "vocabulary_id": null, "description": "Evidence-backed note on whether evaluated interventions appeared in or were excluded from external pretraining data." }
+      ]
+    },
+    {
+      "id": "canonical_dataset",
+      "name": "CanonicalDataset & NamedSubset",
+      "layer": "Task & Dataset Scope",
+      "parent": "evaluation_context",
+      "cardinality": "Global registry of screens and collections",
+      "summary": "Assigns one stable identifier to each experimentally distinct perturbation screen regardless of downstream preprocessing, alongside reusable biological Named Subsets and multi-screen Dataset Collections.",
+      "rationale": [
+        "Separates experimental screen identity (CanonicalDataset) from paper-specific splits, top-K gene panels, or preprocessing choices, which live on the EvaluationContext.",
+        "Named Subsets record reusable biological groupings inside a screen (such as cell lines, cell types, tissues, or time points) that multiple papers evaluate; paper-specific splits stay in additional_subset_details.",
+        "Dataset Collections group several screens while keeping each constituent screen's identity intact."
+      ],
+      "relationships": [
+        { "target": "evaluation_context", "label": "referenced by" }
+      ],
+      "fields": [
+        { "name": "slug", "type": "string (required)", "vocabulary_id": null, "description": "Stable canonical identifier for the dataset or collection." },
+        { "name": "short_name", "type": "string (required)", "vocabulary_id": null, "description": "Concise display name used in compact filters and tables." },
+        { "name": "name", "type": "string (required)", "vocabulary_id": null, "description": "Full descriptive name of the experimental screen or collection." },
+        { "name": "record_kind", "type": "enum (required)", "vocabulary_id": null, "description": "Either dataset (one experimental screen) or collection (named group of multiple screens)." },
+        { "name": "status", "type": "enum (required)", "vocabulary_id": null, "description": "Either canonical (evidence-backed registry entry) or provisional (pending adjudication)." },
+        { "name": "named_subsets", "type": "list[NamedSubset] (optional)", "vocabulary_id": null, "description": "Reusable biological groupings inside one screen, backed by public source URLs." },
+        { "name": "identifiers", "type": "list[alias] (optional)", "vocabulary_id": null, "description": "Source-reported shorthand names that refer to the same underlying experimental screen." }
+      ]
+    },
+    {
+      "id": "atomic_protocol",
+      "name": "AtomicProtocol",
+      "layer": "Protocol Construction",
+      "parent": "scholarly_record",
+      "cardinality": "One per representation × metric construction",
+      "summary": "The finest curated representation–metric construction reported by a source. Produces either one scalar per evaluated perturbation–context case or a joint cross-perturbation score.",
+      "rationale": [
+        "Tracks observed_representation and predicted_representation separately because models often output pseudobulks, log-expression, or embeddings that undergo different preprocessing steps than observed counts.",
+        "Preserves the ordered sequence of representation steps because operations do not commute (for example, summing raw counts then normalizing differs from normalizing each cell then averaging).",
+        "Separates three metric layers: author wording (metric_reported), standardized mathematical formula (metric_canonical), and order-preserving family (ranking_equivalence_family), which groups equivalent metrics into one column of the Evaluation Atlas matrix."
+      ],
+      "relationships": [
+        { "target": "evaluation_context", "label": "evaluated in" },
+        { "target": "de_construction", "label": "optionally defines" },
+        { "target": "reporting_pipeline", "label": "consumed by" },
+        { "target": "evidence", "label": "supported by" }
+      ],
+      "fields": [
+        { "name": "observed_representation", "type": "pipeline (required)", "vocabulary_id": "representation_operation", "description": "Starting state (population, space, expression scale) and ordered transformation steps applied to observed data." },
+        { "name": "predicted_representation", "type": "pipeline (required)", "vocabulary_id": "representation_operation", "description": "Starting state and ordered transformation steps applied to model predictions." },
+        { "name": "comparison_features", "type": "object (required)", "vocabulary_id": "feature_set", "description": "Feature set, ranking basis, count k, optional outer feature universe, and mandatory target-gene policy." },
+        { "name": "target_gene_policy", "type": "object (required)", "vocabulary_id": "target_gene_policy", "description": "Nested sub-object under comparison_features ({policy, confidence, evidence, details, unresolved_reason?}) recording how perturbed target genes are handled in the final scored feature panel." },
+        { "name": "feature_weighting", "type": "object (required)", "vocabulary_id": "weighting", "description": "Uniform versus continuous feature weighting; weighted metrics retain their base canonical metric." },
+        { "name": "reference_population", "type": "enum (required)", "vocabulary_id": "reference_population", "description": "Reference population used for centering, delta computation, or differential expression." },
+        { "name": "metric_family", "type": "enum (required)", "vocabulary_id": "metric_family", "description": "High-level scientific object compared (centroid, marginal/joint distribution, differential expression, or composition)." },
+        { "name": "metric_reported", "type": "string (required)", "vocabulary_id": null, "description": "The source's own wording for the metric, preserved for provenance." },
+        { "name": "metric_canonical", "type": "registry key (required)", "vocabulary_id": null, "description": "Standardized mathematical metric key defined in the metric registry." },
+        { "name": "ranking_equivalence_family", "type": "registry key (required)", "vocabulary_id": null, "description": "Family grouping metrics that produce identical model rankings when all other protocol choices are fixed." },
+        { "name": "cross_perturbation_group", "type": "enum (optional)", "vocabulary_id": "cross_perturbation_group", "description": "Set when a metric jointly relates multiple perturbations (identity matching, relational structure, effect size, hit retrieval, or pooled response)." },
+        { "name": "code_review", "type": "object (required)", "vocabulary_id": "code_review_outcome", "description": "Records whether evaluation code was inspected and linked via a code permalink, and documents any paper–code discrepancy." },
+        { "name": "confidence", "type": "enum (required)", "vocabulary_id": "confidence", "description": "How directly the curated protocol construction is established by primary paper text or code." }
+      ]
+    },
+    {
+      "id": "de_construction",
+      "name": "DEConstruction",
+      "layer": "Protocol Construction",
+      "parent": "atomic_protocol",
+      "cardinality": "Optional block on an AtomicProtocol",
+      "summary": "Explicitly specifies how differential expression is computed and what mathematical object is compared—continuous scores, gene rankings, binary calls, top-K sets, or signed direction classes.",
+      "rationale": [
+        "Why a dedicated DE object is needed: 'evaluating DEGs' means different things across papers—correlating continuous log-fold changes, ranking genes for AUROC/AUPRC, comparing thresholded binary sets with Jaccard/F1, or checking up/down direction.",
+        "When models predict single-cell distributions and a statistical test is run downstream, evaluation depends on the test method, multiple-testing correction, and cutoffs.",
+        "The applies_to field (observed, predicted, or both) captures asymmetric setups—for example, scoring continuous predicted changes against binary observed DEG calls."
+      ],
+      "relationships": [
+        { "target": "atomic_protocol", "label": "embedded in" }
+      ],
+      "fields": [
+        { "name": "method", "type": "enum (required)", "vocabulary_id": "de_method", "description": "Statistical test or estimator used to compute differential expression." },
+        { "name": "multiple_testing", "type": "enum (required)", "vocabulary_id": "de_multiple_testing", "description": "Multiple-testing adjustment applied to p-values." },
+        { "name": "evidence_basis", "type": "enum (required)", "vocabulary_id": "de_evidence_basis", "description": "Underlying DE signal used for scoring, ranking, or thresholding." },
+        { "name": "evaluated_object", "type": "enum (required)", "vocabulary_id": "de_evaluated_object", "description": "Structured mathematical object supplied to the metric (projects onto the Atlas DE object matrix band)." },
+        { "name": "thresholds", "type": "list[rule] (optional)", "vocabulary_id": null, "description": "Explicit cutoff rules (quantity, operator, value) and combination logic." },
+        { "name": "top_k", "type": "integer or rule (optional)", "vocabulary_id": null, "description": "Fixed or dynamic top-K truncation applied to the DE gene list." },
+        { "name": "applies_to", "type": "enum (required)", "vocabulary_id": null, "description": "Whether the DE procedure runs on observed data, predicted data, or both sides." }
+      ]
+    },
+    {
+      "id": "reporting_pipeline",
+      "name": "ReportingPipeline",
+      "layer": "Score Reporting",
+      "parent": "scholarly_record",
+      "cardinality": "Optional; consumes one or more AtomicProtocols",
+      "summary": "Captures the ordered post-metric processing—baseline normalization and aggregation across perturbations, contexts, datasets, seeds, or metrics—that turns atomic scores into published numbers.",
+      "rationale": [
+        "Separating score reporting from atomic metric construction keeps two studies comparable when they use the same underlying metric even if one rescales against a no-change baseline or averages ranks across metrics.",
+        "There are no identity pipelines: when an atomic score is reported unchanged, evidence stays directly on the AtomicProtocol.",
+        "Pipelines cannot chain into other pipelines, keeping provenance direct and preserving operation order (normalize-then-aggregate versus aggregate-then-normalize)."
+      ],
+      "relationships": [
+        { "target": "atomic_protocol", "label": "consumes" },
+        { "target": "evidence", "label": "supported by" }
+      ],
+      "fields": [
+        { "name": "inputs", "type": "list[protocol_id] (required)", "vocabulary_id": null, "description": "AtomicProtocol IDs consumed by the pipeline." },
+        { "name": "status", "type": "enum (required)", "vocabulary_id": "reporting_status", "description": "Whether the post-metric recipe is fully encoded, unresolved, or not publicly documented." },
+        { "name": "steps[].operation", "type": "enum (required)", "vocabulary_id": "post_metric_operation", "description": "Ordered sequence of baseline_normalization and aggregation steps." },
+        { "name": "steps[].unit", "type": "enum (for aggregation)", "vocabulary_id": "aggregation_unit", "description": "Axis collapsed by an aggregation step (perturbation, context, dataset, metric, seed, replicate, etc.)." },
+        { "name": "steps[].formula", "type": "enum (for normalization)", "vocabulary_id": "normalization_formula", "description": "Mathematical rule used to normalize scores against reference baselines." }
+      ]
+    },
+    {
+      "id": "evidence",
+      "name": "Evidence",
+      "layer": "Source & Provenance",
+      "parent": "scholarly_record",
+      "cardinality": "Linked to contexts, protocols, and pipelines",
+      "summary": "Public text excerpt or code permalink justifying a curated entity, keeping verbatim source material separate from curator interpretation.",
+      "rationale": [
+        "Every curated protocol, context, target-gene policy, and reporting pipeline links directly to verifiable source evidence.",
+        "Code evidence points to a commit-pinned code permalink (repository, commit hash, and file path) so later edits to a repository cannot break provenance.",
+        "Document excerpts record their section or table locator while keeping verbatim quotes distinct from curator notes."
+      ],
+      "relationships": [
+        { "target": "evaluation_context", "label": "supports" },
+        { "target": "atomic_protocol", "label": "supports" },
+        { "target": "reporting_pipeline", "label": "supports" }
+      ],
+      "fields": [
+        { "name": "source_type", "type": "enum (required)", "vocabulary_id": "evidence_source_type", "description": "Where the evidence comes from (paper, supplement, code, documentation, or dataset)." },
+        { "name": "locator", "type": "string (required)", "vocabulary_id": null, "description": "Section, figure, table, or appendix reference inside the source." },
+        { "name": "source_url", "type": "URL (optional)", "vocabulary_id": null, "description": "Public URL for the paper, supplement, or documentation page." },
+        { "name": "permalink", "type": "URL (for code)", "vocabulary_id": null, "description": "Commit-pinned code permalink pointing to the exact implementation file." },
+        { "name": "excerpt", "type": "string (required)", "vocabulary_id": null, "description": "Verbatim passage or code summary from the source." },
+        { "name": "interpretation", "type": "string (required)", "vocabulary_id": null, "description": "Curator explanation connecting the excerpt to the encoded ontology values." }
+      ]
+    }
+  ],
+  "matrix_bands": [
+    {
+      "key": "population",
+      "label": "Representation",
+      "source_field": "observed_representation.output.population",
+      "vocabulary_id": "population",
+      "derivation": "Direct projection of the evaluated population-level representation (PBULK, SC, DE, COMP, VAR).",
+      "grouping_note": "Top band in both Metric-grouped and Representation-first views."
+    },
+    {
+      "key": "metric",
+      "label": "Metric",
+      "source_field": "wide_display_family (via ranking_equivalence_family)",
+      "vocabulary_id": null,
+      "derivation": "Maps metric_canonical → ranking_equivalence_family → wide_display_family via the metric registries.",
+      "grouping_note": "Ranking-equivalent metrics (e.g. MSE, RMSE, L2, Normalized Frobenius Error) share one matrix heading while preserving exact formulas in the drawer."
+    },
+    {
+      "key": "space",
+      "label": "Feature space",
+      "source_field": "observed_representation.output.space",
+      "vocabulary_id": "space",
+      "derivation": "Projects the evaluated coordinate space (GEX, PCA, NLE, BIO, OTHER, NR).",
+      "grouping_note": "Foundation-model embeddings (FM) currently group under NLE in the wide matrix while staying FM in canonical records and the drawer."
+    },
+    {
+      "key": "referencePopulation",
+      "label": "Reference population",
+      "source_field": "reference_population",
+      "vocabulary_id": "reference_population",
+      "derivation": "Displays the reference category (No reference, Control, Training perturbations, Component perturbations, Other).",
+      "grouping_note": "Non-obvious reference details (such as batch-matched controls or subsampling) live in reference_details inside the drawer."
+    },
+    {
+      "key": "featureSet",
+      "label": "Feature set",
+      "source_field": "comparison_features.feature_set",
+      "vocabulary_id": "feature_set",
+      "derivation": "Shows the evaluated feature family (All, HVG, HEG, DEG, Curated, Other).",
+      "grouping_note": "Effect-based and significance-based DEG selections both display as DEG, with feature_ranking_basis preserved in the drawer."
+    },
+    {
+      "key": "size",
+      "label": "Feature number",
+      "source_field": "derived feature_k_bin from comparison_features.k",
+      "vocabulary_id": "feature_k_bin",
+      "derivation": "Display bin (1–50, 51–250, 251–1,000, >1,000, Truth-set size, Variable) derived from exact k values for readable matrix columns.",
+      "grouping_note": "Protocols with feature_set: All always show N/A rather than a top-K bin."
+    },
+    {
+      "key": "targetPolicy",
+      "label": "Target-gene policy",
+      "source_field": "comparison_features.target_gene_policy.policy",
+      "vocabulary_id": "target_gene_policy",
+      "derivation": "Records whether perturbed target genes are treated ordinarily, excluded (own target or full panel), forced in, or not applicable.",
+      "grouping_note": "In the wide matrix, unspecified policies group visually with Ordinary to keep columns compact; the exact curated policy and unresolved reason stay visible in the drawer."
+    },
+    {
+      "key": "weighting",
+      "label": "Feature weighting",
+      "source_field": "feature_weighting.weighting",
+      "vocabulary_id": "weighting",
+      "derivation": "Separates uniform feature weighting from continuous (unequal) feature weighting.",
+      "grouping_note": "Weight source (e.g. DE_statistic, effect_magnitude) and transforms are preserved in the drawer without inventing a new canonical metric."
+    },
+    {
+      "key": "deObject",
+      "label": "DE object",
+      "source_field": "de_definition.evaluated_object",
+      "vocabulary_id": "de_evaluated_object",
+      "derivation": "Maps evaluated_object into four display bins: DE score (continuous_evidence), DE ranking (ranked_genes), DEG set (binary_calls, top_k_set), and DEG direction (signed_classes).",
+      "grouping_note": "Shown as N/A for non-DE protocols."
+    }
+  ],
+  "vocabularies": {
+    "record_type": {
+      "title": "Scholarly record type",
+      "entity_id": "scholarly_record",
+      "field_path": "paper.record_type",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": null,
+      "description": "What kind of scholarly source a curated record represents.",
+      "terms": {
+        "paper": { "compact": "Paper", "expanded": "Scholarly paper or preprint", "definition": "Peer-reviewed article, conference paper, or preprint reporting model or benchmark evaluations." },
+        "challenge": { "compact": "Challenge", "expanded": "Community benchmark challenge", "definition": "Organized competition or shared task (such as the Virtual Cell Challenge or Open Problems)." },
+        "model_release": { "compact": "Model release", "expanded": "Public model release", "definition": "First-party versioned model software or documentation without a curatable evaluation manuscript yet." }
+      }
+    },
+    "role": {
+      "title": "Publication role",
+      "entity_id": "scholarly_record",
+      "field_path": "paper.role",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": null,
+      "description": "Primary scientific contribution of a curated source.",
+      "terms": {
+        "model_paper": { "compact": "Model paper", "expanded": "Model paper", "definition": "Introduces a perturbation-response prediction model and evaluates it." },
+        "independent_benchmark": { "compact": "Independent benchmark", "expanded": "Independent benchmark or challenge", "definition": "Evaluates multiple existing models or defines a community challenge rather than proposing one primary model." },
+        "model_release": { "compact": "Model release", "expanded": "Public model release", "definition": "Searchable software release awaiting curatable evaluation evidence." }
+      }
+    },
+    "population": {
+      "title": "Population representation",
+      "entity_id": "atomic_protocol",
+      "field_path": "observed_representation.output.population",
+      "matrix_band_key": "population",
+      "atlas_filter_key": "population",
+      "palette_key": "population",
+      "framework_page": "population-summarization",
+      "description": "The population-level mathematical object supplied to the evaluation metric after representation steps.",
+      "terms": {
+        "PBULK": { "compact": "PBULK", "expanded": "Pseudobulk (PBULK)", "definition": "One aggregated expression vector (e.g. mean or sum across cells) per perturbation condition.", "atlas_filter_value": "PBULK" },
+        "SC": { "compact": "SC", "expanded": "Single-cell (SC)", "definition": "Individual cell-level profiles are retained as an empirical distribution for each condition.", "atlas_filter_value": "SC" },
+        "DE": { "compact": "DE", "expanded": "Differential expression (DE)", "definition": "Differential-expression statistics, rankings, binary calls, top-K sets, or signed direction classes derived against a reference.", "atlas_filter_value": "DE", "framework_page": "differential-expression-metrics" },
+        "COMP": { "compact": "COMP", "expanded": "Cell composition (COMP)", "definition": "Cell-type or cell-state proportion vectors normally constrained to sum to one within a condition (documented exceptions may temporarily encode unconstrained population abundance).", "atlas_filter_value": "COMP", "framework_page": "composition-metrics" },
+        "VAR": { "compact": "VAR", "expanded": "Feature-wise variance (VAR)", "definition": "One per-gene dispersion or variance vector representing expression variability across cells in a condition.", "atlas_filter_value": "VAR" }
+      }
+    },
+    "space": {
+      "title": "Feature space",
+      "entity_id": "atomic_protocol",
+      "field_path": "observed_representation.output.space",
+      "matrix_band_key": "space",
+      "atlas_filter_key": "space",
+      "palette_key": "space",
+      "framework_page": "embedding",
+      "description": "The coordinate space in which observed and predicted profiles are compared.",
+      "terms": {
+        "GEX": { "compact": "GEX", "expanded": "Gene expression (GEX)", "definition": "Direct gene-expression coordinates (counts, normalized expression, log-expression, or deltas).", "atlas_filter_value": "GEX" },
+        "PCA": { "compact": "PCA", "expanded": "Principal-component space (PCA)", "definition": "Linear low-dimensional projection onto principal components.", "atlas_filter_value": "PCA" },
+        "NLE": { "compact": "NLE", "expanded": "Nonlinear embedding (NLE)", "definition": "Nonlinear learned latent coordinates (e.g. VAE, scVI, autoencoder, or UMAP embeddings).", "atlas_filter_value": "NLE" },
+        "FM": { "compact": "FM", "expanded": "Foundation-model embedding (FM)", "definition": "Latent representations extracted from a pretrained single-cell foundation model (grouped under NLE in the wide matrix band).", "atlas_filter_value": "NLE" },
+        "BIO": { "compact": "BIO", "expanded": "Biologically derived features (BIO)", "definition": "Pathway activities, gene-program scores, regulon activities, or enrichment-derived coordinates.", "atlas_filter_value": "BIO", "framework_page": "enrichment-analysis" },
+        "OTHER": { "compact": "Other", "expanded": "Other feature space", "definition": "A known coordinate space outside the standard categories (described in protocol details).", "atlas_filter_value": "OTHER" },
+        "NR": { "compact": "N/A", "expanded": "Not applicable", "definition": "Coordinate space does not apply (for example, cell-state composition vectors).", "atlas_filter_value": "NR" }
+      }
+    },
+    "expression_scale": {
+      "title": "Input expression scale",
+      "entity_id": "atomic_protocol",
+      "field_path": "observed_representation.input_state.expression_scale",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "normalization",
+      "description": "Starting scale of observed or predicted expression before representation pipeline steps are applied; output scale follows from the ordered steps.",
+      "terms": {
+        "counts": { "compact": "Counts", "expanded": "Raw UMI / read counts", "definition": "Unnormalized integer or raw expression counts." },
+        "linear_normalized_expression": { "compact": "Linear norm.", "expanded": "Linear normalized expression", "definition": "Library-size-scaled or TPM expression without logarithmic transformation." },
+        "log_expression": { "compact": "Log-expr.", "expanded": "Log-transformed expression", "definition": "Log-transformed expression (such as log1p or log2p1) already applied prior to the evaluation pipeline." },
+        "standardized_expression": { "compact": "Standardized", "expanded": "Standardized expression (z-scored)", "definition": "Mean-centered and variance-scaled expression values." },
+        "other": { "compact": "Other", "expanded": "Other expression scale", "definition": "A known starting scale outside the standard categories (explained in representation details)." },
+        "unknown": { "compact": "Unknown", "expanded": "Unknown expression scale", "definition": "The paper and code do not establish the starting expression scale." }
+      }
+    },
+    "representation_operation": {
+      "title": "Representation operations",
+      "entity_id": "atomic_protocol",
+      "field_path": "observed_representation.steps[].operation",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "representation",
+      "description": "Ordered atomic transformations applied to observed and/or predicted inputs. Execution order is preserved because operations generally do not commute.",
+      "terms": {
+        "normalize_counts": { "compact": "Normalize counts", "expanded": "Normalize counts", "definition": "Rescale counts using total-count scaling (fixed or median target), TPM, or DESeq2 median-of-ratios.", "framework_page": "normalization" },
+        "log_transform": { "compact": "Log transform", "expanded": "Logarithmic transform (log1p / log2p1)", "definition": "Apply parameterized log(x + pseudocount) with explicit base (e, 2, 10, or other).", "framework_page": "normalization" },
+        "z_score_features": { "compact": "Z-score features", "expanded": "Standardize (z-score) features", "definition": "Center and scale features by mean and standard deviation." },
+        "sum_counts_across_cells": { "compact": "Sum across cells", "expanded": "Sum counts across cells", "definition": "Aggregate cells into a pseudobulk count vector by summation.", "framework_page": "population-summarization" },
+        "mean_expression_across_cells": { "compact": "Mean across cells", "expanded": "Average expression across cells", "definition": "Aggregate cells into a pseudobulk centroid vector by arithmetic mean.", "framework_page": "population-summarization" },
+        "subtract_reference": { "compact": "Subtract reference", "expanded": "Reference centering / delta subtraction", "definition": "Subtract a reference profile (control, training perturbation mean, or component perturbation) to isolate perturbation effects.", "framework_page": "effect-isolation" },
+        "embed": { "compact": "Embed", "expanded": "Feature-space embedding", "definition": "Project gene-expression profiles into PCA, nonlinear, foundation-model, or biological-program coordinates.", "framework_page": "embedding" },
+        "compute_differential_expression": { "compact": "Compute DE", "expanded": "Compute differential expression", "definition": "Run a statistical contrast against a reference population to produce DE statistics, rankings, or calls.", "framework_page": "differential-expression-metrics" },
+        "compute_gene_variance": { "compact": "Compute variance", "expanded": "Compute per-gene variance", "definition": "Summarize cell-to-cell variability per gene within each condition." },
+        "compute_cell_state_composition": { "compact": "Cell composition", "expanded": "Compute cell-state composition", "definition": "Summarize annotated cells into type/state proportion vectors.", "framework_page": "composition-metrics" },
+        "other": { "compact": "Other", "expanded": "Other representation step", "definition": "Documented custom transformation not covered by the standard operations." }
+      }
+    },
+    "reference_population": {
+      "title": "Reference population",
+      "entity_id": "atomic_protocol",
+      "field_path": "reference_population",
+      "matrix_band_key": "referencePopulation",
+      "atlas_filter_key": "referencePopulation",
+      "palette_key": "referencePopulation",
+      "framework_page": "effect-isolation",
+      "description": "Reference population used to center responses, compute perturbation deltas, or run differential-expression tests.",
+      "terms": {
+        "none": { "compact": "No reference", "expanded": "No reference population", "definition": "Evaluates absolute post-perturbation profiles directly without subtracting or contrasting a reference.", "atlas_filter_value": "None" },
+        "control": { "compact": "Control", "expanded": "Control population", "definition": "Contrasts perturbed profiles against unperturbed, vehicle, DMSO, or non-targeting control cells.", "atlas_filter_value": "Control" },
+        "training_perturbations": { "compact": "Training perturbations", "expanded": "Training perturbations", "definition": "Centers responses against the mean of observed/training perturbed profiles (e.g. Systema-style centering to remove shared perturbation drift).", "atlas_filter_value": "Training Perturbations" },
+        "component_perturbations": { "compact": "Component perturbations", "expanded": "Component perturbations", "definition": "Uses constituent single-perturbation responses as the reference when evaluating combinatorial synergy or non-additivity.", "atlas_filter_value": "Component Perturbations" },
+        "other": { "compact": "Other", "expanded": "Other reference population", "definition": "A specialized reference construction documented in reference_details.", "atlas_filter_value": "Other" }
+      }
+    },
+    "feature_set": {
+      "title": "Comparison feature set",
+      "entity_id": "atomic_protocol",
+      "field_path": "comparison_features.feature_set",
+      "matrix_band_key": "featureSet",
+      "atlas_filter_key": "featureSet",
+      "palette_key": "featureSet",
+      "framework_page": "feature-selection",
+      "description": "Which subset of genes or features enters the comparison metric (with any outer feature universe recorded separately).",
+      "terms": {
+        "All": { "compact": "All", "expanded": "All features", "definition": "Evaluates all modeled or measured features in the comparison space without subsetting.", "atlas_filter_value": "All" },
+        "HVG": { "compact": "HVG", "expanded": "Highly variable genes (HVGs)", "definition": "Restricts evaluation to genes selected for high variance across cells or conditions.", "atlas_filter_value": "HVG" },
+        "HEG": { "compact": "HEG", "expanded": "Highly expressed genes (HEGs)", "definition": "Restricts evaluation to genes selected by high average expression.", "atlas_filter_value": "HEG" },
+        "DEG": { "compact": "DEG", "expanded": "Differentially expressed genes (DEGs)", "definition": "Restricts evaluation to genes selected by perturbation-specific differential expression (ranked by significance or effect size).", "atlas_filter_value": "DEG" },
+        "Curated": { "compact": "Curated", "expanded": "Curated feature set", "definition": "Uses a domain-curated gene panel, pathway set, landmark genes (e.g. L1000), or marker list.", "atlas_filter_value": "Curated" },
+        "Other": { "compact": "Other", "expanded": "Other feature set", "definition": "Uses another source-defined feature panel explained in feature_details.", "atlas_filter_value": "Other" }
+      }
+    },
+    "feature_k_bin": {
+      "title": "Feature number (matrix display bin)",
+      "entity_id": "atomic_protocol",
+      "field_path": "derived feature_k_bin (from comparison_features.k)",
+      "matrix_band_key": "size",
+      "atlas_filter_key": "size",
+      "palette_key": "size",
+      "framework_page": "feature-selection",
+      "description": "Display bins grouping exact feature counts k for the readable wide matrix. Exact k values remain stored on every AtomicProtocol.",
+      "terms": {
+        "1-50": { "compact": "1–50", "expanded": "1–50 features", "definition": "Small focused gene sets such as top-20 or top-50 DEGs.", "atlas_filter_value": "1-50" },
+        "51-250": { "compact": "51–250", "expanded": "51–250 features", "definition": "Medium feature panels such as top-100 or top-200 genes or PCA dimensions.", "atlas_filter_value": "51-250" },
+        "251-1000": { "compact": "251–1,000", "expanded": "251–1,000 features", "definition": "Broad panels such as top-500 or 1,000 HVGs/DEGs.", "atlas_filter_value": "251-1000" },
+        ">1000": { "compact": ">1,000", "expanded": "More than 1,000 features", "definition": "Large panels such as 2,000–5,000 HVGs or genome-scale filtered subsets.", "atlas_filter_value": ">1000" },
+        "truth-set-sized": { "compact": "Truth-set size", "expanded": "Observed truth-set size", "definition": "Dynamic K equal to the number of observed DEGs for each perturbation.", "atlas_filter_value": "truth-set-sized" },
+        "variable": { "compact": "Variable", "expanded": "Variable feature count", "definition": "Feature count varies across perturbations or datasets by a threshold or rule.", "atlas_filter_value": "variable" }
+      }
+    },
+    "target_gene_policy": {
+      "title": "Target-gene policy",
+      "entity_id": "atomic_protocol",
+      "field_path": "comparison_features.target_gene_policy.policy",
+      "matrix_band_key": "targetPolicy",
+      "atlas_filter_key": "targetPolicy",
+      "palette_key": "targetPolicy",
+      "framework_page": "feature-selection",
+      "description": "Mandatory rule recording how perturbed target genes are handled in the final scored feature panel. Part of protocol identity.",
+      "terms": {
+        "ordinary": { "compact": "Ordinary", "expanded": "Target treated as an ordinary feature", "definition": "No special target filtering or forced inclusion; target genes compete like any other gene.", "atlas_filter_value": "ordinary" },
+        "exclude_own_target": { "compact": "Own target excluded", "expanded": "Own target excluded", "definition": "Removes (or zeroes weight on) the perturbed target gene(s) of the currently evaluated condition to evaluate trans effects.", "atlas_filter_value": "exclude_own_target" },
+        "exclude_all_panel_targets": { "compact": "All panel targets excluded", "expanded": "All panel targets excluded", "definition": "Removes the entire screen's perturbation-target panel from every scored comparison.", "atlas_filter_value": "exclude_all_panel_targets" },
+        "force_include_target": { "compact": "Target forced in", "expanded": "Target forced into feature panel", "definition": "Explicitly unions the perturbed target gene into an otherwise selected panel (e.g. HVGs or DEGs).", "atlas_filter_value": "force_include_target" },
+        "not_applicable": { "compact": "N/A", "expanded": "No gene target applies", "definition": "Applies to chemical/biological perturbations or non-gene spaces where no single target gene exists in the feature axis.", "atlas_filter_value": "not_applicable" },
+        "unspecified": { "compact": "Unspecified", "expanded": "Target-gene policy unspecified", "definition": "Reviewed paper and code do not establish target handling; requires an explicit unresolved reason. Grouped under Ordinary in the wide matrix.", "atlas_filter_value": "ordinary" }
+      }
+    },
+    "weighting": {
+      "title": "Feature weighting",
+      "entity_id": "atomic_protocol",
+      "field_path": "feature_weighting.weighting",
+      "matrix_band_key": "weighting",
+      "atlas_filter_key": "weighting",
+      "palette_key": "weighting",
+      "framework_page": "feature-selection",
+      "description": "Orthogonal feature weighting scheme; weighted metrics retain their base canonical metric and ranking-equivalence family.",
+      "terms": {
+        "uniform": { "compact": "Uniform", "expanded": "Uniform feature weighting", "definition": "Every included feature contributes equally to the score.", "atlas_filter_value": "uniform" },
+        "continuous": { "compact": "Weighted", "expanded": "Continuously weighted", "definition": "Features receive unequal continuous weights (derived from DE statistics, effect magnitude, or variance ratios).", "atlas_filter_value": "weighted" }
+      }
+    },
+    "metric_family": {
+      "title": "Metric family (evaluated object)",
+      "entity_id": "atomic_protocol",
+      "field_path": "metric_family",
+      "matrix_band_key": null,
+      "atlas_filter_key": "metricFamily",
+      "palette_key": "metricGroup",
+      "framework_page": "metrics",
+      "description": "High-level classification of the scientific object compared by an AtomicProtocol.",
+      "terms": {
+        "centroid": { "compact": "Expression centroid", "expanded": "Expression centroid", "definition": "Compares one aggregate expression vector (e.g. pseudobulk mean or delta) per condition.", "atlas_filter_value": "Expression centroid", "framework_page": "centroid-metrics" },
+        "marginal_distribution": { "compact": "Marginal distribution", "expanded": "Marginal distribution", "definition": "Compares single-cell distributions one gene/feature at a time and aggregates across features.", "atlas_filter_value": "Marginal distribution", "framework_page": "marginal-distribution-metrics" },
+        "joint_distribution": { "compact": "Joint distribution", "expanded": "Joint distribution", "definition": "Compares multivariate cell-state distributions jointly while preserving gene–gene co-expression structure.", "atlas_filter_value": "Joint distribution", "framework_page": "joint-distribution-metrics" },
+        "differential_expression": { "compact": "Differential expression", "expanded": "Differential expression", "definition": "Compares DE evidence scores, gene rankings, binary DEG calls, top-K sets, or regulatory directions.", "atlas_filter_value": "Differential expression", "framework_page": "differential-expression-metrics" },
+        "composition": { "compact": "Cell composition", "expanded": "Cell composition", "definition": "Compares cell-type or cell-state proportion vectors (with documented temporary exceptions for unconstrained population abundance).", "atlas_filter_value": "Cell composition", "framework_page": "composition-metrics" }
+      }
+    },
+    "de_evaluated_object": {
+      "title": "DE evaluated object",
+      "entity_id": "de_construction",
+      "field_path": "de_definition.evaluated_object",
+      "matrix_band_key": "deObject",
+      "atlas_filter_key": "deObject",
+      "palette_key": "deObject",
+      "framework_page": "differential-expression-metrics",
+      "description": "What mathematical representation of differential expression is passed into the evaluation metric. Explains why DE evaluation cannot be collapsed into a single label.",
+      "terms": {
+        "continuous_evidence": { "compact": "DE score", "expanded": "Continuous DE evidence", "definition": "Numeric per-gene DE quantities such as log-fold changes, test statistics, or signed log p-values.", "atlas_filter_value": "DE score" },
+        "ranked_genes": { "compact": "DE ranking", "expanded": "Ranked gene list", "definition": "Ordered gene list evaluated by rank-based or curve metrics (e.g. AUROC, AUPRC, Spearman, RBO).", "atlas_filter_value": "DE ranking" },
+        "binary_calls": { "compact": "DEG set", "expanded": "Thresholded binary DEG calls", "definition": "Significant vs. non-significant gene sets defined by explicit statistical or effect-size cutoffs (evaluated via Jaccard, F1, precision/recall).", "atlas_filter_value": "DEG set" },
+        "top_k_set": { "compact": "DEG set", "expanded": "Top-K DEG set", "definition": "Fixed-K or truth-set-sized top gene sets compared by set overlap or recall@K.", "atlas_filter_value": "DEG set", "framework_page": "topk-overlap" },
+        "signed_classes": { "compact": "DEG direction", "expanded": "Signed regulation classes", "definition": "Up-regulated, down-regulated, and optionally non-DE categorical classes.", "atlas_filter_value": "DEG direction" }
+      }
+    },
+    "de_method": {
+      "title": "Differential-expression statistical method",
+      "entity_id": "de_construction",
+      "field_path": "de_definition.method",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "differential-expression-metrics",
+      "description": "Statistical test or model used to call or score differentially expressed genes.",
+      "terms": {
+        "wilcoxon_rank_sum": { "compact": "Wilcoxon rank-sum", "expanded": "Wilcoxon rank-sum test", "definition": "Two-sample nonparametric rank-sum test (e.g. Scanpy rank_genes_groups default). Mathematically equivalent to Mann–Whitney U; both keys currently preserve source/package naming." },
+        "mann_whitney_u": { "compact": "Mann–Whitney U", "expanded": "Mann–Whitney U test", "definition": "Two-sample nonparametric rank test reported or implemented under the Mann–Whitney U name (statistically equivalent to Wilcoxon rank-sum)." },
+        "t_test": { "compact": "t-test", "expanded": "Student's / Welch's t-test", "definition": "Parametric two-sample mean comparison per gene." },
+        "deseq2": { "compact": "DESeq2", "expanded": "DESeq2 negative-binomial GLM", "definition": "Pseudobulk negative-binomial differential expression via DESeq2." },
+        "edger": { "compact": "edgeR", "expanded": "edgeR negative-binomial GLM", "definition": "Pseudobulk negative-binomial differential expression via edgeR." },
+        "limma": { "compact": "limma", "expanded": "limma linear modeling", "definition": "Empirical-Bayes linear modeling for differential expression." },
+        "other": { "compact": "Other", "expanded": "Other DE method", "definition": "A known method outside the controlled list (specified in de_definition.details)." },
+        "unknown": { "compact": "Unknown", "expanded": "Unknown DE method", "definition": "The paper and available code do not specify which DE test was run." }
+      }
+    },
+    "de_multiple_testing": {
+      "title": "DE multiple-testing correction",
+      "entity_id": "de_construction",
+      "field_path": "de_definition.multiple_testing",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "differential-expression-metrics",
+      "description": "Multiple-testing adjustment applied to per-gene differential-expression p-values.",
+      "terms": {
+        "benjamini_hochberg": { "compact": "Benjamini–Hochberg", "expanded": "Benjamini–Hochberg FDR", "definition": "Controls false discovery rate via the Benjamini–Hochberg step-up procedure." },
+        "bonferroni": { "compact": "Bonferroni", "expanded": "Bonferroni FWER", "definition": "Controls family-wise error rate by multiplying p-values by the number of tests." },
+        "none": { "compact": "None", "expanded": "No multiple-testing correction", "definition": "Uses raw unadjusted p-values or rank statistics without adjustment." },
+        "other": { "compact": "Other", "expanded": "Other adjustment", "definition": "A known correction procedure outside the standard list." },
+        "unknown": { "compact": "Unknown", "expanded": "Unknown adjustment", "definition": "Source text and code do not establish whether or how p-values were adjusted." }
+      }
+    },
+    "de_evidence_basis": {
+      "title": "DE evidence basis",
+      "entity_id": "de_construction",
+      "field_path": "de_definition.evidence_basis",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "differential-expression-metrics",
+      "description": "Underlying statistical quantity used by the DE evaluation.",
+      "terms": {
+        "effect_size": { "compact": "Effect size", "expanded": "Effect size (e.g. log fold change)", "definition": "Magnitude and/or direction of expression change." },
+        "test_statistic": { "compact": "Test statistic", "expanded": "Test statistic (e.g. z or t score)", "definition": "Standardized statistical test score." },
+        "p_value": { "compact": "p-value", "expanded": "Nominal p-value", "definition": "Unadjusted statistical significance p-value." },
+        "adjusted_p_value": { "compact": "Adjusted p-value", "expanded": "Multiple-testing adjusted p-value (FDR)", "definition": "Adjusted p-value or q-value after multiple-testing correction." },
+        "signed_score": { "compact": "Signed score", "expanded": "Signed significance/effect score", "definition": "Composite signed score combining effect direction with significance (e.g. sign(LFC) × -log10 p)." },
+        "class_label": { "compact": "Class label", "expanded": "Discrete class label", "definition": "Directly predicted or annotated discrete DE class without an intermediate continuous test score." },
+        "mixed": { "compact": "Mixed", "expanded": "Combined evidence bases", "definition": "Deliberate combination of at least two established signals (e.g. adjusted p-value and |LFC| threshold)." },
+        "other": { "compact": "Other", "expanded": "Other evidence signal", "definition": "A known signal not yet represented by the controlled list." },
+        "unknown": { "compact": "Unknown", "expanded": "Unknown evidence basis", "definition": "Source evidence does not establish which DE quantity was used." }
+      }
+    },
+    "cross_perturbation_group": {
+      "title": "Cross-perturbation evaluation group",
+      "entity_id": "atomic_protocol",
+      "field_path": "cross_perturbation_group",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": "crossPerturbation",
+      "framework_page": "cross-perturbation",
+      "description": "Categories of protocols that jointly relate responses across multiple perturbations rather than scoring each perturbation independently.",
+      "terms": {
+        "identity_matching": { "compact": "Identity matching", "expanded": "Identity matching / perturbation retrieval", "definition": "Tests whether a predicted profile retrieves its matching observed perturbation (or vice versa) among distractors, e.g. Perturbation Discrimination Score (PDS).", "framework_page": "retrieval-based-evaluation" },
+        "relational_structure": { "compact": "Relational structure", "expanded": "Perturbation relational structure", "definition": "Compares perturbation-by-perturbation similarity matrices, nearest neighborhoods, or clustering partitions.", "framework_page": "cross-perturbation" },
+        "effect_size": { "compact": "Effect-size agreement", "expanded": "Cross-perturbation effect-size agreement", "definition": "Compares relative perturbation magnitudes across a panel of interventions.", "framework_page": "effect-size-evaluation" },
+        "hit_retrieval": { "compact": "Hit retrieval", "expanded": "Perturbation hit retrieval", "definition": "Tests whether predicted responses prioritize active interventions that trigger a target biological program or phenotype.", "framework_page": "retrieval-based-evaluation" },
+        "pooled_response": { "compact": "Pooled response", "expanded": "Pooled cross-perturbation response", "definition": "Computes one global matrix or flattened-vector score jointly across perturbations (e.g. Normalized Frobenius Error or global R²).", "framework_page": "cross-perturbation" }
+      }
+    },
+    "intervention_component_kind": {
+      "title": "Intervention component kinds",
+      "entity_id": "evaluation_context",
+      "field_path": "intervention_compositions[].<kind>",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": null,
+      "description": "Broad typed component kinds combined with positive integer counts (e.g. genetic: 1, genetic: 2, chemical: 1) to specify what intervention is predicted.",
+      "terms": {
+        "genetic": { "compact": "Genetic", "expanded": "Genetic intervention", "definition": "CRISPR knockout, CRISPRi, CRISPRa, overexpression, or other genetic perturbations." },
+        "chemical": { "compact": "Chemical", "expanded": "Chemical / small-molecule intervention", "definition": "Small-molecule drugs, compounds, or chemical libraries (including dose/time screens)." },
+        "biological": { "compact": "Biological", "expanded": "Biological intervention", "definition": "Cytokines, ligands, growth factors, antibodies, or other biological stimuli." }
+      }
+    },
+    "target_context_data": {
+      "title": "Target-context data",
+      "entity_id": "evaluation_context",
+      "field_path": "target_context_data",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": null,
+      "description": "What task-specific observations from the evaluated biological context are available to the model during training or adaptation (not subdivided by sample count).",
+      "terms": {
+        "no_target_context_data": { "compact": "No target-context data", "expanded": "No target-context data", "definition": "Neither control cells nor perturbed responses from the target biological context are available in task-specific training or adaptation data." },
+        "controls_only": { "compact": "Controls only", "expanded": "Controls only (\"Zero-Shot\")", "definition": "Control cells from the target context are available, but no perturbed responses from that context are provided." },
+        "perturbation_responses_available": { "compact": "Responses available", "expanded": "Perturbation responses available (\"Few-Shot\")", "definition": "Non-evaluated perturbed responses from the target context are available while every evaluated condition remains withheld." }
+      }
+    },
+    "subset_scope": {
+      "title": "Dataset subset scope",
+      "entity_id": "evaluation_context",
+      "field_path": "dataset_selections.<dataset>.subset_scope",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": null,
+      "description": "Records whether an Evaluation Context evaluates the full Canonical Dataset or a subset of it.",
+      "terms": {
+        "complete": { "compact": "Complete", "expanded": "Complete dataset", "definition": "Evaluates the complete experimental screen without dropping arms or biological subgroups." },
+        "selected": { "compact": "Selected subset", "expanded": "Selected subset", "definition": "Restricts evaluation to one or more Named Subsets and/or paper-specific selection criteria." },
+        "unknown": { "compact": "Unknown", "expanded": "Extent unknown", "definition": "Source evidence does not establish whether the entire dataset or a subset was evaluated." }
+      }
+    },
+    "evaluation_sampling": {
+      "title": "Evaluation case sampling",
+      "entity_id": "evaluation_context",
+      "field_path": "evaluation_sampling",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": null,
+      "description": "Optional field recording how perturbation–context evaluation cases were sampled (distinct from gene/feature selection).",
+      "terms": {
+        "all_pairs": { "compact": "All pairs", "expanded": "All evaluation cases", "definition": "Evaluates all available perturbation–context test pairs." },
+        "non_de_downsampled": { "compact": "Non-DE downsampled", "expanded": "Weak/non-DE cases downsampled", "definition": "Subsamples or filters weak-effect perturbations while retaining stronger responses." },
+        "other": { "compact": "Other", "expanded": "Other case sampling", "definition": "Another documented sampling rule over evaluated conditions." }
+      }
+    },
+    "ordered_axis_generalization": {
+      "title": "Dose & time generalization geometry",
+      "entity_id": "evaluation_context",
+      "field_path": "dose_generalization / time_generalization",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": null,
+      "description": "Optional coordinate geometry populated only when another experimentally measured dose or time point of the same intervention and biological context is available.",
+      "terms": {
+        "interpolation": { "compact": "Interpolation", "expanded": "Interior coordinate interpolation", "definition": "Held-out experimental dose or time point lies strictly between observed coordinates." },
+        "extrapolation": { "compact": "Extrapolation", "expanded": "Exterior coordinate extrapolation", "definition": "Held-out experimental dose or time point lies beyond the observed range." },
+        "position_unspecified": { "compact": "Unspecified position", "expanded": "Position unspecified", "definition": "Another experimental dose/time point is observed, but interpolation vs. extrapolation is pooled or not stated." }
+      }
+    },
+    "reporting_status": {
+      "title": "Reporting pipeline status",
+      "entity_id": "reporting_pipeline",
+      "field_path": "reporting_pipelines[].status",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "reporting",
+      "description": "Indicates how completely a paper's post-metric normalization and aggregation recipe could be encoded.",
+      "terms": {
+        "encoded": { "compact": "Encoded", "expanded": "Fully encoded", "definition": "Every post-metric transformation step is encoded in structured form." },
+        "unresolved": { "compact": "Unresolved", "expanded": "Partially resolved / ambiguous", "definition": "Post-metric processing occurred, but key details could not be established from paper text or code." },
+        "not_publicly_documented": { "compact": "Not documented", "expanded": "Not publicly documented", "definition": "No public documentation or code specifies how atomic scores were combined." }
+      }
+    },
+    "post_metric_operation": {
+      "title": "Reporting pipeline operations",
+      "entity_id": "reporting_pipeline",
+      "field_path": "reporting_pipelines[].steps[].operation",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "reporting",
+      "description": "Ordered operations transforming raw AtomicProtocol scores into reported benchmark results.",
+      "terms": {
+        "baseline_normalization": { "compact": "Baseline normalization", "expanded": "Baseline normalization / calibration", "definition": "Rescales or shifts raw scores relative to negative and/or positive reference predictions (e.g. no-change baseline or technical duplicate ceiling).", "framework_page": "baseline-normalization" },
+        "aggregation": { "compact": "Aggregation", "expanded": "Score aggregation", "definition": "Summarizes scores across perturbations, contexts, datasets, seeds, folds, replicates, or multiple metrics.", "framework_page": "aggregation-reporting" }
+      }
+    },
+    "aggregation_unit": {
+      "title": "Aggregation units",
+      "entity_id": "reporting_pipeline",
+      "field_path": "reporting_pipelines[].steps[].unit",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "aggregation-reporting",
+      "description": "Axis collapsed by an aggregation step. Biological/technical replicates are kept distinct from computational seeds and resamples.",
+      "terms": {
+        "gene": { "compact": "Gene", "expanded": "Across genes", "definition": "Aggregates gene-level scores into a condition-level summary." },
+        "perturbation": { "compact": "Perturbation", "expanded": "Across perturbations", "definition": "Aggregates per-perturbation scores across an evaluation panel." },
+        "context": { "compact": "Context", "expanded": "Across biological contexts", "definition": "Aggregates scores across cell lines, cell types, or biological contexts." },
+        "dataset": { "compact": "Dataset", "expanded": "Across datasets", "definition": "Aggregates scores across multiple screens or benchmark datasets." },
+        "metric": { "compact": "Metric", "expanded": "Across metrics (composite)", "definition": "Combines multiple AtomicProtocols into one composite score or mean rank." },
+        "fold": { "compact": "Fold", "expanded": "Across cross-validation folds", "definition": "Aggregates scores across data split folds." },
+        "seed": { "compact": "Seed", "expanded": "Across random seeds", "definition": "Aggregates repeated model training/inference seeds." },
+        "resample": { "compact": "Resample", "expanded": "Across computational resamples", "definition": "Aggregates bootstrap draws or subsampled cell draws." },
+        "replicate": { "compact": "Replicate", "expanded": "Across experimental replicates", "definition": "Reserved strictly for independently measured biological or technical experimental replicates." },
+        "other": { "compact": "Other", "expanded": "Other unit", "definition": "Another aggregation axis documented in step details." }
+      }
+    },
+    "normalization_formula": {
+      "title": "Baseline normalization formulas",
+      "entity_id": "reporting_pipeline",
+      "field_path": "reporting_pipelines[].steps[].formula",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "baseline-normalization",
+      "description": "How raw scores are rescaled relative to negative and/or positive reference baselines.",
+      "terms": {
+        "difference_from_baseline": { "compact": "Difference", "expanded": "Difference from baseline", "definition": "Subtracts a baseline score from the model's score (s − s_neg)." },
+        "ratio_to_baseline": { "compact": "Ratio", "expanded": "Ratio to baseline", "definition": "Divides the model's score by a baseline score (s / s_neg or relative error reduction)." },
+        "fraction_of_reference_gap": { "compact": "Reference-gap fraction", "expanded": "Fraction of reference gap", "definition": "Places the score between a negative and positive reference: (s − s_neg) / (s_pos − s_neg)." },
+        "z_score": { "compact": "Z-score", "expanded": "Standardized z-score", "definition": "Centers and scales scores by baseline mean and standard deviation." },
+        "other": { "compact": "Other", "expanded": "Other normalization formula", "definition": "A custom calibration formula documented in step details." }
+      }
+    },
+    "code_review_outcome": {
+      "title": "Code review outcomes",
+      "entity_id": "atomic_protocol",
+      "field_path": "code_review.outcome",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": null,
+      "description": "Audit outcome recording whether public executable evaluation code was inspected and linked via a code permalink.",
+      "terms": {
+        "code_evidence_linked": { "compact": "Code linked", "expanded": "Code evidence linked", "definition": "Evaluation code was inspected and linked via a commit-pinned code permalink." },
+        "no_verifiable_code": { "compact": "No verifiable code", "expanded": "No verifiable evaluation code", "definition": "No public repository exists, evaluation code is absent, or the executed revision cannot be recovered." }
+      }
+    },
+    "confidence": {
+      "title": "Curation confidence",
+      "entity_id": "atomic_protocol",
+      "field_path": "confidence",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": null,
+      "description": "Indicates how directly the curated protocol construction is established by primary paper text and/or executable code.",
+      "terms": {
+        "code_backed": { "compact": "Code-backed", "expanded": "Code-backed evidence", "definition": "Confirmed directly against inspected executable evaluation code." },
+        "explicit": { "compact": "Explicit", "expanded": "Explicitly reported", "definition": "Stated unambiguously in the paper, supplement, or official challenge specification." },
+        "inferred": { "compact": "Inferred", "expanded": "Curator inference", "definition": "Reasonably inferred from surrounding methods or standard conventions when not stated verbatim." },
+        "uncertain": { "compact": "Uncertain", "expanded": "Uncertain", "definition": "Material ambiguity remains despite full source and code inspection." }
+      }
+    },
+    "evidence_source_type": {
+      "title": "Evidence source types",
+      "entity_id": "evidence",
+      "field_path": "evidence[].source_type",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": null,
+      "description": "Category of public source artifact backing an Evidence record.",
+      "terms": {
+        "paper": { "compact": "Paper", "expanded": "Main manuscript / preprint", "definition": "Main text, methods, figure captions, or tables of a paper or preprint." },
+        "supplement": { "compact": "Supplement", "expanded": "Supplementary material", "definition": "Supplementary methods, appendices, or supplementary tables." },
+        "code": { "compact": "Code", "expanded": "Public code repository", "definition": "Commit-pinned source file in a public code repository." },
+        "project_documentation": { "compact": "Documentation", "expanded": "Challenge or software documentation", "definition": "Official challenge specification, leaderboard rules, or package documentation." },
+        "dataset": { "compact": "Dataset", "expanded": "Dataset documentation", "definition": "Public dataset release notes or repository metadata." }
+      }
+    }
+  },
+  "framework_metric_links": {
+    "pearson": "pearson-correlation",
+    "squared-pearson": "pearson-correlation",
+    "cosine": "cosine-similarity",
+    "spearman": "spearman-correlation",
+    "kendall-tau": "kendall-tau",
+    "absolute-error": "l1-mae",
+    "squared-error": "l2-mse",
+    "mahalanobis-distance": "mahalanobis-distance",
+    "r2": "r2",
+    "clipped-r2": "r2",
+    "wasserstein-1": "wasserstein-distance",
+    "wasserstein-2": "wasserstein-distance",
+    "earth-movers-distance": "wasserstein-distance",
+    "sliced-wasserstein-1": "wasserstein-distance",
+    "mean-marginal-wasserstein-1": "wasserstein-distance",
+    "sinkhorn-divergence": "sinkhorn-divergence",
+    "sinkhorn-distance": "sinkhorn-divergence",
+    "mmd-rbf": "mmd",
+    "energy-distance": "energy-distance",
+    "t-test": "welch-t-statistic",
+    "t-test-distance": "welch-t-statistic",
+    "wilcoxon-rank-sum": "rank-sum-statistic",
+    "mann-whitney-u": "rank-sum-statistic",
+    "ks-statistic": "kolmogorov-smirnov",
+    "kolmogorov-smirnov": "kolmogorov-smirnov",
+    "jensen-shannon": "jensen-shannon-divergence",
+    "total-variation": "total-variation-distance",
+    "aitchison": "aitchison-distance",
+    "auprc": "auprc",
+    "average-precision": "auprc",
+    "pr-auc-trapezoidal": "auprc",
+    "auroc": "auroc",
+    "jaccard": "jaccard-similarity",
+    "f1": "deg-classification-f1",
+    "class-f1": "deg-classification-f1",
+    "direction-match": "directionality-agreement",
+    "topk-overlap": "topk-overlap",
+    "transposed-retrieval-rank-cosine": "retrieval-based-evaluation",
+    "transposed-retrieval-rank-MAE": "retrieval-based-evaluation",
+    "transposed-retrieval-rank-MSE": "retrieval-based-evaluation",
+    "transposed-retrieval-rank-pearson": "retrieval-based-evaluation",
+    "retrieval-rank-cosine": "retrieval-based-evaluation",
+    "retrieval-rank-energy": "retrieval-based-evaluation",
+    "retrieval-rank-rmse": "retrieval-based-evaluation",
+    "cross-perturbation-effect-size-agreement": "effect-size-evaluation"
+  },
+  "examples": [
+    {
+      "id": "pbulk-delta-target-excluded",
+      "title": "Pseudobulk control-centered Pearson delta",
+      "subtitle": "Per-condition centroid evaluation · Top-20 DEGs · Own target excluded",
+      "why_notable": "Illustrates how ordered normalization + log1p + pseudobulk averaging + control subtraction, DEG feature selection, and an explicit target-gene exclusion policy compose into one AtomicProtocol—and why excluding the perturbed target produces a distinct column in the Evaluation Atlas matrix.",
+      "paper": "csendesBenchmarkingFoundationCell2025",
+      "protocol_id": "csendesBenchmarkingFoundationCell2025__pearson_control_top20_ttest_de_without_target"
+    },
+    {
+      "id": "sc-joint-mmd",
+      "title": "Single-cell joint-distribution MMD in PCA space",
+      "subtitle": "Per-condition distributional evaluation · 2,000 HVGs · PCA embedding",
+      "why_notable": "Contrasts directly with pseudobulk protocols: cells are retained (SC) and embedded into PCA space rather than averaged, so the metric compares full multivariate cell-state distributions. Also shows canonical metric mmd_rbf_squared mapping to ranking-equivalence family mmd-rbf.",
+      "paper": "cellflow",
+      "protocol_id": "cellflow__mmd_pca30"
+    },
+    {
+      "id": "de-jaccard-pipeline",
+      "title": "Differential-expression Jaccard with baseline normalization",
+      "subtitle": "DE binary calls · Explicit Wilcoxon + BH definition · Multi-step ReportingPipeline",
+      "why_notable": "Demonstrates why the Atlas needs a dedicated DEConstruction object (method, multiple testing, thresholds, evaluated_object: binary_calls) and how a ReportingPipeline separates perturbation-level averaging and baseline gap-scaling from the underlying atomic Jaccard score.",
+      "paper": "VirtualCellChallenge",
+      "protocol_id": "VirtualCellChallenge__de_significant_set_jaccard"
+    },
+    {
+      "id": "cross-pert-retrieval",
+      "title": "Cross-perturbation identity retrieval (PDS cosine)",
+      "subtitle": "Cross-condition evaluation · All panel targets excluded · Predicted-query ranking",
+      "why_notable": "Shows how cross-perturbation protocols are modeled orthogonally via cross_perturbation_group (identity_matching) and cross_perturbation_method (predicted_query_rank), plus a panel-wide target exclusion policy and composite leaderboard reporting.",
+      "paper": "VirtualCellChallenge",
+      "protocol_id": "VirtualCellChallenge__pds_cosine"
+    }
+  ]
+}
