@@ -75,6 +75,25 @@ evidence:
     \ = test[test.obs.condition == condition].X\n            mean_truth[condition] = np.array(np.mean(out, axis=0)).reshape(-1,)"
   interpretation: The reference vector is the mean expression of held-out cells with the same perturbation; predictions
     are passed as condition-indexed vectors.
+- id: tdc_de_panel
+  source_type: code
+  repo_url: https://github.com/mims-harvard/TDC
+  commit: c310c35f27e3f506411018ac43d97b8ba23ca652
+  file_path: tdc/multi_pred/perturboutcome.py
+  permalink: https://github.com/mims-harvard/TDC/blob/c310c35f27e3f506411018ac43d97b8ba23ca652/tdc/multi_pred/perturboutcome.py#L61-L145
+  excerpt: "sc.tl.rank_genes_groups(adata_cov,\n                                groupby=groupby,\n             \
+    \                   reference=control_group_cov,\n                                rankby_abs=rankby_abs,\n \
+    \                               n_genes=n_genes,\n                                use_raw=False)\n        de_genes\
+    \ = pd.DataFrame(adata_cov.uns['rank_genes_groups']['names'])\n        for group in de_genes:\n            gene_dict[group]\
+    \ = de_genes[group].tolist()\n    adata.uns[key_added] = gene_dict\n    rank_genes_groups_by_cov(adata,\n  \
+    \                           groupby='condition_name',\n                             covariate='cell_type',\n\
+    \                             control_group='ctrl_1',\n                             n_genes=len(adata.var),\n\
+    \                             key_added='rank_genes_groups_cov_all')\n            sc.pp.highly_variable_genes(self.adata,\n\
+    \                                        n_top_genes=5000,\n                                        subset=True)\n\
+    \            self.adata = get_DE_genes(self.adata)"
+  interpretation: PerturbOutcome subsets to 5,000 HVGs and ranks all retained genes per perturbation with Scanpy
+    rank_genes_groups (rankby_abs=True) into rank_genes_groups_cov_all without excluding or force-including the
+    perturbed target gene.
 protocols:
 - id: mse_20deg
   contexts:
@@ -127,15 +146,15 @@ protocols:
       applies_to: observed
       top_k: 20
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
-      - method
-      - metric_table
-      details: The scored panel is described, but the full upstream inclusion or removal rule for the perturbed
-        gene is not established.
-      unresolved_reason: The cited scoring evidence does not establish target-specific handling across preprocessing
-        and final feature selection.
+      - tdc_de_panel
+      - tdc_scorer
+      details: In pinned TDC code, PerturbOutcome (tdc/multi_pred/perturboutcome.py) selects 5,000 HVGs and ranks
+        all retained genes per perturbation with Scanpy rank_genes_groups (rankby_abs=True) into rank_genes_groups_cov_all
+        without excluding or force-including the perturbed target gene, and GenePerturbGroup.evaluate (tdc/benchmark_group/geneperturb_group.py)
+        slices the first 20 entries j[:20] directly for MSE@20DEG.
   feature_weighting:
     weighting: uniform
   metric_family: centroid

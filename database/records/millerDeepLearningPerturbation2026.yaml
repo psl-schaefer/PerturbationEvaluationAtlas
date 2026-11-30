@@ -234,6 +234,50 @@ evidence:
     \ corr"
   interpretation: Computes pathway NES Pearson correlation using blitzgsea against MSigDB Hallmark 2020 (permutations=500,
     shared_null=True, seed=0) on perturbation-mean-centered deltas (metrics_engine.py#L204-L222).
+- id: code_csb_rev_hvg_target_union
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines
+  commit: 15361aec8392fb45a75c8c9da88ca5e6510fca97
+  file_path: data/replogle22k562/get_data.py
+  permalink: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines/blob/15361aec8392fb45a75c8c9da88ca5e6510fca97/data/replogle22k562/get_data.py#L114-L131
+  excerpt: 'sc.pp.highly_variable_genes(adata, n_top_genes=8192, subset=False)
+
+    perts = adata.obs.condition.unique()
+
+    hvg_genes = adata.var_names[adata.var.highly_variable]
+
+    genes_to_keep = list(set(hvg_genes) | set(perts))
+
+    genes_to_keep = [gene for gene in genes_to_keep if gene in adata.var_names]
+
+    adata = adata[:, genes_to_keep]'
+  interpretation: Dataset preprocessing (mirrored identically across replogle22k562, nadig25hepg2, norman19, and
+    wessels23 get_data.py) explicitly unions the top 8,192 HVGs with all perturbed target genes to form the retained
+    AnnData gene panel scored by metrics_engine.py.
+- id: code_csb_rev_wmae
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines
+  commit: 15361aec8392fb45a75c8c9da88ca5e6510fca97
+  file_path: cellsimbench/core/data_manager.py
+  permalink: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines/blob/15361aec8392fb45a75c8c9da88ca5e6510fca97/cellsimbench/core/data_manager.py#L42-L58
+  excerpt: "def wmae(x1: np.ndarray, x2: np.ndarray, weights: np.ndarray) -> float:\n    weights_arr = np.array(weights)\n\
+    \    normalized_weights = weights_arr / np.sum(weights_arr)\n    return np.sum(normalized_weights * np.abs(x1_arr\
+    \ - x2_arr))"
+  interpretation: 'Defines weighted MAE (wmae) in the pinned PR #3 revision by sum-normalizing DE weights and taking
+    the weighted sum of absolute errors across all panel genes.'
+- id: code_csb_rev_weighted_calls
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines
+  commit: 15361aec8392fb45a75c8c9da88ca5e6510fca97
+  file_path: cellsimbench/core/metrics_engine.py
+  permalink: https://github.com/shiftbioscience/Perturbation-Models-Outperform-Baselines/blob/15361aec8392fb45a75c8c9da88ca5e6510fca97/cellsimbench/core/metrics_engine.py#L152-L190
+  excerpt: "weights = self.data_manager.get_deg_weights(covariate_value, condition, gene_order=common_var_names)\n\
+    'wmse': self._calculate_wmse(pred_expression, truth_expression, weights),\n'wmae': self._calculate_wmae(pred_expression,\
+    \ truth_expression, weights),\n'weighted_r2_deltactrl': self._calculate_weighted_r2_delta_direct(\n    pred_deltas_ctrl,\
+    \ truth_deltas_ctrl, weights\n),\n'weighted_r2_deltapert': self._calculate_weighted_r2_delta_direct(\n    pred_deltas_mean,\
+    \ truth_deltas_mean, weights\n),"
+  interpretation: Evaluates wmse, wmae, weighted_r2_deltactrl, and weighted_r2_deltapert over the complete common_var_names
+    panel (8,192 HVGs union all perturbed genes) without target-gene removal.
 protocols:
 - id: mse_all
   contexts:
@@ -302,13 +346,16 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy:
-      policy: ordinary
+      policy: force_include_target
       confidence: code_backed
       evidence:
-      - code_csb_rev_metric_fns
+      - preprocessing
+      - code_csb_rev_hvg_target_union
       - code_csb_rev_all_metrics
-      details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names / top-100
-        DEGs without excluding or force-including perturbed target genes.
+      details: Methods (Data, Processing) and all four pinned dataset scripts (data/{replogle22k562,nadig25hepg2,norman19,wessels23}/get_data.py)
+        construct each dataset panel as the union of the top 8,192 HVGs and all perturbed target genes (list(set(hvg_genes)
+        | set(perts))), and cellsimbench/core/metrics_engine.py scores that complete common_var_names matrix directly
+        without excluding target genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -399,13 +446,16 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy:
-      policy: ordinary
+      policy: force_include_target
       confidence: code_backed
       evidence:
-      - code_csb_rev_metric_fns
+      - preprocessing
+      - code_csb_rev_hvg_target_union
       - code_csb_rev_all_metrics
-      details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names / top-100
-        DEGs without excluding or force-including perturbed target genes.
+      details: Methods (Data, Processing) and all four pinned dataset scripts (data/{replogle22k562,nadig25hepg2,norman19,wessels23}/get_data.py)
+        construct each dataset panel as the union of the top 8,192 HVGs and all perturbed target genes (list(set(hvg_genes)
+        | set(perts))), and cellsimbench/core/metrics_engine.py scores that complete common_var_names matrix directly
+        without excluding target genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -496,16 +546,16 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy:
-      policy: ordinary
+      policy: force_include_target
       confidence: code_backed
       evidence:
       - preprocessing
-      - weight_construction_code
-      - weighted_metric_code
-      details: In src/cellsimbench/core/data_manager.py (lines 29-76, 151-195) and src/cellsimbench/core/metrics_engine.py
-        (lines 384-480), min-max normalized squared DEG z-score weights are precomputed across all panel genes in
-        adata.var_names and applied across common_var_names without excluding or force-including the perturbed target
-        gene.
+      - code_csb_rev_hvg_target_union
+      - code_csb_rev_weighted_calls
+      details: Methods (Data, Processing) and all four pinned dataset scripts construct each dataset panel as the
+        union of the top 8,192 HVGs and all perturbed target genes, and cellsimbench/core/metrics_engine.py computes
+        weighted MSE and weighted R2 over that complete common_var_names matrix using precomputed DE weights without
+        excluding target genes.
   feature_weighting:
     weighting: continuous
     weight_source: DE_statistic
@@ -600,15 +650,17 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy:
-      policy: ordinary
+      policy: force_include_target
       confidence: code_backed
       evidence:
       - preprocessing
-      - weight_construction_code
-      details: In src/cellsimbench/core/data_manager.py (lines 29-76, 151-195) and src/cellsimbench/core/metrics_engine.py
-        (lines 384-480), min-max normalized squared DEG z-score weights are precomputed across all panel genes in
-        adata.var_names and applied across common_var_names without excluding or force-including the perturbed target
-        gene.
+      - code_csb_rev_hvg_target_union
+      - code_csb_rev_wmae
+      - code_csb_rev_weighted_calls
+      details: Methods (Data, Processing) and all four pinned dataset scripts construct each dataset panel as the
+        union of the top 8,192 HVGs and all perturbed target genes; pinned commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+        implements wmae in cellsimbench/core/data_manager.py (lines 42-58) and evaluates it in cellsimbench/core/metrics_engine.py
+        (line 162) over the complete common_var_names matrix without excluding target genes.
   feature_weighting:
     weighting: continuous
     weight_source: DE_statistic
@@ -708,13 +760,16 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy:
-      policy: ordinary
+      policy: force_include_target
       confidence: code_backed
       evidence:
-      - code_csb_rev_metric_fns
+      - preprocessing
+      - code_csb_rev_hvg_target_union
       - code_csb_rev_all_metrics
-      details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names / top-100
-        DEGs without excluding or force-including perturbed target genes.
+      details: Methods (Data, Processing) and all four pinned dataset scripts (data/{replogle22k562,nadig25hepg2,norman19,wessels23}/get_data.py)
+        construct each dataset panel as the union of the top 8,192 HVGs and all perturbed target genes (list(set(hvg_genes)
+        | set(perts))), and cellsimbench/core/metrics_engine.py scores that complete common_var_names matrix directly
+        without excluding target genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -813,13 +868,16 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy:
-      policy: ordinary
+      policy: force_include_target
       confidence: code_backed
       evidence:
-      - code_csb_rev_metric_fns
+      - preprocessing
+      - code_csb_rev_hvg_target_union
       - code_csb_rev_all_metrics
-      details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names / top-100
-        DEGs without excluding or force-including perturbed target genes.
+      details: Methods (Data, Processing) and all four pinned dataset scripts (data/{replogle22k562,nadig25hepg2,norman19,wessels23}/get_data.py)
+        construct each dataset panel as the union of the top 8,192 HVGs and all perturbed target genes (list(set(hvg_genes)
+        | set(perts))), and cellsimbench/core/metrics_engine.py scores that complete common_var_names matrix directly
+        without excluding target genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -918,13 +976,16 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy:
-      policy: ordinary
+      policy: force_include_target
       confidence: code_backed
       evidence:
-      - code_csb_rev_metric_fns
+      - preprocessing
+      - code_csb_rev_hvg_target_union
       - code_csb_rev_all_metrics
-      details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names / top-100
-        DEGs without excluding or force-including perturbed target genes.
+      details: Methods (Data, Processing) and all four pinned dataset scripts (data/{replogle22k562,nadig25hepg2,norman19,wessels23}/get_data.py)
+        construct each dataset panel as the union of the top 8,192 HVGs and all perturbed target genes (list(set(hvg_genes)
+        | set(perts))), and cellsimbench/core/metrics_engine.py scores that complete common_var_names matrix directly
+        without excluding target genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1023,13 +1084,16 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy:
-      policy: ordinary
+      policy: force_include_target
       confidence: code_backed
       evidence:
-      - code_csb_rev_metric_fns
+      - preprocessing
+      - code_csb_rev_hvg_target_union
       - code_csb_rev_all_metrics
-      details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names / top-100
-        DEGs without excluding or force-including perturbed target genes.
+      details: Methods (Data, Processing) and all four pinned dataset scripts (data/{replogle22k562,nadig25hepg2,norman19,wessels23}/get_data.py)
+        construct each dataset panel as the union of the top 8,192 HVGs and all perturbed target genes (list(set(hvg_genes)
+        | set(perts))), and cellsimbench/core/metrics_engine.py scores that complete common_var_names matrix directly
+        without excluding target genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1128,16 +1192,16 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy:
-      policy: ordinary
+      policy: force_include_target
       confidence: code_backed
       evidence:
       - preprocessing
-      - weight_construction_code
-      - weighted_metric_code
-      details: In src/cellsimbench/core/data_manager.py (lines 29-76, 151-195) and src/cellsimbench/core/metrics_engine.py
-        (lines 384-480), min-max normalized squared DEG z-score weights are precomputed across all panel genes in
-        adata.var_names and applied across common_var_names without excluding or force-including the perturbed target
-        gene.
+      - code_csb_rev_hvg_target_union
+      - code_csb_rev_weighted_calls
+      details: Methods (Data, Processing) and all four pinned dataset scripts construct each dataset panel as the
+        union of the top 8,192 HVGs and all perturbed target genes, and cellsimbench/core/metrics_engine.py computes
+        weighted MSE and weighted R2 over that complete common_var_names matrix using precomputed DE weights without
+        excluding target genes.
   feature_weighting:
     weighting: continuous
     weight_source: DE_statistic
@@ -1239,16 +1303,16 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy:
-      policy: ordinary
+      policy: force_include_target
       confidence: code_backed
       evidence:
       - preprocessing
-      - weight_construction_code
-      - weighted_metric_code
-      details: In src/cellsimbench/core/data_manager.py (lines 29-76, 151-195) and src/cellsimbench/core/metrics_engine.py
-        (lines 384-480), min-max normalized squared DEG z-score weights are precomputed across all panel genes in
-        adata.var_names and applied across common_var_names without excluding or force-including the perturbed target
-        gene.
+      - code_csb_rev_hvg_target_union
+      - code_csb_rev_weighted_calls
+      details: Methods (Data, Processing) and all four pinned dataset scripts construct each dataset panel as the
+        union of the top 8,192 HVGs and all perturbed target genes, and cellsimbench/core/metrics_engine.py computes
+        weighted MSE and weighted R2 over that complete common_var_names matrix using precomputed DE weights without
+        excluding target genes.
   feature_weighting:
     weighting: continuous
     weight_source: DE_statistic
@@ -1344,13 +1408,16 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy:
-      policy: ordinary
+      policy: force_include_target
       confidence: code_backed
       evidence:
-      - code_csb_rev_all_metrics
+      - preprocessing
+      - code_csb_rev_hvg_target_union
       - code_csb_rev_nir_pds
-      details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names / top-100
-        DEGs without excluding or force-including perturbed target genes.
+      details: Methods (Data, Processing) and all four pinned dataset scripts construct each dataset panel as the
+        union of the top 8,192 HVGs and all perturbed target genes, and cellsimbench/core/metrics_engine.py (_calculate_nir_scores)
+        computes Euclidean NIR and Manhattan PDS over that complete common_var_names matrix without excluding target
+        genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1445,13 +1512,16 @@ protocols:
   comparison_features:
     feature_set: All
     target_gene_policy:
-      policy: ordinary
+      policy: force_include_target
       confidence: code_backed
       evidence:
-      - code_csb_rev_all_metrics
+      - preprocessing
+      - code_csb_rev_hvg_target_union
       - code_csb_rev_nir_pds
-      details: metrics_engine.py#L87-L195 and data_manager.py#L273-L321 evaluate all common_var_names / top-100
-        DEGs without excluding or force-including perturbed target genes.
+      details: Methods (Data, Processing) and all four pinned dataset scripts construct each dataset panel as the
+        union of the top 8,192 HVGs and all perturbed target genes, and cellsimbench/core/metrics_engine.py (_calculate_nir_scores)
+        computes Euclidean NIR and Manhattan PDS over that complete common_var_names matrix without excluding target
+        genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -2384,11 +2454,14 @@ protocols:
       confidence: uncertain
       evidence:
       - neighborhood_recovery
-      details: The available sources identify the comparison feature construction but do not resolve a target-specific
-        inclusion or exclusion operation.
-      unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter
-        the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were
-        not treated as evaluation evidence.
+      - preprocessing
+      details: Methods describe computing the k=20 Euclidean kNN graph over dataset-mean-baseline deltas from the
+        8,192-HVG-plus-perturbed-genes dataset, but the pinned repository implements kNN Jaccard rather than Rank-Biased
+        Overlap (RBO).
+      unresolved_reason: Pinned shiftbioscience/Perturbation-Models-Outperform-Baselines at commit 15361aec8392fb45a75c8c9da88ca5e6510fca97
+        implements kNN Jaccard rather than the published RBO metric, and Methods (Neighborhood recovery analysis)
+        do not explicitly establish whether perturbed target genes were retained or excluded when constructing the
+        RBO kNN distance matrix.
   feature_weighting:
     weighting: uniform
   metric_family: centroid

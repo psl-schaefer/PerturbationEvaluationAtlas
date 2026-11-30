@@ -41,9 +41,9 @@ The public challenge page establishes the adipocyte CRISPR resource but does not
 
 ## Record-level uncertainty index
 
-Generated from **101 records** containing **522 flagged objects**:
+Generated from **92 records** containing **488 flagged objects**:
 
-- `confidence=uncertain`: 446
+- `confidence=uncertain`: 412
 - `status=not_publicly_documented`: 30
 - `status=unresolved`: 74
 
@@ -79,8 +79,8 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [baiScLongBillionparameterFoundation2026.yaml](records/baiScLongBillionparameterFoundation2026.yaml)
 
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — No target-specific handling appears in the released top-20 DE branch. Which branch supplied the reported scores remains unresolved.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — No target-specific handling appears in the released top-20 DE branch. Which branch supplied the reported scores remains unresolved.
+- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods define D_c as the 20 genes with highest within-condition variance without stating a target-gene rule, while the pinned GEARS_reduce evaluator defines separate top-20 ranked-DE and non-dropout-DE branches and Figure 2b reads a precomputed pickle.
+- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods define D_c as the 20 genes with highest within-condition variance without stating a target-gene rule, while the pinned GEARS_reduce evaluator defines separate top-20 ranked-DE and non-dropout-DE branches and Figure 2b reads a precomputed pickle.
 
 ### [broad_obesity_ml_competition_2025.yaml](records/broad_obesity_ml_competition_2025.yaml)
 
@@ -99,17 +99,14 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [chenHarmonisedBenchmarkingFoundation2026.yaml](records/chenHarmonisedBenchmarkingFoundation2026.yaml)
 
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Pinned scGPT-spatial/run_perturbation.py slices precomputed batch.de_idx from external GEARS PertData and delegates DE scoring to external gears.inference and scgpt_spatial.utils packages, without pinning upstream DE-list construction or multi-model gene-intersection projection.
+- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — Pinned scGPT-spatial/run_perturbation.py slices precomputed batch.de_idx from external GEARS PertData and delegates DE scoring to external gears.inference and scgpt_spatial.utils packages, without pinning upstream DE-list construction or multi-model gene-intersection projection.
+- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — Pinned scGPT-spatial/run_perturbation.py slices precomputed batch.de_idx from external GEARS PertData and delegates DE scoring to external gears.inference and scgpt_spatial.utils packages, without pinning upstream DE-list construction or multi-model gene-intersection projection.
 
 ### [cisTransCell.yaml](records/cisTransCell.yaml)
 
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — Although the inherited PRESCRIBE dataset panel unions the top 2,000 HVGs with all perturbed genes, neither CisTransCell nor the inherited PRESCRIBE paper prose specifies target-gene handling inside the top-20 DEG selection.
+- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — Although the inherited PRESCRIBE dataset panel unions the top 2,000 HVGs with all perturbed genes, neither CisTransCell nor the inherited PRESCRIBE paper prose specifies target-gene handling inside the top-20 DEG selection.
 - `reporting_pipelines[0]` — **status=unresolved** — CisTransCell explicitly inherits the score definition, but its paper does not release the perturbation-level reducer; the row therefore does not borrow PRESCRIBE's code-backed aggregation as if it were executed unchanged.
 - `reporting_pipelines[1]` — **status=unresolved** — The required score reduction could not be fully encoded.
 - `reporting_pipelines[2]` — **status=unresolved** — The required score reduction could not be fully encoded.
@@ -118,21 +115,21 @@ labels describe documentation coverage, not a discrete unresolved claim.
 ### [clmX.yaml](records/clmX.yaml)
 
 - `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Pinned cellstory/inference/inference_rna.py (lines 224-242) slices precomputed adata.uns['top_non_zero_de_20'] without evaluation-time target masking, but the pinned HIM-AIM/CLM-X repository omits the upstream script that constructs top_non_zero_de_20.
-- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The manuscript reports Figure 6a top-k DE overlap ratios and predicted ranks of true top-k DE genes, but does not state how the top-k DE rankings handle perturbed target genes.
+- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The manuscript reports Figure 6a top-k DE overlap ratios and predicted ranks of true top-k DE genes, but does not state how the top-k DE rankings handle perturbed target genes.
+- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — The manuscript reports Figure 6a top-k DE overlap ratios and predicted ranks of true top-k DE genes, but does not state how the top-k DE rankings handle perturbed target genes.
+- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — The manuscript reports Figure 6a top-k DE overlap ratios and predicted ranks of true top-k DE genes, but does not state how the top-k DE rankings handle perturbed target genes.
+- `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — The manuscript reports Figure 6a top-k DE overlap ratios and predicted ranks of true top-k DE genes, but does not state how the top-k DE rankings handle perturbed target genes.
 - `protocols[7]` — **confidence=uncertain** — Figure 6 shows one rank statistic per perturbation for the observed top-k genes in the predicted ordering, but the article and pinned repository do not expose whether that statistic is the mean, median, or another reduction of the k individual ranks.
-- `protocols[7].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[7].comparison_features.target_gene_policy` — **confidence=uncertain** — The manuscript reports Figure 6a top-k DE overlap ratios and predicted ranks of true top-k DE genes, but does not state how the top-k DE rankings handle perturbed target genes.
 - `protocols[8]` — **confidence=uncertain** — Figure 6 shows one rank statistic per perturbation for the observed top-k genes in the predicted ordering, but the article and pinned repository do not expose whether that statistic is the mean, median, or another reduction of the k individual ranks.
-- `protocols[8].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[8].comparison_features.target_gene_policy` — **confidence=uncertain** — The manuscript reports Figure 6a top-k DE overlap ratios and predicted ranks of true top-k DE genes, but does not state how the top-k DE rankings handle perturbed target genes.
 - `protocols[9]` — **confidence=uncertain** — Figure 6 shows one rank statistic per perturbation for the observed top-k genes in the predicted ordering, but the article and pinned repository do not expose whether that statistic is the mean, median, or another reduction of the k individual ranks.
-- `protocols[9].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[9].comparison_features.target_gene_policy` — **confidence=uncertain** — The manuscript reports Figure 6a top-k DE overlap ratios and predicted ranks of true top-k DE genes, but does not state how the top-k DE rankings handle perturbed target genes.
 - `protocols[10]` — **confidence=uncertain** — Figure 6 shows one rank statistic per perturbation for the observed top-k genes in the predicted ordering, but the article and pinned repository do not expose whether that statistic is the mean, median, or another reduction of the k individual ranks.
-- `protocols[10].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[10].comparison_features.target_gene_policy` — **confidence=uncertain** — The manuscript reports Figure 6a top-k DE overlap ratios and predicted ranks of true top-k DE genes, but does not state how the top-k DE rankings handle perturbed target genes.
 - `protocols[11]` — **confidence=uncertain** — Figure 6 shows one rank statistic per perturbation for the observed top-k genes in the predicted ordering, but the article and pinned repository do not expose whether that statistic is the mean, median, or another reduction of the k individual ranks.
-- `protocols[11].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[11].comparison_features.target_gene_policy` — **confidence=uncertain** — The manuscript reports Figure 6a top-k DE overlap ratios and predicted ranks of true top-k DE genes, but does not state how the top-k DE rankings handle perturbed target genes.
 
 ### [compass.yaml](records/compass.yaml)
 
@@ -150,7 +147,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 ### [cupaioliWhereSinglecellFoundation2026.yaml](records/cupaioliWhereSinglecellFoundation2026.yaml)
 
 - `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 - `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 - `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 - `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
@@ -177,13 +173,13 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [dbDiffusion.yaml](records/dbDiffusion.yaml)
 
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods select the 1,500 genes with the highest total expression for the Replogle expression and effect-size matrices, but no Replogle scoring script is released in the pinned repository.
 
 ### [dcaf.yaml](records/dcaf.yaml)
 
-- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods define the three LFC regulation-class F1 scores on matched-control cell-by-gene matrices (and note optional removal of remain-silenced elements), while the pinned BGIResearch/DCAF repository implements only silent/non-silent MSE, MAE, and R2.
+- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods define the three LFC regulation-class F1 scores on matched-control cell-by-gene matrices (and note optional removal of remain-silenced elements), while the pinned BGIResearch/DCAF repository implements only silent/non-silent MSE, MAE, and R2.
+- `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods define the three LFC regulation-class F1 scores on matched-control cell-by-gene matrices (and note optional removal of remain-silenced elements), while the pinned BGIResearch/DCAF repository implements only silent/non-silent MSE, MAE, and R2.
 
 ### [dibaeiniaVirtualCellsNeed2026.yaml](records/dibaeiniaVirtualCellsNeed2026.yaml)
 
@@ -211,7 +207,7 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [doPredictingSinglecellResponses2026.yaml](records/doPredictingSinglecellResponses2026.yaml)
 
-- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — Neither the manuscript text nor the pinned minhchaudo/ot-gene-pert repository defines or implements an MMD evaluation protocol.
 
 ### [dspin.yaml](records/dspin.yaml)
 
@@ -228,11 +224,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `reporting_pipelines[0]` — **status=unresolved** — Computed once per evaluation run on cells pooled across all evaluated perturbations in scripts/eval.py (no per-perturbation reduction); multi-seed table summarization across checkpoints is performed outside eval.py.
 - `reporting_pipelines[1]` — **status=unresolved** — Computed once per evaluation run on cells pooled across all evaluated perturbations in scripts/eval.py (no per-perturbation reduction); multi-seed table summarization across checkpoints is performed outside eval.py.
 - `reporting_pipelines[2]` — **status=unresolved** — Computed once per evaluation run on cells pooled across all evaluated perturbations in scripts/eval.py (no per-perturbation reduction); multi-seed table summarization across checkpoints is performed outside eval.py.
-
-### [fanZeroShotCrossCellLinePerturbation2026.yaml](records/fanZeroShotCrossCellLinePerturbation2026.yaml)
-
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The sources do not specify a separate rule for scoring the directly perturbed gene.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The sources do not specify a separate rule for scoring the directly perturbed gene.
 
 ### [fengKnowledgedrivenFrameworkPredicting2026.yaml](records/fengKnowledgedrivenFrameworkPredicting2026.yaml)
 
@@ -279,14 +270,14 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Response-aware evaluation pairs (pert, gene) are loaded from pre-sampled CSV tables (tasks/pert-response-unseen-pert/<cell_line>.csv) in ember/eval/run_pairs.py and scored in ember/eval/pairs.py; the script that samples positive and negative readout gene pairs from DESeq2 results is not included in the pinned repository.
 - `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — Response-aware evaluation pairs (pert, gene) are loaded from pre-sampled CSV tables (tasks/pert-response-unseen-pert/<cell_line>.csv) in ember/eval/run_pairs.py and scored in ember/eval/pairs.py; the script that samples positive and negative readout gene pairs from DESeq2 results is not included in the pinned repository.
 - `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — Response-aware evaluation pairs (pert, gene) are loaded from pre-sampled CSV tables (tasks/pert-response-unseen-pert/<cell_line>.csv) in ember/eval/run_pairs.py and scored in ember/eval/pairs.py; the script that samples positive and negative readout gene pairs from DESeq2 results is not included in the pinned repository.
-- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[7].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[8].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[9].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[10].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[11].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods describe ranking the full pool of eligible readout genes per perturbation and computing precision and recall at top 10, 20, 50, and 100, without specifying whether self-target (pert == gene) pairs are excluded or retained.
+- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods describe ranking the full pool of eligible readout genes per perturbation and computing precision and recall at top 10, 20, 50, and 100, without specifying whether self-target (pert == gene) pairs are excluded or retained.
+- `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods describe ranking the full pool of eligible readout genes per perturbation and computing precision and recall at top 10, 20, 50, and 100, without specifying whether self-target (pert == gene) pairs are excluded or retained.
+- `protocols[7].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods describe ranking the full pool of eligible readout genes per perturbation and computing precision and recall at top 10, 20, 50, and 100, without specifying whether self-target (pert == gene) pairs are excluded or retained.
+- `protocols[8].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods describe ranking the full pool of eligible readout genes per perturbation and computing precision and recall at top 10, 20, 50, and 100, without specifying whether self-target (pert == gene) pairs are excluded or retained.
+- `protocols[9].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods describe ranking the full pool of eligible readout genes per perturbation and computing precision and recall at top 10, 20, 50, and 100, without specifying whether self-target (pert == gene) pairs are excluded or retained.
+- `protocols[10].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods describe ranking the full pool of eligible readout genes per perturbation and computing precision and recall at top 10, 20, 50, and 100, without specifying whether self-target (pert == gene) pairs are excluded or retained.
+- `protocols[11].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods describe ranking the full pool of eligible readout genes per perturbation and computing precision and recall at top 10, 20, 50, and 100, without specifying whether self-target (pert == gene) pairs are excluded or retained.
 
 ### [houAccessibleReproducibleDeployment2026.yaml](records/houAccessibleReproducibleDeployment2026.yaml)
 
@@ -299,24 +290,12 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [hyperMap.yaml](records/hyperMap.yaml)
 
-- `protocols[7].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-
-### [inecikMultiCPAMultimodalCompositional2022.yaml](records/inecikMultiCPAMultimodalCompositional2022.yaml)
-
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Target-specific handling in the evaluated feature panel is unresolved.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Target-specific handling in the evaluated feature panel is unresolved.
+- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods define MAE over the top-20 Wilcoxon-ranked genes without stating target-gene handling, and pinned hypermap/hypermap/evaluate.py does not implement MAE or construct the precomputed Wilcoxon top_genes_dict pickles.
+- `protocols[7].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods define MAE over the top-20 Wilcoxon-ranked genes without stating target-gene handling, and pinned hypermap/hypermap/evaluate.py does not implement MAE or construct the precomputed Wilcoxon top_genes_dict pickles.
 
 ### [kalyginaWhereSimpleBaselines.yaml](records/kalyginaWhereSimpleBaselines.yaml)
 
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 - `protocols[6]` — **confidence=uncertain** — The headline panel and raw tables report a lower-is-better cosine rank, but the submission's metric appendix defines cosine-distance PDS rather than cosine rank. Candidate direction, rank normalization, tie handling, and per-row reduction therefore remain unresolved. Headline reporting is nevertheless explicit: median over the fixed reliability-filtered conditions pooled across datasets within scenario.
-- `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[7].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 - `reporting_pipelines[3]` — **confidence=uncertain** — The median headline reduction is explicit. Appendix B.6.4 returns NaN below five signed genes, whereas Table 1 assigns zero when no reproducible DEGs exist; handling of one-to-four-DEG rows is not stated.
 - `reporting_pipelines[4]` — **confidence=uncertain** — The median headline reduction is explicit, but the submission does not state whether GSEA rows returning NaN for DEG sets smaller than five are omitted or otherwise handled.
 - `reporting_pipelines[5]` — **confidence=uncertain** — The median headline reduction is explicit, but the submission does not state whether GSEA rows returning NaN for DEG sets smaller than five are omitted or otherwise handled.
@@ -415,12 +394,7 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [millerDeepLearningPerturbation2026.yaml](records/millerDeepLearningPerturbation2026.yaml)
 
-- `protocols[19].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-
-### [morph.yaml](records/morph.yaml)
-
-- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[19].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods describe computing the k=20 Euclidean kNN graph over dataset-mean-baseline deltas from the 8,192-HVG-plus-perturbed-genes dataset, but the pinned repository implements kNN Jaccard rather than Rank-Biased Overlap (RBO).
 
 ### [pengSparseKGFlowVirtualCell2026.yaml](records/pengSparseKGFlowVirtualCell2026.yaml)
 
@@ -442,7 +416,7 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [pengUnbalancedPerturbationDynamics2026.yaml](records/pengUnbalancedPerturbationDynamics2026.yaml)
 
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Uncentered pseudobulk Pearson correlation is reported in Figure 3c, but neither the manuscript nor the pinned QiangweiPeng/UPT repository (commit 276fee77a01ac5ced13f14864df0ca6664275093) documents how perturbed target genes are handled in its final scoring panel.
 
 ### [pertMind.yaml](records/pertMind.yaml)
 
@@ -454,14 +428,13 @@ labels describe documentation coverage, not a discrete unresolved claim.
 ### [pertTF.yaml](records/pertTF.yaml)
 
 - `protocols[0]` — **confidence=uncertain** — CellEval-derived observed-versus-predicted DEG overlap for each perturbation-by-cell-type condition. The paper does not expose the exact CellEval version, DE implementation, N rule, or final reduction across conditions.
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods specify that pertTF, scGPT, and GEARS predict over the top 5,000 HVGs plus perturbed genes and cite CellEval for DEG-based metrics, but do not specify target-gene handling within DEG calling or DEG-based scoring.
 - `protocols[1]` — **confidence=uncertain** — CellEval-derived agreement of observed and predicted differential-expression direction; exact significance-set construction and final reduction are not publicly specified.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods specify that pertTF, scGPT, and GEARS predict over the top 5,000 HVGs plus perturbed genes and cite CellEval for DEG-based metrics, but do not specify target-gene handling within DEG calling or DEG-based scoring.
 - `protocols[2]` — **confidence=uncertain** — Observed DEG status versus a continuous prediction-derived effect score for each condition. Exact label threshold and score construction are not stated in the paper.
-- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods specify that pertTF, scGPT, and GEARS predict over the top 5,000 HVGs plus perturbed genes and cite CellEval for DEG-based metrics, but do not specify target-gene handling within DEG calling or DEG-based scoring.
 - `protocols[3]` — **confidence=uncertain** — Observed DEG status versus a continuous prediction-derived effect score for each condition. Exact label threshold and score construction are not stated in the paper.
-- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[8].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — Methods specify that pertTF, scGPT, and GEARS predict over the top 5,000 HVGs plus perturbed genes and cite CellEval for DEG-based metrics, but do not specify target-gene handling within DEG calling or DEG-based scoring.
 - `reporting_pipelines[0]` — **status=unresolved, confidence=uncertain** — CellEval-derived observed-versus-predicted DEG overlap for each perturbation-by-cell-type condition. The paper does not expose the exact CellEval version, DE implementation, N rule, or final reduction across conditions.
 - `reporting_pipelines[1]` — **status=unresolved, confidence=uncertain** — CellEval-derived agreement of observed and predicted differential-expression direction; exact significance-set construction and final reduction are not publicly specified.
 - `reporting_pipelines[2]` — **status=unresolved, confidence=uncertain** — Observed DEG status versus a continuous prediction-derived effect score for each condition. Exact label threshold and score construction are not stated in the paper.
@@ -473,7 +446,7 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [perturbDiff.yaml](records/perturbDiff.yaml)
 
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Appendix C.2 states that R2 is adopted from CellFlow separately from cell-eval v0.6.6, and neither cell-eval v0.6.6 nor the manuscript establishes target-gene handling for the final R2 scoring panel.
 
 ### [perturbGen.yaml](records/perturbGen.yaml)
 
@@ -491,15 +464,13 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [perturbODE.yaml](records/perturbODE.yaml)
 
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 - `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 - `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 
 ### [perturbVAE.yaml](records/perturbVAE.yaml)
 
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Appendix H.2 describes the 5,000-gene Norman expression vectors and RMSE/fitted-regression R2 metrics without stating target-gene handling, and the pinned repository only exposes placeholder evaluation stubs.
+- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Appendix H.2 describes the 5,000-gene Norman expression vectors and RMSE/fitted-regression R2 metrics without stating target-gene handling, and the pinned repository only exposes placeholder evaluation stubs.
 
 ### [prePR-CT.yaml](records/prePR-CT.yaml)
 
@@ -508,13 +479,9 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `reporting_pipelines[2]` — **status=unresolved** — Coefficient of determination across genes between predicted and observed per-gene standard-deviation vectors.
 - `reporting_pipelines[3]` — **status=unresolved** — Coefficient of determination between predicted and observed per-gene standard-deviation vectors on the observed-data top-100 DEG panel.
 
-### [qiMechanismsMatterTransportability2026.yaml](records/qiMechanismsMatterTransportability2026.yaml)
-
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The scored panel is described, but the full upstream inclusion or removal rule for the perturbed gene is not established.
-
 ### [ruanTranscriptomeChromatinInformedPrediction2026.yaml](records/ruanTranscriptomeChromatinInformedPrediction2026.yaml)
 
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The sources do not specify a separate rule for scoring the directly perturbed gene.
+- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Appendix B.5 defines Pearson_Delta over all 2,018 canonical RNA genes (whereas PDS explicitly excludes the target gene), and Table 11 lists 18 targets and 2,018 canonical RNA genes on K562 (and 19 targets / 2,013 canonical RNA genes on GSE274113), but Appendix B never specifies how the canonical gene list was constructed.
 
 ### [sadriaScVAEDerIntegratingDeep2025.yaml](records/sadriaScVAEDerIntegratingDeep2025.yaml)
 
@@ -525,12 +492,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 - `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 
-### [scBIG.yaml](records/scBIG.yaml)
-
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-
 ### [scDCA.yaml](records/scDCA.yaml)
 
 - `protocols[0]` — **confidence=uncertain** — The source defines DEGs relative to the cell-line-matched initial control profile. It does not document the DEG test or whether each run pools task conditions into one R-squared value versus reducing separate condition-level values.
@@ -538,32 +499,32 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [scDFM.yaml](records/scDFM.yaml)
 
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[12].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[13].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Appendix A.4.4 defines this metric on the Norman evaluation panel without specifying whether perturbed target genes are retained, excluded, or force-included, and the scoring script is absent from the pinned repository.
+- `protocols[12].comparison_features.target_gene_policy` — **confidence=uncertain** — Appendix A.4.4 defines this metric on the Norman evaluation panel without specifying whether perturbed target genes are retained, excluded, or force-included, and the scoring script is absent from the pinned repository.
+- `protocols[13].comparison_features.target_gene_policy` — **confidence=uncertain** — Appendix A.4.4 defines this metric on the Norman evaluation panel without specifying whether perturbed target genes are retained, excluded, or force-included, and the scoring script is absent from the pinned repository.
 
 ### [scLDM.yaml](records/scLDM.yaml)
 
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
+- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Table 3 and Appendix I.8 evaluate 30-PC projections of 2,000 HVGs without stating whether perturbed target genes are retained, excluded, or force-included prior to PCA.
 - `protocols[1]` — **confidence=uncertain** — Squared Gaussian-kernel discrepancy. Diagonal handling differs between the paper and the released helper.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
-- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
-- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
-- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
-- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
-- `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
+- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Table 3 and Appendix I.8 evaluate 30-PC projections of 2,000 HVGs without stating whether perturbed target genes are retained, excluded, or force-included prior to PCA.
+- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — Table 3 and Appendix I.8 evaluate 30-PC projections of 2,000 HVGs without stating whether perturbed target genes are retained, excluded, or force-included prior to PCA.
+- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — Table 3 and Appendix I.8 evaluate 30-PC projections of 2,000 HVGs without stating whether perturbed target genes are retained, excluded, or force-included prior to PCA.
+- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — Table 3 and Appendix I.8 evaluate 30-PC projections of 2,000 HVGs without stating whether perturbed target genes are retained, excluded, or force-included prior to PCA.
+- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — Table 3 and Appendix I.8 evaluate 30-PC projections of 2,000 HVGs without stating whether perturbed target genes are retained, excluded, or force-included prior to PCA.
+- `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — Table 22 and Appendix K.7 evaluate per-perturbation Scanpy Wilcoxon DEGs directly in gene space without stating whether perturbed target genes are retained, excluded, or force-included.
 - `protocols[7]` — **confidence=uncertain** — Squared Gaussian-kernel discrepancy. Diagonal handling differs between the paper and the released helper.
-- `protocols[7].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
-- `protocols[8].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
-- `protocols[9].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
-- `protocols[10].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
-- `protocols[11].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
+- `protocols[7].comparison_features.target_gene_policy` — **confidence=uncertain** — Table 22 and Appendix K.7 evaluate per-perturbation Scanpy Wilcoxon DEGs directly in gene space without stating whether perturbed target genes are retained, excluded, or force-included.
+- `protocols[8].comparison_features.target_gene_policy` — **confidence=uncertain** — Table 22 and Appendix K.7 evaluate per-perturbation Scanpy Wilcoxon DEGs directly in gene space without stating whether perturbed target genes are retained, excluded, or force-included.
+- `protocols[9].comparison_features.target_gene_policy` — **confidence=uncertain** — Table 22 and Appendix K.7 evaluate per-perturbation Scanpy Wilcoxon DEGs directly in gene space without stating whether perturbed target genes are retained, excluded, or force-included.
+- `protocols[10].comparison_features.target_gene_policy` — **confidence=uncertain** — Table 22 and Appendix K.7 evaluate per-perturbation Scanpy Wilcoxon DEGs directly in gene space without stating whether perturbed target genes are retained, excluded, or force-included.
+- `protocols[11].comparison_features.target_gene_policy` — **confidence=uncertain** — Table 22 and Appendix K.7 evaluate per-perturbation Scanpy Wilcoxon DEGs directly in gene space without stating whether perturbed target genes are retained, excluded, or force-included.
 - `protocols[12]` — **confidence=uncertain** — Overlap of DE sets. Figure 16 does not identify the overlap key, cutoff, list size or denominator.
-- `protocols[12].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
-- `protocols[13].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
-- `protocols[14].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
+- `protocols[12].comparison_features.target_gene_policy` — **confidence=uncertain** — Figure 16 and Appendices I.8/K.6 invoke cell-eval on the 2,000-HVG test sets, but neither the exact cell-eval revision nor the Figure 16 invocation script is pinned.
+- `protocols[13].comparison_features.target_gene_policy` — **confidence=uncertain** — Figure 16 and Appendices I.8/K.6 invoke cell-eval on the 2,000-HVG test sets, but neither the exact cell-eval revision nor the Figure 16 invocation script is pinned.
+- `protocols[14].comparison_features.target_gene_policy` — **confidence=uncertain** — Figure 16 and Appendices I.8/K.6 invoke cell-eval on the 2,000-HVG test sets, but neither the exact cell-eval revision nor the Figure 16 invocation script is pinned.
 - `protocols[15]` — **confidence=uncertain** — Normalized rank of the matched measured response among candidates for a predicted response under L1 distance. The May 2026 upstream implementation uses signed effects; release 0.5.42 takes absolute effects. Figure 16 does not identify its revision.
-- `protocols[15].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
+- `protocols[15].comparison_features.target_gene_policy` — **confidence=uncertain** — Figure 16 and Appendices I.8/K.6 invoke cell-eval on the 2,000-HVG test sets, but neither the exact cell-eval revision nor the Figure 16 invocation script is pinned.
 
 ### [scLambda.yaml](records/scLambda.yaml)
 
@@ -601,9 +562,9 @@ labels describe documentation coverage, not a discrete unresolved claim.
 ### [sharmaHowFarCan2026.yaml](records/sharmaHowFarCan2026.yaml)
 
 - `protocols[3]` — **confidence=uncertain** — GenePert unseen-condition agreement after removing the mean perturbation effect. Figure S3a specifies correlation but gives no formula.
-- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
+- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — Appendix D (Figure S3a) reports mean-centered knockdown-effect agreement using model-specific gene sets without documenting whether perturbed target genes are retained, excluded, or force-included.
 - `protocols[4]` — **confidence=uncertain** — State unseen-condition agreement after removing the mean perturbation effect. Figure S3a specifies correlation but gives no formula.
-- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — The source does not establish target-specific handling in the final evaluation panel.
+- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — Appendix D (Figure S3a) reports mean-centered knockdown-effect agreement using model-specific gene sets without documenting whether perturbed target genes are retained, excluded, or force-included.
 - `reporting_pipelines[2]` — **status=unresolved, confidence=uncertain** — One value is plotted per model and seen/unseen stratum. The order and weighting across target knockdowns and lines are not documented.
 
 ### [squidiff.yaml](records/squidiff.yaml)
@@ -640,15 +601,16 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [strand.yaml](records/strand.yaml)
 
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Appendix F.2 and H.1 define the metric and dataset gene spaces without specifying target-gene handling, and the pinned STRAND repository does not pin the benchmark scoring implementation.
+- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Appendix F.2 and H.1 define the metric and dataset gene spaces without specifying target-gene handling, and the pinned STRAND repository does not pin the benchmark scoring implementation.
+- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — Appendix F.2 and H.1 define the metric and dataset gene spaces without specifying target-gene handling, and the pinned STRAND repository does not pin the benchmark scoring implementation.
 - `protocols[3]` — **confidence=uncertain** — The printed formula is |topN_true intersection topN_pred|/|topN_pred|. Because both sets have size N, it is algebraically identical to the paper's Overlap@N formula. The value of N is not specified publicly, so feature_k remains unset.
-- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — Appendix F.2 and H.1 define the metric and dataset gene spaces without specifying target-gene handling, and the pinned STRAND repository does not pin the benchmark scoring implementation.
 - `protocols[4]` — **confidence=uncertain** — The printed formula is |topN_true intersection topN_pred|/N, algebraically identical to the paper's Precision@N formula because the predicted set also has size N. The source nevertheless reports both columns. N is not specified publicly, so feature_k remains unset.
-- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-- `protocols[7].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — Appendix F.2 and H.1 define the metric and dataset gene spaces without specifying target-gene handling, and the pinned STRAND repository does not pin the benchmark scoring implementation.
+- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — Appendix F.2 and H.1 define the metric and dataset gene spaces without specifying target-gene handling, and the pinned STRAND repository does not pin the benchmark scoring implementation.
+- `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — Pinned mims-harvard/STRAND helpers (src/diffusion_ot/evaluation/metrics.py and strand/metrics.py) define the unbiased unsquared energy-distance formula on already-projected arrays, but the repository omits the benchmark 50-PC PCA fitting and evaluation driver script.
+- `protocols[7].comparison_features.target_gene_policy` — **confidence=uncertain** — Appendix F.2 and H.1 define the metric and dataset gene spaces without specifying target-gene handling, and the pinned STRAND repository does not pin the benchmark scoring implementation.
 - `reporting_pipelines[3]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
 - `reporting_pipelines[4]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
 
@@ -661,12 +623,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [sungScDEBARTPredictingSilico2026.yaml](records/sungScDEBARTPredictingSilico2026.yaml)
 
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The scored panel is described, but the full upstream inclusion or removal rule for the perturbed gene is not established.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The scored panel is described, but the full upstream inclusion or removal rule for the perturbed gene is not established.
-- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The scored panel is described, but the full upstream inclusion or removal rule for the perturbed gene is not established.
-- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The scored panel is described, but the full upstream inclusion or removal rule for the perturbed gene is not established.
-- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — The scored panel is described, but the full upstream inclusion or removal rule for the perturbed gene is not established.
-- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — The scored panel is described, but the full upstream inclusion or removal rule for the perturbed gene is not established.
 - `reporting_pipelines[0]` — **status=unresolved, confidence=uncertain** — Figure 2 reports mean performance over test perturbations across three seeds with 95% intervals. The nesting or pooling of seed and target observations is not resolved.
 
 ### [tajOmniPertDeepLearning2025.yaml](records/tajOmniPertDeepLearning2025.yaml)
@@ -681,16 +637,12 @@ labels describe documentation coverage, not a discrete unresolved claim.
 ### [tanBioDSNN2025.yaml](records/tanBioDSNN2025.yaml)
 
 - `protocols[1]` — **confidence=uncertain** — Fraction of truth-selected top-20 response-gene predictions lying within 5% of the observed mean expression value; exact zero-denominator handling and final reduction are not documented.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The article reports the proportion of top-20 DE predictions within +/-5% of true mean expression (Fig. 4) without specifying target-gene handling, and no script in the pinned repository implements this metric.
 - `reporting_pipelines[1]` — **status=not_publicly_documented, confidence=uncertain** — Fraction of truth-selected top-20 response-gene predictions lying within 5% of the observed mean expression value; exact zero-denominator handling and final reduction are not documented.
 
 ### [tarikereExploringRepresentationAwareModel2026.yaml](records/tarikereExploringRepresentationAwareModel2026.yaml)
 
 - `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The sources do not specify a separate rule for scoring the directly perturbed gene.
-
-### [velez-arceSignalsCellsMultimodal2024.yaml](records/velez-arceSignalsCellsMultimodal2024.yaml)
-
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The scored panel is described, but the full upstream inclusion or removal rule for the perturbed gene is not established.
 
 ### [wangGraphstructuredJointembeddingPrediction2026.yaml](records/wangGraphstructuredJointembeddingPrediction2026.yaml)
 
@@ -835,10 +787,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `reporting_pipelines[7]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
 - `reporting_pipelines[8]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
 
-### [yanEvaluatingLearnabilitySinglecell2026.yaml](records/yanEvaluatingLearnabilitySinglecell2026.yaml)
-
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The sources do not specify a separate rule for scoring the directly perturbed gene.
-
 ### [yangMRFlowMechanismStructuredResidual2026.yaml](records/yangMRFlowMechanismStructuredResidual2026.yaml)
 
 - `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
@@ -865,12 +813,3 @@ labels describe documentation coverage, not a discrete unresolved claim.
 ### [zhangBuildingVirtualCell2026.yaml](records/zhangBuildingVirtualCell2026.yaml)
 
 - `reporting_pipelines[0]` — **status=unresolved** — Wasserstein-1 between weight-normalized predicted and observed empirical cell-state populations. The exact across-time reduction is not stated in the main text.
-
-### [zhangLowrankDecoderBottleneck2026.yaml](records/zhangLowrankDecoderBottleneck2026.yaml)
-
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The sources do not specify a separate rule for scoring the directly perturbed gene.
-
-### [zhaoMultiPertAdversarialAlignment2026.yaml](records/zhaoMultiPertAdversarialAlignment2026.yaml)
-
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Target-specific handling in the evaluated feature panel is unresolved.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Target-specific handling in the evaluated feature panel is unresolved.

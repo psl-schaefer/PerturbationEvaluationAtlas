@@ -157,6 +157,30 @@ evidence:
   excerpt: train_gt_scores = gt_scores.loc[~gt_scores.index.isin(test_pert_names)]; mad = median_abs_deviation(train_gt_scores);
     pred_scores *= -1
   interpretation: Resolves train-derived thresholds, test labels, and down-regulation score orientation.
+- id: presage_hvg_target_union_code
+  source_type: code
+  source_url: https://github.com/genentech/PRESAGE/blob/2c7b231c60cf110c4aab0acf8ecd2c2b3268fffb/src/prep_dataset_utils/PrepNadig.py#L49-L67
+  repo_url: https://github.com/genentech/PRESAGE
+  commit: 2c7b231c60cf110c4aab0acf8ecd2c2b3268fffb
+  file_path: src/prep_dataset_utils/PrepNadig.py
+  permalink: https://github.com/genentech/PRESAGE/blob/2c7b231c60cf110c4aab0acf8ecd2c2b3268fffb/src/prep_dataset_utils/PrepNadig.py#L49-L67
+  locator: PrepNadig.py lines 49-67 at commit 2c7b231
+  excerpt: 'pert_genes = adata.obs.perturbation.unique()
+
+    adata_ctrl = adata[adata.obs.condition == "ctrl"]
+
+    sc.pp.highly_variable_genes(adata_ctrl, n_top_genes=5000)
+
+    new_hvg = adata_ctrl.var.highly_variable.copy()
+
+    new_hvg[adata_ctrl.var.index.isin(pert_genes)] = True
+
+    adata.var["highly_variable"] = new_hvg
+
+    adata = adata[:, adata.var.highly_variable]'
+  interpretation: Establishes that PRESAGE dataset preprocessing selects the top 5,000 control-defined HVGs and
+    force-includes all perturbation target genes in adata.var['highly_variable'] before subsetting the scored expression
+    matrix.
 protocols:
 - id: phenocopy_recall_at_10
   contexts:
@@ -229,10 +253,12 @@ protocols:
       policy: force_include_target
       confidence: code_backed
       evidence:
-      - dataset_preprocessing
+      - presage_hvg_target_union_code
       - presage_embedding_code
-      details: 5000 control-defined HVGs plus any perturbed genes outside the HVG set; the union is the actual evaluated
-        feature matrix, not only a model-input vocabulary.
+      details: In src/prep_dataset_utils/PrepNadig.py (lines 49-67), the top 5,000 control-defined HVGs are explicitly
+        unioned with all perturbation target genes (new_hvg[adata_ctrl.var.index.isin(pert_genes)] = True), and
+        src/evaluator.py (lines 724-815) projects all columns of that union matrix into the 100-PC sphered embedding
+        without target removal.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -271,10 +297,12 @@ protocols:
       policy: force_include_target
       confidence: code_backed
       evidence:
-      - dataset_preprocessing
+      - presage_hvg_target_union_code
       - presage_embedding_code
-      details: 5000 control-defined HVGs plus any perturbed genes outside the HVG set; the union is the actual evaluated
-        feature matrix, not only a model-input vocabulary.
+      details: In src/prep_dataset_utils/PrepNadig.py (lines 49-67), the top 5,000 control-defined HVGs are explicitly
+        unioned with all perturbation target genes (new_hvg[adata_ctrl.var.index.isin(pert_genes)] = True), and
+        src/evaluator.py (lines 724-815) projects all columns of that union matrix into the 100-PC sphered embedding
+        without target removal.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -366,9 +394,8 @@ protocols:
     feature_set: Curated
     target_gene_policy:
       policy: not_applicable
-      confidence: code_backed
-      evidence:
-      - presage_gene_set_scoring_code
+      confidence: explicit
+      evidence: []
       details: In src/evaluator.py (lines 1040-1095 and 1622-1673), sc.tl.score_genes aggregates expression into
         scalar biological gene-set activity scores (BIO space) and roc_auc_score evaluates hit retrieval across
         perturbations on those non-gene pathway scores rather than per-gene expression vectors.
@@ -412,9 +439,8 @@ protocols:
     feature_set: Curated
     target_gene_policy:
       policy: not_applicable
-      confidence: code_backed
-      evidence:
-      - presage_gene_set_scoring_code
+      confidence: explicit
+      evidence: []
       details: In src/evaluator.py (lines 1040-1095 and 1622-1673), sc.tl.score_genes aggregates expression into
         scalar biological gene-set activity scores (BIO space) and roc_auc_score evaluates hit retrieval across
         perturbations on those non-gene pathway scores rather than per-gene expression vectors.

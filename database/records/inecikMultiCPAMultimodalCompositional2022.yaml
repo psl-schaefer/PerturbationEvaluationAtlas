@@ -100,6 +100,46 @@ evidence:
     \ yp_m_proteins))\n                    var_score_proteins.append(r2_score(yt_v_proteins, yp_v_proteins))"
   interpretation: Scores the predicted and measured mean protein abundance across the antibody panel with sklearn
     R².
+- id: wessels_hvg_code
+  source_type: code
+  repo_url: https://github.com/theislab/multicpa-reproducibility
+  commit: 812a2cce0983898b1239e213d9c493b0aae86d24
+  file_path: preprocessing/mulpert_Wessels2022.ipynb
+  permalink: https://github.com/theislab/multicpa-reproducibility/blob/812a2cce0983898b1239e213d9c493b0aae86d24/preprocessing/mulpert_Wessels2022.ipynb#L999-L1001
+  excerpt: sc.pp.highly_variable_genes(adata, n_top_genes=5000, subset=True)
+  interpretation: Subsets Wessels2022 RNA features strictly to the top 5,000 Scanpy HVGs without force-including
+    or excluding perturbed target genes.
+- id: wessels_deg_call_code
+  source_type: code
+  repo_url: https://github.com/theislab/multicpa-reproducibility
+  commit: 812a2cce0983898b1239e213d9c493b0aae86d24
+  file_path: preprocessing/mulpert_Wessels2022.ipynb
+  permalink: https://github.com/theislab/multicpa-reproducibility/blob/812a2cce0983898b1239e213d9c493b0aae86d24/preprocessing/mulpert_Wessels2022.ipynb#L1187-L1191
+  excerpt: rank_genes_groups_by_cov(adata, groupby='cov_drug_dose_name', covariate='cell_type', control_group='NT_1',
+    n_genes=20)
+  interpretation: Invokes rank_genes_groups_by_cov on the 5,000-HVG Wessels2022 AnnData to precompute the top-20
+    DE genes per perturbation against NT_1 controls.
+- id: deg_selector_code
+  source_type: code
+  repo_url: https://github.com/theislab/multicpa
+  commit: a08ace3429523c73e1b966e793cb0dba2686db6a
+  file_path: MultiCPA/helper.py
+  permalink: https://github.com/theislab/multicpa/blob/a08ace3429523c73e1b966e793cb0dba2686db6a/MultiCPA/helper.py#L123-L138
+  excerpt: "sc.tl.rank_genes_groups(\n    adata_cov,\n    groupby=groupby,\n    reference=control_group_cov,\n \
+    \   rankby_abs=rankby_abs,\n    n_genes=n_genes\n)\nde_genes = pd.DataFrame(adata_cov.uns['rank_genes_groups']['names'])\n\
+    for group in de_genes:\n    gene_dict[group] = de_genes[group].tolist()\nadata.uns[key_added] = gene_dict"
+  interpretation: Computes top-N DEGs per condition via sc.tl.rank_genes_groups ranked by absolute score and stores
+    adata.uns['rank_genes_groups_cov'] without excluding or force-including perturbed target genes.
+- id: de_idx_slice_code
+  source_type: code
+  repo_url: https://github.com/theislab/multicpa
+  commit: a08ace3429523c73e1b966e793cb0dba2686db6a
+  file_path: MultiCPA/train.py
+  permalink: https://github.com/theislab/multicpa/blob/a08ace3429523c73e1b966e793cb0dba2686db6a/MultiCPA/train.py#L105-L110
+  excerpt: "for pert_category in np.unique(dataset.pert_categories):\n    de_idx = np.where(\n        dataset.var_names.isin(\n\
+    \            np.array(dataset.de_genes[pert_category])))[0]"
+  interpretation: Resolves per-condition DEG column indices directly from dataset.de_genes[pert_category] without
+    filtering out perturbed target genes.
 protocols:
 - id: r2_rna_hvg
   contexts:
@@ -144,13 +184,15 @@ protocols:
     feature_set: HVG
     k: 5000
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
-      - dataset
-      details: Target-specific handling in the evaluated feature panel is unresolved.
-      unresolved_reason: The paper does not establish whether perturbation targets were separately filtered before
-        forming the final scoring matrix.
+      - wessels_hvg_code
+      - rna_score
+      details: preprocessing/mulpert_Wessels2022.ipynb (lines 999-1001) subsets Wessels2022 RNA features strictly
+        via sc.pp.highly_variable_genes(adata, n_top_genes=5000, subset=True) without force-including or excluding
+        perturbed target genes, and MultiCPA/train.py (lines 173-188) scores r2_score(yt_m_genes, yp_m_genes) over
+        all 5,000 retained HVGs without target removal.
     details: Highly variable genes retained for scoring.
   feature_weighting:
     weighting: uniform
@@ -214,13 +256,17 @@ protocols:
     feature_set: DEG
     k: 20
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
-      - dataset
-      details: Target-specific handling in the evaluated feature panel is unresolved.
-      unresolved_reason: The paper does not establish whether perturbation targets were separately filtered before
-        forming the final scoring matrix.
+      - wessels_deg_call_code
+      - deg_selector_code
+      - de_idx_slice_code
+      - rna_score
+      details: preprocessing/mulpert_Wessels2022.ipynb (lines 1187-1191) and MultiCPA/helper.py (lines 123-138)
+        construct per-condition top-20 DE lists via sc.tl.rank_genes_groups(..., n_genes=20) without target-specific
+        exclusion or inclusion overrides, and MultiCPA/train.py (lines 105-110, 173-188) slices de_idx directly
+        and evaluates r2_score(yt_m_genes[de_idx], yp_m_genes[de_idx]) without removing target genes.
     de_definition:
       method: unknown
       reference_population: control

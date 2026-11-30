@@ -186,6 +186,22 @@ evidence:
     \             )\n    def get_agg_results(self) -> pl.DataFrame:\n        return self.get_results().drop(\"perturbation\"\
     ).describe()"
   interpretation: Verifies per-perturbation metric table and descriptive aggregation in cell-eval v0.5.42.
+- id: scdfm_norman_test_panel_code
+  source_type: code
+  repo_url: https://github.com/AI4Science-WestlakeU/scDFM
+  commit: 8de47e7d3d443939f93f768f7902c66e0e82eda2
+  file_path: src/data_process/data.py
+  permalink: https://github.com/AI4Science-WestlakeU/scDFM/blob/8de47e7d3d443939f93f768f7902c66e0e82eda2/src/data_process/data.py#L205-L212
+  excerpt: 'self.adata_train = self.adata[self.adata.obs[''mode''] == ''train'']
+
+    self.adata_test = self.adata[(self.adata.obs[''mode''] == ''test'') | (self.adata.obs[''control''] == 1)]
+
+    sc.pp.highly_variable_genes(self.adata_test, inplace=True, n_top_genes=infer_top_gene)
+
+    self.adata_test = self.adata_test[:,self.adata_test.var[''highly_variable'']]'
+  interpretation: Although lines 103-109 force-include perturbed genes into the 5,029-gene Norman training matrix,
+    lines 205-212 subset self.adata_test to the top infer_top_gene (1,000) HVGs without force-including or excluding
+    perturbed target genes before evaluation.
 protocols:
 - id: norman_l2_centroid
   contexts:
@@ -262,11 +278,12 @@ protocols:
       evidence:
       - dataset_preprocessing
       - metric_definitions
-      details: The available sources identify the comparison feature construction but do not resolve a target-specific
-        inclusion or exclusion operation.
-      unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter
-        the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were
-        not treated as evaluation evidence.
+      details: Appendix A.4.4 defines this metric on the Norman evaluation panel without specifying whether perturbed
+        target genes are retained, excluded, or force-included, and the scoring script is absent from the pinned
+        repository.
+      unresolved_reason: Neither AI4Science-WestlakeU/scDFM (commit 8de47e7d3d443939f93f768f7902c66e0e82eda2) nor
+        cell-eval==0.5.42 implements standalone centroid L2 or Systema-style Pearson Delta-hat / Delta-hat-20, and
+        Appendix A.4.4 does not establish target-gene handling for these metrics.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -466,9 +483,12 @@ protocols:
       policy: ordinary
       confidence: code_backed
       evidence:
-      - dataset_preprocessing
+      - scdfm_norman_test_panel_code
       - cell_eval_v0542_expression_code
-      details: Pinned cell-eval v0.5.42 mse/mae evaluates all panel genes without removing perturbed target genes.
+      details: Pinned AI4Science-WestlakeU/scDFM src/data_process/data.py#L205-L212 subsets self.adata_test to infer_top_gene=1,000
+        genes via scanpy highly_variable_genes without force-including or excluding perturbed targets, and src/script/run.py#L184-L205
+        passes that matrix to cell-eval==0.5.42 MetricsEvaluator (mse on pseudobulks across all panel columns, overriding
+        Appendix A.4.4's written cell-level/correlation-matrix formulas).
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -484,6 +504,7 @@ protocols:
     - scdfm_pick_score_code
     - cell_eval_v0542_expression_code
     - cell_eval_v0542_runner_code
+    - scdfm_norman_test_panel_code
     details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42.
   evidence:
   - tasks_and_metrics
@@ -495,6 +516,7 @@ protocols:
   - scdfm_pick_score_code
   - cell_eval_v0542_expression_code
   - cell_eval_v0542_runner_code
+  - scdfm_norman_test_panel_code
   confidence: code_backed
   details: 'Code-vs-prose correction: although Appendix A.4.4 wrote a row-paired cell matrix formula, scDFM src/script/run.py
     invokes cell-eval==0.5.42 MetricsEvaluator, which computes standard uncentered perturbation pseudobulk MSE/MAE
@@ -694,9 +716,12 @@ protocols:
       policy: ordinary
       confidence: code_backed
       evidence:
-      - dataset_preprocessing
+      - scdfm_norman_test_panel_code
       - cell_eval_v0542_expression_code
-      details: Pinned cell-eval v0.5.42 mse/mae evaluates all panel genes without removing perturbed target genes.
+      details: Pinned AI4Science-WestlakeU/scDFM src/data_process/data.py#L205-L212 subsets self.adata_test to infer_top_gene=1,000
+        genes via scanpy highly_variable_genes without force-including or excluding perturbed targets, and src/script/run.py#L184-L205
+        passes that matrix to cell-eval==0.5.42 MetricsEvaluator (mae on pseudobulks across all panel columns, overriding
+        Appendix A.4.4's written cell-level/correlation-matrix formulas).
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -712,6 +737,7 @@ protocols:
     - scdfm_pick_score_code
     - cell_eval_v0542_expression_code
     - cell_eval_v0542_runner_code
+    - scdfm_norman_test_panel_code
     details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42.
   evidence:
   - tasks_and_metrics
@@ -723,6 +749,7 @@ protocols:
   - scdfm_pick_score_code
   - cell_eval_v0542_expression_code
   - cell_eval_v0542_runner_code
+  - scdfm_norman_test_panel_code
   confidence: code_backed
   details: 'Code-vs-prose correction: although Appendix A.4.4 wrote a row-paired cell matrix formula, scDFM src/script/run.py
     invokes cell-eval==0.5.42 MetricsEvaluator, which computes standard uncentered perturbation pseudobulk MSE/MAE
@@ -1160,10 +1187,11 @@ protocols:
       policy: ordinary
       confidence: code_backed
       evidence:
-      - dataset_preprocessing
+      - scdfm_norman_test_panel_code
       - cell_eval_v0542_despearman_code
-      details: Pinned cell-eval v0.5.42 DESpearmanLFC evaluates all observed FDR<0.05 DEGs without removing perturbed
-        target genes.
+      details: Pinned AI4Science-WestlakeU/scDFM src/data_process/data.py#L205-L212 builds the 1,000-gene Norman
+        test matrix without target force-inclusion or exclusion, and cell-eval v0.5.42 DESpearmanLFC evaluates all
+        observed FDR < 0.05 DEGs without removing perturbed target genes.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -1179,6 +1207,7 @@ protocols:
     - scdfm_pick_score_code
     - cell_eval_v0542_despearman_code
     - cell_eval_v0542_runner_code
+    - scdfm_norman_test_panel_code
     details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42.
   evidence:
   - tasks_and_metrics
@@ -1190,6 +1219,7 @@ protocols:
   - scdfm_pick_score_code
   - cell_eval_v0542_despearman_code
   - cell_eval_v0542_runner_code
+  - scdfm_norman_test_panel_code
   confidence: code_backed
   details: Per-perturbation Spearman correlation between predicted and observed log-fold changes restricted to observed
     significant DE genes, followed by perturbation and fold means.
@@ -1439,10 +1469,12 @@ protocols:
       policy: ordinary
       confidence: code_backed
       evidence:
-      - dataset_preprocessing
+      - scdfm_norman_test_panel_code
       - cell_eval_v0542_expression_code
-      details: Pinned cell-eval v0.5.42 pearson_delta evaluates all panel genes without removing perturbed target
-        genes.
+      details: Pinned AI4Science-WestlakeU/scDFM src/data_process/data.py#L205-L212 subsets self.adata_test to infer_top_gene=1,000
+        genes via scanpy highly_variable_genes without force-including or excluding perturbed targets, and src/script/run.py#L184-L205
+        passes that matrix to cell-eval==0.5.42 MetricsEvaluator (pearson_delta on pseudobulks across all panel
+        columns, overriding Appendix A.4.4's written cell-level/correlation-matrix formulas).
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -1458,6 +1490,7 @@ protocols:
     - scdfm_pick_score_code
     - cell_eval_v0542_expression_code
     - cell_eval_v0542_runner_code
+    - scdfm_norman_test_panel_code
     details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42.
   evidence:
   - tasks_and_metrics
@@ -1469,6 +1502,7 @@ protocols:
   - scdfm_pick_score_code
   - cell_eval_v0542_expression_code
   - cell_eval_v0542_runner_code
+  - scdfm_norman_test_panel_code
   confidence: code_backed
   details: 'Code-vs-prose correction: although Appendix A.4.4 described a gene-correlation-matrix L1 discrepancy,
     scDFM src/script/run.py and src/utils/utils.py evaluate cell-eval==0.5.42 pearson_delta, which is per-perturbation
@@ -1668,11 +1702,12 @@ protocols:
       evidence:
       - dataset_preprocessing
       - metric_definitions
-      details: The available sources identify the comparison feature construction but do not resolve a target-specific
-        inclusion or exclusion operation.
-      unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter
-        the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were
-        not treated as evaluation evidence.
+      details: Appendix A.4.4 defines this metric on the Norman evaluation panel without specifying whether perturbed
+        target genes are retained, excluded, or force-included, and the scoring script is absent from the pinned
+        repository.
+      unresolved_reason: Neither AI4Science-WestlakeU/scDFM (commit 8de47e7d3d443939f93f768f7902c66e0e82eda2) nor
+        cell-eval==0.5.42 implements standalone centroid L2 or Systema-style Pearson Delta-hat / Delta-hat-20, and
+        Appendix A.4.4 does not establish target-gene handling for these metrics.
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
@@ -1768,11 +1803,12 @@ protocols:
       evidence:
       - dataset_preprocessing
       - metric_definitions
-      details: The available sources identify the comparison feature construction but do not resolve a target-specific
-        inclusion or exclusion operation.
-      unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter
-        the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were
-        not treated as evaluation evidence.
+      details: Appendix A.4.4 defines this metric on the Norman evaluation panel without specifying whether perturbed
+        target genes are retained, excluded, or force-included, and the scoring script is absent from the pinned
+        repository.
+      unresolved_reason: Neither AI4Science-WestlakeU/scDFM (commit 8de47e7d3d443939f93f768f7902c66e0e82eda2) nor
+        cell-eval==0.5.42 implements standalone centroid L2 or Systema-style Pearson Delta-hat / Delta-hat-20, and
+        Appendix A.4.4 does not establish target-gene handling for these metrics.
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution

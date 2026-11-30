@@ -65,6 +65,29 @@ evidence:
     \        return float(cast(Any, pearsonr(delta_obs, delta_pred))[0])"
   interpretation: The arithmetic-delta branch subtracts the reference from both condition vectors, applies a DEG
     mask and returns Pearson. Fewer than two selected genes return NaN.
+- id: cd4_hvg_panel_code
+  source_type: code
+  repo_url: https://github.com/microsoft/mechanisms_matter
+  commit: ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13
+  file_path: transportability/src/perturbations/data/cd4+/process_data.py
+  permalink: https://github.com/microsoft/mechanisms_matter/blob/ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13/transportability/src/perturbations/data/cd4+/process_data.py#L922-L956
+  excerpt: "hvg_union = set().union(*hvg_sets.values())\nfinal_gene_idx = canonical_index.get_indexer(pd.Index(list(hvg_union)))\n\
+    final_gene_idx = np.sort(np.unique(final_gene_idx))\nfinal_gene_ids = set(canonical_gene_ids[final_gene_idx].astype(str).tolist())\n\
+    metrics_df = metrics_df.loc[\n    metrics_df[\"perturbed_gene_id\"].astype(str).isin(final_gene_ids)\n].copy()"
+  interpretation: Constructs the CD4+ gene panel as the union of per-timepoint top-2,000 HVGs without force-including
+    non-HVG targets, instead filtering perturbations to those whose target gene is already present in hvg_union.
+- id: deg_mask_construction_code
+  source_type: code
+  repo_url: https://github.com/microsoft/mechanisms_matter
+  commit: ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13
+  file_path: transportability/src/perturbations/metrics/gene_selection/differential_expression_score.py
+  permalink: https://github.com/microsoft/mechanisms_matter/blob/ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13/transportability/src/perturbations/metrics/gene_selection/differential_expression_score.py#L57-L96
+  excerpt: "def de_table_to_deg_masks(\nfor pert in perturbation_ids:\npert_de = de_table.filter(pl.col(\"target\"\
+    ) == pert).sort([\"fdr\", \"p_value\"])\nselected = pert_de.filter(pl.col(\"fdr\") < float(fdr_threshold))\n\
+    mask = np.zeros(gene_names.size, dtype=bool)\nfeature_indices = [\n    gene_to_idx[feature] for feature in selected.get_column(\"\
+    feature\").to_list()\n]\nmask[np.asarray(feature_indices, dtype=int)] = True\ndeg_masks.append(mask)"
+  interpretation: Converts per-perturbation DE table rows passing fdr < 0.05 directly into boolean gene masks aligned
+    to gene_names without excluding or force-including the perturbed target gene.
 protocols:
 - id: zhu_pearson_delta_de
   contexts:
@@ -128,14 +151,16 @@ protocols:
         value: 0.05
       applies_to: observed
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
-      - metric
-      details: The scored panel is described, but the full upstream inclusion or removal rule for the perturbed
-        gene is not established.
-      unresolved_reason: The cited scoring evidence does not establish target-specific handling across preprocessing
-        and final feature selection.
+      - cd4_hvg_panel_code
+      - deg_mask_construction_code
+      - pearson_mask
+      details: In microsoft/mechanisms_matter (commit ee88c86c0a), process_data.py builds the CD4+ gene panel as
+        the union of per-timepoint HVGs without force-including non-HVG targets (retaining only perturbations whose
+        target lies in hvg_union), de_table_to_deg_masks flags all genes with FDR < 0.05 without target-specific
+        exclusion or force-inclusion, and pearson_pert slices delta_obs[DEGs] and delta_pred[DEGs] directly.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -147,6 +172,8 @@ protocols:
     outcome: code_evidence_linked
     evidence:
     - pearson_mask
+    - cd4_hvg_panel_code
+    - deg_mask_construction_code
     details: The released function establishes the DEG restriction and arithmetic-reference path; the manuscript
       identifies the panel shown.
   evidence:
@@ -154,6 +181,8 @@ protocols:
   - panel
   - metric
   - pearson_mask
+  - cd4_hvg_panel_code
+  - deg_mask_construction_code
   confidence: code_backed
   details: Compute a Pearson correlation across selected response genes for each withheld perturbation in each test
     donor/activation context.

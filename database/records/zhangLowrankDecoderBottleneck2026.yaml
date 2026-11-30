@@ -79,6 +79,26 @@ evidence:
     \ * b[ok]).sum(axis=1) / denom[ok]\n    return float(out[0]) if one_dim else out"
   interpretation: PDC is implemented by mean-centering along the gene axis separately for each vector and taking
     a normalized dot product.
+- id: hvg_panel_code
+  source_type: code
+  repo_url: https://github.com/HowIII/lowrank-decoder-reliability
+  commit: 698e70edc0eff32ddc59fd2ac87e0df5e24cbc5f
+  file_path: src/lowrank_reliability/metrics.py
+  permalink: https://github.com/HowIII/lowrank-decoder-reliability/blob/698e70edc0eff32ddc59fd2ac87e0df5e24cbc5f/src/lowrank_reliability/metrics.py#L176-L223
+  excerpt: "def pdc_table(\n    predicted: Responses,\n    observed: Responses,\n    control: str = CONTROL,\n)\
+    \ -> dict[str, float]:\n    common = sorted((set(predicted.names) & set(observed.names)) - {control})\n    values\
+    \ = pdc(predicted.subset(common).values, observed.subset(common).values)\n    return {name: float(v) for name,\
+    \ v in zip(common, values)}\ndef hvg_mask(var, key: str = \"highly_variable\", n_genes: int | None = N_HVG)\
+    \ -> np.ndarray:\n    mask = np.asarray(var[key]).astype(bool)\n    if n_genes is not None and int(mask.sum())\
+    \ != n_genes:\n        raise ValueError(f\"{key!r} selects {int(mask.sum())} genes, expected {n_genes}\")\n\
+    \    return mask\ndef hvg_expression(\n    adata,\n    obsm_key: str = \"X_hvg\",\n    var_key: str = \"highly_variable\"\
+    ,\n    n_genes: int | None = N_HVG,\n) -> np.ndarray:\n    if obsm_key in obsm:\n        values = obsm[obsm_key]\n\
+    \    else:\n        values = adata.X[:, hvg_mask(adata.var, var_key, n_genes)]\n    if n_genes is not None and\
+    \ values.shape[1] != n_genes:\n        raise ValueError(f\"HVG matrix has {values.shape[1]} genes, expected\
+    \ {n_genes}\")\n    return values"
+  interpretation: hvg_expression and hvg_mask extract the fixed 2,000-HVG expression matrix identically for all
+    cells and perturbations, and pdc_table passes the matched (n_perts, 2000) response matrices directly to pdc
+    without per-perturbation target masking.
 protocols:
 - id: pearson_delta
   contexts:
@@ -127,13 +147,15 @@ protocols:
     feature_set: HVG
     details: The 2,000 evaluation HVGs used for the matched comparisons.
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
-      - features
+      - hvg_panel_code
       - implementation
-      details: The sources do not specify a separate rule for scoring the directly perturbed gene.
-      unresolved_reason: Panel eligibility alone does not establish target-specific handling.
+      details: In pinned lowrank-decoder-reliability code (src/lowrank_reliability/metrics.py), hvg_expression and
+        hvg_mask extract the fixed 2,000-HVG panel identically for all perturbations, and pdc_table / pdc compute
+        row-wise Pearson delta correlation across all 2,000 columns without excluding or force-including the perturbed
+        target gene.
     k: 2000
   feature_weighting:
     weighting: uniform

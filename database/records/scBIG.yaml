@@ -90,6 +90,129 @@ evidence:
     \    'MAE': np.mean(mae_list) if mae_list else 0.0,\n    }"
   interpretation: Confirms that both error metrics compare predicted and observed condition pseudobulks, then average
     every perturbation condition equally.
+- id: code_scbig_top_de_selection
+  source_type: code
+  repo_url: https://github.com/ttruan2426-dot/scBIG
+  commit: 5659ce995f0f1299155ae073540b78bb3e3f3524
+  file_path: scbig/experiments/train_norman_additive.py
+  permalink: https://github.com/ttruan2426-dot/scBIG/blob/5659ce995f0f1299155ae073540b78bb3e3f3524/scbig/experiments/train_norman_additive.py#L454-L475
+  excerpt: 'def compute_top_de_genes_inline(adata_test, control_reference, top_n=20):
+
+    cond_mean = adata_test.X[cond_mask].mean(axis=0)
+
+    delta = np.abs(cond_mean - control_mean)
+
+    top_indices = np.argsort(delta)[-top_n:]
+
+    top_de_genes[condition] = top_indices
+
+    return top_de_genes'
+  interpretation: Selects the top 20 genes per perturbation by absolute observed mean control-delta across all columns
+    of adata_test.X without excluding or force-including the perturbed target gene in the top-20 subset.
+- id: code_scbig_wilcoxon_de
+  source_type: code
+  repo_url: https://github.com/ttruan2426-dot/scBIG
+  commit: 5659ce995f0f1299155ae073540b78bb3e3f3524
+  file_path: scbig/experiments/train_norman_additive.py
+  permalink: https://github.com/ttruan2426-dot/scBIG/blob/5659ce995f0f1299155ae073540b78bb3e3f3524/scbig/experiments/train_norman_additive.py#L478-L519
+  excerpt: 'def compute_de_genes_wilcoxon_inline(adata_test, control_reference, p_threshold=0.05):
+
+    for gene_idx in range(adata_test.shape[1]):
+
+    _, pval = ranksums(cond_vals, ctrl_vals)
+
+    adjusted_pvals = np.minimum(pvalues * len(pvalues), 1.0)
+
+    significant_genes = np.where(adjusted_pvals < p_threshold)[0]
+
+    ''significant_indices'': significant_genes,'
+  interpretation: Runs Wilcoxon rank-sum tests across every column of adata_test.X and selects genes with adjusted
+    p < 0.05 (using Bonferroni scaling in code) without excluding or force-including perturbed target genes.
+- id: code_scbig_de_spearman_sig
+  source_type: code
+  repo_url: https://github.com/ttruan2426-dot/scBIG
+  commit: 5659ce995f0f1299155ae073540b78bb3e3f3524
+  file_path: scbig/experiments/train_norman_additive.py
+  permalink: https://github.com/ttruan2426-dot/scBIG/blob/5659ce995f0f1299155ae073540b78bb3e3f3524/scbig/experiments/train_norman_additive.py#L572-L616
+  excerpt: 'def compute_de_spearman_sig_inline(predictions, adata_test, control_reference, de_genes_wilcoxon):
+
+    sig_genes = de_genes_wilcoxon[condition][''significant_indices'']
+
+    true_lfc = np.log2((true_mean[sig_genes] + eps) / (ctrl[sig_genes] + eps))
+
+    pred_lfc = np.log2((pred_mean[sig_genes] + eps) / (ctrl[sig_genes] + eps))
+
+    rho, _ = spearmanr(true_lfc[valid_mask], pred_lfc[valid_mask])
+
+    return np.mean(spearman_list) if spearman_list else 0.0'
+  interpretation: Computes per-perturbation Spearman correlation between predicted and observed log2 fold-changes
+    across all observed significant DE indices without excluding or force-including target genes.
+- id: code_scbig_pds_inline
+  source_type: code
+  repo_url: https://github.com/ttruan2426-dot/scBIG
+  commit: 5659ce995f0f1299155ae073540b78bb3e3f3524
+  file_path: scbig/experiments/train_norman_additive.py
+  permalink: https://github.com/ttruan2426-dot/scBIG/blob/5659ce995f0f1299155ae073540b78bb3e3f3524/scbig/experiments/train_norman_additive.py#L619-L681
+  excerpt: 'def compute_pds_inline(predictions, adata_test, gene_names):
+
+    pert1 = adata_test.obs.loc[cond_mask, ''pert1''].iloc[0]
+
+    pert2 = adata_test.obs.loc[cond_mask, ''pert2''].iloc[0]
+
+    if pert1 != ''ctrl'' and pert1 in gene_names:
+
+    if pert2 != ''ctrl'' and pert2 in gene_names:
+
+    exclude_genes = pert_genes_by_cond.get(p_cond, set())
+
+    include_mask = np.ones(n_genes, dtype=bool)
+
+    for g_idx in exclude_genes:
+
+    include_mask[g_idx] = False
+
+    d = np.sum(np.abs(pred_mean[include_mask] - true_pb[include_mask]))
+
+    pds_p = 1 - (rank_p - 1) / (N - 1)'
+  interpretation: Implements PDS using L1 distances between predicted and observed perturbation pseudobulks while
+    explicitly masking out the queried perturbation's own target genes (pert1 and pert2) via include_mask[g_idx]
+    = False.
+- id: code_scbig_full_11_metrics
+  source_type: code
+  repo_url: https://github.com/ttruan2426-dot/scBIG
+  commit: 5659ce995f0f1299155ae073540b78bb3e3f3524
+  file_path: scbig/experiments/train_norman_additive.py
+  permalink: https://github.com/ttruan2426-dot/scBIG/blob/5659ce995f0f1299155ae073540b78bb3e3f3524/scbig/experiments/train_norman_additive.py#L788-L845
+  excerpt: 'def compute_full_11_metrics(predictions, adata_test, adata_train_control, control_mean, gene_names,
+    top_de_genes=None):
+
+    if top_de_genes is None:
+
+    top_de_genes = compute_top_de_genes_inline(adata_test, control_stats, top_n=20)
+
+    true_delta = true_mean - control_mean
+
+    pred_delta = pred_mean - control_mean
+
+    r = safe_pearson(true_delta, pred_delta)
+
+    de_idx = top_de_genes[condition]
+
+    r_de = safe_pearson(true_delta[de_idx], pred_delta[de_idx])
+
+    correct = ((true_delta > 0) == (pred_delta > 0)).astype(float)
+
+    correct_de = ((true_delta[de_idx] > 0) == (pred_delta[de_idx] > 0)).astype(float)
+
+    metrics[''r_all''] = safe_mean(r_all_list)
+
+    metrics[''r_de''] = safe_mean(r_de_list)
+
+    metrics[''acc_all''] = safe_mean(acc_all_list)
+
+    metrics[''acc_de''] = safe_mean(acc_de_list)'
+  interpretation: Computes Pearson Delta and directional accuracy over all genes and over the top-20 absolute-delta
+    genes (top_de_genes[condition]) without excluding or force-including target genes in the top-20 subset.
 protocols:
 - id: pearson_delta_all
   contexts:
@@ -274,16 +397,14 @@ protocols:
       top_k_rule: fixed
       details: top 20 observed genes ranked by absolute mean control-delta effect
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
-      - dataset_and_splits
-      - metric_definitions
-      details: The available sources identify the comparison feature construction but do not resolve a target-specific
-        inclusion or exclusion operation.
-      unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter
-        the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were
-        not treated as evaluation evidence.
+      - code_scbig_top_de_selection
+      - code_scbig_full_11_metrics
+      details: Within the target-inclusive 2,000-HVG-plus-targets gene universe, compute_top_de_genes_inline (train_norman_additive.py#L454-L475)
+        ranks all genes by absolute observed control-delta and slices the top 20, and compute_full_11_metrics (#L788-L845)
+        evaluates that slice without excluding or force-including perturbed target genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -292,14 +413,18 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_scbig_top_de_selection
+    - code_scbig_full_11_metrics
+    details: Verified in ttruan2426-dot/scBIG commit 5659ce995f0f1299155ae073540b78bb3e3f3524 (scbig/experiments/train_norman_additive.py#L454-L475,L788-L845).
   evidence:
   - benchmark_panel
   - dataset_and_splits
   - metric_definitions
-  confidence: explicit
+  - code_scbig_top_de_selection
+  - code_scbig_full_11_metrics
+  confidence: code_backed
   details: Pearson Delta restricted to the 20 strongest observed response genes for each perturbation.
 - id: direction_accuracy_all
   contexts:
@@ -481,16 +606,14 @@ protocols:
       top_k_rule: fixed
       details: top 20 observed genes ranked by absolute mean control-delta effect
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
-      - dataset_and_splits
-      - metric_definitions
-      details: The available sources identify the comparison feature construction but do not resolve a target-specific
-        inclusion or exclusion operation.
-      unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter
-        the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were
-        not treated as evaluation evidence.
+      - code_scbig_top_de_selection
+      - code_scbig_full_11_metrics
+      details: Within the target-inclusive 2,000-HVG-plus-targets gene universe, compute_top_de_genes_inline (train_norman_additive.py#L454-L475)
+        ranks all genes by absolute observed control-delta and slices the top 20, and compute_full_11_metrics (#L788-L845)
+        evaluates that slice without excluding or force-including perturbed target genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -499,14 +622,18 @@ protocols:
   ranking_equivalence_family: direction-agreement
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_scbig_top_de_selection
+    - code_scbig_full_11_metrics
+    details: Verified in ttruan2426-dot/scBIG commit 5659ce995f0f1299155ae073540b78bb3e3f3524 (scbig/experiments/train_norman_additive.py#L454-L475,L788-L845).
   evidence:
   - benchmark_panel
   - dataset_and_splits
   - metric_definitions
-  confidence: explicit
+  - code_scbig_top_de_selection
+  - code_scbig_full_11_metrics
+  confidence: code_backed
   details: Direction agreement restricted to the 20 strongest observed response genes for each perturbation.
 - id: de_lfc_spearman
   contexts:
@@ -584,16 +711,15 @@ protocols:
       ranking_basis: significance
       details: observed Wilcoxon BH-adjusted p<0.05 genes
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
-      - dataset_and_splits
-      - metric_definitions
-      details: The available sources identify the comparison feature construction but do not resolve a target-specific
-        inclusion or exclusion operation.
-      unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter
-        the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were
-        not treated as evaluation evidence.
+      - code_scbig_wilcoxon_de
+      - code_scbig_de_spearman_sig
+      details: Within the target-inclusive 2,000-HVG-plus-targets gene universe, compute_de_genes_wilcoxon_inline
+        (train_norman_additive.py#L478-L519) tests every gene column with ranksums and selects adjusted p < 0.05,
+        and compute_de_spearman_sig_inline (#L572-L616) computes Spearman correlation over those significant indices
+        without excluding or force-including perturbed target genes.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
@@ -602,14 +728,20 @@ protocols:
   ranking_equivalence_family: spearman
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_scbig_wilcoxon_de
+    - code_scbig_de_spearman_sig
+    details: Verified in ttruan2426-dot/scBIG commit 5659ce995f0f1299155ae073540b78bb3e3f3524 (scbig/experiments/train_norman_additive.py#L478-L519,L572-L616);
+      note that code applies Bonferroni scaling (pvalues * len(pvalues)) rather than the Benjamini-Hochberg adjustment
+      stated in Appendix A.3.2.
   evidence:
   - benchmark_panel
   - dataset_and_splits
   - metric_definitions
-  confidence: explicit
+  - code_scbig_wilcoxon_de
+  - code_scbig_de_spearman_sig
+  confidence: code_backed
   details: Despite the reported DES name, the formula is a per-perturbation Spearman correlation of predicted and
     observed log-fold changes over observed significant genes.
   de_definition:
@@ -689,12 +821,14 @@ protocols:
     details: top 2,000 HVGs plus perturbation targets in the modeled feature universe
     k: 2000
     target_gene_policy:
-      policy: force_include_target
-      confidence: explicit
+      policy: exclude_own_target
+      confidence: code_backed
       evidence:
-      - dataset_and_splits
-      details: top 2,000 HVGs plus perturbation targets in the modeled feature universe; the union is the actual
-        evaluated feature matrix, not only a model-input vocabulary.
+      - code_scbig_pds_inline
+      details: Although the outer gene universe appends perturbed targets to the 2,000 HVGs, compute_pds_inline
+        (train_norman_additive.py#L619-L681) explicitly excludes the queried perturbation's own target genes (pert1
+        and pert2) via include_mask[g_idx] = False before computing Manhattan (L1) distances across the remaining
+        genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -703,14 +837,18 @@ protocols:
   ranking_equivalence_family: transposed-retrieval-rank-MAE
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - code_scbig_pds_inline
+    details: 'Verified in ttruan2426-dot/scBIG commit 5659ce995f0f1299155ae073540b78bb3e3f3524 (scbig/experiments/train_norman_additive.py#L619-L681):
+      compute_pds_inline computes L1 retrieval ranks on pseudobulks with explicit own-target exclusion (include_mask[g_idx]
+      = False).'
   evidence:
   - benchmark_panel
   - dataset_and_splits
   - metric_definitions
-  confidence: explicit
+  - code_scbig_pds_inline
+  confidence: code_backed
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank
   details: Predicted-query rank of the matching observed perturbation among all observed states using L1 distance,
@@ -872,12 +1010,14 @@ protocols:
     k: 2000
     target_gene_policy:
       policy: force_include_target
-      confidence: code_backed
+      confidence: explicit
       evidence:
       - dataset_and_splits
       - mse_mae_implementation_code
-      details: top 2,000 HVGs plus perturbation targets in the modeled feature universe; the union is the actual
-        evaluated feature matrix, not only a model-input vocabulary.
+      details: Manuscript Appendix A.3.2 explicitly states that all perturbed genes were appended to the top 2,000
+        HVGs, and compute_mse_mae_inline (train_norman_additive.py#L544-L568) confirms all columns of adata_test.X
+        are scored without target exclusion; confidence is explicit because the released repo omits the upstream
+        HVG-plus-target preprocessing script.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -964,12 +1104,14 @@ protocols:
     k: 2000
     target_gene_policy:
       policy: force_include_target
-      confidence: code_backed
+      confidence: explicit
       evidence:
       - dataset_and_splits
       - mse_mae_implementation_code
-      details: top 2,000 HVGs plus perturbation targets in the modeled feature universe; the union is the actual
-        evaluated feature matrix, not only a model-input vocabulary.
+      details: Manuscript Appendix A.3.2 explicitly states that all perturbed genes were appended to the top 2,000
+        HVGs, and compute_mse_mae_inline (train_norman_additive.py#L544-L568) confirms all columns of adata_test.X
+        are scored without target exclusion; confidence is explicit because the released repo omits the upstream
+        HVG-plus-target preprocessing script.
   feature_weighting:
     weighting: uniform
   metric_family: centroid

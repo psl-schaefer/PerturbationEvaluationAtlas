@@ -264,6 +264,31 @@ evidence:
     fraction_whole[pert_name] = np.sum(np.sign(y_true.mean(0) - y_ctrl.mean(0)) == np.sign(y_pred.mean(0) - y_ctrl.mean(0)))/y_true.shape[1]'
   interpretation: Computes uncentered pseudobulk RMSE and control-referenced sign-direction agreement over top-50
     DEGs and all HVG genes without excluding target genes.
+- id: code_morph_pearson_control
+  source_type: code
+  repo_url: https://github.com/uhlerlab/MORPH
+  commit: 027e828815d175621e7bd8b8d63eb2f23e999bbc
+  file_path: morph/evaluate.py
+  permalink: https://github.com/uhlerlab/MORPH/blob/027e828815d175621e7bd8b8d63eb2f23e999bbc/morph/evaluate.py#L192-L224
+  excerpt: 'degs = [np.where(adata.var_names == gene)[0][0] for gene in deg_list[:n_top_deg]]
+
+    y_true_deg = y_true[:, degs]
+
+    y_pred_deg = y_pred[:, degs]
+
+    y_ctrl_deg = y_ctrl[:, degs]
+
+    pearsonr_change_de[pert_name] = pearsonr(y_true_deg.mean(0) - y_ctrl_deg.mean(0), y_pred_deg.mean(0) - y_ctrl_deg.mean(0))[0]
+
+    fraction_de[pert_name] = np.sum(np.sign(y_true_deg.mean(0) - y_ctrl_deg.mean(0)) == np.sign(y_pred_deg.mean(0)
+    - y_ctrl_deg.mean(0)))/n_top_deg
+
+    pearsonr_change_whole[pert_name] = pearsonr(y_true.mean(0) - y_ctrl.mean(0), y_pred.mean(0) - y_ctrl.mean(0))[0]
+
+    fraction_whole[pert_name] = np.sum(np.sign(y_true.mean(0) - y_ctrl.mean(0)) == np.sign(y_pred.mean(0) - y_ctrl.mean(0)))/y_true.shape[1]'
+  interpretation: In the May 2025 preprint-era uhlerlab/MORPH commit (027e8288), morph/evaluate.py computes control-centered
+    pseudobulk Pearson correlation over the top-50 Scanpy rank_genes_groups DEGs (pearsonr_change_de) and over all
+    5,000 HVG columns (pearsonr_change_whole) without excluding or force-including perturbed target genes.
 protocols:
 - id: rmse_uncentered_top50_de
   contexts:
@@ -588,15 +613,14 @@ protocols:
       details: perturbation-specific Scanpy rank_genes_groups against untreated controls; exact test/statistic not
         reported
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
-      - metric_definitions
-      details: The available sources identify the comparison feature construction but do not resolve a target-specific
-        inclusion or exclusion operation.
-      unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter
-        the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were
-        not treated as evaluation evidence.
+      - code_morph_deg_call
+      - code_morph_pearson_control
+      details: Preprint-era uhlerlab/MORPH morph/evaluate.py (commit 027e8288, lines 192-213) computes control-centered
+        Pearson correlation on the first 50 rank_genes_groups entries (rankby_abs=True) without excluding or force-including
+        perturbed target genes; the later commit 445fcf95 uses the same top-50 DEG slice with a train_ptb_mean anchor.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -605,10 +629,14 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: 'Inspected uhlerlab/MORPH commit 445fcf9557c16334f179a314e021e46a13c45dee (morph/evaluate.py#L213-L234):
-      the released script computes train_ptb_mean-anchored Pearson correlation (pearsonr_change_train_ptb_*) rather
-      than control-centered Pearson correlation.'
+    outcome: code_evidence_linked
+    evidence:
+    - code_morph_deg_call
+    - code_morph_pearson_control
+    details: Verified in uhlerlab/MORPH commit 027e828815d175621e7bd8b8d63eb2f23e999bbc (morph/evaluate.py#L192-L213),
+      which implements control-centered Pearson correlation (pearsonr_change_de) on top-50 DEGs without target-gene
+      exclusion; later commit 445fcf9557c16334f179a314e021e46a13c45dee replaced the control anchor with train_ptb_mean
+      on the same panel.
   evidence:
   - single_gene_design
   - fold_design
@@ -616,7 +644,9 @@ protocols:
   - metric_definitions
   - anchor_results
   - norman_results
-  confidence: explicit
+  - code_morph_deg_call
+  - code_morph_pearson_control
+  confidence: code_backed
 - id: pearson_control_hvg5000
   contexts:
   - replogle_k562_essential_unseen_gene
@@ -695,16 +725,13 @@ protocols:
     feature_set: HVG
     k: 5000
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
-      - preprocessing
-      - metric_definitions
-      details: The available sources identify the comparison feature construction but do not resolve a target-specific
-        inclusion or exclusion operation.
-      unresolved_reason: No pinned implementation or primary-source statement establishes whether target genes enter
-        the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were
-        not treated as evaluation evidence.
+      - code_morph_pearson_control
+      details: Preprint-era uhlerlab/MORPH morph/evaluate.py (commit 027e8288, lines 215-224) computes control-centered
+        Pearson correlation across all 5,000 HVG columns of adata.X without excluding or force-including perturbed
+        target genes; the later commit 445fcf95 uses the same full HVG matrix with a train_ptb_mean anchor.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
@@ -713,10 +740,13 @@ protocols:
   ranking_equivalence_family: pearson
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    details: 'Inspected uhlerlab/MORPH commit 445fcf9557c16334f179a314e021e46a13c45dee (morph/evaluate.py#L213-L234):
-      the released script computes train_ptb_mean-anchored Pearson correlation (pearsonr_change_train_ptb_*) rather
-      than control-centered Pearson correlation.'
+    outcome: code_evidence_linked
+    evidence:
+    - code_morph_pearson_control
+    details: Verified in uhlerlab/MORPH commit 027e828815d175621e7bd8b8d63eb2f23e999bbc (morph/evaluate.py#L215-L224),
+      which implements control-centered Pearson correlation (pearsonr_change_whole) across all 5,000 HVG columns
+      without target-gene exclusion; later commit 445fcf9557c16334f179a314e021e46a13c45dee replaced the control
+      anchor with train_ptb_mean on the same panel.
   evidence:
   - single_gene_design
   - fold_design
@@ -725,7 +755,8 @@ protocols:
   - metric_definitions
   - anchor_results
   - norman_results
-  confidence: explicit
+  - code_morph_pearson_control
+  confidence: code_backed
 - id: direction_control_top50_de
   contexts:
   - replogle_k562_essential_unseen_gene

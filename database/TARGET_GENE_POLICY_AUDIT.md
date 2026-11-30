@@ -9,11 +9,11 @@ handling unless the source establishes that the same matrix is scored.
 | Policy | Protocols | Distinct works |
 | --- | ---: | ---: |
 | `exclude_all_panel_targets` | 25 | 4 |
-| `exclude_own_target` | 85 | 30 |
-| `force_include_target` | 55 | 18 |
-| `not_applicable` | 459 | 107 |
-| `ordinary` | 676 | 116 |
-| `unspecified` | 290 | 75 |
+| `exclude_own_target` | 92 | 32 |
+| `force_include_target` | 90 | 24 |
+| `not_applicable` | 462 | 109 |
+| `ordinary` | 665 | 124 |
+| `unspecified` | 256 | 64 |
 
 ## Global family replication
 
@@ -23,23 +23,23 @@ target policy; the ‘after’ identity includes it.
 
 | Distinct-work threshold | Families before | Families after | Change |
 | ---: | ---: | ---: | ---: |
-| 1 | 598 | 826 | +228 |
-| 2 | 186 | 184 | -2 |
-| 3 | 98 | 91 | -7 |
-| 5 | 52 | 40 | -12 |
+| 1 | 598 | 837 | +239 |
+| 2 | 186 | 182 | -4 |
+| 3 | 98 | 87 | -11 |
+| 5 | 52 | 36 | -16 |
 
 For the current global-eligibility threshold of two independent works,
 the eligible-family count changes from **186**
-to **184**.
+to **182**.
 
 ## Families split by target policy
 
-**149** pre-policy families split into multiple target-policy families.
+**152** pre-policy families split into multiple target-policy families.
 The complete mapping is in `audit_outputs/target_gene_policy_family_splits.csv`.
 
 ## Unresolved cases
 
-**290 protocols across 75 works** remain unresolved.
+**256 protocols across 64 works** remain unresolved.
 They are retained as `unspecified`, never silently treated as ordinary.
 The machine-readable audit contains the evidence reviewed and the reason for
 each unresolved row. Work-level counts are:
@@ -50,12 +50,12 @@ each unresolved row. Work-level counts are:
 - `baiScLongBillionparameterFoundation2026`: 2
 - `broad_obesity_ml_competition_2025`: 2
 - `c3tl`: 2
-- `chenHarmonisedBenchmarkingFoundation2026`: 4
-- `cisTransCell`: 4
+- `chenHarmonisedBenchmarkingFoundation2026`: 3
+- `cisTransCell`: 2
 - `clmX`: 11
 - `compass`: 2
 - `condOT`: 2
-- `cupaioliWhereSinglecellFoundation2026`: 8
+- `cupaioliWhereSinglecellFoundation2026`: 7
 - `davidReliFlowReliabilityCalibratedResidual2026`: 8
 - `dbDiffusion`: 1
 - `dcaf`: 3
@@ -63,14 +63,11 @@ each unresolved row. Work-level counts are:
 - `doFormer`: 14
 - `doPredictingSinglecellResponses2026`: 1
 - `dynamo`: 3
-- `fanZeroShotCrossCellLinePerturbation2026`: 2
 - `hasanajMultimodalBenchmarkingFoundation2025`: 4
 - `hoEMBERContextualizedGene2026`: 12
 - `houAccessibleReproducibleDeployment2026`: 1
 - `huangAmbiModBenchBenchmarkingGene2026`: 1
-- `hyperMap`: 1
-- `inecikMultiCPAMultimodalCompositional2022`: 2
-- `kalyginaWhereSimpleBaselines`: 8
+- `hyperMap`: 2
 - `liControlAnchoredResidualFlow2026`: 5
 - `lingshuCell`: 6
 - `lpm`: 2
@@ -80,29 +77,24 @@ each unresolved row. Work-level counts are:
 - `mejjadScDisentangleSequentialDisentanglement2026`: 9
 - `miaoCytoWavePerturbationCentricPretraining2026`: 3
 - `millerDeepLearningPerturbation2026`: 1
-- `morph`: 2
 - `pengUnbalancedPerturbationDynamics2026`: 1
-- `pertTF`: 5
+- `pertTF`: 4
 - `perturbDiff`: 1
 - `perturbGen`: 2
-- `perturbODE`: 4
+- `perturbODE`: 2
 - `perturbVAE`: 2
-- `qiMechanismsMatterTransportability2026`: 1
 - `ruanTranscriptomeChromatinInformedPrediction2026`: 1
 - `saltPeper`: 2
-- `scBIG`: 3
 - `scDFM`: 3
 - `scLDM`: 16
 - `scLambda`: 2
 - `sharmaHowFarCan2026`: 2
 - `squidiff`: 3
-- `strand`: 7
+- `strand`: 8
 - `sugimotoTranscriptionFactorRegulatory2026`: 2
-- `sungScDEBARTPredictingSilico2026`: 6
 - `tajOmniPertDeepLearning2025`: 6
 - `tanBioDSNN2025`: 1
 - `tarikereExploringRepresentationAwareModel2026`: 1
-- `velez-arceSignalsCellsMultimodal2024`: 1
 - `wangGraphstructuredJointembeddingPrediction2026`: 1
 - `wangRegVeloGeneregulatoryinformedDynamics2026`: 1
 - `weiBenchmarkingAlgorithmsGeneralizable2025`: 1
@@ -113,9 +105,6 @@ each unresolved row. Work-level counts are:
 - `wuSynergyAwareResidualFlow2026`: 2
 - `x-pert`: 1
 - `yanCellRFTReinforcementFineTuning2026`: 13
-- `yanEvaluatingLearnabilitySinglecell2026`: 1
 - `yangMRFlowMechanismStructuredResidual2026`: 6
 - `yuInDyVAEInteractionDependencyaware2027`: 7
 - `zengBaiZeMultiViewDynamic2026`: 1
-- `zhangLowrankDecoderBottleneck2026`: 1
-- `zhaoMultiPertAdversarialAlignment2026`: 2
