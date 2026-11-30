@@ -80,9 +80,15 @@ evidence:
   file_path: Jupyter Notebooks/methodComparison-Kang.ipynb
   permalink: https://github.com/theislab/trvae_reproducibility/blob/2a594b6c7282d2511126d7044aecfc0d2c83c1fe/Jupyter%20Notebooks/methodComparison-Kang.ipynb#L820-L836
   locator: code cells 34-35
-  excerpt: top_genes = up_genes.tolist() + down_genes.tolist()
-  interpretation: Resolves the panel as a concatenation of 50 observed genes ranked in each response direction;
-    overlaps are not deduplicated, so it is a 100-entry rather than necessarily 100-unique-gene panel.
+  excerpt: "sc.tl.rank_genes_groups(cell_type_adata, reference=source_condition,\n                       groupby=condition_key,\
+    \ groups=[target_condition],\n                       key_added='up_reg_genes', n_genes=50)\nsc.tl.rank_genes_groups(cell_type_adata,\
+    \ reference=target_condition,\n                         groupby=condition_key, groups=[source_condition],\n\
+    \                         key_added='down_reg_genes', n_genes=50)\nup_genes = cell_type_adata.uns['up_reg_genes']['names'][target_condition]\n\
+    down_genes = cell_type_adata.uns['down_reg_genes']['names'][source_condition]\ntop_genes = up_genes.tolist()\
+    \ + down_genes.tolist()"
+  interpretation: Resolves the top-100 panel as the concatenation of two directional Scanpy `rank_genes_groups`
+    calls (default t-test and default Benjamini-Hochberg adjustment), slicing 50 genes per response direction from
+    `names` (ranked by signed t-test score) without deduplicating overlaps.
 - id: comparison_reporting
   source_type: paper
   source_url: https://doi.org/10.1093/bioinformatics/btaa800
@@ -103,9 +109,16 @@ evidence:
   file_path: Jupyter Notebooks/methodComparison-Kang.ipynb
   permalink: https://github.com/theislab/trvae_reproducibility/blob/2a594b6c7282d2511126d7044aecfc0d2c83c1fe/Jupyter%20Notebooks/methodComparison-Kang.ipynb#L436-L532
   locator: code cells 25 and 28
-  excerpt: r_values_mean = np.zeros((1, 1000)) ... for i in range(1000) ... n_genes=1000
+  excerpt: 'sc.tl.rank_genes_groups(cell_type_adata, groupby="condition", n_genes=n_genes, method="wilcoxon")
+
+    diff_genes = cell_type_adata.uns["rank_genes_groups"]["names"][conditions["real_stim"]]
+
+    r_values_mean = np.zeros((1, 1000))
+
+    for i in range(1000):'
   interpretation: The Kang comparison executes 1,000 full-size with-replacement cell resamples and reduces its 2,000-feature
-    input to 1,000 observed Wilcoxon-ranked genes.
+    input to 1,000 observed genes from Scanpy `rank_genes_groups(..., method='wilcoxon')` (default Benjamini-Hochberg
+    adjustment, sliced from `names` ordered by Wilcoxon z-score).
 - id: haber_comparison_bootstrap_code
   source_type: code
   source_url: https://github.com/theislab/trvae_reproducibility/blob/2a594b6c7282d2511126d7044aecfc0d2c83c1fe/Jupyter%20Notebooks/methodComparison-Haber.ipynb
@@ -326,17 +339,19 @@ protocols:
     details: observed Scanpy rank_genes_groups lists, 50 genes for each response direction
     k: 100
     de_definition:
-      method: unknown
+      method: t_test
       reference_population: none
-      multiple_testing: unknown
-      evidence_basis: unknown
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
       ranking_basis: significance
       top_k: 100
       top_k_rule: fixed
-      details: observed Scanpy rank_genes_groups lists, 50 genes for each response direction
+      details: Two directional Scanpy `rank_genes_groups` calls (default t-test and default `corr_method='benjamini-hochberg'`),
+        concatenating 50 genes per response direction from `names` ranked by signed t-test z-score without p-value
+        thresholding.
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -414,17 +429,19 @@ protocols:
     details: observed Scanpy rank_genes_groups lists, 50 genes for each response direction
     k: 100
     de_definition:
-      method: unknown
+      method: t_test
       reference_population: none
-      multiple_testing: unknown
-      evidence_basis: unknown
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
       ranking_basis: significance
       top_k: 100
       top_k_rule: fixed
-      details: observed Scanpy rank_genes_groups lists, 50 genes for each response direction
+      details: Two directional Scanpy `rank_genes_groups` calls (default t-test and default `corr_method='benjamini-hochberg'`),
+        concatenating 50 genes per response direction from `names` ranked by signed t-test z-score without p-value
+        thresholding.
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -652,7 +669,7 @@ protocols:
     de_definition:
       method: wilcoxon_rank_sum
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
@@ -660,7 +677,9 @@ protocols:
       ranking_basis: significance
       top_k: 1000
       top_k_rule: fixed
-      details: observed Scanpy Wilcoxon ranking of stimulated versus control NK cells
+      details: Observed Scanpy Wilcoxon ranking (`sc.tl.rank_genes_groups(..., method='wilcoxon')`) of stimulated
+        versus control NK cells; Scanpy computes Benjamini-Hochberg adjusted p-values by default, while top-1,000
+        selection slices `names` ordered by Wilcoxon z-score.
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -737,7 +756,7 @@ protocols:
     de_definition:
       method: wilcoxon_rank_sum
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
@@ -745,7 +764,9 @@ protocols:
       ranking_basis: significance
       top_k: 1000
       top_k_rule: fixed
-      details: observed Scanpy Wilcoxon ranking of stimulated versus control NK cells
+      details: Observed Scanpy Wilcoxon ranking (`sc.tl.rank_genes_groups(..., method='wilcoxon')`) of stimulated
+        versus control NK cells; Scanpy computes Benjamini-Hochberg adjusted p-values by default, while top-1,000
+        selection slices `names` ordered by Wilcoxon z-score.
     target_gene_policy:
       policy: not_applicable
       confidence: explicit

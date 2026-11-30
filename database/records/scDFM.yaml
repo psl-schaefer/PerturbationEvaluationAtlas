@@ -202,6 +202,46 @@ evidence:
   interpretation: Although lines 103-109 force-include perturbed genes into the 5,029-gene Norman training matrix,
     lines 205-212 subset self.adata_test to the top infer_top_gene (1,000) HVGs without force-including or excluding
     perturbed target genes before evaluation.
+- id: scdfm_env_pdex_code
+  source_type: code
+  repo_url: https://github.com/AI4Science-WestlakeU/scDFM
+  commit: 8de47e7d3d443939f93f768f7902c66e0e82eda2
+  file_path: environment.yml
+  permalink: https://github.com/AI4Science-WestlakeU/scDFM/blob/8de47e7d3d443939f93f768f7902c66e0e82eda2/environment.yml#L220-L222
+  excerpt: "    - patsy==1.0.1\n    - pdex==0.1.21\n    - pertpy==1.0.1"
+  interpretation: Pins scDFM's exact installed pdex differential-expression backend to v0.1.21.
+- id: cell_eval_v0542_evaluator_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 2512c4955594f6b7510333956317d51dad580a51
+  file_path: src/cell_eval/_evaluator.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/2512c4955594f6b7510333956317d51dad580a51/src/cell_eval/_evaluator.py#L277-L299
+  excerpt: "de_method: str = \"wilcoxon\",\npdex_kwargs = _build_pdex_kwargs(\n    reference=anndata_pair.control_pert,\n\
+    \    groupby_key=anndata_pair.pert_col,\n    num_workers=num_threads,\n    metric=de_method,\n    batch_size=batch_size,\n\
+    \    pdex_kwargs=pdex_kwargs or {},\n)\nframe = parallel_differential_expression(\n    adata=anndata_pair.real\
+    \ if mode == \"real\" else anndata_pair.pred,\n    **pdex_kwargs,\n)"
+  interpretation: Verifies cell-eval v0.5.42 computes differential expression by calling pdex.parallel_differential_expression
+    with default de_method='wilcoxon' against control_pert.
+- id: pdex_v0121_wilcoxon_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/pdex
+  commit: 6f4281a7e60986a8f1a4c815118aa2abf841f01a
+  file_path: src/pdex/_single_cell.py
+  permalink: https://github.com/ArcInstitute/pdex/blob/6f4281a7e60986a8f1a4c815118aa2abf841f01a/src/pdex/_single_cell.py#L159-L171
+  excerpt: "match metric:\n    case \"wilcoxon\":\n        if tie_correct:\n            de_result = mannwhitneyu(\n\
+    \                x_tgt, x_ref, use_continuity=True, **kwargs\n            )"
+  interpretation: Verifies pdex v0.1.21 implements metric='wilcoxon' via SciPy mannwhitneyu (Wilcoxon rank-sum test).
+- id: pdex_v0121_fdr_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/pdex
+  commit: 6f4281a7e60986a8f1a4c815118aa2abf841f01a
+  file_path: src/pdex/_single_cell.py
+  permalink: https://github.com/ArcInstitute/pdex/blob/6f4281a7e60986a8f1a4c815118aa2abf841f01a/src/pdex/_single_cell.py#L417-L421
+  excerpt: 'dataframe = pd.DataFrame(results)
+
+    dataframe["fdr"] = false_discovery_control(dataframe["p_value"].values, method="bh")'
+  interpretation: Verifies pdex v0.1.21 computes Benjamini-Hochberg adjusted p-values (method='bh') stored in the
+    fdr column.
 protocols:
 - id: norman_l2_centroid
   contexts:
@@ -1165,12 +1205,12 @@ protocols:
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: observed adjusted-p-value-below-0.05 genes; exact differential-expression test is not stated
+    details: observed Wilcoxon rank-sum BH-FDR < 0.05 genes (via pinned cell-eval==0.5.42 and pdex==0.1.21)
     k: 1000
     de_definition:
-      method: unknown
+      method: wilcoxon_rank_sum
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: top_k_set
       thresholds:
@@ -1182,7 +1222,7 @@ protocols:
       ranking_basis: significance
       top_k: 1000
       top_k_rule: fixed
-      details: observed adjusted-p-value-below-0.05 genes; exact differential-expression test is not stated
+      details: observed Wilcoxon rank-sum BH-FDR < 0.05 genes (via pinned cell-eval==0.5.42 and pdex==0.1.21)
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -1208,7 +1248,12 @@ protocols:
     - cell_eval_v0542_despearman_code
     - cell_eval_v0542_runner_code
     - scdfm_norman_test_panel_code
-    details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42.
+    - scdfm_env_pdex_code
+    - cell_eval_v0542_evaluator_code
+    - pdex_v0121_wilcoxon_code
+    - pdex_v0121_fdr_code
+    details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42 DESpearmanLFC and
+      pdex==0.1.21 (Wilcoxon rank-sum with BH FDR < 0.05).
   evidence:
   - tasks_and_metrics
   - reported_panels
@@ -1220,13 +1265,17 @@ protocols:
   - cell_eval_v0542_despearman_code
   - cell_eval_v0542_runner_code
   - scdfm_norman_test_panel_code
+  - scdfm_env_pdex_code
+  - cell_eval_v0542_evaluator_code
+  - pdex_v0121_wilcoxon_code
+  - pdex_v0121_fdr_code
   confidence: code_backed
   details: Per-perturbation Spearman correlation between predicted and observed log-fold changes restricted to observed
     significant DE genes, followed by perturbation and fold means.
   de_definition:
-    method: unknown
+    method: wilcoxon_rank_sum
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
     evaluated_object: continuous_evidence
     thresholds:
@@ -1237,8 +1286,8 @@ protocols:
     applies_to: both
     top_k: 1000
     top_k_rule: fixed
-    ranking_details: observed adjusted-p-value-below-0.05 genes; exact differential-expression test is not stated
-    details: observed adjusted-p-value-below-0.05 genes; exact differential-expression test is not stated Per-perturbation
+    ranking_details: observed Wilcoxon rank-sum BH-FDR < 0.05 genes (via pinned cell-eval==0.5.42 and pdex==0.1.21)
+    details: observed Wilcoxon rank-sum BH-FDR < 0.05 genes (via pinned cell-eval==0.5.42 and pdex==0.1.21). Per-perturbation
       Spearman correlation between predicted and observed log-fold changes restricted to observed significant DE
       genes, followed by perturbation and fold means.
 - id: combo_de_lfc_spearman
@@ -1303,13 +1352,13 @@ protocols:
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: observed adjusted-p-value-below-0.05 genes within the 5,000-HEG ComboSciPlex panel; exact differential-expression
-      test is not stated
+    details: observed Wilcoxon rank-sum BH-FDR < 0.05 genes within the 5,000-HEG ComboSciPlex panel (via pinned
+      cell-eval==0.5.42 and pdex==0.1.21)
     k: 5000
     de_definition:
-      method: unknown
+      method: wilcoxon_rank_sum
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: top_k_set
       thresholds:
@@ -1321,8 +1370,8 @@ protocols:
       ranking_basis: significance
       top_k: 5000
       top_k_rule: fixed
-      details: observed adjusted-p-value-below-0.05 genes within the 5,000-HEG ComboSciPlex panel; exact differential-expression
-        test is not stated
+      details: observed Wilcoxon rank-sum BH-FDR < 0.05 genes within the 5,000-HEG ComboSciPlex panel (via pinned
+        cell-eval==0.5.42 and pdex==0.1.21)
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -1343,7 +1392,12 @@ protocols:
     - scdfm_pick_score_code
     - cell_eval_v0542_despearman_code
     - cell_eval_v0542_runner_code
-    details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42.
+    - scdfm_env_pdex_code
+    - cell_eval_v0542_evaluator_code
+    - pdex_v0121_wilcoxon_code
+    - pdex_v0121_fdr_code
+    details: Pinned to AI4Science-WestlakeU/scDFM src/script/run.py invoking cell-eval==0.5.42 DESpearmanLFC and
+      pdex==0.1.21 (Wilcoxon rank-sum with BH FDR < 0.05).
   evidence:
   - tasks_and_metrics
   - reported_panels
@@ -1354,13 +1408,17 @@ protocols:
   - scdfm_pick_score_code
   - cell_eval_v0542_despearman_code
   - cell_eval_v0542_runner_code
+  - scdfm_env_pdex_code
+  - cell_eval_v0542_evaluator_code
+  - pdex_v0121_wilcoxon_code
+  - pdex_v0121_fdr_code
   confidence: code_backed
   details: Per-perturbation Spearman correlation between predicted and observed log-fold changes restricted to observed
     significant DE genes, followed by perturbation and fold means.
   de_definition:
-    method: unknown
+    method: wilcoxon_rank_sum
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
     evaluated_object: continuous_evidence
     thresholds:
@@ -1371,11 +1429,11 @@ protocols:
     applies_to: both
     top_k: 5000
     top_k_rule: fixed
-    ranking_details: observed adjusted-p-value-below-0.05 genes within the 5,000-HEG ComboSciPlex panel; exact differential-expression
-      test is not stated
-    details: observed adjusted-p-value-below-0.05 genes within the 5,000-HEG ComboSciPlex panel; exact differential-expression
-      test is not stated Per-perturbation Spearman correlation between predicted and observed log-fold changes restricted
-      to observed significant DE genes, followed by perturbation and fold means.
+    ranking_details: observed Wilcoxon rank-sum BH-FDR < 0.05 genes within the 5,000-HEG ComboSciPlex panel (via
+      pinned cell-eval==0.5.42 and pdex==0.1.21)
+    details: observed Wilcoxon rank-sum BH-FDR < 0.05 genes within the 5,000-HEG ComboSciPlex panel (via pinned
+      cell-eval==0.5.42 and pdex==0.1.21). Per-perturbation Spearman correlation between predicted and observed
+      log-fold changes restricted to observed significant DE genes, followed by perturbation and fold means.
 - id: norman_gene_correlation_matrix_l1
   contexts:
   - norman_additive_combinations

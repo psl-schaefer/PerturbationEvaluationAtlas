@@ -204,6 +204,44 @@ evidence:
     ,\n                )\n            )\n    def get_agg_results(self) -> pl.DataFrame:\n        return self.get_results().drop(\"\
     perturbation\").describe()"
   interpretation: Verifies cell-eval v0.8.2 per-perturbation table and summary aggregation.
+- id: cell_eval_v082_pdex_call_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 6928cf8bd7a706040ccfd13119e4085726dee64a
+  file_path: src/cell_eval/_evaluator.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/6928cf8bd7a706040ccfd13119e4085726dee64a/src/cell_eval/_evaluator.py#L574-L590
+  excerpt: "pdex_kwargs = _build_pdex_kwargs(\n    reference=anndata_pair.control_pert,\n    groupby=anndata_pair.pert_col,\n\
+    \    threads=num_threads,\n    allow_discrete=allow_discrete,\n    pdex_kwargs=pdex_kwargs or {},\n)\nframe\
+    \ = pdex(\n    adata=anndata_pair.real if mode == \"real\" else anndata_pair.pred,\n    mode=\"ref\",\n    **pdex_kwargs,\n\
+    )"
+  interpretation: Confirms cell-eval v0.8.2 delegates per-perturbation differential expression against the control
+    reference directly to pdex.
+- id: pdex_v025_mwu_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/pdex
+  commit: d7232d087d1d9797d8fc95cd909af9dc95049342
+  file_path: src/pdex/__init__.py
+  permalink: https://github.com/ArcInstitute/pdex/blob/d7232d087d1d9797d8fc95cd909af9dc95049342/src/pdex/__init__.py#L192-L210
+  excerpt: "def pdex(\n    adata: ad.AnnData,\n    groupby: str,\n    mode: PDEX_MODES = \"ref\",\n    For each\
+    \ group defined by ``groupby``, computes per-gene pseudobulk statistics\n    (mean expression, fold change,\
+    \ percent change) and a Mann-Whitney U test against\n    a reference, returning FDR-corrected p-values."
+  interpretation: Establishes that pdex>=0.2.5 (required by cell-eval v0.8.2) computes DE via a Mann-Whitney U test
+    against the reference control.
+- id: pdex_v025_fdr_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/pdex
+  commit: d7232d087d1d9797d8fc95cd909af9dc95049342
+  file_path: src/pdex/__init__.py
+  permalink: https://github.com/ArcInstitute/pdex/blob/d7232d087d1d9797d8fc95cd909af9dc95049342/src/pdex/__init__.py#L485-L507
+  excerpt: 'fdr = false_discovery_control(pvalue) if pvalue.size else np.empty(0, dtype=float)
+
+    "p_value": pvalue,
+
+    "statistic": statistic,
+
+    "fdr": fdr,'
+  interpretation: Confirms pdex>=0.2.5 computes FDR via scipy.stats.false_discovery_control (default method='bh',
+    Benjamini-Hochberg).
 protocols:
 - id: overlap_at_100
   contexts:
@@ -280,9 +318,9 @@ protocols:
       fold change
     k: 100
     de_definition:
-      method: unknown
+      method: mann_whitney_u
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: mixed
       evaluated_object: top_k_set
       thresholds:
@@ -328,14 +366,17 @@ protocols:
   - cell_eval_v082_version
   - cell_eval_v082_overlap_code
   - cell_eval_v082_runner_code
+  - cell_eval_v082_pdex_call_code
+  - pdex_v025_mwu_code
+  - pdex_v025_fdr_code
   confidence: code_backed
   reference_details: separate observed and predicted control pseudobulks
   details: Intersect significant observed and predicted lists after truncating both to min(100, number of observed
     significant DEGs), then divide by that truth-set-sized cutoff; zero when the observed list is empty.
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: mixed
     evaluated_object: binary_calls
     thresholds:
@@ -428,9 +469,9 @@ protocols:
       fold change
     k: 200
     de_definition:
-      method: unknown
+      method: mann_whitney_u
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: mixed
       evaluated_object: top_k_set
       thresholds:
@@ -476,13 +517,16 @@ protocols:
   - cell_eval_v082_version
   - cell_eval_v082_overlap_code
   - cell_eval_v082_runner_code
+  - cell_eval_v082_pdex_call_code
+  - pdex_v025_mwu_code
+  - pdex_v025_fdr_code
   confidence: code_backed
   reference_details: separate observed and predicted control pseudobulks
   details: The same truth-set-sized significant-DEG overlap with a maximum cutoff of 200.
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: mixed
     evaluated_object: binary_calls
     thresholds:
@@ -573,9 +617,9 @@ protocols:
     details: observed and predicted PDEX DE genes with FDR-adjusted q<0.05, independently ranked by absolute log
       fold change
     de_definition:
-      method: unknown
+      method: mann_whitney_u
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: binary_calls
       thresholds:
@@ -619,14 +663,17 @@ protocols:
   - cell_eval_v082_version
   - cell_eval_v082_prauc_code
   - cell_eval_v082_runner_code
+  - cell_eval_v082_pdex_call_code
+  - pdex_v025_mwu_code
+  - pdex_v025_fdr_code
   confidence: code_backed
   reference_details: separate observed and predicted control pseudobulks
   details: Per perturbation, observed q<0.05 calls define binary gene labels and -log10(clipped predicted q) ranks
     all retained genes; reported PR-AUC is average precision.
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
     evaluated_object: signed_classes
     thresholds:

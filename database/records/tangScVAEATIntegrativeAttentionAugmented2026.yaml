@@ -66,6 +66,18 @@ evidence:
     \ = np.mean(np.abs(true_mean_top100 - pred_mean_top100))\n\n    return mae_all, mae_top100"
   interpretation: Confirms that scVAEAT computes all-gene MAE between uncentered pseudobulk means df_true.mean()
     and df_pred.mean() via np.mean(np.abs(true_mean_all - pred_mean_all)).
+- id: top100_deg_code
+  source_type: code
+  repo_url: https://github.com/gladex/scVAEAT
+  commit: 6327916482a9e0dd74a084eda55089424a9e19e2
+  file_path: evaluation.py
+  permalink: https://github.com/gladex/scVAEAT/blob/6327916482a9e0dd74a084eda55089424a9e19e2/evaluation.py#L113-L138
+  excerpt: "sc.tl.rank_genes_groups(\n    eval_adata,\n    groupby=key_dic[\"condition_key\"],\n    reference=key_dic[\"\
+    ctrl_key\"],\n    method=\"wilcoxon\",\n)\ndegs_ctrl = eval_adata.uns[\"rank_genes_groups\"][\"names\"][key_dic[\"\
+    stim_key\"]]\ndraw_reg_plot(\n    top_gene_list=degs_ctrl[:100],\n)"
+  interpretation: Computes observed differential expression against matched controls via Scanpy Wilcoxon rank-sum
+    (`method='wilcoxon'`, default `corr_method='benjamini-hochberg'`) and passes the first 100 genes from `names`
+    (ranked by signed Wilcoxon z-score) to `draw_reg_plot`.
 protocols:
 - id: squared_pearson_all
   contexts:
@@ -168,19 +180,22 @@ protocols:
     details: Unreported preprocessing or implementation choices remain explicit uncertainty.
   comparison_features:
     feature_set: DEG
-    feature_ranking_basis: effect
+    feature_ranking_basis: significance
     k: 100
     de_definition:
-      method: unknown
+      method: wilcoxon_rank_sum
       reference_population: control
-      multiple_testing: unknown
-      evidence_basis: effect_size
-      evaluated_object: continuous_evidence
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
-      ranking_basis: effect
+      ranking_basis: test_statistic
       top_k: 100
       top_k_rule: fixed
+      details: Top 100 observed genes from `sc.tl.rank_genes_groups(..., reference=ctrl_key, method='wilcoxon')`
+        sliced from `names[:100]`; Scanpy computes Benjamini-Hochberg adjusted p-values by default (`corr_method='benjamini-hochberg'`),
+        while selection ranks by Wilcoxon z-score without p-value thresholding.
     details: The source-reported evaluation feature universe is retained.
     target_gene_policy:
       policy: not_applicable
@@ -199,9 +214,11 @@ protocols:
     outcome: code_evidence_linked
     evidence:
     - squared_pearson_code
+    - top100_deg_code
   evidence:
   - r2_panel
   - squared_pearson_code
+  - top100_deg_code
   confidence: code_backed
   details: Code inspection shows squared Pearson on the source-supplied top-gene list.
 - id: mae_all

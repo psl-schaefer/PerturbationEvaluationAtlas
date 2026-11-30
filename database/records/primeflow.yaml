@@ -406,6 +406,54 @@ evidence:
     adata = adata[:, var_genes]"
   interpretation: Establishes that PerturBench dataset preprocessing explicitly unions the 4,000 Seurat v3 HVGs,
     per-condition top-25 DEGs, and all expressed perturbed target genes into the scored AnnData feature matrix.
+- id: pb_deg_aggregation_code
+  source_type: code
+  repo_url: https://github.com/altoslabs/perturbench
+  commit: c84038bc1ea409aa54f3832cfa6f34f5059adf0c
+  file_path: src/perturbench/analysis/benchmarks/aggregation.py
+  permalink: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/analysis/benchmarks/aggregation.py#L132-L194
+  excerpt: "def _differential_expression_helper(\n    adata,\n    pert_col,\n    ctrl,\n    de_method,\n    deg_key,\n\
+    \    use_control_variance=False,\n):\n    if use_control_variance:\n        rank_genes_groups_control_var(\n\
+    \            adata,\n            groupby=pert_col,\n            reference=ctrl,\n            method=de_method,\n\
+    \            key_added=deg_key,\n        )\n    else:\n        sc.tl.rank_genes_groups(\n            adata,\n\
+    \            groupby=pert_col,\n            reference=ctrl,\n            method=de_method,\n            key_added=deg_key,\n\
+    \        )\n    de_method='t-test_overestim_var',"
+  interpretation: Confirms the PerturBench evaluator used by PRiMeFlow runs Scanpy sc.tl.rank_genes_groups with
+    default de_method='t-test_overestim_var' and default corr_method='benjamini-hochberg', ranking top-50 genes
+    by absolute t-statistic scores.
+- id: cell_eval_v070_pdex_call_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 2db6b9c65498c2e801cc1cf96f2e42e65e7b5016
+  file_path: src/cell_eval/_evaluator.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/2db6b9c65498c2e801cc1cf96f2e42e65e7b5016/src/cell_eval/_evaluator.py#L282-L299
+  excerpt: "pdex_kwargs = _build_pdex_kwargs(\n    reference=anndata_pair.control_pert,\n    groupby=anndata_pair.pert_col,\n\
+    \    threads=num_threads,\n    allow_discrete=allow_discrete,\n    pdex_kwargs=pdex_kwargs or {},\n)\nframe\
+    \ = pdex(\n    adata=anndata_pair.real if mode == \"real\" else anndata_pair.pred,\n    mode=\"ref\",\n    **pdex_kwargs,\n\
+    )"
+  interpretation: Confirms the dated Cell-Eval v0.7.0 proxy delegates DE computation against the control reference
+    directly to pdex.
+- id: pdex_v020_mwu_fdr_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/pdex
+  commit: 3284e737cc3793f1bdf78a51a47e5cd8a2df5782
+  file_path: src/pdex/__init__.py
+  permalink: https://github.com/ArcInstitute/pdex/blob/3284e737cc3793f1bdf78a51a47e5cd8a2df5782/src/pdex/__init__.py#L358-L380
+  excerpt: 'mwu_result = mwu(group_matrix, ref_data)
+
+    mwu_statistic = mwu_result.statistic
+
+    mwu_pvalue = np.asarray(mwu_result.pvalue).clip(0, 1)
+
+    mwu_fdr = false_discovery_control(mwu_pvalue)
+
+    "p_value": mwu_pvalue,
+
+    "statistic": mwu_statistic,
+
+    "fdr": mwu_fdr,'
+  interpretation: Confirms pdex>=0.2.0 (required by Cell-Eval v0.7.0) computes DE via Mann-Whitney U with scipy.stats.false_discovery_control
+    (default method='bh', Benjamini-Hochberg).
 protocols:
 - id: pb_cosine_logfc
   contexts:
@@ -849,17 +897,19 @@ protocols:
     details: independently ranked observed and predicted differential-expression scores
     k: 50
     de_definition:
-      method: unknown
+      method: t_test
       reference_population: control
-      multiple_testing: unknown
-      evidence_basis: unknown
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
       ranking_basis: significance
       top_k: 50
       top_k_rule: fixed
-      details: independently ranked observed and predicted differential-expression scores
+      details: PerturBench invokes Scanpy sc.tl.rank_genes_groups(..., method='t-test_overestim_var') with Scanpy
+        default corr_method='benjamini-hochberg'; top-50 genes selected by absolute t-statistic (scores) without
+        thresholding pvals_adj.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -883,12 +933,13 @@ protocols:
   - perturbench_results
   - pb_atomic_metric_code
   - pb_protocol_aggregation_code
+  - pb_deg_aggregation_code
   confidence: code_backed
   details: Intersection fraction of separately ranked observed and predicted absolute top-50 response-gene sets.
   de_definition:
-    method: unknown
+    method: t_test
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: test_statistic
     evaluated_object: binary_calls
     thresholds: []
@@ -896,8 +947,9 @@ protocols:
     top_k: 50
     top_k_rule: fixed
     ranking_details: independently ranked observed and predicted differential-expression scores
-    details: independently ranked observed and predicted differential-expression scores Intersection fraction of
-      separately ranked observed and predicted absolute top-50 response-gene sets.
+    details: PerturBench invokes Scanpy sc.tl.rank_genes_groups(..., method='t-test_overestim_var') with Scanpy
+      default corr_method='benjamini-hochberg'; intersection fraction of separately ranked observed and predicted
+      top-50 genes by absolute t-statistic (scores) without thresholding pvals_adj.
 - id: pb_rank_cosine_logfc
   contexts:
   - srivatsan20_covariate_transfer
@@ -1374,17 +1426,19 @@ protocols:
     details: independently ranked observed and predicted differential-expression scores
     k: 50
     de_definition:
-      method: unknown
+      method: t_test
       reference_population: control
-      multiple_testing: unknown
-      evidence_basis: unknown
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
       ranking_basis: significance
       top_k: 50
       top_k_rule: fixed
-      details: independently ranked observed and predicted differential-expression scores
+      details: PerturBench invokes Scanpy sc.tl.rank_genes_groups(..., method='t-test_overestim_var') with Scanpy
+        default corr_method='benjamini-hochberg'; top-50 genes selected by absolute t-statistic (scores) without
+        thresholding pvals_adj.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -1416,13 +1470,14 @@ protocols:
   - pb_pairwise_evaluation_code
   - pb_rank_evaluation_code
   - pb_protocol_aggregation_code
+  - pb_deg_aggregation_code
   confidence: code_backed
   cross_perturbation_group: identity_matching
   cross_perturbation_method: observed_query_rank
   de_definition:
-    method: unknown
+    method: t_test
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: test_statistic
     evaluated_object: binary_calls
     thresholds: []
@@ -1430,7 +1485,9 @@ protocols:
     top_k: 50
     top_k_rule: fixed
     ranking_details: independently ranked observed and predicted differential-expression scores
-    details: independently ranked observed and predicted differential-expression scores
+    details: PerturBench invokes Scanpy sc.tl.rank_genes_groups(..., method='t-test_overestim_var') with Scanpy
+      default corr_method='benjamini-hochberg'; intersection fraction of separately ranked observed and predicted
+      top-50 genes by absolute t-statistic (scores) without thresholding pvals_adj.
 - id: vcc_des
   contexts:
   - vcc_h1_heldout_genes
@@ -1492,16 +1549,17 @@ protocols:
     details: observed and predicted FDR-significant genes, with oversized predicted sets capped by absolute LFC
       to the observed set size
     de_definition:
-      method: unknown
+      method: mann_whitney_u
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: mixed
       evaluated_object: binary_calls
       thresholds: []
       applies_to: observed
       ranking_basis: significance
       details: observed and predicted FDR-significant genes, with oversized predicted sets capped by absolute LFC
-        to the observed set size
+        to the observed set size Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational proxy (PRiMeFlow did not pin
+        the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg FDR.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -1530,11 +1588,13 @@ protocols:
   - vcc_notebook
   - cell_eval_v070_version
   - cell_eval_v070_overlap_code
+  - cell_eval_v070_pdex_call_code
+  - pdex_v020_mwu_fdr_code
   confidence: inferred
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: mixed
     evaluated_object: binary_calls
     thresholds: []
@@ -1542,7 +1602,8 @@ protocols:
     ranking_details: observed and predicted FDR-significant genes, with oversized predicted sets capped by absolute
       LFC to the observed set size
     details: observed and predicted FDR-significant genes, with oversized predicted sets capped by absolute LFC
-      to the observed set size
+      to the observed set size Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational proxy (PRiMeFlow did not pin
+      the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg FDR.
 - id: vcc_pds_l1
   contexts:
   - vcc_h1_heldout_genes
@@ -1888,15 +1949,16 @@ protocols:
     feature_ranking_basis: significance
     details: observed FDR-significant genes
     de_definition:
-      method: unknown
+      method: mann_whitney_u
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: binary_calls
       thresholds: []
       applies_to: observed
       ranking_basis: significance
-      details: observed FDR-significant genes
+      details: observed FDR-significant genes Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational proxy (PRiMeFlow
+        did not pin the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg FDR.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -1924,20 +1986,23 @@ protocols:
   - vcc_notebook
   - cell_eval_v070_version
   - cell_eval_v070_de_code
+  - cell_eval_v070_pdex_call_code
+  - pdex_v020_mwu_fdr_code
   confidence: inferred
   details: Operational reconstruction with the dated Cell-Eval v0.7.0 proxy; PRiMeFlow did not pin the executed
     revision.
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: effect_size
     evaluated_object: continuous_evidence
     thresholds: []
     applies_to: both
     ranking_details: observed FDR-significant genes
     details: observed FDR-significant genes Operational reconstruction with the dated Cell-Eval v0.7.0 proxy; PRiMeFlow
-      did not pin the executed revision.
+      did not pin the executed revision. Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational proxy (PRiMeFlow did
+      not pin the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg FDR.
 - id: vcc_auprc
   contexts:
   - vcc_h1_heldout_genes
@@ -2022,19 +2087,23 @@ protocols:
   - vcc_notebook
   - cell_eval_v070_version
   - cell_eval_v070_auprc_code
+  - cell_eval_v070_pdex_call_code
+  - pdex_v020_mwu_fdr_code
   confidence: inferred
   details: Operational reconstruction with Cell-Eval v0.7.0 resolves pr_auc to sklearn average precision. PRiMeFlow
     did not pin the executed revision, so this exact implementation remains a documented dated-proxy assumption.
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
     evaluated_object: ranked_genes
     thresholds: []
     applies_to: both
     details: Operational reconstruction with Cell-Eval v0.7.0 resolves pr_auc to sklearn average precision. PRiMeFlow
       did not pin the executed revision, so this exact implementation remains a documented dated-proxy assumption.
+      Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational proxy (PRiMeFlow did not pin the executed Cell-Eval revision),
+      DE uses pdex Mann-Whitney U with Benjamini-Hochberg FDR.
 - id: vcc_spearman_effect_size
   contexts:
   - vcc_h1_heldout_genes
@@ -2095,15 +2164,17 @@ protocols:
     feature_ranking_basis: significance
     details: observed and predicted FDR-significant gene counts
     de_definition:
-      method: unknown
+      method: mann_whitney_u
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: binary_calls
       thresholds: []
       applies_to: observed
       ranking_basis: significance
-      details: observed and predicted FDR-significant gene counts
+      details: observed and predicted FDR-significant gene counts Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational
+        proxy (PRiMeFlow did not pin the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg
+        FDR.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -2130,15 +2201,17 @@ protocols:
   - vcc_notebook
   - cell_eval_v070_version
   - cell_eval_v070_de_code
+  - cell_eval_v070_pdex_call_code
+  - pdex_v020_mwu_fdr_code
   confidence: inferred
   cross_perturbation_group: effect_size
   cross_perturbation_method: cross_perturbation_effect_size_agreement
   details: One cross-perturbation Spearman correlation compares observed and predicted FDR-significant-DEG counts.
     The exact construction follows the dated Cell-Eval v0.7.0 proxy; PRiMeFlow did not pin the executed revision.
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
     evaluated_object: continuous_evidence
     thresholds: []
@@ -2146,7 +2219,9 @@ protocols:
     ranking_details: observed and predicted FDR-significant gene counts
     details: observed and predicted FDR-significant gene counts One cross-perturbation Spearman correlation compares
       observed and predicted FDR-significant-DEG counts. The exact construction follows the dated Cell-Eval v0.7.0
-      proxy; PRiMeFlow did not pin the executed revision.
+      proxy; PRiMeFlow did not pin the executed revision. Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational proxy
+      (PRiMeFlow did not pin the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg
+      FDR.
 reporting_pipelines:
 - id: pb_cosine_logfc__reported
   label: Reported cosine LogFC

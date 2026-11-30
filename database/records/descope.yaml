@@ -88,6 +88,33 @@ evidence:
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/_types/_anndata.py#L274-L288
   excerpt: 'real: effect = self.pert_real - self.ctrl_real ... pred: effect = self.pert_pred - self.ctrl_pred'
   interpretation: Observed and predicted effects use their respective control means.
+- id: cell_eval_de_method_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
+  file_path: src/cell_eval/_evaluator.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/_evaluator.py#L290-L319
+  excerpt: "def _load_or_build_de(\n    mode: Literal[\"pred\", \"real\"],\n    de_path: pl.DataFrame | str | None\
+    \ = None,\n    anndata_pair: PerturbationAnndataPair | None = None,\n    de_method: str = \"wilcoxon\",\n...\n\
+    \        pdex_kwargs = _build_pdex_kwargs(\n            reference=anndata_pair.control_pert,\n            groupby_key=anndata_pair.pert_col,\n\
+    \            num_workers=num_threads,\n            metric=de_method,\n...\n        frame = parallel_differential_expression(\n\
+    \            adata=anndata_pair.real if mode == \"real\" else anndata_pair.pred,\n            **pdex_kwargs,\n\
+    \        )"
+  interpretation: cell-eval defaults to de_method='wilcoxon' and invokes pdex.parallel_differential_expression,
+    which runs Wilcoxon/Mann-Whitney rank-sum testing with Benjamini-Hochberg FDR adjustment (scipy.stats.false_discovery_control
+    default method='bh').
+- id: descope_build_de_code
+  source_type: code
+  repo_url: https://github.com/wanglabtongji/DeSCOPE
+  commit: 8ad0fc6580a0af30f6d2e50cfc0e774bc2b24098
+  file_path: src/descope/utils.py
+  permalink: https://github.com/wanglabtongji/DeSCOPE/blob/8ad0fc6580a0af30f6d2e50cfc0e774bc2b24098/src/descope/utils.py#L974-L1011
+  excerpt: "def build_de(\n    adata: Union[str, AnnData],\n    control_pert: str = \"non-targeting\",\n    pert_col:\
+    \ str = \"target_gene\",\n    de_method: str = \"wilcoxon\",\n...\n    pdex_kwargs = _build_pdex_kwargs(\n \
+    \       reference=control_pert,\n        groupby_key=pert_col,\n        num_workers=num_threads,\n        metric=de_method,\n\
+    ...\n    frame = parallel_differential_expression(adata=adata, **pdex_kwargs)"
+  interpretation: DeSCOPE's own evaluation utilities invoke cell-eval/pdex parallel_differential_expression with
+    de_method='wilcoxon', producing Benjamini-Hochberg FDR values.
 protocols:
 - id: overlap_50
   contexts:
@@ -150,9 +177,9 @@ protocols:
     details: ascending observed or predicted FDR, respectively
     k: 50
     de_definition:
-      method: unknown
+      method: wilcoxon_rank_sum
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: top_k_set
       thresholds: []
@@ -182,19 +209,23 @@ protocols:
     evidence:
     - effect_construction_code
     - overlap_code
+    - cell_eval_de_method_code
+    - descope_build_de_code
   evidence:
   - metric_panel
   - feature_ranking
   - overlap_code
   - effect_construction_code
+  - cell_eval_de_method_code
+  - descope_build_de_code
   confidence: code_backed
   reference_details: separately averaged observed and predicted controls
   details: Observed and predicted DE rankings are constructed separately; the score is the size of their top-k intersection
     divided by k.
   de_definition:
-    method: unknown
+    method: wilcoxon_rank_sum
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
     evaluated_object: binary_calls
     thresholds: []
@@ -264,9 +295,9 @@ protocols:
     details: ascending observed or predicted FDR, respectively
     k: 100
     de_definition:
-      method: unknown
+      method: wilcoxon_rank_sum
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: top_k_set
       thresholds: []
@@ -296,17 +327,21 @@ protocols:
     evidence:
     - effect_construction_code
     - overlap_code
+    - cell_eval_de_method_code
+    - descope_build_de_code
   evidence:
   - metric_panel
   - feature_ranking
   - overlap_code
   - effect_construction_code
+  - cell_eval_de_method_code
+  - descope_build_de_code
   confidence: code_backed
   reference_details: separately averaged observed and predicted controls
   de_definition:
-    method: unknown
+    method: wilcoxon_rank_sum
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
     evaluated_object: binary_calls
     thresholds: []
@@ -476,9 +511,9 @@ protocols:
     details: ascending observed FDR
     k: 20
     de_definition:
-      method: unknown
+      method: wilcoxon_rank_sum
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: top_k_set
       thresholds: []
@@ -507,11 +542,15 @@ protocols:
     evidence:
     - effect_construction_code
     - profile_metric_code
+    - cell_eval_de_method_code
+    - descope_build_de_code
   evidence:
   - metric_panel
   - feature_ranking
   - profile_metric_code
   - effect_construction_code
+  - cell_eval_de_method_code
+  - descope_build_de_code
   confidence: code_backed
   reference_details: separately averaged observed and predicted controls
 - id: mae_all

@@ -210,6 +210,40 @@ evidence:
     \ rank / data.perts.size\n    norm_ranks[str(p)] = 1 - norm_rank"
   interpretation: In pinned cell-eval 4b6a7119f6, discrimination_score (metric='l1') ranks matching observed deltas
     by Manhattan distance with exclude_target_gene=True.
+- id: cell_eval_pdex_call_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 4b6a7119f6966cc1fe21609959063b47b6af044b
+  file_path: src/cell_eval/_evaluator.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/4b6a7119f6966cc1fe21609959063b47b6af044b/src/cell_eval/_evaluator.py#L273-L299
+  excerpt: "def _load_or_build_de(\n    mode: Literal[\"pred\", \"real\"],\n    de_path: pl.DataFrame | str | None\
+    \ = None,\n    anndata_pair: PerturbationAnndataPair | None = None,\n    de_method: str = \"wilcoxon\",\n...\n\
+    \    pdex_kwargs = _build_pdex_kwargs(\n        reference=anndata_pair.control_pert,\n        groupby_key=anndata_pair.pert_col,\n\
+    \        num_workers=num_threads,\n        metric=de_method,\n        batch_size=batch_size,\n        pdex_kwargs=pdex_kwargs\
+    \ or {},\n    )\n    frame = parallel_differential_expression(\n        adata=anndata_pair.real if mode == \"\
+    real\" else anndata_pair.pred,\n        **pdex_kwargs,\n    )"
+  interpretation: Confirms that cell-eval 0.5.43 computes DE tables via pdex.parallel_differential_expression with
+    metric=de_method ('wilcoxon').
+- id: pdex_mann_whitney_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/pdex
+  commit: c8d1563cf3bb4bbbad765e34b560c4ddd7799ca2
+  file_path: src/pdex/_single_cell.py
+  permalink: https://github.com/ArcInstitute/pdex/blob/c8d1563cf3bb4bbbad765e34b560c4ddd7799ca2/src/pdex/_single_cell.py#L166-L178
+  excerpt: "match metric:\n    case \"wilcoxon\":\n        if tie_correct:\n            de_result = mannwhitneyu(\n\
+    \                x_tgt, x_ref, use_continuity=True, **kwargs\n            )\n        else:\n            de_result\
+    \ = mannwhitneyu(\n                x_tgt, x_ref, use_continuity=False, **kwargs\n            )"
+  interpretation: Confirms that pdex maps metric='wilcoxon' (used by cell-eval) to scipy.stats.mannwhitneyu.
+- id: pdex_bh_fdr_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/pdex
+  commit: c8d1563cf3bb4bbbad765e34b560c4ddd7799ca2
+  file_path: src/pdex/_single_cell.py
+  permalink: https://github.com/ArcInstitute/pdex/blob/c8d1563cf3bb4bbbad765e34b560c4ddd7799ca2/src/pdex/_single_cell.py#L433-L441
+  excerpt: "dataframe = pd.DataFrame(results)\ndataframe[\"p_value\"] = dataframe[\"p_value\"].fillna(1.0)\ndataframe[\"\
+    fdr\"] = false_discovery_control(\n    dataframe[\"p_value\"].values, method=\"bh\"\n)"
+  interpretation: Confirms that pdex parallel_differential_expression applies Benjamini-Hochberg FDR adjustment
+    via scipy.stats.false_discovery_control(method='bh').
 protocols:
 - id: pearson_control_hvg5000_k562
   contexts:
@@ -706,9 +740,9 @@ protocols:
     details: observed and predicted Cell-Eval FDR < 0.05 genes ranked separately by absolute fold change
     k: 50
     de_definition:
-      method: unknown
+      method: mann_whitney_u
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: mixed
       evaluated_object: top_k_set
       thresholds:
@@ -754,15 +788,18 @@ protocols:
   - cell_eval_version
   - cell_eval_overlap_code
   - cell_eval_aggregation_code
+  - cell_eval_pdex_call_code
+  - pdex_mann_whitney_code
+  - pdex_bh_fdr_code
   confidence: code_backed
   details: 'Follow the released Cell-Eval 0.5.43 workflow: filter both observed and predicted DE tables at FDR <
     0.05, rank each by absolute fold change, compare their first 50 genes, and divide the intersection by min(50,
     number of observed significant genes). This resolves the paper appendix''s incomplete DES formula. The released
     runnable example covers K562; the paper establishes application of the same named metric to RPE1.'
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: mixed
     evaluated_object: binary_calls
     thresholds:
@@ -848,9 +885,9 @@ protocols:
     details: observed and predicted Cell-Eval FDR < 0.05 genes ranked separately by absolute fold change
     k: 100
     de_definition:
-      method: unknown
+      method: mann_whitney_u
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: mixed
       evaluated_object: top_k_set
       thresholds:
@@ -896,14 +933,17 @@ protocols:
   - cell_eval_version
   - cell_eval_overlap_code
   - cell_eval_aggregation_code
+  - cell_eval_pdex_call_code
+  - pdex_mann_whitney_code
+  - pdex_bh_fdr_code
   confidence: code_backed
   details: The same released procedure as DES@50, using K=100 and reducing K only when the observed data contain
     fewer than 100 FDR-significant genes. The released runnable example covers K562; the paper establishes application
     of the same named metric to RPE1.
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: mixed
     evaluated_object: binary_calls
     thresholds:
@@ -987,9 +1027,9 @@ protocols:
     feature_ranking_basis: significance
     details: count of Cell-Eval FDR < 0.05 genes per perturbation in observed and predicted DE tables
     de_definition:
-      method: unknown
+      method: mann_whitney_u
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: binary_calls
       thresholds:
@@ -1029,6 +1069,9 @@ protocols:
   - released_evaluator
   - cell_eval_version
   - cell_eval_spearman_code
+  - cell_eval_pdex_call_code
+  - pdex_mann_whitney_code
+  - pdex_bh_fdr_code
   confidence: code_backed
   cross_perturbation_group: effect_size
   cross_perturbation_method: cross_perturbation_effect_size_agreement
@@ -1036,9 +1079,9 @@ protocols:
     and predicted numbers of FDR-significant genes. The paper instead describes a gene-level within-perturbation
     Spearman; the Atlas records the executed code and preserves that discrepancy here.
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
     evaluated_object: continuous_evidence
     thresholds: []
@@ -1114,9 +1157,9 @@ protocols:
     feature_ranking_basis: significance
     details: observed Cell-Eval FDR < 0.05 genes
     de_definition:
-      method: unknown
+      method: mann_whitney_u
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: binary_calls
       thresholds:
@@ -1158,15 +1201,18 @@ protocols:
   - cell_eval_version
   - cell_eval_spearman_code
   - cell_eval_aggregation_code
+  - cell_eval_pdex_call_code
+  - pdex_mann_whitney_code
+  - pdex_bh_fdr_code
   confidence: code_backed
   details: The released evaluator computes an unweighted per-perturbation Spearman correlation between observed
     and predicted fold changes, restricted to genes significant in the observed data at FDR < 0.05, then averages
     perturbations. The paper describes absolute observed-effect weighting, but that weighting is absent from the
     pinned Cell-Eval implementation; the Atlas records the executed code.
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: mixed
     evaluated_object: continuous_evidence
     thresholds:
@@ -1246,9 +1292,9 @@ protocols:
     feature_ranking_basis: significance
     details: observed Cell-Eval FDR < 0.05 genes
     de_definition:
-      method: unknown
+      method: mann_whitney_u
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: binary_calls
       thresholds:
@@ -1290,13 +1336,16 @@ protocols:
   - cell_eval_version
   - cell_eval_spearman_code
   - cell_eval_aggregation_code
+  - cell_eval_pdex_call_code
+  - pdex_mann_whitney_code
+  - pdex_bh_fdr_code
   confidence: code_backed
   details: Per observed FDR-significant gene, compare the signs of predicted and observed log2 fold changes, average
     within perturbation, then average perturbations. Exact zeros compare as equal only when both signs are zero.
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: mixed
     evaluated_object: signed_classes
     thresholds:

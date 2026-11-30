@@ -23,18 +23,18 @@ target policy; the ‘after’ identity includes it.
 
 | Distinct-work threshold | Families before | Families after | Change |
 | ---: | ---: | ---: | ---: |
-| 1 | 598 | 837 | +239 |
-| 2 | 186 | 182 | -4 |
-| 3 | 98 | 87 | -11 |
-| 5 | 52 | 36 | -16 |
+| 1 | 595 | 835 | +240 |
+| 2 | 186 | 180 | -6 |
+| 3 | 99 | 87 | -12 |
+| 5 | 52 | 37 | -15 |
 
 For the current global-eligibility threshold of two independent works,
 the eligible-family count changes from **186**
-to **182**.
+to **180**.
 
 ## Families split by target policy
 
-**152** pre-policy families split into multiple target-policy families.
+**153** pre-policy families split into multiple target-policy families.
 The complete mapping is in `audit_outputs/target_gene_policy_family_splits.csv`.
 
 ## Unresolved cases

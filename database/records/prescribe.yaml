@@ -169,6 +169,18 @@ evidence:
   interpretation: Step1_preprocess.py selects 2,000 Seurat v3 highly variable genes and explicitly unions them with
     all perturbed target genes (filter_genes = scperturb_data.var.highly_variable | scperturb_data.var.index.isin(pert_gene))
     to form the evaluated scperturb_data panel and compute rank_genes_groups_cov_all.
+- id: deg_rank_genes_groups_code
+  source_type: code
+  repo_url: https://github.com/Bunnybeibei/PRESCRIBE
+  commit: 6f7264a205aaff654a9594863c5c10b656f88ebe
+  file_path: gears/data_utils.py
+  permalink: https://github.com/Bunnybeibei/PRESCRIBE/blob/6f7264a205aaff654a9594863c5c10b656f88ebe/gears/data_utils.py#L39-L51
+  excerpt: "sc.tl.rank_genes_groups(\n    adata_cov,\n    groupby=groupby,\n    reference=control_group_cov,\n \
+    \   rankby_abs=rankby_abs,\n    n_genes=n_genes,\n    use_raw=False\n)\nde_genes = pd.DataFrame(adata_cov.uns['rank_genes_groups']['names'])\n\
+    for group in de_genes:\n    gene_dict[group] = de_genes[group].tolist()"
+  interpretation: 'Confirms PRESCRIBE calls Scanpy sc.tl.rank_genes_groups without overriding corr_method (defaulting
+    to Benjamini-Hochberg). Note a paper-code discrepancy: Appendix G describes Wilcoxon adjusted p-values < 0.05,
+    whereas this released helper leaves method at Scanpy''s default t-test and slices names[:20].'
 protocols:
 - id: pearson_logfc_all
   contexts:
@@ -307,16 +319,16 @@ protocols:
   details: Fraction of genes whose predicted and observed control-relative changes have identical signs; zero is
     treated as its own sign class.
   de_definition:
-    method: unknown
+    method: other
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: none
     evidence_basis: signed_score
     evaluated_object: signed_classes
     thresholds: []
     applies_to: both
     top_k_rule: other
-    details: Fraction of genes whose predicted and observed control-relative changes have identical signs; zero
-      is treated as its own sign class.
+    details: Deterministic sign comparison of mean predicted and observed control-relative expression changes across
+      all genes with no statistical DE test or multiple-testing correction; zero is treated as its own sign class.
 - id: pearson_logfc_top20
   contexts:
   - k562_unseen_gene
@@ -360,7 +372,7 @@ protocols:
     de_definition:
       method: wilcoxon_rank_sum
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: top_k_set
       thresholds: []
@@ -368,7 +380,9 @@ protocols:
       ranking_basis: significance
       top_k: 20
       top_k_rule: fixed
-      details: observed Wilcoxon adjusted p-value
+      details: Appendix G states Scanpy Wilcoxon adjusted p-values (Scanpy default corr_method='benjamini-hochberg');
+        note released gears/data_utils.py invokes sc.tl.rank_genes_groups with default method='t-test' and default
+        corr_method='benjamini-hochberg' and slices names[:20].
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -403,6 +417,7 @@ protocols:
   - direction_metric_code
   - pearson_delta_code
   - reporting_code
+  - deg_rank_genes_groups_code
   confidence: code_backed
 - id: direction_logfc_top20
   contexts:
@@ -441,7 +456,7 @@ protocols:
     de_definition:
       method: wilcoxon_rank_sum
       reference_population: control
-      multiple_testing: unknown
+      multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: top_k_set
       thresholds: []
@@ -449,7 +464,9 @@ protocols:
       ranking_basis: significance
       top_k: 20
       top_k_rule: fixed
-      details: observed Wilcoxon adjusted p-value
+      details: Appendix G states Scanpy Wilcoxon adjusted p-values (Scanpy default corr_method='benjamini-hochberg');
+        note released gears/data_utils.py invokes sc.tl.rank_genes_groups with default method='t-test' and default
+        corr_method='benjamini-hochberg' and slices names[:20].
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -481,13 +498,14 @@ protocols:
   - control_pseudobulk_code
   - direction_metric_code
   - reporting_code
+  - deg_rank_genes_groups_code
   confidence: code_backed
   details: Observed DEGs are defined at adjusted p<0.05 and the released evaluator uses the first 20 genes from
     the stored observed rank_genes_groups_cov_all ordering.
   de_definition:
     method: wilcoxon_rank_sum
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: signed_score
     evaluated_object: signed_classes
     thresholds: []
@@ -495,8 +513,9 @@ protocols:
     top_k: 20
     top_k_rule: fixed
     ranking_details: observed Wilcoxon adjusted p-value
-    details: observed Wilcoxon adjusted p-value Observed DEGs are defined at adjusted p<0.05 and the released evaluator
-      uses the first 20 genes from the stored observed rank_genes_groups_cov_all ordering.
+    details: Appendix G defines observed DEGs via Scanpy Wilcoxon adjusted p-values < 0.05 (Scanpy default corr_method='benjamini-hochberg');
+      the released evaluator uses the first 20 genes from stored rank_genes_groups_cov_all (generated in gears/data_utils.py
+      with Scanpy default method='t-test' and default corr_method='benjamini-hochberg').
 reporting_pipelines:
 - id: pearson_logfc_all__reported
   label: Reported Pearson correlation

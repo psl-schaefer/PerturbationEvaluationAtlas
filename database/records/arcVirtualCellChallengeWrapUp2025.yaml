@@ -194,6 +194,40 @@ evidence:
     \        embed_key=embed_key,\n    )"
   interpretation: Defines per-perturbation Pearson correlation between predicted and observed control-delta condition
     means.
+- id: cell_eval_pdex_call_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
+  file_path: src/cell_eval/_evaluator.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/_evaluator.py#L290-L319
+  excerpt: "def _load_or_build_de(\n    mode: Literal[\"pred\", \"real\"],\n    de_path: pl.DataFrame | str | None\
+    \ = None,\n    anndata_pair: PerturbationAnndataPair | None = None,\n    de_method: str = \"wilcoxon\",\n...\n\
+    \    pdex_kwargs = _build_pdex_kwargs(\n        reference=anndata_pair.control_pert,\n        groupby_key=anndata_pair.pert_col,\n\
+    \        num_workers=num_threads,\n        metric=de_method,\n        batch_size=batch_size,\n        allow_discrete=allow_discrete,\n\
+    \        pdex_kwargs=pdex_kwargs or {},\n    )\n    frame = parallel_differential_expression(\n        adata=anndata_pair.real\
+    \ if mode == \"real\" else anndata_pair.pred,\n        **pdex_kwargs,\n    )"
+  interpretation: Confirms that the pinned cell-eval evaluator computes DE tables with pdex.parallel_differential_expression
+    using default de_method='wilcoxon'.
+- id: pdex_mann_whitney_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/pdex
+  commit: c8d1563cf3bb4bbbad765e34b560c4ddd7799ca2
+  file_path: src/pdex/_single_cell.py
+  permalink: https://github.com/ArcInstitute/pdex/blob/c8d1563cf3bb4bbbad765e34b560c4ddd7799ca2/src/pdex/_single_cell.py#L166-L178
+  excerpt: "match metric:\n    case \"wilcoxon\":\n        if tie_correct:\n            de_result = mannwhitneyu(\n\
+    \                x_tgt, x_ref, use_continuity=True, **kwargs\n            )\n        else:\n            de_result\
+    \ = mannwhitneyu(\n                x_tgt, x_ref, use_continuity=False, **kwargs\n            )"
+  interpretation: Confirms that pdex maps metric='wilcoxon' (used by cell-eval) to scipy.stats.mannwhitneyu.
+- id: pdex_bh_fdr_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/pdex
+  commit: c8d1563cf3bb4bbbad765e34b560c4ddd7799ca2
+  file_path: src/pdex/_single_cell.py
+  permalink: https://github.com/ArcInstitute/pdex/blob/c8d1563cf3bb4bbbad765e34b560c4ddd7799ca2/src/pdex/_single_cell.py#L433-L441
+  excerpt: "dataframe = pd.DataFrame(results)\ndataframe[\"p_value\"] = dataframe[\"p_value\"].fillna(1.0)\ndataframe[\"\
+    fdr\"] = false_discovery_control(\n    dataframe[\"p_value\"].values, method=\"bh\"\n)"
+  interpretation: Confirms that pdex parallel_differential_expression applies Benjamini-Hochberg FDR adjustment
+    via scipy.stats.false_discovery_control(method='bh').
 protocols:
 - id: challenge_des
   contexts:
@@ -262,7 +296,7 @@ protocols:
     details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change
     k: observed significant DEG count
     de_definition:
-      method: unknown
+      method: mann_whitney_u
       reference_population: control
       multiple_testing: benjamini_hochberg
       evidence_basis: mixed
@@ -306,12 +340,15 @@ protocols:
   - cell_eval_aggregation
   - official_score_derivation
   - cell_eval_composite
+  - cell_eval_pdex_call_code
+  - pdex_mann_whitney_code
+  - pdex_bh_fdr_code
   confidence: code_backed
   reference_details: independently processed observed and predicted non-targeting controls
   details: The predicted significant list is truncated to the observed significant-gene count; the denominator remains
     the observed count.
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
     multiple_testing: benjamini_hochberg
     evidence_basis: mixed
@@ -604,7 +641,7 @@ protocols:
     details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change
     k: observed significant DEG count
     de_definition:
-      method: unknown
+      method: mann_whitney_u
       reference_population: control
       multiple_testing: benjamini_hochberg
       evidence_basis: mixed
@@ -645,11 +682,14 @@ protocols:
   - archived_leaderboard
   - cell_eval_des
   - cell_eval_aggregation
+  - cell_eval_pdex_call_code
+  - pdex_mann_whitney_code
+  - pdex_bh_fdr_code
   confidence: code_backed
   reference_details: independently processed observed and predicted non-targeting controls
   details: Raw, non-baseline-normalized DES used as one of seven Generalist ranking criteria.
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
     multiple_testing: benjamini_hochberg
     evidence_basis: mixed
@@ -1029,7 +1069,7 @@ protocols:
     feature_ranking_basis: significance
     details: observed BH-FDR below 0.05
     de_definition:
-      method: unknown
+      method: mann_whitney_u
       reference_population: control
       multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
@@ -1067,11 +1107,14 @@ protocols:
   - official_wrap_metric_panel
   - archived_leaderboard
   - cell_eval_spearman_lfc
+  - cell_eval_pdex_call_code
+  - pdex_mann_whitney_code
+  - pdex_bh_fdr_code
   confidence: code_backed
   reference_details: independently processed observed and predicted non-targeting controls
   details: For each perturbation, correlate predicted and observed fold changes across observed-significant genes.
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
     multiple_testing: benjamini_hochberg
     evidence_basis: effect_size
@@ -1169,13 +1212,16 @@ protocols:
   - official_wrap_metric_panel
   - archived_leaderboard
   - cell_eval_auprc
+  - cell_eval_pdex_call_code
+  - pdex_mann_whitney_code
+  - pdex_bh_fdr_code
   confidence: code_backed
   reference_details: independently processed observed and predicted non-targeting controls
   details: Observed FDR<0.05 defines binary DEG labels and negative log10 predicted FDR supplies the ranking score.
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
     evaluated_object: signed_classes
     thresholds: []
@@ -1246,15 +1292,19 @@ protocols:
     feature_set: DEG
     feature_ranking_basis: significance
     de_definition:
-      method: unknown
+      method: mann_whitney_u
       reference_population: control
-      multiple_testing: unknown
-      evidence_basis: unknown
+      multiple_testing: benjamini_hochberg
+      evidence_basis: adjusted_p_value
       evaluated_object: binary_calls
-      thresholds: []
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
       applies_to: observed
       ranking_basis: significance
-      details: The v2 record identified a DEG feature panel but did not fully structure its calling pipeline.
+      details: Count of observed and predicted cell-eval/pdex Mann-Whitney U BH-FDR < 0.05 genes per perturbation.
+      threshold_combination: all
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -1280,6 +1330,9 @@ protocols:
   - official_wrap_metric_panel
   - archived_leaderboard
   - cell_eval_effect_size_spearman
+  - cell_eval_pdex_call_code
+  - pdex_mann_whitney_code
+  - pdex_bh_fdr_code
   confidence: code_backed
   reference_details: independently processed observed and predicted non-targeting controls
   cross_perturbation_group: effect_size
@@ -1287,9 +1340,9 @@ protocols:
   details: Cross-perturbation Spearman correlation between observed and predicted counts of FDR-significant genes;
     this is computed once across the complete perturbation panel rather than separately per perturbation.
   de_definition:
-    method: unknown
+    method: mann_whitney_u
     reference_population: control
-    multiple_testing: unknown
+    multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
     evaluated_object: signed_classes
     thresholds: []
