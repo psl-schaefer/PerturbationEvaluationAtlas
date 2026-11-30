@@ -284,6 +284,53 @@ evidence:
     \ use_delta=False, embed_key=embed_key)"
   interpretation: Implements uncentered pseudobulk MSE and MAE via _generic_evaluation(..., use_delta=False) across
     all panel genes.
+- id: dataset_preprocessing
+  source_type: paper
+  source_url: https://doi.org/10.1016/j.cell.2026.07.052
+  document_sha256: 59e41a074950052e66c888dd9497a88ae17e34159fc87eb5872e2e8a57107e74
+  line_start: 525
+  line_end: 525
+  locator: Methods 4.5.1, Datasets and preprocessing
+  excerpt: All datasets were filtered to retain measurements for 19,790 human proteincoding Ensembl genes and subsequently
+    normalized to a total UMI depth of 10,000 . Raw count data were log-transformed using scanpy.pp.log1p. For analyses
+    on highly variable genes (HVGs) throughout this work, for each dataset, the top 2,000 HVGs were identified using
+    scanpy.pp.highly_variable_genes.
+  interpretation: Establishes uniform per-cell total-count normalization to 10,000 UMIs, natural log1p via scanpy.pp.log1p,
+    and top-2,000 HVG selection across all evaluated datasets.
+- id: cell_eval_pseudobulk_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/Cell-eval
+  commit: 44f9009d6f3d4a4f944cba333c96ed258dd0d973
+  file_path: src/cell_eval/_types/_anndata.py
+  permalink: https://github.com/ArcInstitute/Cell-eval/blob/44f9009d6f3d4a4f944cba333c96ed258dd0d973/src/cell_eval/_types/_anndata.py#L113-L143
+  locator: src/cell_eval/_types/_anndata.py lines 113-143
+  excerpt: 'def _bulk_anndata(
+
+    # Pseudobulk (mean) the dataframe by the groupby key
+
+    bulked = frame.group_by("groupby_key").mean().sort("groupby_key")'
+  interpretation: Confirms that Cell-Eval aggregates per-cell log1p(CP10K) profiles into condition-level pseudobulks
+    by taking the arithmetic mean per perturbation.
+- id: cell_eval_de_build_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/Cell-eval
+  commit: 44f9009d6f3d4a4f944cba333c96ed258dd0d973
+  file_path: src/cell_eval/_evaluator.py
+  permalink: https://github.com/ArcInstitute/Cell-eval/blob/44f9009d6f3d4a4f944cba333c96ed258dd0d973/src/cell_eval/_evaluator.py#L288-L314
+  locator: src/cell_eval/_evaluator.py lines 288-314
+  excerpt: 'def _load_or_build_de(
+
+    pdex_kwargs = _build_pdex_kwargs(
+
+    frame = pdex(
+
+    adata=anndata_pair.real if mode == "real" else anndata_pair.pred,
+
+    mode="ref",
+
+    **pdex_kwargs,'
+  interpretation: Confirms that Cell-Eval builds observed and predicted DE tables directly from single-cell log1p(CP10K)
+    AnnData inputs via pdex in reference mode.
 protocols:
 - id: pds_manhattan
   contexts:
@@ -292,18 +339,43 @@ protocols:
   - genetic_underrepresented_context
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - cell_eval_pseudobulk_code
     - operation: subtract_reference
       reference_population: control
-      details: controls
+      details: matched control pseudobulk mean in log1p(CP10K) space
+      evidence:
+      - pds_effect_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: log-expression; primary benchmark restricted to top 2,000 HVGs
+    pipeline_completeness: complete
+    details: Per-cell total-count normalization to 10,000 UMIs, scanpy.pp.log1p on top 2,000 HVGs, Cell-Eval arithmetic
+      pseudobulk mean, and subtraction of matched control pseudobulk mean.
+    evidence:
+    - dataset_preprocessing
+    - cell_eval_pseudobulk_code
+    - pds_effect_code
   predicted_representation:
     input_state:
       population: PBULK
@@ -317,7 +389,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: log-expression; primary benchmark restricted to top 2,000 HVGs
+    details: log-expression; primary benchmark restricted to top 2,000 HVGs; remains partial because compared models
+      use heterogeneous upstream generation pipelines.
   comparison_features:
     feature_set: HVG
     k: 2000
@@ -347,6 +420,8 @@ protocols:
   - pds_definition
   - pds_effect_code
   - pds_rank_code
+  - dataset_preprocessing
+  - cell_eval_pseudobulk_code
   confidence: code_backed
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank
@@ -363,18 +438,43 @@ protocols:
   - genetic_underrepresented_context
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - cell_eval_pseudobulk_code
     - operation: subtract_reference
       reference_population: control
-      details: controls
+      details: matched control pseudobulk mean in log1p(CP10K) space
+      evidence:
+      - pearson_delta_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: log-expression; primary benchmark restricted to top 2,000 HVGs
+    pipeline_completeness: complete
+    details: Per-cell total-count normalization to 10,000 UMIs, scanpy.pp.log1p on top 2,000 HVGs, Cell-Eval arithmetic
+      pseudobulk mean, and subtraction of matched control pseudobulk mean.
+    evidence:
+    - dataset_preprocessing
+    - cell_eval_pseudobulk_code
+    - pearson_delta_code
   predicted_representation:
     input_state:
       population: PBULK
@@ -388,7 +488,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: log-expression; primary benchmark restricted to top 2,000 HVGs
+    details: log-expression; primary benchmark restricted to top 2,000 HVGs; remains partial because compared models
+      use heterogeneous upstream generation pipelines.
   comparison_features:
     feature_set: HVG
     k: 2000
@@ -419,6 +520,8 @@ protocols:
   - pearson_delta_code
   - cell_eval_aggregation_code
   - cell_eval_mean_code
+  - dataset_preprocessing
+  - cell_eval_pseudobulk_code
   confidence: code_backed
   details: Per perturbation, Pearson correlation is computed across genes between predicted and observed signed
     control differences. The paper equation applies an absolute value, but the released Cell-Eval implementation
@@ -430,18 +533,38 @@ protocols:
   - genetic_underrepresented_context
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - cell_eval_pseudobulk_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: log-expression; primary benchmark restricted to top 2,000 HVGs
+    pipeline_completeness: complete
+    details: Per-cell total-count normalization to 10,000 UMIs, scanpy.pp.log1p on top 2,000 HVGs, and Cell-Eval
+      arithmetic pseudobulk mean per perturbation.
     evidence:
+    - dataset_preprocessing
+    - cell_eval_pseudobulk_code
     - code_celleval_state_mae_mse
-    - pearson_delta_code
   predicted_representation:
     input_state:
       population: PBULK
@@ -452,7 +575,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: log-expression; primary benchmark restricted to top 2,000 HVGs
+    details: log-expression; primary benchmark restricted to top 2,000 HVGs; remains partial because compared models
+      use heterogeneous upstream generation pipelines.
     evidence:
     - code_celleval_state_mae_mse
     - pearson_delta_code
@@ -486,6 +610,8 @@ protocols:
   - expression_metrics
   - code_celleval_state_mae_mse
   - pearson_delta_code
+  - dataset_preprocessing
+  - cell_eval_pseudobulk_code
   confidence: code_backed
 - id: mse
   contexts:
@@ -494,18 +620,38 @@ protocols:
   - genetic_underrepresented_context
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - cell_eval_pseudobulk_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: log-expression; primary benchmark restricted to top 2,000 HVGs
+    pipeline_completeness: complete
+    details: Per-cell total-count normalization to 10,000 UMIs, scanpy.pp.log1p on top 2,000 HVGs, and Cell-Eval
+      arithmetic pseudobulk mean per perturbation.
     evidence:
+    - dataset_preprocessing
+    - cell_eval_pseudobulk_code
     - code_celleval_state_mae_mse
-    - pearson_delta_code
   predicted_representation:
     input_state:
       population: PBULK
@@ -516,7 +662,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: log-expression; primary benchmark restricted to top 2,000 HVGs
+    details: log-expression; primary benchmark restricted to top 2,000 HVGs; remains partial because compared models
+      use heterogeneous upstream generation pipelines.
     evidence:
     - code_celleval_state_mae_mse
     - pearson_delta_code
@@ -550,6 +697,8 @@ protocols:
   - expression_metrics
   - code_celleval_state_mae_mse
   - pearson_delta_code
+  - dataset_preprocessing
+  - cell_eval_pseudobulk_code
   confidence: code_backed
 - id: de_overlap_50
   contexts:
@@ -558,16 +707,37 @@ protocols:
   - genetic_underrepresented_context
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - de_metrics
+      - cell_eval_de_build_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    pipeline_completeness: complete
+    details: Per-cell total-count normalization to 10,000 UMIs, scanpy.pp.log1p on top 2,000 HVGs, and Cell-Eval/pdex
+      Wilcoxon rank-sum differential expression with Benjamini-Hochberg FDR adjustment against matched controls.
+    evidence:
+    - dataset_preprocessing
+    - de_metrics
+    - cell_eval_de_build_code
   predicted_representation:
     input_state:
       population: DE
@@ -579,7 +749,8 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+      is applied. The Wilcoxon/BH construction used upstream is encoded below; remains partial because compared
+      models use heterogeneous upstream generation pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -630,6 +801,8 @@ protocols:
   - de_set_code
   - evaluation_design
   - de_metrics
+  - dataset_preprocessing
+  - cell_eval_de_build_code
   confidence: code_backed
   details: Observed and predicted DEG lists are called and ranked separately within the 2,000-HVG universe.
   de_definition:
@@ -659,16 +832,37 @@ protocols:
   - genetic_underrepresented_context
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - de_metrics
+      - cell_eval_de_build_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    pipeline_completeness: complete
+    details: Per-cell total-count normalization to 10,000 UMIs, scanpy.pp.log1p on top 2,000 HVGs, and Cell-Eval/pdex
+      Wilcoxon rank-sum differential expression with Benjamini-Hochberg FDR adjustment against matched controls.
+    evidence:
+    - dataset_preprocessing
+    - de_metrics
+    - cell_eval_de_build_code
   predicted_representation:
     input_state:
       population: DE
@@ -680,7 +874,8 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+      is applied. The Wilcoxon/BH construction used upstream is encoded below; remains partial because compared
+      models use heterogeneous upstream generation pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -731,6 +926,8 @@ protocols:
   - de_set_code
   - evaluation_design
   - de_metrics
+  - dataset_preprocessing
+  - cell_eval_de_build_code
   confidence: code_backed
   details: Observed and predicted DEG lists are called and ranked separately within the 2,000-HVG universe.
   de_definition:
@@ -760,16 +957,37 @@ protocols:
   - genetic_underrepresented_context
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - de_metrics
+      - cell_eval_de_build_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    pipeline_completeness: complete
+    details: Per-cell total-count normalization to 10,000 UMIs, scanpy.pp.log1p on top 2,000 HVGs, and Cell-Eval/pdex
+      Wilcoxon rank-sum differential expression with Benjamini-Hochberg FDR adjustment against matched controls.
+    evidence:
+    - dataset_preprocessing
+    - de_metrics
+    - cell_eval_de_build_code
   predicted_representation:
     input_state:
       population: DE
@@ -781,7 +999,8 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+      is applied. The Wilcoxon/BH construction used upstream is encoded below; remains partial because compared
+      models use heterogeneous upstream generation pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -832,6 +1051,8 @@ protocols:
   - de_set_code
   - evaluation_design
   - de_metrics
+  - dataset_preprocessing
+  - cell_eval_de_build_code
   confidence: code_backed
   details: Observed and predicted DEG lists are called and ranked separately within the 2,000-HVG universe.
   de_definition:
@@ -861,16 +1082,37 @@ protocols:
   - genetic_underrepresented_context
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - de_metrics
+      - cell_eval_de_build_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    pipeline_completeness: complete
+    details: Per-cell total-count normalization to 10,000 UMIs, scanpy.pp.log1p on top 2,000 HVGs, and Cell-Eval/pdex
+      Wilcoxon rank-sum differential expression with Benjamini-Hochberg FDR adjustment against matched controls.
+    evidence:
+    - dataset_preprocessing
+    - de_metrics
+    - cell_eval_de_build_code
   predicted_representation:
     input_state:
       population: DE
@@ -882,7 +1124,8 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+      is applied. The Wilcoxon/BH construction used upstream is encoded below; remains partial because compared
+      models use heterogeneous upstream generation pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -936,6 +1179,8 @@ protocols:
   - evaluation_design
   - de_metrics
   - de_precision_code
+  - dataset_preprocessing
+  - cell_eval_de_build_code
   confidence: code_backed
   details: DEG-set metric. The implementation compares equally sized prefixes of observed and predicted significance-filtered
     DEG rankings. When both contain at least k genes, this is numerically identical to DE Overlap@k; scarcity of
@@ -967,16 +1212,37 @@ protocols:
   - genetic_underrepresented_context
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - de_metrics
+      - cell_eval_de_build_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    pipeline_completeness: complete
+    details: Per-cell total-count normalization to 10,000 UMIs, scanpy.pp.log1p on top 2,000 HVGs, and Cell-Eval/pdex
+      Wilcoxon rank-sum differential expression with Benjamini-Hochberg FDR adjustment against matched controls.
+    evidence:
+    - dataset_preprocessing
+    - de_metrics
+    - cell_eval_de_build_code
   predicted_representation:
     input_state:
       population: DE
@@ -988,7 +1254,8 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+      is applied. The Wilcoxon/BH construction used upstream is encoded below; remains partial because compared
+      models use heterogeneous upstream generation pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -1042,6 +1309,8 @@ protocols:
   - evaluation_design
   - de_metrics
   - de_precision_code
+  - dataset_preprocessing
+  - cell_eval_de_build_code
   confidence: code_backed
   details: DEG-set metric. The implementation compares equally sized prefixes of observed and predicted significance-filtered
     DEG rankings. When both contain at least k genes, this is numerically identical to DE Overlap@k; scarcity of
@@ -1073,16 +1342,37 @@ protocols:
   - genetic_underrepresented_context
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - de_metrics
+      - cell_eval_de_build_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    pipeline_completeness: complete
+    details: Per-cell total-count normalization to 10,000 UMIs, scanpy.pp.log1p on top 2,000 HVGs, and Cell-Eval/pdex
+      Wilcoxon rank-sum differential expression with Benjamini-Hochberg FDR adjustment against matched controls.
+    evidence:
+    - dataset_preprocessing
+    - de_metrics
+    - cell_eval_de_build_code
   predicted_representation:
     input_state:
       population: DE
@@ -1094,7 +1384,8 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+      is applied. The Wilcoxon/BH construction used upstream is encoded below; remains partial because compared
+      models use heterogeneous upstream generation pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -1148,6 +1439,8 @@ protocols:
   - evaluation_design
   - de_metrics
   - de_precision_code
+  - dataset_preprocessing
+  - cell_eval_de_build_code
   confidence: code_backed
   details: DEG-set metric. The implementation compares equally sized prefixes of observed and predicted significance-filtered
     DEG rankings. When both contain at least k genes, this is numerically identical to DE Overlap@k; scarcity of
@@ -1179,16 +1472,37 @@ protocols:
   - genetic_underrepresented_context
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - de_metrics
+      - cell_eval_de_build_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    pipeline_completeness: complete
+    details: Per-cell total-count normalization to 10,000 UMIs, scanpy.pp.log1p on top 2,000 HVGs, and Cell-Eval/pdex
+      Wilcoxon rank-sum differential expression with Benjamini-Hochberg FDR adjustment against matched controls.
+    evidence:
+    - dataset_preprocessing
+    - de_metrics
+    - cell_eval_de_build_code
   predicted_representation:
     input_state:
       population: DE
@@ -1200,7 +1514,8 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+      is applied. The Wilcoxon/BH construction used upstream is encoded below; remains partial because compared
+      models use heterogeneous upstream generation pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -1249,6 +1564,8 @@ protocols:
   - de_set_code
   - evaluation_design
   - de_metrics
+  - dataset_preprocessing
+  - cell_eval_de_build_code
   confidence: code_backed
   details: N is the number of significant genes in the observed DEG set and therefore varies by perturbation; DE
     is performed within the 2,000-HVG universe.
@@ -1278,16 +1595,37 @@ protocols:
   - genetic_underrepresented_context
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - de_metrics
+      - cell_eval_de_build_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    pipeline_completeness: complete
+    details: Per-cell total-count normalization to 10,000 UMIs, scanpy.pp.log1p on top 2,000 HVGs, and Cell-Eval/pdex
+      Wilcoxon rank-sum differential expression with Benjamini-Hochberg FDR adjustment against matched controls.
+    evidence:
+    - dataset_preprocessing
+    - de_metrics
+    - cell_eval_de_build_code
   predicted_representation:
     input_state:
       population: DE
@@ -1299,7 +1637,8 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+      is applied. The Wilcoxon/BH construction used upstream is encoded below; remains partial because compared
+      models use heterogeneous upstream generation pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1343,6 +1682,8 @@ protocols:
   - evaluation_design
   - de_metrics
   - de_direction_code
+  - dataset_preprocessing
+  - cell_eval_de_build_code
   confidence: code_backed
   details: The released implementation selects genes significant in observed data and compares their predicted versus
     observed LFC signs without requiring predicted significance. This differs from the paper's intersection-of-significant-sets
@@ -1368,16 +1709,37 @@ protocols:
   - genetic_underrepresented_context
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - de_metrics
+      - cell_eval_de_build_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    pipeline_completeness: complete
+    details: Per-cell total-count normalization to 10,000 UMIs, scanpy.pp.log1p on top 2,000 HVGs, and Cell-Eval/pdex
+      Wilcoxon rank-sum differential expression with Benjamini-Hochberg FDR adjustment against matched controls.
+    evidence:
+    - dataset_preprocessing
+    - de_metrics
+    - cell_eval_de_build_code
   predicted_representation:
     input_state:
       population: DE
@@ -1389,7 +1751,8 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+      is applied. The Wilcoxon/BH construction used upstream is encoded below; remains partial because compared
+      models use heterogeneous upstream generation pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1433,6 +1796,8 @@ protocols:
   - de_lfc_code
   - evaluation_design
   - de_metrics
+  - dataset_preprocessing
+  - cell_eval_de_build_code
   confidence: code_backed
   details: Genes are selected by observed adjusted p-value <0.05 within the 2,000-HVG universe; predicted LFCs are
     evaluated regardless of predicted significance.
@@ -1458,16 +1823,37 @@ protocols:
   - genetic_underrepresented_context
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - de_metrics
+      - cell_eval_de_build_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    pipeline_completeness: complete
+    details: Per-cell total-count normalization to 10,000 UMIs, scanpy.pp.log1p on top 2,000 HVGs, and Cell-Eval/pdex
+      Wilcoxon rank-sum differential expression with Benjamini-Hochberg FDR adjustment against matched controls.
+    evidence:
+    - dataset_preprocessing
+    - de_metrics
+    - cell_eval_de_build_code
   predicted_representation:
     input_state:
       population: DE
@@ -1479,7 +1865,8 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+      is applied. The Wilcoxon/BH construction used upstream is encoded below; remains partial because compared
+      models use heterogeneous upstream generation pipelines.
   comparison_features:
     feature_set: HVG
     k: 2000
@@ -1508,6 +1895,8 @@ protocols:
   - de_auc_code
   - evaluation_design
   - de_metrics
+  - dataset_preprocessing
+  - cell_eval_de_build_code
   confidence: code_backed
   details: Observed FDR<0.05 supplies binary labels; predicted -log10 adjusted p-values supply scores.
   de_definition:
@@ -1533,16 +1922,37 @@ protocols:
   - genetic_underrepresented_context
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - de_metrics
+      - cell_eval_de_build_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    pipeline_completeness: complete
+    details: Per-cell total-count normalization to 10,000 UMIs, scanpy.pp.log1p on top 2,000 HVGs, and Cell-Eval/pdex
+      Wilcoxon rank-sum differential expression with Benjamini-Hochberg FDR adjustment against matched controls.
+    evidence:
+    - dataset_preprocessing
+    - de_metrics
+    - cell_eval_de_build_code
   predicted_representation:
     input_state:
       population: DE
@@ -1554,7 +1964,8 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+      is applied. The Wilcoxon/BH construction used upstream is encoded below; remains partial because compared
+      models use heterogeneous upstream generation pipelines.
   comparison_features:
     feature_set: HVG
     k: 2000
@@ -1583,6 +1994,8 @@ protocols:
   - de_auc_code
   - evaluation_design
   - de_metrics
+  - dataset_preprocessing
+  - cell_eval_de_build_code
   confidence: code_backed
   details: Observed FDR<0.05 supplies binary labels and predicted -log10 adjusted p-values supply scores. Cell-Eval
     uses sklearn average_precision_score, so the canonical implementation is average precision rather than trapezoidal
@@ -1610,16 +2023,37 @@ protocols:
   - genetic_underrepresented_context
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - de_metrics
+      - cell_eval_de_build_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    details: Input is an already computed observed DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+    pipeline_completeness: complete
+    details: Per-cell total-count normalization to 10,000 UMIs, scanpy.pp.log1p on top 2,000 HVGs, and Cell-Eval/pdex
+      Wilcoxon rank-sum differential expression with Benjamini-Hochberg FDR adjustment against matched controls.
+    evidence:
+    - dataset_preprocessing
+    - de_metrics
+    - cell_eval_de_build_code
   predicted_representation:
     input_state:
       population: DE
@@ -1631,7 +2065,8 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     details: Input is an already computed predicted DE result table over the 2,000-HVG universe; no second DE computation
-      is applied. The Wilcoxon/BH construction used upstream is encoded below.
+      is applied. The Wilcoxon/BH construction used upstream is encoded below; remains partial because compared
+      models use heterogeneous upstream generation pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1673,6 +2108,8 @@ protocols:
   - de_count_code
   - evaluation_design
   - de_metrics
+  - dataset_preprocessing
+  - cell_eval_de_build_code
   confidence: code_backed
   cross_perturbation_group: effect_size
   cross_perturbation_method: cross_perturbation_effect_size_agreement
@@ -1702,18 +2139,44 @@ protocols:
   - tahoe_heldout_cell_line_similarity
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - dataset_preprocessing
+      - drug_similarity_methods
     - operation: subtract_reference
       reference_population: control
-      details: controls
+      details: control-referenced log2-fold-change drug fingerprint across held-out Tahoe cell lines; exact pseudocount
+        is not specified
+      evidence:
+      - drug_similarity_methods
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: log-expression; primary benchmark restricted to top 2,000 HVGs
+    details: Per-cell CP10K + log1p preprocessing is documented in Methods 4.5.1, but the exact cross-cell-line
+      log2-fold-change fingerprint formula/pseudocount for drug similarity clustering is not code-backed.
+    evidence:
+    - dataset_preprocessing
+    - drug_similarity_methods
   predicted_representation:
     input_state:
       population: PBULK
@@ -1727,7 +2190,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: log-expression; primary benchmark restricted to top 2,000 HVGs
+    details: log-expression; primary benchmark restricted to top 2,000 HVGs; remains partial because compared models
+      use heterogeneous upstream generation pipelines.
   comparison_features:
     feature_set: HVG
     k: 2000
@@ -1752,6 +2216,7 @@ protocols:
   - evaluation_design
   - drug_similarity_results
   - drug_similarity_methods
+  - dataset_preprocessing
   confidence: explicit
   cross_perturbation_group: relational_structure
   cross_perturbation_method: independent_partition_agreement

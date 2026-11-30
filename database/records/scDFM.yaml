@@ -242,6 +242,32 @@ evidence:
     dataframe["fdr"] = false_discovery_control(dataframe["p_value"].values, method="bh")'
   interpretation: Verifies pdex v0.1.21 computes Benjamini-Hochberg adjusted p-values (method='bh') stored in the
     fdr column.
+- id: scdfm_combosciplex_preprocess_code
+  source_type: code
+  repo_url: https://github.com/AI4Science-WestlakeU/scDFM
+  commit: 8de47e7d3d443939f93f768f7902c66e0e82eda2
+  file_path: src/data_process/data.py
+  permalink: https://github.com/AI4Science-WestlakeU/scDFM/blob/8de47e7d3d443939f93f768f7902c66e0e82eda2/src/data_process/data.py#L63-L66
+  excerpt: 'self.adata.X = self.adata.layers["counts"].copy()
+
+    sc.pp.normalize_total(self.adata)
+
+    sc.pp.log1p(self.adata)
+
+    sc.pp.highly_variable_genes(self.adata, inplace=True, n_top_genes=n_top_genes)'
+  interpretation: For ComboSciPlex, pinned code normalizes raw counts with sc.pp.normalize_total(self.adata) using
+    Scanpy's default median total count rather than the 10,000 target sum stated in Appendix A.4.1.
+- id: scdfm_norman_load_code
+  source_type: code
+  repo_url: https://github.com/AI4Science-WestlakeU/scDFM
+  commit: 8de47e7d3d443939f93f768f7902c66e0e82eda2
+  file_path: src/data_process/data.py
+  permalink: https://github.com/AI4Science-WestlakeU/scDFM/blob/8de47e7d3d443939f93f768f7902c66e0e82eda2/src/data_process/data.py#L19-L35
+  excerpt: "# combosciplex url: https://figshare.com/articles/dataset/combosciplex/25062230?file=44229635\n# 'norman'\
+    \ url = 'https://dataverse.harvard.edu/api/access/datafile/6154020'\n        if data_name in ['norman', 'norman_umi_go_filtered',]:\n\
+    \            self.adata = sc.read_h5ad(os.path.join(self.data_path, data_name + '.h5ad'))"
+  interpretation: For Norman, pinned code loads the pre-processed GEARS Harvard Dataverse h5ad without invoking
+    normalize_total or log1p, conflicting with Appendix A.4.1's description of 10,000-count normalization.
 protocols:
 - id: norman_l2_centroid
   contexts:
@@ -257,10 +283,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_norman_load_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L19-L35 loads the
+        pre-processed GEARS Norman h5ad without calling normalize_total or log1p.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -276,8 +304,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_norman_load_code
+    details: Paper-vs-code normalization discrepancy on Norman (Appendix A.4.1 states 10,000 counts + log1p; pinned
+      data.py loads pre-processed GEARS Norman h5ad without re-normalizing); evaluation uses top 1,000 genes.
   predicted_representation:
     input_state:
       population: SC
@@ -287,10 +316,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_norman_load_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L19-L35 loads the
+        pre-processed GEARS Norman h5ad without calling normalize_total or log1p.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -306,8 +337,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_norman_load_code
+    details: Paper-vs-code normalization discrepancy on Norman (Appendix A.4.1 states 10,000 counts + log1p; pinned
+      data.py loads pre-processed GEARS Norman h5ad without re-normalizing); evaluation uses top 1,000 genes.
   comparison_features:
     feature_set: HEG
     details: 1,000 most highly expressed genes in the processed Norman benchmark
@@ -358,10 +390,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_combosciplex_preprocess_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L63-L65 calls sc.pp.normalize_total(self.adata)
+        with default median normalization.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -377,8 +411,10 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_combosciplex_preprocess_code
+    details: Paper-vs-code normalization discrepancy on ComboSciPlex (Appendix A.4.1 states 10,000 counts + log1p;
+      pinned data.py calls sc.pp.normalize_total with default median total + log1p); evaluation uses 5,000 highly
+      expressed genes.
   predicted_representation:
     input_state:
       population: SC
@@ -388,10 +424,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_combosciplex_preprocess_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L63-L65 calls sc.pp.normalize_total(self.adata)
+        with default median normalization.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -407,8 +445,10 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_combosciplex_preprocess_code
+    details: Paper-vs-code normalization discrepancy on ComboSciPlex (Appendix A.4.1 states 10,000 counts + log1p;
+      pinned data.py calls sc.pp.normalize_total with default median total + log1p); evaluation uses 5,000 highly
+      expressed genes.
   comparison_features:
     feature_set: HEG
     details: 5,000 most highly expressed genes after ComboSciPlex QC and normalization
@@ -454,10 +494,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_norman_load_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L19-L35 loads the
+        pre-processed GEARS Norman h5ad without calling normalize_total or log1p.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -478,8 +520,9 @@ protocols:
     - dataset_preprocessing
     - scdfm_run_eval_code
     - cell_eval_v0542_expression_code
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_norman_load_code
+    details: Paper-vs-code normalization discrepancy on Norman (Appendix A.4.1 states 10,000 counts + log1p; pinned
+      data.py loads pre-processed GEARS Norman h5ad without re-normalizing); evaluation uses top 1,000 genes.
   predicted_representation:
     input_state:
       population: SC
@@ -489,10 +532,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_norman_load_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L19-L35 loads the
+        pre-processed GEARS Norman h5ad without calling normalize_total or log1p.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -513,8 +558,9 @@ protocols:
     - dataset_preprocessing
     - scdfm_run_eval_code
     - cell_eval_v0542_expression_code
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_norman_load_code
+    details: Paper-vs-code normalization discrepancy on Norman (Appendix A.4.1 states 10,000 counts + log1p; pinned
+      data.py loads pre-processed GEARS Norman h5ad without re-normalizing); evaluation uses top 1,000 genes.
   comparison_features:
     feature_set: HEG
     details: 1,000 most highly expressed genes in the processed Norman benchmark
@@ -573,10 +619,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_combosciplex_preprocess_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L63-L65 calls sc.pp.normalize_total(self.adata)
+        with default median normalization.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -597,8 +645,10 @@ protocols:
     - dataset_preprocessing
     - scdfm_run_eval_code
     - cell_eval_v0542_expression_code
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_combosciplex_preprocess_code
+    details: Paper-vs-code normalization discrepancy on ComboSciPlex (Appendix A.4.1 states 10,000 counts + log1p;
+      pinned data.py calls sc.pp.normalize_total with default median total + log1p); evaluation uses 5,000 highly
+      expressed genes.
   predicted_representation:
     input_state:
       population: SC
@@ -608,10 +658,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_combosciplex_preprocess_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L63-L65 calls sc.pp.normalize_total(self.adata)
+        with default median normalization.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -632,8 +684,10 @@ protocols:
     - dataset_preprocessing
     - scdfm_run_eval_code
     - cell_eval_v0542_expression_code
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_combosciplex_preprocess_code
+    details: Paper-vs-code normalization discrepancy on ComboSciPlex (Appendix A.4.1 states 10,000 counts + log1p;
+      pinned data.py calls sc.pp.normalize_total with default median total + log1p); evaluation uses 5,000 highly
+      expressed genes.
   comparison_features:
     feature_set: HEG
     details: 5,000 most highly expressed genes after ComboSciPlex QC and normalization
@@ -687,10 +741,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_norman_load_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L19-L35 loads the
+        pre-processed GEARS Norman h5ad without calling normalize_total or log1p.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -711,8 +767,9 @@ protocols:
     - dataset_preprocessing
     - scdfm_run_eval_code
     - cell_eval_v0542_expression_code
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_norman_load_code
+    details: Paper-vs-code normalization discrepancy on Norman (Appendix A.4.1 states 10,000 counts + log1p; pinned
+      data.py loads pre-processed GEARS Norman h5ad without re-normalizing); evaluation uses top 1,000 genes.
   predicted_representation:
     input_state:
       population: SC
@@ -722,10 +779,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_norman_load_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L19-L35 loads the
+        pre-processed GEARS Norman h5ad without calling normalize_total or log1p.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -746,8 +805,9 @@ protocols:
     - dataset_preprocessing
     - scdfm_run_eval_code
     - cell_eval_v0542_expression_code
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_norman_load_code
+    details: Paper-vs-code normalization discrepancy on Norman (Appendix A.4.1 states 10,000 counts + log1p; pinned
+      data.py loads pre-processed GEARS Norman h5ad without re-normalizing); evaluation uses top 1,000 genes.
   comparison_features:
     feature_set: HEG
     details: 1,000 most highly expressed genes in the processed Norman benchmark
@@ -806,10 +866,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_combosciplex_preprocess_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L63-L65 calls sc.pp.normalize_total(self.adata)
+        with default median normalization.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -830,8 +892,10 @@ protocols:
     - dataset_preprocessing
     - scdfm_run_eval_code
     - cell_eval_v0542_expression_code
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_combosciplex_preprocess_code
+    details: Paper-vs-code normalization discrepancy on ComboSciPlex (Appendix A.4.1 states 10,000 counts + log1p;
+      pinned data.py calls sc.pp.normalize_total with default median total + log1p); evaluation uses 5,000 highly
+      expressed genes.
   predicted_representation:
     input_state:
       population: SC
@@ -841,10 +905,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_combosciplex_preprocess_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L63-L65 calls sc.pp.normalize_total(self.adata)
+        with default median normalization.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -865,8 +931,10 @@ protocols:
     - dataset_preprocessing
     - scdfm_run_eval_code
     - cell_eval_v0542_expression_code
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_combosciplex_preprocess_code
+    details: Paper-vs-code normalization discrepancy on ComboSciPlex (Appendix A.4.1 states 10,000 counts + log1p;
+      pinned data.py calls sc.pp.normalize_total with default median total + log1p); evaluation uses 5,000 highly
+      expressed genes.
   comparison_features:
     feature_set: HEG
     details: 5,000 most highly expressed genes after ComboSciPlex QC and normalization
@@ -920,10 +988,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_norman_load_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L19-L35 loads the
+        pre-processed GEARS Norman h5ad without calling normalize_total or log1p.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -945,8 +1015,9 @@ protocols:
     evidence:
     - dataset_preprocessing
     - cell_eval_v0542_pds_code
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_norman_load_code
+    details: Paper-vs-code normalization discrepancy on Norman (Appendix A.4.1 states 10,000 counts + log1p; pinned
+      data.py loads pre-processed GEARS Norman h5ad without re-normalizing); evaluation uses top 1,000 genes.
   predicted_representation:
     input_state:
       population: SC
@@ -956,10 +1027,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_norman_load_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L19-L35 loads the
+        pre-processed GEARS Norman h5ad without calling normalize_total or log1p.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -981,8 +1054,9 @@ protocols:
     evidence:
     - dataset_preprocessing
     - cell_eval_v0542_pds_code
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_norman_load_code
+    details: Paper-vs-code normalization discrepancy on Norman (Appendix A.4.1 states 10,000 counts + log1p; pinned
+      data.py loads pre-processed GEARS Norman h5ad without re-normalizing); evaluation uses top 1,000 genes.
   comparison_features:
     feature_set: HEG
     details: 1,000 most highly expressed genes in the processed Norman benchmark
@@ -1038,10 +1112,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_combosciplex_preprocess_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L63-L65 calls sc.pp.normalize_total(self.adata)
+        with default median normalization.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -1063,8 +1139,10 @@ protocols:
     evidence:
     - dataset_preprocessing
     - cell_eval_v0542_pds_code
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_combosciplex_preprocess_code
+    details: Paper-vs-code normalization discrepancy on ComboSciPlex (Appendix A.4.1 states 10,000 counts + log1p;
+      pinned data.py calls sc.pp.normalize_total with default median total + log1p); evaluation uses 5,000 highly
+      expressed genes.
   predicted_representation:
     input_state:
       population: SC
@@ -1074,10 +1152,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_combosciplex_preprocess_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L63-L65 calls sc.pp.normalize_total(self.adata)
+        with default median normalization.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -1099,8 +1179,10 @@ protocols:
     evidence:
     - dataset_preprocessing
     - cell_eval_v0542_pds_code
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_combosciplex_preprocess_code
+    details: Paper-vs-code normalization discrepancy on ComboSciPlex (Appendix A.4.1 states 10,000 counts + log1p;
+      pinned data.py calls sc.pp.normalize_total with default median total + log1p); evaluation uses 5,000 highly
+      expressed genes.
   comparison_features:
     feature_set: HEG
     details: 5,000 most highly expressed genes after ComboSciPlex QC and normalization
@@ -1155,10 +1237,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_norman_load_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L19-L35 loads the
+        pre-processed GEARS Norman h5ad without calling normalize_total or log1p.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -1172,8 +1256,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_norman_load_code
+    details: Paper-vs-code normalization discrepancy on Norman (Appendix A.4.1 states 10,000 counts + log1p; pinned
+      data.py loads pre-processed GEARS Norman h5ad without re-normalizing); evaluation uses top 1,000 genes.
   predicted_representation:
     input_state:
       population: SC
@@ -1183,10 +1268,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_norman_load_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L19-L35 loads the
+        pre-processed GEARS Norman h5ad without calling normalize_total or log1p.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -1200,8 +1287,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_norman_load_code
+    details: Paper-vs-code normalization discrepancy on Norman (Appendix A.4.1 states 10,000 counts + log1p; pinned
+      data.py loads pre-processed GEARS Norman h5ad without re-normalizing); evaluation uses top 1,000 genes.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1302,10 +1390,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_combosciplex_preprocess_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L63-L65 calls sc.pp.normalize_total(self.adata)
+        with default median normalization.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -1319,8 +1409,10 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_combosciplex_preprocess_code
+    details: Paper-vs-code normalization discrepancy on ComboSciPlex (Appendix A.4.1 states 10,000 counts + log1p;
+      pinned data.py calls sc.pp.normalize_total with default median total + log1p); evaluation uses 5,000 highly
+      expressed genes.
   predicted_representation:
     input_state:
       population: SC
@@ -1330,10 +1422,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_combosciplex_preprocess_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L63-L65 calls sc.pp.normalize_total(self.adata)
+        with default median normalization.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -1347,8 +1441,10 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_combosciplex_preprocess_code
+    details: Paper-vs-code normalization discrepancy on ComboSciPlex (Appendix A.4.1 states 10,000 counts + log1p;
+      pinned data.py calls sc.pp.normalize_total with default median total + log1p); evaluation uses 5,000 highly
+      expressed genes.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1448,10 +1544,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_norman_load_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L19-L35 loads the
+        pre-processed GEARS Norman h5ad without calling normalize_total or log1p.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -1477,8 +1575,9 @@ protocols:
     - dataset_preprocessing
     - scdfm_run_eval_code
     - cell_eval_v0542_expression_code
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_norman_load_code
+    details: Paper-vs-code normalization discrepancy on Norman (Appendix A.4.1 states 10,000 counts + log1p; pinned
+      data.py loads pre-processed GEARS Norman h5ad without re-normalizing); evaluation uses top 1,000 genes.
   predicted_representation:
     input_state:
       population: SC
@@ -1488,10 +1587,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_norman_load_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L19-L35 loads the
+        pre-processed GEARS Norman h5ad without calling normalize_total or log1p.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -1517,8 +1618,9 @@ protocols:
     - dataset_preprocessing
     - scdfm_run_eval_code
     - cell_eval_v0542_expression_code
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_norman_load_code
+    details: Paper-vs-code normalization discrepancy on Norman (Appendix A.4.1 states 10,000 counts + log1p; pinned
+      data.py loads pre-processed GEARS Norman h5ad without re-normalizing); evaluation uses top 1,000 genes.
   comparison_features:
     feature_set: HEG
     details: 1,000 most highly expressed genes in the processed Norman benchmark
@@ -1577,10 +1679,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_combosciplex_preprocess_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L63-L65 calls sc.pp.normalize_total(self.adata)
+        with default median normalization.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -1606,8 +1710,10 @@ protocols:
     - dataset_preprocessing
     - scdfm_run_eval_code
     - cell_eval_v0542_expression_code
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_combosciplex_preprocess_code
+    details: Paper-vs-code normalization discrepancy on ComboSciPlex (Appendix A.4.1 states 10,000 counts + log1p;
+      pinned data.py calls sc.pp.normalize_total with default median total + log1p); evaluation uses 5,000 highly
+      expressed genes.
   predicted_representation:
     input_state:
       population: SC
@@ -1617,10 +1723,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_combosciplex_preprocess_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L63-L65 calls sc.pp.normalize_total(self.adata)
+        with default median normalization.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -1646,8 +1754,10 @@ protocols:
     - dataset_preprocessing
     - scdfm_run_eval_code
     - cell_eval_v0542_expression_code
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_combosciplex_preprocess_code
+    details: Paper-vs-code normalization discrepancy on ComboSciPlex (Appendix A.4.1 states 10,000 counts + log1p;
+      pinned data.py calls sc.pp.normalize_total with default median total + log1p); evaluation uses 5,000 highly
+      expressed genes.
   comparison_features:
     feature_set: HEG
     details: 5,000 most highly expressed genes after ComboSciPlex QC and normalization
@@ -1701,10 +1811,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_norman_load_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L19-L35 loads the
+        pre-processed GEARS Norman h5ad without calling normalize_total or log1p.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -1719,8 +1831,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_norman_load_code
+    details: Paper-vs-code normalization discrepancy on Norman (Appendix A.4.1 states 10,000 counts + log1p; pinned
+      data.py loads pre-processed GEARS Norman h5ad without re-normalizing); evaluation uses top 1,000 genes.
   predicted_representation:
     input_state:
       population: SC
@@ -1730,10 +1843,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_norman_load_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L19-L35 loads the
+        pre-processed GEARS Norman h5ad without calling normalize_total or log1p.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -1748,8 +1863,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_norman_load_code
+    details: Paper-vs-code normalization discrepancy on Norman (Appendix A.4.1 states 10,000 counts + log1p; pinned
+      data.py loads pre-processed GEARS Norman h5ad without re-normalizing); evaluation uses top 1,000 genes.
   comparison_features:
     feature_set: HEG
     details: 1,000 most highly expressed genes in the processed Norman benchmark
@@ -1802,10 +1918,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_norman_load_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L19-L35 loads the
+        pre-processed GEARS Norman h5ad without calling normalize_total or log1p.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -1820,8 +1938,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_norman_load_code
+    details: Paper-vs-code normalization discrepancy on Norman (Appendix A.4.1 states 10,000 counts + log1p; pinned
+      data.py loads pre-processed GEARS Norman h5ad without re-normalizing); evaluation uses top 1,000 genes.
   predicted_representation:
     input_state:
       population: SC
@@ -1831,10 +1950,12 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: fixed
-        value: 10000
+        strategy: other
       evidence:
       - dataset_preprocessing
+      - scdfm_norman_load_code
+      details: Appendix A.4.1 states target_sum=10,000, whereas pinned src/data_process/data.py#L19-L35 loads the
+        pre-processed GEARS Norman h5ad without calling normalize_total or log1p.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -1849,8 +1970,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Library-size normalization to 10,000 and log1p; Norman evaluation uses the 1,000 most highly expressed
-      genes, while ComboSciPlex uses 5,000 highly expressed genes
+    - scdfm_norman_load_code
+    details: Paper-vs-code normalization discrepancy on Norman (Appendix A.4.1 states 10,000 counts + log1p; pinned
+      data.py loads pre-processed GEARS Norman h5ad without re-normalizing); evaluation uses top 1,000 genes.
   comparison_features:
     feature_set: Other
     details: 20 genes with the highest variance across observed true residual cells for the perturbation

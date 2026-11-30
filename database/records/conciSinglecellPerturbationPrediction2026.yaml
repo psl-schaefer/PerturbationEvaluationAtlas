@@ -243,6 +243,58 @@ evidence:
     \ 0.5 * torch.sign(d)) / sigma\n    p_values = 2.0 * torch.special.ndtr(-torch.abs(z))"
   interpretation: Confirms that GENESIS computes per-gene two-sided tie-corrected asymptotic Mann-Whitney U tests
     matching scipy.stats.mannwhitneyu.
+- id: depth_scaled_log_space_paper
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.10.30.763081
+  document_sha256: 04e5a8332cd5bb1bc74126d45333695921ac70c543eb6dbd285ddf7b6f7759e3
+  line_start: 239
+  line_end: 245
+  locator: Methods, Depth-scaled log space
+  excerpt: 'For each cell, let x denote the vector of raw UMI counts over the selected gene panel. We transformed
+    these counts as log(1 + S x / max(1, ||x||_1)), S = (n_panel / 20,000) L_ref, where n_panel = 2,000 and L_ref
+    is the median full-transcriptome library size of the dataset (1,829 for Tahoe-100M and 3,320 for PBMCs). S approximates
+    the expected panel library at median sequencing depth: 183 and 332, respectively.'
+  interpretation: Establishes exact per-cell panel count scaling to S=182.9 (Tahoe-100M) and S=332.0 (PBMCs) followed
+    by natural log1p for Pearson Delta and energy distance.
+- id: spaces_projection_code
+  source_type: code
+  repo_url: https://github.com/rickconci/GENESIS
+  commit: 27b29d1876e5b492d5495510d007d4ba077bce26
+  file_path: src/eval/metrics/spaces.py
+  permalink: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/src/eval/metrics/spaces.py#L103-L143
+  locator: src/eval/metrics/spaces.py lines 103-143
+  excerpt: 'DEG_SPACES: tuple[str, ...] = ("raw_int_rgs",)
+
+    lib = x.sum(dim=1, keepdim=True).clamp(min=1.0)
+
+    out = x.div(lib)
+
+    out.mul_(scale)
+
+    out.log1p_()
+
+    "raw_int_rgs": raw,
+
+    "log1p_slice_med_rgs": _to_log1p_cpm_torch(raw_f, scale=slice_med_scale(int(raw_f.shape[-1])))
+
+    return _project_raw_to_spaces(to_raw_integer(predicted_model_space, model_output_space))'
+  interpretation: Confirms that DEG overlap uses raw integer counts directly (raw_int_rgs), while Pearson Delta
+    and energy distance scale cell panel counts to S = (n_genes / 20000) * L_ref with library floored at 1 and apply
+    natural log1p; predictions pass through model-specific to_raw_integer first.
+- id: progeny_lfc_depth_paper
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.10.30.763081
+  document_sha256: 04e5a8332cd5bb1bc74126d45333695921ac70c543eb6dbd285ddf7b6f7759e3
+  line_start: 335
+  line_end: 356
+  locator: Methods, Pseudobulk transcriptional responses and Adjustment for library depth
+  excerpt: For each compound-cell line pair at 5 uM, we calculated the mean raw count of each gene across perturbed
+    cells and across DMSO-treated control cells from the same plate. ... For each eligible gene g, the pseudobulk
+    log-fold change was calculated as LFC_g = log_2((m_g + epsilon) / (c_g + epsilon)) ... where epsilon = 10^-9
+    ... We then adjusted each gene-level log-fold change by subtracting the log-ratio of mean library depths.
+  interpretation: Establishes the exact raw-count pseudobulk mean, log2 fold-change ratio against plate-matched
+    DMSO controls with pseudocount 1e-9, and whole-transcriptome library-depth log2-ratio adjustment feeding PROGENy
+    pathway scores and Hallmark preranked GSEA.
 protocols:
 - id: deg_overlap_split_half
   contexts:
@@ -252,48 +304,56 @@ protocols:
   - pbmc_limited_cytokine_donors
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: &id001
-      - direct_metric_definitions
-      - pathway_construction
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - direct_metric_definitions
+      - deg_overlap_code
+      - deg_mann_whitney_code
+      - spaces_projection_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    pipeline_completeness: complete
+    evidence:
+    - direct_metric_definitions
+    - deg_overlap_code
+    - deg_mann_whitney_code
+    - spaces_projection_code
+    details: Observed raw integer UMI counts on the 2,000-gene panel are tested directly against a disjoint half
+      of matched control cells using a two-sided tie-corrected Mann-Whitney U test (raw_int_rgs).
   predicted_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: unknown
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: &id002
+    - operation: other
+      details: Model-specific inverse normalization and rounding to non-negative integer counts (to_raw_integer).
+      evidence:
       - direct_metric_definitions
-      - pathway_construction
+      - spaces_projection_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - direct_metric_definitions
+      - deg_overlap_code
+      - deg_mann_whitney_code
+      - spaces_projection_code
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - direct_metric_definitions
+    - deg_overlap_code
+    - spaces_projection_code
+    details: Compared models output on heterogeneous scales and undergo model-specific inverse normalization before
+      snapping to non-negative integer counts and running Mann-Whitney U DE against the disjoint control half.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -383,48 +443,96 @@ protocols:
   - pbmc_limited_cytokine_donors
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+      details: 'Dataset-specific panel depth scaling S = (2000 / 20000) * L_ref: 182.9 for Tahoe-100M and 332.0
+        for PBMCs.'
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - direct_metric_definitions
+      - pearson_delta_code
     - operation: subtract_reference
       reference_population: control
       details: disjoint half of matched control cells for observed and generated populations
+      evidence:
+      - direct_metric_definitions
+      - pearson_delta_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - direct_metric_definitions
+    - depth_scaled_log_space_paper
+    - spaces_projection_code
+    details: Pools Tahoe-100M (panel target S = 182.9) and Parse PBMCs (panel target S = 332.0), so normalization
+      targets differ across the pooled contexts.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: unknown
     steps:
+    - operation: other
+      details: Model-specific inverse normalization and snapping to integer counts (to_raw_integer).
+      evidence:
+      - direct_metric_definitions
+      - spaces_projection_code
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+      details: Dataset-specific panel depth scaling S = 182.9 for Tahoe-100M and 332.0 for PBMCs.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: &id003
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
       - direct_metric_definitions
-      - pathway_construction
+      - pearson_delta_code
     - operation: subtract_reference
       reference_population: control
       details: disjoint half of matched control cells for observed and generated populations
+      evidence:
+      - direct_metric_definitions
+      - pearson_delta_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - direct_metric_definitions
+    - depth_scaled_log_space_paper
+    - spaces_projection_code
+    details: Pools Tahoe-100M (S = 182.9) and PBMCs (S = 332.0) and spans heterogeneous model inverse transformations
+      before integer snapping.
   comparison_features:
     feature_set: Curated
     details: fixed dataset-specific 2,000-gene panel
@@ -469,40 +577,68 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+      details: 'Dataset-specific panel depth scaling S = (2000 / 20000) * L_ref: 182.9 for Tahoe-100M and 332.0
+        for PBMCs.'
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - direct_metric_definitions
+    - depth_scaled_log_space_paper
+    - spaces_projection_code
+    details: Pools Tahoe-100M (panel target S = 182.9) and Parse PBMCs (panel target S = 332.0), so normalization
+      targets differ across the pooled contexts.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: unknown
     steps:
+    - operation: other
+      details: Model-specific inverse normalization and snapping to integer counts (to_raw_integer).
+      evidence:
+      - direct_metric_definitions
+      - spaces_projection_code
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: other
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+      details: Dataset-specific panel depth scaling S = 182.9 for Tahoe-100M and 332.0 for PBMCs.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: &id004
-      - direct_metric_definitions
-      - pathway_construction
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - direct_metric_definitions
+    - depth_scaled_log_space_paper
+    - spaces_projection_code
+    details: Pools Tahoe-100M (S = 182.9) and PBMCs (S = 332.0) and spans heterogeneous model inverse transformations
+      before integer snapping.
   comparison_features:
     feature_set: Curated
     details: fixed dataset-specific 2,000-gene panel
@@ -543,46 +679,56 @@ protocols:
   - tahoe_limited_compound_contexts
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - direct_metric_definitions
+      - deg_overlap_code
+      - deg_mann_whitney_code
+      - spaces_projection_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    pipeline_completeness: complete
+    evidence:
+    - direct_metric_definitions
+    - deg_overlap_code
+    - deg_mann_whitney_code
+    - spaces_projection_code
+    details: Observed raw integer UMI counts on the 2,000-gene panel are tested directly against a disjoint half
+      of matched control cells using a two-sided tie-corrected Mann-Whitney U test (raw_int_rgs).
   predicted_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: unknown
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: &id005
+    - operation: other
+      details: Model-specific inverse normalization and rounding to non-negative integer counts (to_raw_integer).
+      evidence:
       - direct_metric_definitions
-      - pathway_construction
+      - spaces_projection_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - direct_metric_definitions
+      - deg_overlap_code
+      - deg_mann_whitney_code
+      - spaces_projection_code
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - direct_metric_definitions
+    - deg_overlap_code
+    - spaces_projection_code
+    details: Compared models output on heterogeneous scales and undergo model-specific inverse normalization before
+      snapping to non-negative integer counts and running Mann-Whitney U DE against the disjoint control half.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -672,48 +818,97 @@ protocols:
   - tahoe_limited_compound_contexts
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 182.9
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+      details: Tahoe-100M panel depth scaling S = (2000 / 20000) * 1829 = 182.9 with cell panel sum floored at 1.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - direct_metric_definitions
+      - pearson_delta_code
     - operation: subtract_reference
       reference_population: control
       details: disjoint half of matched control cells for observed and generated populations
+      evidence:
+      - direct_metric_definitions
+      - pearson_delta_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    pipeline_completeness: complete
+    evidence:
+    - direct_metric_definitions
+    - depth_scaled_log_space_paper
+    - spaces_projection_code
+    - pearson_delta_code
+    details: Observed Tahoe-100M raw 2,000-gene panel UMI counts are scaled per cell to S = 182.9, log1p-transformed,
+      averaged across cells per condition, and centered by subtracting the disjoint matched-control mean.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: unknown
     steps:
+    - operation: other
+      details: Model-specific inverse normalization and snapping to integer counts (to_raw_integer).
+      evidence:
+      - direct_metric_definitions
+      - spaces_projection_code
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 182.9
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: &id006
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
       - direct_metric_definitions
-      - pathway_construction
+      - pearson_delta_code
     - operation: subtract_reference
       reference_population: control
       details: disjoint half of matched control cells for observed and generated populations
+      evidence:
+      - direct_metric_definitions
+      - pearson_delta_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id006
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - direct_metric_definitions
+    - depth_scaled_log_space_paper
+    - spaces_projection_code
+    details: Compared models undergo model-specific inverse transformations before snapping to integer counts, scaling
+      to S = 182.9, log1p, condition averaging, and disjoint control subtraction.
   comparison_features:
     feature_set: Curated
     details: fixed dataset-specific 2,000-gene panel
@@ -758,40 +953,69 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 182.9
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+      details: Tahoe-100M panel depth scaling S = (2000 / 20000) * 1829 = 182.9 with cell panel sum floored at 1.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    pipeline_completeness: complete
+    evidence:
+    - direct_metric_definitions
+    - depth_scaled_log_space_paper
+    - spaces_projection_code
+    - energy_distance_code
+    details: Observed Tahoe-100M raw 2,000-gene panel UMI counts are scaled per cell to S = 182.9 and log1p-transformed
+      before single-cell unbiased energy distance comparison.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: unknown
     steps:
+    - operation: other
+      details: Model-specific inverse normalization and snapping to integer counts (to_raw_integer).
+      evidence:
+      - direct_metric_definitions
+      - spaces_projection_code
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 182.9
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: &id007
-      - direct_metric_definitions
-      - pathway_construction
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id007
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - direct_metric_definitions
+    - depth_scaled_log_space_paper
+    - spaces_projection_code
+    details: Compared models undergo model-specific inverse transformations before snapping to integer counts, scaling
+      to S = 182.9, and log1p.
   comparison_features:
     feature_set: Curated
     details: fixed dataset-specific 2,000-gene panel
@@ -833,46 +1057,56 @@ protocols:
   - tahoe_limited_compound_contexts
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - direct_metric_definitions
+      - deg_overlap_code
+      - deg_mann_whitney_code
+      - spaces_projection_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    pipeline_completeness: complete
+    evidence:
+    - direct_metric_definitions
+    - deg_overlap_code
+    - deg_mann_whitney_code
+    - spaces_projection_code
+    details: Observed raw integer UMI counts on the 2,000-gene panel are tested directly against a disjoint half
+      of matched control cells using a two-sided tie-corrected Mann-Whitney U test (raw_int_rgs).
   predicted_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: unknown
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: &id008
+    - operation: other
+      details: Model-specific inverse normalization and rounding to non-negative integer counts (to_raw_integer).
+      evidence:
       - direct_metric_definitions
-      - pathway_construction
+      - spaces_projection_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - direct_metric_definitions
+      - deg_overlap_code
+      - deg_mann_whitney_code
+      - spaces_projection_code
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id008
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - direct_metric_definitions
+    - deg_overlap_code
+    - spaces_projection_code
+    details: Compared models output on heterogeneous scales and undergo model-specific inverse normalization before
+      snapping to non-negative integer counts and running Mann-Whitney U DE against the disjoint control half.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -960,48 +1194,97 @@ protocols:
   - tahoe_limited_compound_contexts
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 182.9
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+      details: Tahoe-100M panel depth scaling S = (2000 / 20000) * 1829 = 182.9 with cell panel sum floored at 1.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - direct_metric_definitions
+      - pearson_delta_code
     - operation: subtract_reference
       reference_population: control
       details: disjoint half of matched control cells for observed and generated populations
+      evidence:
+      - direct_metric_definitions
+      - pearson_delta_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    pipeline_completeness: complete
+    evidence:
+    - direct_metric_definitions
+    - depth_scaled_log_space_paper
+    - spaces_projection_code
+    - pearson_delta_code
+    details: Observed Tahoe-100M raw 2,000-gene panel UMI counts are scaled per cell to S = 182.9, log1p-transformed,
+      averaged across cells per condition, and centered by subtracting the disjoint matched-control mean.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: unknown
     steps:
+    - operation: other
+      details: Model-specific inverse normalization and snapping to integer counts (to_raw_integer).
+      evidence:
+      - direct_metric_definitions
+      - spaces_projection_code
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 182.9
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: &id009
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
       - direct_metric_definitions
-      - pathway_construction
+      - pearson_delta_code
     - operation: subtract_reference
       reference_population: control
       details: disjoint half of matched control cells for observed and generated populations
+      evidence:
+      - direct_metric_definitions
+      - pearson_delta_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id009
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - direct_metric_definitions
+    - depth_scaled_log_space_paper
+    - spaces_projection_code
+    details: Compared models undergo model-specific inverse transformations before snapping to integer counts, scaling
+      to S = 182.9, log1p, condition averaging, and disjoint control subtraction.
   comparison_features:
     feature_set: Curated
     details: fixed dataset-specific 2,000-gene panel
@@ -1046,40 +1329,69 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 182.9
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+      details: Tahoe-100M panel depth scaling S = (2000 / 20000) * 1829 = 182.9 with cell panel sum floored at 1.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    pipeline_completeness: complete
+    evidence:
+    - direct_metric_definitions
+    - depth_scaled_log_space_paper
+    - spaces_projection_code
+    - energy_distance_code
+    details: Observed Tahoe-100M raw 2,000-gene panel UMI counts are scaled per cell to S = 182.9 and log1p-transformed
+      before single-cell unbiased energy distance comparison.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: unknown
     steps:
+    - operation: other
+      details: Model-specific inverse normalization and snapping to integer counts (to_raw_integer).
+      evidence:
+      - direct_metric_definitions
+      - spaces_projection_code
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 182.9
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: &id010
-      - direct_metric_definitions
-      - pathway_construction
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id010
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - direct_metric_definitions
+    - depth_scaled_log_space_paper
+    - spaces_projection_code
+    details: Compared models undergo model-specific inverse transformations before snapping to integer counts, scaling
+      to S = 182.9, and log1p.
   comparison_features:
     feature_set: Curated
     details: fixed dataset-specific 2,000-gene panel
@@ -1120,54 +1432,83 @@ protocols:
   - tahoe_heldout_cell_lines
   observed_representation:
     input_state:
-      population: PBULK
-      space: BIO
-      expression_scale: log_expression
+      population: SC
+      space: GEX
+      expression_scale: counts
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: Mean raw UMI count per gene across perturbed cells and plate-matched DMSO control cells.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: subtract_reference
       reference_population: control
-      details: plate-matched DMSO pseudobulks
+      details: Plate-matched DMSO control log2 fold-change ratio log2((m_g + 1e-9)/(c_g + 1e-9)) adjusted by subtracting
+        the log2 ratio of whole-transcriptome mean library depths.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
       method: other
+      evidence:
+      - pathway_construction
+      - progeny_score_code
     output:
       population: PBULK
       space: BIO
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    pipeline_completeness: complete
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - progeny_score_code
+    details: Observed Tahoe-100M raw UMI counts are averaged per condition and plate-matched DMSO control, converted
+      to library-depth-adjusted pseudobulk log2 fold changes (pseudocount 1e-9), and projected onto 14 signed PROGENy
+      pathway scores.
   predicted_representation:
     input_state:
-      population: PBULK
-      space: BIO
-      expression_scale: log_expression
+      population: SC
+      space: GEX
+      expression_scale: unknown
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: &id011
+    - operation: other
+      details: Model-specific inverse normalization and snapping to integer counts (to_raw_integer).
+      evidence:
       - direct_metric_definitions
+      - spaces_projection_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
       - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: subtract_reference
       reference_population: control
-      details: plate-matched DMSO pseudobulks
+      details: Plate-matched DMSO control depth-adjusted pseudobulk log2 fold change.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
       method: other
+      evidence:
+      - pathway_construction
+      - progeny_score_code
     output:
       population: PBULK
       space: BIO
     pipeline_completeness: partial
-    evidence: *id011
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - progeny_score_code
+    - spaces_projection_code
+    details: Compared models undergo model-specific inverse transformations before integer snapping, plate-matched
+      depth-adjusted pseudobulk log2FC computation, and 14-pathway PROGENy projection.
   comparison_features:
     feature_set: Curated
     details: 14 PROGENy pathways scored with signed footprint weights over the top 100 footprint genes passing the
@@ -1206,54 +1547,83 @@ protocols:
   - tahoe_heldout_cell_lines
   observed_representation:
     input_state:
-      population: PBULK
-      space: BIO
-      expression_scale: log_expression
+      population: SC
+      space: GEX
+      expression_scale: counts
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: Mean raw UMI count per gene across perturbed cells and plate-matched DMSO control cells.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: subtract_reference
       reference_population: control
-      details: plate-matched DMSO pseudobulks
+      details: Plate-matched DMSO control log2 fold-change ratio log2((m_g + 1e-9)/(c_g + 1e-9)) adjusted by subtracting
+        the log2 ratio of whole-transcriptome mean library depths.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
       method: other
+      evidence:
+      - pathway_construction
+      - progeny_score_code
     output:
       population: PBULK
       space: BIO
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    pipeline_completeness: complete
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - progeny_score_code
+    details: Observed Tahoe-100M raw UMI counts are averaged per condition and plate-matched DMSO control, converted
+      to library-depth-adjusted pseudobulk log2 fold changes (pseudocount 1e-9), and projected onto 14 signed PROGENy
+      pathway scores.
   predicted_representation:
     input_state:
-      population: PBULK
-      space: BIO
-      expression_scale: log_expression
+      population: SC
+      space: GEX
+      expression_scale: unknown
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: &id012
+    - operation: other
+      details: Model-specific inverse normalization and snapping to integer counts (to_raw_integer).
+      evidence:
       - direct_metric_definitions
+      - spaces_projection_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
       - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: subtract_reference
       reference_population: control
-      details: plate-matched DMSO pseudobulks
+      details: Plate-matched DMSO control depth-adjusted pseudobulk log2 fold change.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
       method: other
+      evidence:
+      - pathway_construction
+      - progeny_score_code
     output:
       population: PBULK
       space: BIO
     pipeline_completeness: partial
-    evidence: *id012
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - progeny_score_code
+    - spaces_projection_code
+    details: Compared models undergo model-specific inverse transformations before integer snapping, plate-matched
+      depth-adjusted pseudobulk log2FC computation, and 14-pathway PROGENy projection.
   comparison_features:
     feature_set: Curated
     details: 14 PROGENy pathways scored with signed footprint weights over the top 100 footprint genes passing the
@@ -1294,54 +1664,83 @@ protocols:
   - tahoe_heldout_cell_lines
   observed_representation:
     input_state:
-      population: PBULK
-      space: BIO
-      expression_scale: log_expression
+      population: SC
+      space: GEX
+      expression_scale: counts
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: Mean raw UMI count per gene across perturbed cells and plate-matched DMSO control cells.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: subtract_reference
       reference_population: control
-      details: plate-matched DMSO pseudobulks
+      details: Plate-matched DMSO control log2 fold-change ratio log2((m_g + 1e-9)/(c_g + 1e-9)) adjusted by subtracting
+        the log2 ratio of whole-transcriptome mean library depths.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
       method: other
+      evidence:
+      - pathway_construction
+      - progeny_score_code
     output:
       population: PBULK
       space: BIO
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    pipeline_completeness: complete
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - progeny_score_code
+    details: Observed Tahoe-100M raw UMI counts are averaged per condition and plate-matched DMSO control, converted
+      to library-depth-adjusted pseudobulk log2 fold changes (pseudocount 1e-9), and projected onto 14 signed PROGENy
+      pathway scores.
   predicted_representation:
     input_state:
-      population: PBULK
-      space: BIO
-      expression_scale: log_expression
+      population: SC
+      space: GEX
+      expression_scale: unknown
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: &id013
+    - operation: other
+      details: Model-specific inverse normalization and snapping to integer counts (to_raw_integer).
+      evidence:
       - direct_metric_definitions
+      - spaces_projection_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
       - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: subtract_reference
       reference_population: control
-      details: plate-matched DMSO pseudobulks
+      details: Plate-matched DMSO control depth-adjusted pseudobulk log2 fold change.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
       method: other
+      evidence:
+      - pathway_construction
+      - progeny_score_code
     output:
       population: PBULK
       space: BIO
     pipeline_completeness: partial
-    evidence: *id013
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - progeny_score_code
+    - spaces_projection_code
+    details: Compared models undergo model-specific inverse transformations before integer snapping, plate-matched
+      depth-adjusted pseudobulk log2FC computation, and 14-pathway PROGENy projection.
   comparison_features:
     feature_set: Curated
     details: 14 PROGENy pathways scored with signed footprint weights over the top 100 footprint genes passing the
@@ -1381,54 +1780,85 @@ protocols:
   - tahoe_heldout_cell_lines
   observed_representation:
     input_state:
-      population: PBULK
-      space: BIO
-      expression_scale: log_expression
+      population: SC
+      space: GEX
+      expression_scale: counts
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: Mean raw UMI count per gene across perturbed cells and plate-matched DMSO control cells.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: subtract_reference
       reference_population: control
-      details: plate-matched DMSO pseudobulks
+      details: Plate-matched DMSO control log2 fold-change ratio log2((m_g + 1e-9)/(c_g + 1e-9)) adjusted by subtracting
+        the log2 ratio of whole-transcriptome mean library depths.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
       method: other
+      evidence:
+      - hallmark_reporting
+      - hallmark_gsea_code
     output:
       population: PBULK
       space: BIO
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    pipeline_completeness: complete
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - hallmark_reporting
+    - hallmark_gsea_code
+    details: Observed Tahoe-100M raw UMI counts are averaged per condition and plate-matched DMSO control, converted
+      to library-depth-adjusted pseudobulk log2 fold changes (pseudocount 1e-9), and scored by preranked Hallmark
+      GSEA NES across 50 gene sets.
   predicted_representation:
     input_state:
-      population: PBULK
-      space: BIO
-      expression_scale: log_expression
+      population: SC
+      space: GEX
+      expression_scale: unknown
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: &id014
+    - operation: other
+      details: Model-specific inverse normalization and snapping to integer counts (to_raw_integer).
+      evidence:
       - direct_metric_definitions
+      - spaces_projection_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
       - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: subtract_reference
       reference_population: control
-      details: plate-matched DMSO pseudobulks
+      details: Plate-matched DMSO control depth-adjusted pseudobulk log2 fold change.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
       method: other
+      evidence:
+      - hallmark_reporting
+      - hallmark_gsea_code
     output:
       population: PBULK
       space: BIO
     pipeline_completeness: partial
-    evidence: *id014
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - hallmark_reporting
+    - hallmark_gsea_code
+    - spaces_projection_code
+    details: Compared models undergo model-specific inverse transformations before integer snapping, plate-matched
+      depth-adjusted pseudobulk log2FC computation, and 50-set Hallmark preranked GSEA NES.
   comparison_features:
     feature_set: Curated
     details: 50 MSigDB Hallmark v2026.1 normalized enrichment scores from preranked GSEA on measured-control-filtered
@@ -1467,54 +1897,85 @@ protocols:
   - tahoe_heldout_cell_lines
   observed_representation:
     input_state:
-      population: PBULK
-      space: BIO
-      expression_scale: log_expression
+      population: SC
+      space: GEX
+      expression_scale: counts
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: Mean raw UMI count per gene across perturbed cells and plate-matched DMSO control cells.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: subtract_reference
       reference_population: control
-      details: plate-matched DMSO pseudobulks
+      details: Plate-matched DMSO control log2 fold-change ratio log2((m_g + 1e-9)/(c_g + 1e-9)) adjusted by subtracting
+        the log2 ratio of whole-transcriptome mean library depths.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
       method: other
+      evidence:
+      - hallmark_reporting
+      - hallmark_gsea_code
     output:
       population: PBULK
       space: BIO
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    pipeline_completeness: complete
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - hallmark_reporting
+    - hallmark_gsea_code
+    details: Observed Tahoe-100M raw UMI counts are averaged per condition and plate-matched DMSO control, converted
+      to library-depth-adjusted pseudobulk log2 fold changes (pseudocount 1e-9), and scored by preranked Hallmark
+      GSEA NES across 50 gene sets.
   predicted_representation:
     input_state:
-      population: PBULK
-      space: BIO
-      expression_scale: log_expression
+      population: SC
+      space: GEX
+      expression_scale: unknown
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: &id015
+    - operation: other
+      details: Model-specific inverse normalization and snapping to integer counts (to_raw_integer).
+      evidence:
       - direct_metric_definitions
+      - spaces_projection_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
       - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: subtract_reference
       reference_population: control
-      details: plate-matched DMSO pseudobulks
+      details: Plate-matched DMSO control depth-adjusted pseudobulk log2 fold change.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
       method: other
+      evidence:
+      - hallmark_reporting
+      - hallmark_gsea_code
     output:
       population: PBULK
       space: BIO
     pipeline_completeness: partial
-    evidence: *id015
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - hallmark_reporting
+    - hallmark_gsea_code
+    - spaces_projection_code
+    details: Compared models undergo model-specific inverse transformations before integer snapping, plate-matched
+      depth-adjusted pseudobulk log2FC computation, and 50-set Hallmark preranked GSEA NES.
   comparison_features:
     feature_set: Curated
     details: 50 MSigDB Hallmark v2026.1 normalized enrichment scores from preranked GSEA on measured-control-filtered
@@ -1555,54 +2016,85 @@ protocols:
   - tahoe_heldout_cell_lines
   observed_representation:
     input_state:
-      population: PBULK
-      space: BIO
-      expression_scale: log_expression
+      population: SC
+      space: GEX
+      expression_scale: counts
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: Mean raw UMI count per gene across perturbed cells and plate-matched DMSO control cells.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: subtract_reference
       reference_population: control
-      details: plate-matched DMSO pseudobulks
+      details: Plate-matched DMSO control log2 fold-change ratio log2((m_g + 1e-9)/(c_g + 1e-9)) adjusted by subtracting
+        the log2 ratio of whole-transcriptome mean library depths.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
       method: other
+      evidence:
+      - hallmark_reporting
+      - hallmark_gsea_code
     output:
       population: PBULK
       space: BIO
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    pipeline_completeness: complete
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - hallmark_reporting
+    - hallmark_gsea_code
+    details: Observed Tahoe-100M raw UMI counts are averaged per condition and plate-matched DMSO control, converted
+      to library-depth-adjusted pseudobulk log2 fold changes (pseudocount 1e-9), and scored by preranked Hallmark
+      GSEA NES across 50 gene sets.
   predicted_representation:
     input_state:
-      population: PBULK
-      space: BIO
-      expression_scale: log_expression
+      population: SC
+      space: GEX
+      expression_scale: unknown
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: &id016
+    - operation: other
+      details: Model-specific inverse normalization and snapping to integer counts (to_raw_integer).
+      evidence:
       - direct_metric_definitions
+      - spaces_projection_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
       - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: subtract_reference
       reference_population: control
-      details: plate-matched DMSO pseudobulks
+      details: Plate-matched DMSO control depth-adjusted pseudobulk log2 fold change.
+      evidence:
+      - pathway_construction
+      - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
       method: other
+      evidence:
+      - hallmark_reporting
+      - hallmark_gsea_code
     output:
       population: PBULK
       space: BIO
     pipeline_completeness: partial
-    evidence: *id016
-    details: Generated outputs are converted to integer counts and all direct-response metrics use a dataset-depth-scaled
-      log1p space on a 2,000-gene panel; PROGENy and Hallmark analyses instead use plate-matched pseudobulk log-fold
-      changes with whole-transcriptome library-depth adjustment
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - hallmark_reporting
+    - hallmark_gsea_code
+    - spaces_projection_code
+    details: Compared models undergo model-specific inverse transformations before integer snapping, plate-matched
+      depth-adjusted pseudobulk log2FC computation, and 50-set Hallmark preranked GSEA NES.
   comparison_features:
     feature_set: Curated
     details: 50 MSigDB Hallmark v2026.1 normalized enrichment scores from preranked GSEA on measured-control-filtered

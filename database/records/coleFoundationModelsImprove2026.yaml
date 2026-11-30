@@ -152,6 +152,25 @@ evidence:
     results_dict["primary_metric"] = "f1_score"'
   interpretation: Confirms the -1/0/+1 to 0/1/2 label mapping and the final equal mean across the per-gene macro-F1
     values returned by the metric implementation.
+- id: pseudobulk_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/genbio-ai/foundation-models-perturbation
+  commit: 8f187eba244c74bca0f1106319dd3d842dfe5e29
+  file_path: benchmark/benchmark/preprocessing/pseudobulk/pseudobulk_essential.py
+  permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/preprocessing/pseudobulk/pseudobulk_essential.py#L12-L16
+  excerpt: "def pseudobulk(adata_raw_counts: ad.AnnData) -> ad.AnnData:\n    sc.pp.normalize_total(adata_raw_counts,\
+    \ target_sum=1e4)\n    sc.pp.log1p(adata_raw_counts)"
+  interpretation: Code-backs total-count normalization to 10,000 and natural-log log1p transformation from raw single-cell
+    counts before pseudobulk averaging (matching the Tahoe, SciPlex3, and Norman pseudobulk scripts).
+- id: deg_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/genbio-ai/foundation-models-perturbation
+  commit: 8f187eba244c74bca0f1106319dd3d842dfe5e29
+  file_path: benchmark/benchmark/preprocessing/differentially_expressed_genes/deg_essential.py
+  permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/preprocessing/differentially_expressed_genes/deg_essential.py#L15-L23
+  excerpt: "adata_raw_counts: ad.AnnData,\n    sc.pp.normalize_total(adata_raw_counts, target_sum=1e4)\n    sc.pp.log1p(adata_raw_counts)"
+  interpretation: Code-backs total-count normalization to 10,000 and natural-log log1p transformation from raw single-cell
+    counts prior to DEG testing (matching the Tahoe and SciPlex3 DEG scripts).
 protocols:
 - id: l2_all
   contexts:
@@ -168,57 +187,51 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id001
-      - ground_truth
+      evidence:
       - datasets
+      - pseudobulk_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets
+      - pseudobulk_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - ground_truth
     - operation: subtract_reference
       reference_population: control
       details: batch-matched controls for large batches or equal-batch global control mean for Essential
+      evidence:
+      - ground_truth
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Total-count normalization to 10,000 and log1p before batch-aware treatment-effect or DEG construction
+    pipeline_completeness: complete
+    evidence:
+    - ground_truth
+    - datasets
+    - pseudobulk_preprocessing_code
+    details: Raw single-cell counts are total-count normalized to 10,000 and log1p-transformed before batch-aware
+      pseudobulk averaging and control subtraction.
   predicted_representation:
     input_state:
-      population: SC
+      population: PBULK
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id002
-      - ground_truth
-      - datasets
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id002
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-    - operation: subtract_reference
-      reference_population: control
-      details: batch-matched controls for large batches or equal-batch global control mean for Essential
+      expression_scale: log_expression
+    steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id002
-    details: Total-count normalization to 10,000 and log1p before batch-aware treatment-effect or DEG construction
+    pipeline_completeness: complete
+    evidence:
+    - regression_metrics
+    - regression_metrics_code
+    details: Benchmarked regression models directly output predicted perturbation-by-gene control-relative log-expression
+      shifts (preds.X) scored without further expression transforms.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -246,6 +259,7 @@ protocols:
   - datasets
   - released_code_availability
   - regression_metrics_code
+  - pseudobulk_preprocessing_code
   confidence: code_backed
   reference_details: batch-matched controls for large batches or equal-batch global control mean for Essential
 - id: mae_all
@@ -263,55 +277,51 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - datasets
+      - pseudobulk_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets
+      - pseudobulk_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - ground_truth
     - operation: subtract_reference
       reference_population: control
       details: batch-matched controls for large batches or equal-batch global control mean for Essential
+      evidence:
+      - ground_truth
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Total-count normalization to 10,000 and log1p before batch-aware treatment-effect or DEG construction
+    pipeline_completeness: complete
+    evidence:
+    - ground_truth
+    - datasets
+    - pseudobulk_preprocessing_code
+    details: Raw single-cell counts are total-count normalized to 10,000 and log1p-transformed before batch-aware
+      pseudobulk averaging and control subtraction.
   predicted_representation:
     input_state:
-      population: SC
+      population: PBULK
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id003
-      - ground_truth
-      - datasets
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id003
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-    - operation: subtract_reference
-      reference_population: control
-      details: batch-matched controls for large batches or equal-batch global control mean for Essential
+      expression_scale: log_expression
+    steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id003
-    details: Total-count normalization to 10,000 and log1p before batch-aware treatment-effect or DEG construction
+    pipeline_completeness: complete
+    evidence:
+    - regression_metrics
+    - regression_metrics_code
+    details: Benchmarked regression models directly output predicted perturbation-by-gene control-relative log-expression
+      shifts (preds.X) scored without further expression transforms.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -339,6 +349,7 @@ protocols:
   - datasets
   - released_code_availability
   - regression_metrics_code
+  - pseudobulk_preprocessing_code
   confidence: code_backed
   reference_details: batch-matched controls for large batches or equal-batch global control mean for Essential
   details: The released evaluator computes the elementwise absolute-error mean over the complete perturbation-by-gene
@@ -358,55 +369,51 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - datasets
+      - pseudobulk_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets
+      - pseudobulk_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - ground_truth
     - operation: subtract_reference
       reference_population: control
       details: batch-matched controls for large batches or equal-batch global control mean for Essential
+      evidence:
+      - ground_truth
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Total-count normalization to 10,000 and log1p before batch-aware treatment-effect or DEG construction
+    pipeline_completeness: complete
+    evidence:
+    - ground_truth
+    - datasets
+    - pseudobulk_preprocessing_code
+    details: Raw single-cell counts are total-count normalized to 10,000 and log1p-transformed before batch-aware
+      pseudobulk averaging and control subtraction.
   predicted_representation:
     input_state:
-      population: SC
+      population: PBULK
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id004
-      - ground_truth
-      - datasets
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id004
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-    - operation: subtract_reference
-      reference_population: control
-      details: batch-matched controls for large batches or equal-batch global control mean for Essential
+      expression_scale: log_expression
+    steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id004
-    details: Total-count normalization to 10,000 and log1p before batch-aware treatment-effect or DEG construction
+    pipeline_completeness: complete
+    evidence:
+    - regression_metrics
+    - regression_metrics_code
+    details: Benchmarked regression models directly output predicted perturbation-by-gene control-relative log-expression
+      shifts (preds.X) scored without further expression transforms.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -434,6 +441,7 @@ protocols:
   - datasets
   - released_code_availability
   - regression_metrics_code
+  - pseudobulk_preprocessing_code
   confidence: code_backed
   reference_details: batch-matched controls for large batches or equal-batch global control mean for Essential
   details: The released evaluator computes the elementwise squared-error mean over the complete perturbation-by-gene
@@ -453,55 +461,51 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - datasets
+      - pseudobulk_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets
+      - pseudobulk_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - ground_truth
     - operation: subtract_reference
       reference_population: control
       details: batch-matched controls for large batches or equal-batch global control mean for Essential
+      evidence:
+      - ground_truth
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Total-count normalization to 10,000 and log1p before batch-aware treatment-effect or DEG construction
+    pipeline_completeness: complete
+    evidence:
+    - ground_truth
+    - datasets
+    - pseudobulk_preprocessing_code
+    details: Raw single-cell counts are total-count normalized to 10,000 and log1p-transformed before batch-aware
+      pseudobulk averaging and control subtraction.
   predicted_representation:
     input_state:
-      population: SC
+      population: PBULK
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id005
-      - ground_truth
-      - datasets
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id005
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-    - operation: subtract_reference
-      reference_population: control
-      details: batch-matched controls for large batches or equal-batch global control mean for Essential
+      expression_scale: log_expression
+    steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id005
-    details: Total-count normalization to 10,000 and log1p before batch-aware treatment-effect or DEG construction
+    pipeline_completeness: complete
+    evidence:
+    - regression_metrics
+    - regression_metrics_code
+    details: Benchmarked regression models directly output predicted perturbation-by-gene control-relative log-expression
+      shifts (preds.X) scored without further expression transforms.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -529,6 +533,7 @@ protocols:
   - datasets
   - released_code_availability
   - regression_metrics_code
+  - pseudobulk_preprocessing_code
   confidence: code_backed
   reference_details: batch-matched controls for large batches or equal-batch global control mean for Essential
   details: The released evaluator computes Spearman correlation across genes separately for each perturbation and
@@ -548,55 +553,51 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - datasets
+      - pseudobulk_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets
+      - pseudobulk_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - ground_truth
     - operation: subtract_reference
       reference_population: control
       details: batch-matched controls for large batches or equal-batch global control mean for Essential
+      evidence:
+      - ground_truth
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Total-count normalization to 10,000 and log1p before batch-aware treatment-effect or DEG construction
+    pipeline_completeness: complete
+    evidence:
+    - ground_truth
+    - datasets
+    - pseudobulk_preprocessing_code
+    details: Raw single-cell counts are total-count normalized to 10,000 and log1p-transformed before batch-aware
+      pseudobulk averaging and control subtraction.
   predicted_representation:
     input_state:
-      population: SC
+      population: PBULK
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id006
-      - ground_truth
-      - datasets
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id006
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-    - operation: subtract_reference
-      reference_population: control
-      details: batch-matched controls for large batches or equal-batch global control mean for Essential
+      expression_scale: log_expression
+    steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id006
-    details: Total-count normalization to 10,000 and log1p before batch-aware treatment-effect or DEG construction
+    pipeline_completeness: complete
+    evidence:
+    - regression_metrics
+    - regression_metrics_code
+    details: Benchmarked regression models directly output predicted perturbation-by-gene control-relative log-expression
+      shifts (preds.X) scored without further expression transforms.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -624,6 +625,7 @@ protocols:
   - datasets
   - released_code_availability
   - regression_metrics_code
+  - pseudobulk_preprocessing_code
   confidence: code_backed
   reference_details: batch-matched controls for large batches or equal-batch global control mean for Essential
   details: The released evaluator computes Pearson correlation across genes separately for each perturbation and
@@ -643,45 +645,45 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - datasets
+      - deg_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets
+      - deg_preprocessing_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - deg_labels_and_metric
+      - deg_preprocessing_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Total-count normalization to 10,000 and log1p before batch-aware treatment-effect or DEG construction
+    pipeline_completeness: complete
+    evidence:
+    - deg_labels_and_metric
+    - datasets
+    - deg_preprocessing_code
+    details: Raw single-cell counts are total-count normalized to 10,000 and log1p-transformed before DEG testing.
   predicted_representation:
     input_state:
-      population: SC
+      population: DE
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id007
-      - ground_truth
-      - datasets
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id007
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      expression_scale: other
+    steps: []
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id007
-    details: Total-count normalization to 10,000 and log1p before batch-aware treatment-effect or DEG construction
+    pipeline_completeness: complete
+    evidence:
+    - deg_labels_and_metric
+    - deg_macro_f1_code
+    - deg_gene_aggregation_code
+    details: Benchmarked classifiers directly output per-gene three-class DEG scores (downregulated, unchanged,
+      upregulated) scored directly against observed DEG labels.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -711,6 +713,7 @@ protocols:
   - released_code_availability
   - deg_macro_f1_code
   - deg_gene_aggregation_code
+  - deg_preprocessing_code
   confidence: code_backed
   reference_details: batch-matched controls or pooled controls for Essential
   details: The released evaluator computes class-specific F1 across perturbations separately for each gene, averages

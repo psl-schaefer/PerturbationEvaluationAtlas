@@ -169,6 +169,30 @@ evidence:
     nlp\")\ncase \"roc\":\n    fpr, tpr, _ = roc_curve(labels, scores)\n    results[pert] = float(auc(fpr, tpr))"
   interpretation: 'Verifies `cell-eval==0.6.6` `roc_auc`: per-perturbation ROC-AUC (`roc_curve` + `auc`) using observed
     `pdex` Mann-Whitney U BH-FDR < 0.05 labels and predicted `-log10(fdr)` scores across all genes.'
+- id: preprocessing_pipeline
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.09.21.752624
+  document_sha256: c916f925ddb3bc72c6d0ef8ca73d8c172efaec829fba4f6f7b2500b8486f0be8
+  line_start: 351
+  line_end: 352
+  locator: Methods, Data Preprocessing and Quality Control
+  excerpt: Following this initial filtering, library size normalization was performed by globally scaling the total
+    unique molecular identifier (UMI) counts per cell to a target depth of 10,000. This normalization was subsequently
+    followed by a natural logarithmic transformation to stabilize variance.
+  interpretation: Establishes exact per-cell total-count normalization to 10,000 followed by natural log1p transformation
+    from raw UMI counts.
+- id: code_preprocessing_pipeline
+  source_type: code
+  repo_url: https://github.com/MCalabroCode/SPECTRA
+  commit: bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91
+  file_path: src/spectra/data/preprocessing.py
+  permalink: https://github.com/MCalabroCode/SPECTRA/blob/bc2ba9626c55f6a245bcc8831e4dfaddf51d0e91/src/spectra/data/preprocessing.py#L7-L24
+  locator: src/spectra/data/preprocessing.py lines 7-24
+  excerpt: "def data_preprocessing(adata, min_genes=200, min_cells=3, min_cells_per_pert=100, logtransform=True):\n\
+    \    sc.pp.filter_cells(adata, min_genes=min_genes)\n    sc.pp.filter_genes(adata, min_cells=min_cells)\n  \
+    \  if logtransform:\n        sc.pp.normalize_total(adata, target_sum = 1e4)\n        sc.pp.log1p(adata)"
+  interpretation: Verifies raw count total-count normalization to target_sum=1e4 followed by natural log1p in the
+    pinned SPECTRA preprocessing routine.
 protocols:
 - id: mse
   contexts:
@@ -177,25 +201,44 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - code_pertpy_metric_wrappers
+      - code_pertpy_v103_distances
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    - code_preprocessing_pipeline
+    details: Raw single-cell UMI counts are normalized per cell to target_sum=10,000 and natural log1p-transformed
+      via Scanpy before evaluation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -207,8 +250,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    details: Compared models (SPECTRA, GEARS, scLAMBDA, and pseudobulk baseline) emit predicted profiles directly
+      on the log1p(CP10k) scale via heterogeneous model decoders.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
@@ -249,27 +293,48 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - code_pertpy_metric_wrappers
+      - code_pertpy_v103_distances
     - operation: subtract_reference
       reference_population: control
+      evidence:
+      - code_pertpy_metric_wrappers
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    - code_preprocessing_pipeline
+    details: Raw single-cell UMI counts are normalized per cell to target_sum=10,000 and natural log1p-transformed
+      via Scanpy before evaluation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -283,8 +348,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    details: Compared models (SPECTRA, GEARS, scLAMBDA, and pseudobulk baseline) emit predicted profiles directly
+      on the log1p(CP10k) scale via heterogeneous model decoders.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
@@ -326,21 +392,37 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    - code_preprocessing_pipeline
+    details: Raw single-cell UMI counts are normalized per cell to target_sum=10,000 and natural log1p-transformed
+      via Scanpy before evaluation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: SC
@@ -348,8 +430,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    details: Compared models (SPECTRA, GEARS, scLAMBDA, and pseudobulk baseline) emit predicted profiles directly
+      on the log1p(CP10k) scale via heterogeneous model decoders.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
@@ -391,21 +474,37 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    - code_preprocessing_pipeline
+    details: Raw single-cell UMI counts are normalized per cell to target_sum=10,000 and natural log1p-transformed
+      via Scanpy before evaluation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: SC
@@ -413,8 +512,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    details: Compared models (SPECTRA, GEARS, scLAMBDA, and pseudobulk baseline) emit predicted profiles directly
+      on the log1p(CP10k) scale via heterogeneous model decoders.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
@@ -456,21 +556,37 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    - code_preprocessing_pipeline
+    details: Raw single-cell UMI counts are normalized per cell to target_sum=10,000 and natural log1p-transformed
+      via Scanpy before evaluation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: SC
@@ -478,8 +594,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    details: Compared models (SPECTRA, GEARS, scLAMBDA, and pseudobulk baseline) emit predicted profiles directly
+      on the log1p(CP10k) scale via heterogeneous model decoders.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
@@ -521,23 +638,41 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - code_robust_des_precision_f1
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_precision
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    - code_preprocessing_pipeline
+    details: Raw single-cell UMI counts are normalized per cell to target_sum=10,000 and natural log1p-transformed
+      via Scanpy before evaluation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: compute_differential_expression
       definition: protocol_de_definition
@@ -547,8 +682,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_precision
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    details: Compared models (SPECTRA, GEARS, scLAMBDA, and pseudobulk baseline) emit predicted profiles directly
+      on the log1p(CP10k) scale via heterogeneous model decoders.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
@@ -604,23 +740,41 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - code_robust_des_precision_f1
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    - code_preprocessing_pipeline
+    details: Raw single-cell UMI counts are normalized per cell to target_sum=10,000 and natural log1p-transformed
+      via Scanpy before evaluation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: compute_differential_expression
       definition: protocol_de_definition
@@ -630,8 +784,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    details: Compared models (SPECTRA, GEARS, scLAMBDA, and pseudobulk baseline) emit predicted profiles directly
+      on the log1p(CP10k) scale via heterogeneous model decoders.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
@@ -686,23 +841,41 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - code_deg_auprc
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    - code_preprocessing_pipeline
+    details: Raw single-cell UMI counts are normalized per cell to target_sum=10,000 and natural log1p-transformed
+      via Scanpy before evaluation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: compute_differential_expression
       definition: protocol_de_definition
@@ -712,8 +885,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_panel_overview
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    details: Compared models (SPECTRA, GEARS, scLAMBDA, and pseudobulk baseline) emit predicted profiles directly
+      on the log1p(CP10k) scale via heterogeneous model decoders.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
@@ -770,23 +944,42 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_pipeline
+      - code_preprocessing_pipeline
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - code_benchmark_cell_eval_runner
+      - code_celleval_v066_roc_auc
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_auroc
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    - code_preprocessing_pipeline
+    details: Raw single-cell UMI counts are normalized per cell to target_sum=10,000 and natural log1p-transformed
+      via Scanpy before evaluation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: compute_differential_expression
       definition: protocol_de_definition
@@ -796,8 +989,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_auroc
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - preprocessing_pipeline
+    details: Compared models (SPECTRA, GEARS, scLAMBDA, and pseudobulk baseline) emit predicted profiles directly
+      on the log1p(CP10k) scale via heterogeneous model decoders.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented

@@ -108,6 +108,16 @@ evidence:
     \ {T <: AbstractFloat} =\n    mean(f(y, ŷ) for (y, ŷ) in zip(eachcol(Y), eachcol(Ŷ)))"
   interpretation: The metric reducer averages a scalar metric over paired prediction/truth columns, one column per
     observation.
+- id: tahoe_log_normalize_code
+  source_type: code
+  repo_url: https://github.com/lemieux-lab/biopert
+  commit: cc919777483ad8085903321479a3fef4019a9283
+  file_path: julia/src/TahoePseudobulk.jl
+  permalink: https://github.com/lemieux-lab/biopert/blob/cc919777483ad8085903321479a3fef4019a9283/julia/src/TahoePseudobulk.jl#L99-L116
+  excerpt: "function log_normalize!(df::DataFrame; α::Int=10000, digits::Int=2)\n    sf = α / s\n    df.expr[i]\
+    \ = log1p.(eltype(v)(sf) .* v)"
+  interpretation: Confirms Tahoe-100M pseudobulk profiles are library-size normalized to 10,000 counts and transformed
+    with Julia's natural log1p function.
 protocols:
 - id: tahoe_response_pearson
   contexts:
@@ -122,28 +132,42 @@ protocols:
       group_by:
       - cell_line
       - treatment_well
+      evidence:
+      - preprocess
     - operation: normalize_counts
       method: total_count
       target:
         strategy: fixed
         value: 10000
+      evidence:
+      - preprocess
+      - tahoe_log_normalize_code
     - operation: log_transform
       base: e
       pseudocount: 1
+      evidence:
+      - preprocess
+      - tahoe_log_normalize_code
     - operation: subtract_reference
       reference_population: control
       details: Mean DMSO in the same cell line and plate.
+      evidence:
+      - score
     - operation: other
       details: Average deltas across plates for matched compound, cell line, dose, and exposure time.
+      evidence:
+      - model
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - preprocess
+    - tahoe_log_normalize_code
     - score
     - model
-    details: Observed drug response delta from measured cell counts.
+    details: Raw Tahoe-100M UMI counts are summed per cell line and treatment well, normalized to 10,000 total counts,
+      natural log1p-transformed, centered by matched-plate DMSO control mean, and averaged across plates.
   predicted_representation:
     input_state:
       population: PBULK
@@ -153,12 +177,13 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - model
     - condition
-    details: The regression head directly predicts the target-condition delta vector on the log-normalized expression
-      scale.
+    details: All compared models use the same linear-output MLP head trained with RMSE on the log1p-CP10k Tahoe
+      delta vectors (or unweighted train/reference delta baselines), directly outputting target-condition delta
+      vectors on the same scale.
   comparison_features:
     feature_set: Curated
     details: 19,020 protein-coding genes in the full Tahoe panel.
@@ -184,6 +209,7 @@ protocols:
   - preprocess
   - model
   - implementation
+  - tahoe_log_normalize_code
   confidence: explicit
   details: Correlate the observed and predicted target-line drug-response deltas across genes for each eligible
     test observation.

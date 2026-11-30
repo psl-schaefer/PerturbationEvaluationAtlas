@@ -9,7 +9,7 @@ coverage: Forward response prediction in Figure 3, Table 1, the forward PDS and 
   and in-fit agreement are excluded.
 contexts:
 - id: four_line_transfer
-  datasets: &id001
+  datasets:
   - replogle2022_k562_essential
   - replogle2022_rpe1_essential
   - nadig2025_hepg2
@@ -68,7 +68,11 @@ contexts:
       additional_subset_details: 2,270 common knockdowns. In each Orion line, 80% of its knockdowns remain available
         for adaptation and 20% are evaluated.
 - id: genepert_target_holdout
-  datasets: *id001
+  datasets:
+  - replogle2022_k562_essential
+  - replogle2022_rpe1_essential
+  - nadig2025_hepg2
+  - nadig2025_jurkat
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -96,7 +100,11 @@ contexts:
       additional_subset_details: Five-fold holdout of target knockdowns in the GenePert agreement experiment, one
         fitted model per training context. Only unseen-target bars in Figure S3a.
 - id: state_line_holdout
-  datasets: *id001
+  datasets:
+  - replogle2022_k562_essential
+  - replogle2022_rpe1_essential
+  - nadig2025_hepg2
+  - nadig2025_jurkat
   intervention_compositions:
   - genetic: 1
   target_context_data: controls_only
@@ -252,12 +260,22 @@ evidence:
   permalink: https://github.com/bach-zouk/BiPert/blob/aa712ec03119f1998325f5e113d5aac9cfea5456/BiPert-transfer/BiPert_transfer.ipynb#L62-L68
   excerpt: '"N_HALVINGS = 20        # random halvings of the held-out line''s control cells (see \"de-biased Pearson\")\n",'
   interpretation: Each reported de-biased effect score uses twenty random control halvings.
+- id: bundle_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/bach-zouk/BiPert
+  commit: aa712ec03119f1998325f5e113d5aac9cfea5456
+  file_path: BiPert-transfer/build_transfer_bundle.py
+  permalink: https://github.com/bach-zouk/BiPert/blob/aa712ec03119f1998325f5e113d5aac9cfea5456/BiPert-transfer/build_transfer_bundle.py#L3-L10
+  excerpt: "pb_mean          mean log(1 + x) profile per knockdown (counts normalised to 10,000 per cell), knockdowns\
+    \ x genes\n    ctrl             log(1 + x) profiles of non-targeting control cells, cells x genes"
+  interpretation: Documents that the transfer-benchmark pseudobulk and control bundles are built from per-cell 10,000-count
+    normalization followed by natural-log log(1+x) transformation.
 protocols:
 - id: debiased_pearson
-  contexts: &id004
+  contexts:
   - four_line_transfer
   - orion_transfer
-  observed_representation: &id002
+  observed_representation:
     input_state:
       population: SC
       space: GEX
@@ -268,25 +286,37 @@ protocols:
       target:
         strategy: fixed
         value: 10000
+      evidence:
+      - bundle_preprocessing_code
+      - hvg_panel
     - operation: log_transform
       base: e
       pseudocount: 1
+      evidence:
+      - bundle_preprocessing_code
+      - hvg_panel
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - bundle_preprocessing_code
+      - hvg_panel
     - operation: subtract_reference
       reference_population: control
+      evidence:
+      - control_halvings
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     details: Subtract the control mean from one random half of target-line controls from the measured log-expression
       mean.
     evidence:
+    - bundle_preprocessing_code
     - transfer_design
     - target_adaptation
-  predicted_representation: &id003
+  predicted_representation:
     input_state:
       population: PBULK
       space: GEX
@@ -335,13 +365,68 @@ protocols:
   - row_pearson
   - hvg_panel
   - control_halvings
+  - bundle_preprocessing_code
   confidence: code_backed
   details: Matched gene-wise response correlation using independent controls for measured and model-input effects.
 - id: cosine_pds
   contexts:
   - four_line_transfer
-  observed_representation: *id002
-  predicted_representation: *id003
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - bundle_preprocessing_code
+      - hvg_panel
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - bundle_preprocessing_code
+      - hvg_panel
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - bundle_preprocessing_code
+      - hvg_panel
+    - operation: subtract_reference
+      reference_population: control
+      evidence:
+      - control_halvings
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    details: Subtract the control mean from one random half of target-line controls from the measured log-expression
+      mean.
+    evidence:
+    - bundle_preprocessing_code
+    - transfer_design
+    - target_adaptation
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: Model directly predicts effects. Target observations used for fitting subtract the other control-half
+      mean.
+    evidence:
+    - transfer_design
+    - target_adaptation
   comparison_features:
     feature_set: HVG
     target_gene_policy:
@@ -376,13 +461,16 @@ protocols:
   - target_adaptation
   - hvg_panel
   - control_halvings
+  - bundle_preprocessing_code
   confidence: code_backed
   details: For each predicted signed effect, rank the matched measured effect among test knockdowns. Chance-adjusted
     normalized cosine rank with the query target excluded.
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank
 - id: specific_code_pearson
-  contexts: *id004
+  contexts:
+  - four_line_transfer
+  - orion_transfer
   observed_representation:
     input_state:
       population: SC
@@ -394,24 +482,38 @@ protocols:
       target:
         strategy: fixed
         value: 10000
+      evidence:
+      - bundle_preprocessing_code
+      - hvg_panel
     - operation: log_transform
       base: e
       pseudocount: 1
+      evidence:
+      - bundle_preprocessing_code
+      - hvg_panel
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - bundle_preprocessing_code
+      - hvg_panel
     - operation: subtract_reference
       reference_population: control
       details: Full control pool for residual-code recovery.
+      evidence:
+      - specific_code
     - operation: other
       details: Remove projection on the unit mean effect of observed target-line knockdowns.
+      evidence:
+      - specific_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     details: Full-control effect, then remove its projection on the shared axis estimated from observed knockdowns.
     evidence:
+    - bundle_preprocessing_code
     - transfer_design
     - target_adaptation
     - specific_code
@@ -461,6 +563,7 @@ protocols:
   - row_pearson
   - target_adaptation
   - specific_code
+  - bundle_preprocessing_code
   confidence: code_backed
   details: Pearson between the residual parts of matched response vectors after removing the common line direction.
     Uses the full control mean.
@@ -659,7 +762,7 @@ reporting_pipelines:
     unit: perturbation
     function: mean
     weight_source: uniform
-    evidence: &id005
+    evidence:
     - forward_reports
     - target_adaptation
     confidence: explicit
@@ -668,17 +771,23 @@ reporting_pipelines:
     unit: context
     function: mean
     weight_source: uniform
-    evidence: *id005
+    evidence:
+    - forward_reports
+    - target_adaptation
     confidence: explicit
     details: Average within four-line or Orion evaluation.
   - operation: aggregation
     unit: fold
     function: mean
     weight_source: uniform
-    evidence: *id005
+    evidence:
+    - forward_reports
+    - target_adaptation
     confidence: explicit
     details: Five random splits.
-  evidence: *id005
+  evidence:
+  - forward_reports
+  - target_adaptation
   confidence: explicit
 - id: supplement_agreement_summary
   label: Unseen-condition agreement in Figure S3a

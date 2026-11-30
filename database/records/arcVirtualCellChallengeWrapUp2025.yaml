@@ -228,6 +228,33 @@ evidence:
     fdr\"] = false_discovery_control(\n    dataframe[\"p_value\"].values, method=\"bh\"\n)"
   interpretation: Confirms that pdex parallel_differential_expression applies Benjamini-Hochberg FDR adjustment
     via scipy.stats.false_discovery_control(method='bh').
+- id: vcc2025_normalization_formula
+  source_work_id: lit_01M5Y5BQYZ0YDHE3NNFJ7RFZWD
+  source_type: paper
+  source_url: https://doi.org/10.1016/j.cell.2025.06.008
+  document_sha256: 6dda4d681feafefb8c10ac3ea59bd0d78e40bfeb033cc35e2f97b5403bf88ffb
+  line_start: 176
+  line_end: 195
+  locator: VCC 2025 mathematical specification, Section 2 Setting
+  excerpt: The total count of cell n is l_n^(p). Counts are scaled by the median library size and log1p-transformed
+    ... The same transformation is applied to control cells ... For each perturbation p, the mean pseudobulk profile
+    is ... The perturbation effect vector is defined as delta^(p) = y^(p) - y^(c).
+  interpretation: Establishes exact per-cell median library-size count normalization followed by natural log1p transformation,
+    condition mean pseudobulking, and control subtraction.
+- id: cell_eval_normlog_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
+  file_path: src/cell_eval/_evaluator.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/_evaluator.py#L173-L216
+  locator: _evaluator.py lines 173-216 at cell-eval v0.6.6
+  excerpt: "_convert_to_normlog(real, which=\"real\", allow_discrete=allow_discrete)\n_convert_to_normlog(pred,\
+    \ which=\"pred\", allow_discrete=allow_discrete)\nif guess_is_lognorm(adata=adata, validate=not allow_discrete):\n\
+    \    return  # Input is already log-normalized\nsc.pp.normalize_total(adata=adata, inplace=True)  # normalize\
+    \ to median\nsc.pp.log1p(adata)  # log-transform (log1p)"
+  interpretation: Verifies that cell-eval v0.6.6 normalizes integer counts per cell to the median total count and
+    applies natural log1p, while skipping normalization when guess_is_lognorm detects already log-normalized continuous
+    predictions.
 protocols:
 - id: challenge_des
   contexts:
@@ -241,26 +268,32 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - cell_eval_pdex_call_code
+      - pdex_mann_whitney_code
+      - pdex_bh_fdr_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    - vcc2025_normalization_formula
+    - cell_eval_normlog_code
+    details: Observed H1 raw single-cell counts are normalized per cell to the median total count (sc.pp.normalize_total)
+      and log1p-transformed via cell-eval v0.6.6 before condition averaging, control subtraction, or pdex Mann-Whitney
+      U DE testing.
   predicted_representation:
     input_state:
       population: SC
@@ -270,15 +303,16 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - cell_eval_normlog_code
+      details: Applied by cell-eval v0.6.6 only when integer counts are detected; skipped for pre-log-normalized
+        continuous submissions.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -286,10 +320,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
+    - cell_eval_normlog_code
     - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    details: cell-eval v0.6.6 normalizes integer-count submissions to median total counts and applies log1p, but
+      skips _convert_to_normlog when guess_is_lognorm detects already log-normalized continuous submissions; submitted
+      team predictions therefore have heterogeneous upstream scaling.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -378,31 +413,39 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - vcc2025_normalization_formula
+      - cell_eval_mae_and_aggregation
     - operation: subtract_reference
       reference_population: control
       details: separate observed and predicted non-targeting-control pseudobulks
+      evidence:
+      - vcc2025_normalization_formula
+      - cell_eval_pds
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    - vcc2025_normalization_formula
+    - cell_eval_normlog_code
+    details: Observed H1 raw single-cell counts are normalized per cell to the median total count (sc.pp.normalize_total)
+      and log1p-transformed via cell-eval v0.6.6 before condition averaging, control subtraction, or pdex Mann-Whitney
+      U DE testing.
   predicted_representation:
     input_state:
       population: SC
@@ -412,15 +455,16 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - cell_eval_normlog_code
+      details: Applied by cell-eval v0.6.6 only when integer counts are detected; skipped for pre-log-normalized
+        continuous submissions.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - cell_eval_normlog_code
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -433,10 +477,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
+    - cell_eval_normlog_code
     - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    details: cell-eval v0.6.6 normalizes integer-count submissions to median total counts and applies log1p, but
+      skips _convert_to_normlog when guess_is_lognorm detects already log-normalized continuous submissions; submitted
+      team predictions therefore have heterogeneous upstream scaling.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -487,28 +532,33 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - vcc2025_normalization_formula
+      - cell_eval_mae_and_aggregation
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    - vcc2025_normalization_formula
+    - cell_eval_normlog_code
+    details: Observed H1 raw single-cell counts are normalized per cell to the median total count (sc.pp.normalize_total)
+      and log1p-transformed via cell-eval v0.6.6 before condition averaging, control subtraction, or pdex Mann-Whitney
+      U DE testing.
   predicted_representation:
     input_state:
       population: SC
@@ -518,15 +568,16 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - cell_eval_normlog_code
+      details: Applied by cell-eval v0.6.6 only when integer counts are detected; skipped for pre-log-normalized
+        continuous submissions.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - cell_eval_normlog_code
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -536,10 +587,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
+    - cell_eval_normlog_code
     - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    details: cell-eval v0.6.6 normalizes integer-count submissions to median total counts and applies log1p, but
+      skips _convert_to_normlog when guess_is_lognorm detects already log-normalized continuous submissions; submitted
+      team predictions therefore have heterogeneous upstream scaling.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -586,26 +638,32 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - cell_eval_pdex_call_code
+      - pdex_mann_whitney_code
+      - pdex_bh_fdr_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    - vcc2025_normalization_formula
+    - cell_eval_normlog_code
+    details: Observed H1 raw single-cell counts are normalized per cell to the median total count (sc.pp.normalize_total)
+      and log1p-transformed via cell-eval v0.6.6 before condition averaging, control subtraction, or pdex Mann-Whitney
+      U DE testing.
   predicted_representation:
     input_state:
       population: SC
@@ -615,15 +673,16 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - cell_eval_normlog_code
+      details: Applied by cell-eval v0.6.6 only when integer counts are detected; skipped for pre-log-normalized
+        continuous submissions.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -631,10 +690,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
+    - cell_eval_normlog_code
     - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    details: cell-eval v0.6.6 normalizes integer-count submissions to median total counts and applies log1p, but
+      skips _convert_to_normlog when guess_is_lognorm detects already log-normalized continuous submissions; submitted
+      team predictions therefore have heterogeneous upstream scaling.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -718,31 +778,39 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - vcc2025_normalization_formula
+      - cell_eval_mae_and_aggregation
     - operation: subtract_reference
       reference_population: control
       details: separate observed and predicted non-targeting-control pseudobulks
+      evidence:
+      - vcc2025_normalization_formula
+      - cell_eval_pds
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    - vcc2025_normalization_formula
+    - cell_eval_normlog_code
+    details: Observed H1 raw single-cell counts are normalized per cell to the median total count (sc.pp.normalize_total)
+      and log1p-transformed via cell-eval v0.6.6 before condition averaging, control subtraction, or pdex Mann-Whitney
+      U DE testing.
   predicted_representation:
     input_state:
       population: SC
@@ -752,15 +820,16 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - cell_eval_normlog_code
+      details: Applied by cell-eval v0.6.6 only when integer counts are detected; skipped for pre-log-normalized
+        continuous submissions.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - cell_eval_normlog_code
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -773,10 +842,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
+    - cell_eval_normlog_code
     - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    details: cell-eval v0.6.6 normalizes integer-count submissions to median total counts and applies log1p, but
+      skips _convert_to_normlog when guess_is_lognorm detects already log-normalized continuous submissions; submitted
+      team predictions therefore have heterogeneous upstream scaling.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -820,28 +890,33 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - vcc2025_normalization_formula
+      - cell_eval_mae_and_aggregation
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    - vcc2025_normalization_formula
+    - cell_eval_normlog_code
+    details: Observed H1 raw single-cell counts are normalized per cell to the median total count (sc.pp.normalize_total)
+      and log1p-transformed via cell-eval v0.6.6 before condition averaging, control subtraction, or pdex Mann-Whitney
+      U DE testing.
   predicted_representation:
     input_state:
       population: SC
@@ -851,15 +926,16 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - cell_eval_normlog_code
+      details: Applied by cell-eval v0.6.6 only when integer counts are detected; skipped for pre-log-normalized
+        continuous submissions.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - cell_eval_normlog_code
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -869,10 +945,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
+    - cell_eval_normlog_code
     - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    details: cell-eval v0.6.6 normalizes integer-count submissions to median total counts and applies log1p, but
+      skips _convert_to_normlog when guess_is_lognorm detects already log-normalized continuous submissions; submitted
+      team predictions therefore have heterogeneous upstream scaling.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -914,31 +991,39 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - vcc2025_normalization_formula
+      - cell_eval_mae_and_aggregation
     - operation: subtract_reference
       reference_population: control
       details: separate observed and predicted non-targeting-control pseudobulks
+      evidence:
+      - vcc2025_normalization_formula
+      - cell_eval_pds
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    - vcc2025_normalization_formula
+    - cell_eval_normlog_code
+    details: Observed H1 raw single-cell counts are normalized per cell to the median total count (sc.pp.normalize_total)
+      and log1p-transformed via cell-eval v0.6.6 before condition averaging, control subtraction, or pdex Mann-Whitney
+      U DE testing.
   predicted_representation:
     input_state:
       population: SC
@@ -948,15 +1033,16 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - cell_eval_normlog_code
+      details: Applied by cell-eval v0.6.6 only when integer counts are detected; skipped for pre-log-normalized
+        continuous submissions.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - cell_eval_normlog_code
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -969,10 +1055,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
+    - cell_eval_normlog_code
     - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    details: cell-eval v0.6.6 normalizes integer-count submissions to median total counts and applies log1p, but
+      skips _convert_to_normlog when guess_is_lognorm detects already log-normalized continuous submissions; submitted
+      team predictions therefore have heterogeneous upstream scaling.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -1015,26 +1102,32 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - cell_eval_pdex_call_code
+      - pdex_mann_whitney_code
+      - pdex_bh_fdr_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    - vcc2025_normalization_formula
+    - cell_eval_normlog_code
+    details: Observed H1 raw single-cell counts are normalized per cell to the median total count (sc.pp.normalize_total)
+      and log1p-transformed via cell-eval v0.6.6 before condition averaging, control subtraction, or pdex Mann-Whitney
+      U DE testing.
   predicted_representation:
     input_state:
       population: SC
@@ -1044,15 +1137,16 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - cell_eval_normlog_code
+      details: Applied by cell-eval v0.6.6 only when integer counts are detected; skipped for pre-log-normalized
+        continuous submissions.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -1060,10 +1154,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
+    - cell_eval_normlog_code
     - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    details: cell-eval v0.6.6 normalizes integer-count submissions to median total counts and applies log1p, but
+      skips _convert_to_normlog when guess_is_lognorm detects already log-normalized continuous submissions; submitted
+      team predictions therefore have heterogeneous upstream scaling.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1136,26 +1231,32 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - cell_eval_pdex_call_code
+      - pdex_mann_whitney_code
+      - pdex_bh_fdr_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    - vcc2025_normalization_formula
+    - cell_eval_normlog_code
+    details: Observed H1 raw single-cell counts are normalized per cell to the median total count (sc.pp.normalize_total)
+      and log1p-transformed via cell-eval v0.6.6 before condition averaging, control subtraction, or pdex Mann-Whitney
+      U DE testing.
   predicted_representation:
     input_state:
       population: SC
@@ -1165,15 +1266,16 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - cell_eval_normlog_code
+      details: Applied by cell-eval v0.6.6 only when integer counts are detected; skipped for pre-log-normalized
+        continuous submissions.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -1181,10 +1283,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
+    - cell_eval_normlog_code
     - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    details: cell-eval v0.6.6 normalizes integer-count submissions to median total counts and applies log1p, but
+      skips _convert_to_normlog when guess_is_lognorm detects already log-normalized continuous submissions; submitted
+      team predictions therefore have heterogeneous upstream scaling.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -1239,26 +1342,32 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - vcc2025_normalization_formula
+      - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - cell_eval_pdex_call_code
+      - pdex_mann_whitney_code
+      - pdex_bh_fdr_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    - vcc2025_normalization_formula
+    - cell_eval_normlog_code
+    details: Observed H1 raw single-cell counts are normalized per cell to the median total count (sc.pp.normalize_total)
+      and log1p-transformed via cell-eval v0.6.6 before condition averaging, control subtraction, or pdex Mann-Whitney
+      U DE testing.
   predicted_representation:
     input_state:
       population: SC
@@ -1268,15 +1377,16 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: median_input_total
       evidence:
-      - cell_eval_metric_suite
-      details: The source states count normalization but does not provide a controlled target.
+      - cell_eval_normlog_code
+      details: Applied by cell-eval v0.6.6 only when integer counts are detected; skipped for pre-log-normalized
+        continuous submissions.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - cell_eval_metric_suite
+      - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -1284,10 +1394,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
+    - cell_eval_normlog_code
     - cell_eval_metric_suite
-    details: H1 single-cell profiles are library-size normalized and log1p transformed before condition means are
-      evaluated; differential expression is computed independently for observed and predicted cells against their
-      respective non-targeting controls
+    details: cell-eval v0.6.6 normalizes integer-count submissions to median total counts and applies log1p, but
+      skips _convert_to_normlog when guess_is_lognorm detects already log-normalized continuous submissions; submitted
+      team predictions therefore have heterogeneous upstream scaling.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance

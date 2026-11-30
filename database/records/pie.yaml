@@ -159,6 +159,38 @@ evidence:
     \ else _NAN\n        for key in METRIC_KEYS\n    }"
   interpretation: Verifies row -> perturbation-pair -> context -> uniform context-mean aggregation hierarchy and
     NaN exclusion for Spearman LFC.
+- id: pie_normalize_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/pie
+  commit: e6eae9f78a05961edd6e090183e3bccb15950e8c
+  file_path: src/pie/process/normalize.py
+  permalink: https://github.com/ArcInstitute/pie/blob/e6eae9f78a05961edd6e090183e3bccb15950e8c/src/pie/process/normalize.py#L103-L174
+  excerpt: "def normalize_log1p(X: CountMatrix, target_sum: float) -> np.ndarray:\n    totals = row_totals(X)\n\
+    \    scale = totals / np.float32(target_sum)\n    np.divide(values, divisor, out=values)\n    np.log1p(values,\
+    \ out=values)\ndef normalize_file(src: Path, dst: Path, target_sum: float, overwrite: bool) -> Path:\n    check_integral(X)\n\
+    \    totals = normalize_log1p(X, target_sum)"
+  interpretation: Enforces integral raw UMI count inputs, normalizes each cell to target_sum, and applies natural
+    log1p in place.
+- id: pie_process_config_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/pie
+  commit: e6eae9f78a05961edd6e090183e3bccb15950e8c
+  file_path: src/pie/configs/process.yaml
+  permalink: https://github.com/ArcInstitute/pie/blob/e6eae9f78a05961edd6e090183e3bccb15950e8c/src/pie/configs/process.yaml#L24-L37
+  excerpt: "normalize:\n  enabled: false\n  target_sum: 10000.0\nde:\n  enabled: false\n  normalize_target_sum:\
+    \ 10000.0\n  filter_gene_min_cpm_cell: 5.0"
+  interpretation: Sets the fixed total-count normalization target to 10,000 counts per cell (CP10K) for both expression
+    normalization and gpudge DE computation.
+- id: pie_replogle_config_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/pie
+  commit: e6eae9f78a05961edd6e090183e3bccb15950e8c
+  file_path: src/pie/configs/process/dataset/replogle.yaml
+  permalink: https://github.com/ArcInstitute/pie/blob/e6eae9f78a05961edd6e090183e3bccb15950e8c/src/pie/configs/process/dataset/replogle.yaml#L1-L9
+  excerpt: "normalize:\n  enabled: true\nde:\n  enabled: true\n  groupby: target_gene\n  reference: non-targeting\n\
+    \  context_column: cell_line"
+  interpretation: Enables the CP10K + log1p normalization and per-cell-line Wilcoxon DE stages for the four-cell-line
+    Replogle-Nadig benchmark.
 protocols:
 - id: de_auprc
   contexts:
@@ -178,49 +210,46 @@ protocols:
         value: 10000
       evidence:
       - labels_and_preprocessing
+      - pie_normalize_code
+      - pie_process_config_code
+      - pie_replogle_config_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - labels_and_preprocessing
+      - pie_normalize_code
+      - pie_process_config_code
+      - pie_replogle_config_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - labels_and_preprocessing
-    details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
-      the four Replogle-Nadig cell lines
+    - pie_normalize_code
+    - pie_process_config_code
+    - pie_replogle_config_code
+    details: Integral raw UMI counts are total-count normalized to 10,000 (CP10K) and log1p-transformed (or normalized
+      to 10,000 inside gpudge DE) over the 6,642 genes shared across the four Replogle-Nadig cell lines.
   predicted_representation:
     input_state:
-      population: SC
+      population: DE
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence:
-      - labels_and_preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - labels_and_preprocessing
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      expression_scale: other
+    steps: []
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
     evidence:
     - labels_and_preprocessing
-    details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
-      the four Replogle-Nadig cell lines
+    - pie_row_metrics_code
+    - pie_spearman_nsig_code
+    details: PIE directly outputs predicted DE probabilities (p_de) and log fold changes (lfc_pred), whereas compared
+      baselines generate expression profiles converted to DE calls via heterogeneous model-specific pipelines.
   comparison_features:
     feature_set: All
     k: 6642
@@ -288,49 +317,46 @@ protocols:
         value: 10000
       evidence:
       - labels_and_preprocessing
+      - pie_normalize_code
+      - pie_process_config_code
+      - pie_replogle_config_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - labels_and_preprocessing
+      - pie_normalize_code
+      - pie_process_config_code
+      - pie_replogle_config_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - labels_and_preprocessing
-    details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
-      the four Replogle-Nadig cell lines
+    - pie_normalize_code
+    - pie_process_config_code
+    - pie_replogle_config_code
+    details: Integral raw UMI counts are total-count normalized to 10,000 (CP10K) and log1p-transformed (or normalized
+      to 10,000 inside gpudge DE) over the 6,642 genes shared across the four Replogle-Nadig cell lines.
   predicted_representation:
     input_state:
-      population: SC
+      population: DE
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence:
-      - labels_and_preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - labels_and_preprocessing
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      expression_scale: other
+    steps: []
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
     evidence:
     - labels_and_preprocessing
-    details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
-      the four Replogle-Nadig cell lines
+    - pie_row_metrics_code
+    - pie_spearman_nsig_code
+    details: PIE directly outputs predicted DE probabilities (p_de) and log fold changes (lfc_pred), whereas compared
+      baselines generate expression profiles converted to DE calls via heterogeneous model-specific pipelines.
   comparison_features:
     feature_set: All
     k: 6642
@@ -394,49 +420,46 @@ protocols:
         value: 10000
       evidence:
       - labels_and_preprocessing
+      - pie_normalize_code
+      - pie_process_config_code
+      - pie_replogle_config_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - labels_and_preprocessing
+      - pie_normalize_code
+      - pie_process_config_code
+      - pie_replogle_config_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - labels_and_preprocessing
-    details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
-      the four Replogle-Nadig cell lines
+    - pie_normalize_code
+    - pie_process_config_code
+    - pie_replogle_config_code
+    details: Integral raw UMI counts are total-count normalized to 10,000 (CP10K) and log1p-transformed (or normalized
+      to 10,000 inside gpudge DE) over the 6,642 genes shared across the four Replogle-Nadig cell lines.
   predicted_representation:
     input_state:
-      population: SC
+      population: DE
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence:
-      - labels_and_preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - labels_and_preprocessing
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      expression_scale: other
+    steps: []
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
     evidence:
     - labels_and_preprocessing
-    details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
-      the four Replogle-Nadig cell lines
+    - pie_row_metrics_code
+    - pie_spearman_nsig_code
+    details: PIE directly outputs predicted DE probabilities (p_de) and log fold changes (lfc_pred), whereas compared
+      baselines generate expression profiles converted to DE calls via heterogeneous model-specific pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -515,49 +538,46 @@ protocols:
         value: 10000
       evidence:
       - labels_and_preprocessing
+      - pie_normalize_code
+      - pie_process_config_code
+      - pie_replogle_config_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - labels_and_preprocessing
+      - pie_normalize_code
+      - pie_process_config_code
+      - pie_replogle_config_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - labels_and_preprocessing
-    details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
-      the four Replogle-Nadig cell lines
+    - pie_normalize_code
+    - pie_process_config_code
+    - pie_replogle_config_code
+    details: Integral raw UMI counts are total-count normalized to 10,000 (CP10K) and log1p-transformed (or normalized
+      to 10,000 inside gpudge DE) over the 6,642 genes shared across the four Replogle-Nadig cell lines.
   predicted_representation:
     input_state:
-      population: SC
+      population: DE
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence:
-      - labels_and_preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - labels_and_preprocessing
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      expression_scale: other
+    steps: []
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
     evidence:
     - labels_and_preprocessing
-    details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
-      the four Replogle-Nadig cell lines
+    - pie_row_metrics_code
+    - pie_spearman_nsig_code
+    details: PIE directly outputs predicted DE probabilities (p_de) and log fold changes (lfc_pred), whereas compared
+      baselines generate expression profiles converted to DE calls via heterogeneous model-specific pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -636,49 +656,46 @@ protocols:
         value: 10000
       evidence:
       - labels_and_preprocessing
+      - pie_normalize_code
+      - pie_process_config_code
+      - pie_replogle_config_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - labels_and_preprocessing
+      - pie_normalize_code
+      - pie_process_config_code
+      - pie_replogle_config_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - labels_and_preprocessing
-    details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
-      the four Replogle-Nadig cell lines
+    - pie_normalize_code
+    - pie_process_config_code
+    - pie_replogle_config_code
+    details: Integral raw UMI counts are total-count normalized to 10,000 (CP10K) and log1p-transformed (or normalized
+      to 10,000 inside gpudge DE) over the 6,642 genes shared across the four Replogle-Nadig cell lines.
   predicted_representation:
     input_state:
-      population: SC
+      population: DE
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence:
-      - labels_and_preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - labels_and_preprocessing
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      expression_scale: other
+    steps: []
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
     evidence:
     - labels_and_preprocessing
-    details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
-      the four Replogle-Nadig cell lines
+    - pie_row_metrics_code
+    - pie_spearman_nsig_code
+    details: PIE directly outputs predicted DE probabilities (p_de) and log fold changes (lfc_pred), whereas compared
+      baselines generate expression profiles converted to DE calls via heterogeneous model-specific pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -761,11 +778,17 @@ protocols:
         value: 10000
       evidence:
       - labels_and_preprocessing
+      - pie_normalize_code
+      - pie_process_config_code
+      - pie_replogle_config_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - labels_and_preprocessing
+      - pie_normalize_code
+      - pie_process_config_code
+      - pie_replogle_config_code
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -776,33 +799,20 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - labels_and_preprocessing
-    details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
-      the four Replogle-Nadig cell lines
+    - pie_normalize_code
+    - pie_process_config_code
+    - pie_replogle_config_code
+    details: Integral raw UMI counts are total-count normalized to 10,000 (CP10K) and log1p-transformed (or normalized
+      to 10,000 inside gpudge DE) over the 6,642 genes shared across the four Replogle-Nadig cell lines.
   predicted_representation:
     input_state:
-      population: SC
+      population: PBULK
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence:
-      - labels_and_preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - labels_and_preprocessing
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
     - operation: subtract_reference
       reference_population: control
       details: matched controls within each cell-line context
@@ -812,8 +822,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - labels_and_preprocessing
-    details: raw UMI counts scaled to CP10K and log1p-transformed; evaluation uses the 6,642 genes shared across
-      the four Replogle-Nadig cell lines
+    - pie_discrimination_l1_code
+    details: PIE directly predicts pseudobulk shift delta_p_pred added to control and clamped at zero before subtracting
+      control, whereas compared baselines operate on heterogeneous single-cell or pseudobulk pipelines.
   comparison_features:
     feature_set: All
     k: 6642

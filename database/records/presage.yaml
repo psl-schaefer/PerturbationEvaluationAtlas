@@ -181,11 +181,28 @@ evidence:
   interpretation: Establishes that PRESAGE dataset preprocessing selects the top 5,000 control-defined HVGs and
     force-includes all perturbation target genes in adata.var['highly_variable'] before subsetting the scored expression
     matrix.
+- id: presage_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/genentech/PRESAGE
+  commit: 2c7b231c60cf110c4aab0acf8ecd2c2b3268fffb
+  file_path: src/datamodule.py
+  permalink: https://github.com/genentech/PRESAGE/blob/2c7b231c60cf110c4aab0acf8ecd2c2b3268fffb/src/datamodule.py#L316-L321
+  excerpt: 'adata.var_names_make_unique()
+
+    sc.pp.filter_genes(adata, min_cells=100)
+
+    sc.pp.filter_cells(adata, min_genes=200)
+
+    sc.pp.normalize_total(adata, target_sum=1e4)
+
+    sc.pp.log1p(adata)'
+  interpretation: Confirms per-cell total-count normalization to 10,000 and natural log1p transformation from raw
+    counts in the PRESAGE data module.
 protocols:
 - id: phenocopy_recall_at_10
   contexts:
   - single_gene_unseen_perturbation
-  observed_representation: &id001
+  observed_representation:
     input_state:
       population: SC
       space: GEX
@@ -198,34 +215,43 @@ protocols:
         value: 10000
       evidence:
       - dataset_preprocessing
+      - presage_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - dataset_preprocessing
+      - presage_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - dataset_preprocessing
     - operation: subtract_reference
       reference_population: control
       details: non-targeting controls
+      evidence:
+      - dataset_preprocessing
     - operation: embed
       target_space: PCA
       method: separately fit up-to-100-PC projection over concatenated train and test rows, followed by separate
         sphering with regularization 0.5
       evidence:
+      - perturbation_representation
       - presage_embedding_code
     output:
       population: PBULK
       space: PCA
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - dataset_preprocessing
+    - presage_preprocessing_code
     - perturbation_representation
     - presage_embedding_code
-    details: Fixed-10k log1p condition effects followed by a separately fit transductive PCA and sphering transform.
-  predicted_representation: &id002
+    details: Raw counts normalized to 10,000 per cell, log1p-transformed, pseudobulked per perturbation and centered
+      on non-targeting controls, then projected with 100-PC PCA and sphered (regularization 0.5).
+  predicted_representation:
     input_state:
       population: PBULK
       space: GEX
@@ -278,6 +304,7 @@ protocols:
   - phenocopy_reporting
   - presage_embedding_code
   - presage_phenocopy_code
+  - presage_preprocessing_code
   confidence: code_backed
   cross_perturbation_group: relational_structure
   cross_perturbation_method: neighborhood_agreement
@@ -287,8 +314,75 @@ protocols:
 - id: phenocopy_mad4_auroc
   contexts:
   - single_gene_unseen_perturbation
-  observed_representation: *id001
-  predicted_representation: *id002
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+      - presage_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+      - presage_preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - dataset_preprocessing
+    - operation: subtract_reference
+      reference_population: control
+      details: non-targeting controls
+      evidence:
+      - dataset_preprocessing
+    - operation: embed
+      target_space: PCA
+      method: separately fit up-to-100-PC projection over concatenated train and test rows, followed by separate
+        sphering with regularization 0.5
+      evidence:
+      - perturbation_representation
+      - presage_embedding_code
+    output:
+      population: PBULK
+      space: PCA
+    pipeline_completeness: complete
+    evidence:
+    - dataset_preprocessing
+    - presage_preprocessing_code
+    - perturbation_representation
+    - presage_embedding_code
+    details: Raw counts normalized to 10,000 per cell, log1p-transformed, pseudobulked per perturbation and centered
+      on non-targeting controls, then projected with 100-PC PCA and sphered (regularization 0.5).
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps:
+    - operation: embed
+      target_space: PCA
+      method: separately fit up-to-100-PC projection over concatenated train and test rows, followed by separate
+        sphering with regularization 0.5
+      evidence:
+      - presage_embedding_code
+    output:
+      population: PBULK
+      space: PCA
+    pipeline_completeness: partial
+    evidence:
+    - presage_embedding_code
+    details: The evaluator accepts an already aggregated, control-referenced prediction matrix on the log(TP10k+1)
+      effect scale, then fits its PCA and sphering transform separately.
   comparison_features:
     feature_set: HVG
     details: 5000 control-defined HVGs plus any perturbed genes outside the HVG set
@@ -322,6 +416,7 @@ protocols:
   - phenocopy_reporting
   - presage_embedding_code
   - presage_phenocopy_code
+  - presage_preprocessing_code
   confidence: code_backed
   cross_perturbation_group: relational_structure
   cross_perturbation_method: neighborhood_agreement
@@ -330,7 +425,7 @@ protocols:
 - id: gene_set_upregulation_auroc
   contexts:
   - single_gene_unseen_perturbation
-  observed_representation: &id003
+  observed_representation:
     input_state:
       population: SC
       space: GEX
@@ -343,35 +438,42 @@ protocols:
         value: 10000
       evidence:
       - dataset_preprocessing
+      - presage_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - dataset_preprocessing
-    - operation: embed
-      target_space: BIO
-      method: per-cell Replogle-derived gene-set score with scanpy score_genes
-      evidence:
-      - presage_gene_set_scoring_code
+      - presage_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
       evidence:
-      - presage_gene_set_scoring_code
+      - dataset_preprocessing
     - operation: subtract_reference
       reference_population: control
       details: non-targeting controls
+      evidence:
+      - dataset_preprocessing
+    - operation: embed
+      target_space: BIO
+      method: Replogle-derived gene-set scoring on pseudobulked logFC matrix with scanpy score_genes
+      evidence:
+      - gene_set_hit_evaluation
+      - presage_gene_set_scoring_code
     output:
       population: PBULK
       space: BIO
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - dataset_preprocessing
+    - presage_preprocessing_code
+    - gene_set_hit_evaluation
     - presage_gene_set_scoring_code
-    details: Fixed-10k log1p cells are scored per gene set, averaged by perturbation, then centered by the NTC score
-      mean.
-  predicted_representation: &id004
+    details: Raw counts normalized to 10,000 per cell, log1p-transformed, pseudobulked per perturbation and centered
+      on non-targeting controls, then scored per Replogle gene set with scanpy sc.tl.score_genes.
+  predicted_representation:
     input_state:
       population: PBULK
       space: GEX
@@ -417,6 +519,7 @@ protocols:
   - gene_set_hit_reporting
   - presage_gene_set_scoring_code
   - presage_gene_set_hit_code
+  - presage_preprocessing_code
   confidence: code_backed
   cross_perturbation_group: hit_retrieval
   cross_perturbation_method: perturbation_hit_retrieval
@@ -433,8 +536,73 @@ protocols:
 - id: gene_set_downregulation_auroc
   contexts:
   - single_gene_unseen_perturbation
-  observed_representation: *id003
-  predicted_representation: *id004
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - dataset_preprocessing
+      - presage_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+      - presage_preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - dataset_preprocessing
+    - operation: subtract_reference
+      reference_population: control
+      details: non-targeting controls
+      evidence:
+      - dataset_preprocessing
+    - operation: embed
+      target_space: BIO
+      method: Replogle-derived gene-set scoring on pseudobulked logFC matrix with scanpy score_genes
+      evidence:
+      - gene_set_hit_evaluation
+      - presage_gene_set_scoring_code
+    output:
+      population: PBULK
+      space: BIO
+    pipeline_completeness: complete
+    evidence:
+    - dataset_preprocessing
+    - presage_preprocessing_code
+    - gene_set_hit_evaluation
+    - presage_gene_set_scoring_code
+    details: Raw counts normalized to 10,000 per cell, log1p-transformed, pseudobulked per perturbation and centered
+      on non-targeting controls, then scored per Replogle gene set with scanpy sc.tl.score_genes.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: other
+    steps:
+    - operation: embed
+      target_space: BIO
+      method: Replogle-derived gene-set scoring with scanpy score_genes
+      evidence:
+      - presage_gene_set_scoring_code
+    output:
+      population: PBULK
+      space: BIO
+    pipeline_completeness: partial
+    evidence:
+    - presage_gene_set_scoring_code
+    details: The evaluator accepts the already aggregated control-referenced prediction matrix and applies the same
+      gene-set scoring transform.
   comparison_features:
     feature_set: Curated
     target_gene_policy:
@@ -462,6 +630,7 @@ protocols:
   - gene_set_hit_reporting
   - presage_gene_set_scoring_code
   - presage_gene_set_hit_code
+  - presage_preprocessing_code
   confidence: code_backed
   cross_perturbation_group: hit_retrieval
   cross_perturbation_method: perturbation_hit_retrieval

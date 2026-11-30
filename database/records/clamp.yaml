@@ -158,6 +158,40 @@ evidence:
     e_obs = s_obs_o - s_add_o; e_pred = s_pred_o - s_add_o'
   interpretation: Confirms that top-100 absolute-additive-shift selection belongs to the waterfall visualization,
     not the projection-score feature universe.
+- id: norman_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/AmayaGS/CLAMP-Perturbseq
+  commit: 389acde4913f72e8b0a970132cd7135f1b5dda68
+  file_path: fm_integration/load_perturb_expression.py
+  permalink: https://github.com/AmayaGS/CLAMP-Perturbseq/blob/389acde4913f72e8b0a970132cd7135f1b5dda68/fm_integration/load_perturb_expression.py#L201-L208
+  excerpt: '# normalize_total + log1p operate on adata_norm only — adata.X stays as
+
+    # raw counts, which we snapshot below for raw-count-consuming encoders.
+
+    adata_norm = adata.copy()
+
+    sc.pp.normalize_total(adata_norm)
+
+    sc.pp.log1p(adata_norm)'
+  interpretation: Confirms single-KO and control Norman 2019 preprocessing starts from raw counts and applies Scanpy
+    default total-count normalization to median total counts followed by natural log1p.
+- id: double_ko_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/AmayaGS/CLAMP-Perturbseq
+  commit: 389acde4913f72e8b0a970132cd7135f1b5dda68
+  file_path: perturbseq/data.py
+  permalink: https://github.com/AmayaGS/CLAMP-Perturbseq/blob/389acde4913f72e8b0a970132cd7135f1b5dda68/perturbseq/data.py#L191-L197
+  excerpt: 'double_mask = np.array(['','' in str(c) for c in adata.obs[''condition'']])
+
+    double_adata = adata[double_mask].copy()
+
+    # Normalize (same pipeline as single-KO)
+
+    sc.pp.normalize_total(double_adata)
+
+    sc.pp.log1p(double_adata)'
+  interpretation: Confirms double-KO Norman 2019 cells undergo the same Scanpy median-total normalization and natural
+    log1p transformation from raw counts before condition averaging.
 protocols:
 - id: pearson_control_shift
   contexts:
@@ -165,26 +199,48 @@ protocols:
   - norman_unseen_double_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - norman_preprocessing_code
+      - double_ko_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - norman_preprocessing_code
+      - double_ko_preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - single_shift_metric_code
+      - double_shift_residual_metric_code
     - operation: subtract_reference
       reference_population: control
       details: observed control mean
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: &id001
+    pipeline_completeness: complete
+    evidence:
     - prediction_metrics
-    details: Condition mean expression profiles and control-relative shifts; exact count normalization is not stated
-      in the evaluated section.
+    - norman_preprocessing_code
+    - double_ko_preprocessing_code
+    details: Raw Norman 2019 counts normalized per cell to median total counts via sc.pp.normalize_total, log1p-transformed,
+      averaged per condition, and centered on the observed control mean.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: subtract_reference
       reference_population: control
@@ -197,8 +253,9 @@ protocols:
     - prediction_metrics
     - single_shift_metric_code
     - double_shift_residual_metric_code
-    details: Model-predicted condition means are centered on the model-predicted control steady state; exact count
-      normalization is not stated in the evaluated paper section.
+    details: CLAMP ODE steady-state condition means on the log1p median-total scale are centered on the model-predicted
+      control steady state; Table 1 also compares the additive baseline which directly sums observed single-gene
+      shifts.
   comparison_features:
     feature_set: Other
     details: all modeled genes except the perturbed coordinates
@@ -229,6 +286,8 @@ protocols:
   - reporting_reduction
   - single_shift_metric_code
   - double_shift_residual_metric_code
+  - norman_preprocessing_code
+  - double_ko_preprocessing_code
   confidence: code_backed
   reference_details: observed shifts use the observed control mean; predicted shifts use the model-predicted control
     steady state
@@ -237,10 +296,29 @@ protocols:
   - norman_unseen_double_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - norman_preprocessing_code
+      - double_ko_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - norman_preprocessing_code
+      - double_ko_preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - double_shift_residual_metric_code
     - operation: subtract_reference
       reference_population: control
       details: observed control mean
@@ -250,18 +328,21 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - prediction_metrics
     - double_shift_residual_metric_code
     - nonadditive_bootstrap_code
-    details: Condition mean expression profiles and control-relative shifts; exact count normalization is not stated
-      in the evaluated section.
+    - norman_preprocessing_code
+    - double_ko_preprocessing_code
+    details: Raw Norman 2019 counts normalized per cell to median total counts via sc.pp.normalize_total, log1p-transformed,
+      averaged per condition, centered on the observed control mean, and residualized against the measured additive
+      single-gene shift sum.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: subtract_reference
       reference_population: control
@@ -272,14 +353,13 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - prediction_metrics
     - double_shift_residual_metric_code
     - nonadditive_bootstrap_code
-    details: Predicted responses are first centered on the model-predicted control steady state and then on the
-      measured additive single-perturbation response; exact count normalization is not stated in the evaluated paper
-      section.
+    details: ODE steady-state condition means on the log1p median-total scale are centered on the model-predicted
+      control steady state and residualized against the measured additive single-perturbation response.
   comparison_features:
     feature_set: Other
     details: all modeled genes except the two perturbed coordinates
@@ -310,6 +390,8 @@ protocols:
   - reporting_reduction
   - double_shift_residual_metric_code
   - nonadditive_bootstrap_code
+  - norman_preprocessing_code
+  - double_ko_preprocessing_code
   confidence: code_backed
   reference_details: additive response formed from the two observed single-gene shifts
   details: Both predicted and observed control shifts are further centered by the measured additive single-gene
@@ -330,7 +412,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - prediction_metrics
     details: Condition mean expression profiles and control-relative shifts; exact count normalization is not stated
       in the evaluated section.
   predicted_representation:
@@ -411,7 +494,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - prediction_metrics
     details: Condition mean expression profiles and control-relative shifts; exact count normalization is not stated
       in the evaluated section.
   predicted_representation:
@@ -481,10 +565,29 @@ protocols:
   - norman_unseen_double_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - norman_preprocessing_code
+      - double_ko_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - norman_preprocessing_code
+      - double_ko_preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - double_shift_residual_metric_code
     - operation: subtract_reference
       reference_population: control
       details: observed control mean
@@ -494,18 +597,21 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - prediction_metrics
     - residual_projection
     - residual_projection_code
-    details: Condition mean expression profiles and control-relative shifts; exact count normalization is not stated
-      in the evaluated section.
+    - norman_preprocessing_code
+    - double_ko_preprocessing_code
+    details: Raw Norman 2019 counts normalized per cell to median total counts via sc.pp.normalize_total, log1p-transformed,
+      averaged per condition, centered on the observed control mean, and residualized against the measured additive
+      single-gene shift sum.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: subtract_reference
       reference_population: control
@@ -516,13 +622,13 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - prediction_metrics
     - residual_projection
     - residual_projection_code
-    details: Predicted responses are centered on the model-predicted control steady state and then on the measured
-      additive single-perturbation response; exact count normalization is not stated in the evaluated paper section.
+    details: ODE steady-state condition means on the log1p median-total scale are centered on the model-predicted
+      control steady state and residualized against the measured additive single-perturbation response.
   comparison_features:
     feature_set: Other
     details: all modeled genes except the two perturbed coordinates; the paper's top-100 absolute-additive-shift
@@ -553,6 +659,8 @@ protocols:
   - residual_projection
   - residual_projection_code
   - waterfall_top100_code
+  - norman_preprocessing_code
+  - double_ko_preprocessing_code
   confidence: code_backed
   reference_details: additive response formed from the two observed single-gene shifts
   details: Signed projection of the predicted non-additive residual onto the observed residual direction, divided

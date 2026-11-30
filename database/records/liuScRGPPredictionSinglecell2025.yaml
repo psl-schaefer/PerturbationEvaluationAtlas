@@ -13,7 +13,7 @@ contexts:
   - replogle2022_rpe1_essential
   evidence:
   - metric_pearson
-  - metric_mse
+  - evaluation_metrics
   details: Pooled unseen single-gene evaluation.
   intervention_compositions:
   - genetic: 1
@@ -24,7 +24,7 @@ contexts:
   - norman2019
   evidence:
   - metric_pearson
-  - metric_mse
+  - evaluation_metrics
   details: Norman held-out double perturbations with 0-of-2 constituent support.
   intervention_compositions:
   - genetic: 2
@@ -39,7 +39,7 @@ contexts:
   - norman2019
   evidence:
   - metric_pearson
-  - metric_mse
+  - evaluation_metrics
   details: Norman held-out double perturbations with 1-of-2 constituent support.
   intervention_compositions:
   - genetic: 2
@@ -53,7 +53,7 @@ contexts:
   - norman2019
   evidence:
   - metric_pearson
-  - metric_mse
+  - evaluation_metrics
   details: Norman held-out double perturbations with 2-of-2 constituent support.
   intervention_compositions:
   - genetic: 2
@@ -69,7 +69,7 @@ contexts:
   - replogle2022_rpe1_essential
   evidence:
   - metric_pearson
-  - metric_mse
+  - evaluation_metrics
   details: Bidirectional K562-RPE1 cross-cell-line transfer.
   intervention_compositions:
   - genetic: 1
@@ -92,17 +92,29 @@ evidence:
     method involved computing metrics for each cell pair and averaging the results.
   interpretation: Establishes the paper's reported Pearson correlation construction within the direct perturbation-response
     evaluation panel.
-- id: metric_mse
+- id: evaluation_metrics
   source_type: paper
   source_url: https://doi.org/10.1101/2025.09.30.679477
   document_sha256: ff1499cba296f0ba6f7d3d31c74c6257dc16fd0ef18d4350d3b5261173af0f1e
-  line_start: 138
-  line_end: 138
-  locator: Primary manuscript response-evaluation description
-  excerpt: verified that its effectiveness greatly exceeds that of the MSE loss function. Therefore, we borrowed
-    the loss function defined by GEARS, namely
-  interpretation: Establishes the paper's reported Mean squared error construction within the direct perturbation-response
-    evaluation panel.
+  line_start: 169
+  line_end: 204
+  locator: Methods, Evaluation metrics
+  excerpt: 'Evaluation metrics
+
+    Model performance was evaluated using two metrics: Pearson correlation coefficient (PCC) and directional accuracy
+    of gene expression changes (ACC).
+
+    When calculating PCC_DEGS, the gene expression of the top 20, 50, 100, and 200 DEGs is calculated, respectively.
+
+    Where Delta x represents the value of gene expression after the actual perturbation minus gene expression before
+    the perturbation, Delta x_bar represents the predicted gene expression after the perturbation minus gene expression
+    before the perturbation
+
+    ACC values are calculated for DEGs.'
+  interpretation: 'Establishes that the manuscript evaluates and reports only two metrics: single-cell Pearson correlation
+    coefficient (PCC, on all genes and top 20/50/100/200 DEGs) and directional accuracy of gene expression changes
+    (ACC, on top 20/50/100/200 DEGs). MSE is mentioned in Methods only at line 138 when rejecting MSE as a training
+    loss in favor of GEARS''s autofocus plus direction loss, and is never reported as an evaluation metric.'
 - id: code_scrgp_compute_metrics
   source_type: code
   repo_url: https://github.com/yuf-Liu/scRGP
@@ -116,9 +128,37 @@ evidence:
     truth\"][idx])[0])\n                else:\n                    vals.append(fct(results[\"pred\"][idx], results[\"\
     truth\"][idx]))\n            metrics_pert[pert][m] = np.mean(vals)\n            metrics[m].append(metrics_pert[pert][m])\n\
     \    for m in metric2fct:\n        metrics[m] = np.mean(metrics[m])"
-  interpretation: Evaluates MSE and Pearson correlation per paired single cell (pred[idx] vs truth[idx], without
-    pseudobulk averaging), averages across cell pairs within each perturbation, and then averages equally across
-    perturbations (both all genes and top-20/50/100/200 DEGs) without target-gene filtering.
+  interpretation: Evaluates Pearson correlation (and an unreported GEARS-template MSE field not used in the manuscript's
+    evaluation panel) per paired single cell (pred[idx] vs truth[idx], without pseudobulk averaging), averages across
+    cell pairs within each perturbation, and then averages equally across perturbations for all genes and top-20/50/100/200
+    DEGs without target-gene filtering.
+- id: code_scrgp_compute_acc
+  source_type: code
+  repo_url: https://github.com/yuf-Liu/scRGP
+  commit: 1469113d1f9db6badeb090fe1f69ae045cbfd35f
+  file_path: scRGP/inference.py
+  permalink: https://github.com/yuf-Liu/scRGP/blob/1469113d1f9db6badeb090fe1f69ae045cbfd35f/scRGP/inference.py#L60-L79
+  excerpt: "def acc(truth, pred, ctrl) -> float:\n    truth_ctrl = ((truth - ctrl) >= 0).astype(int)\n    pred_ctrl\
+    \ = ((pred - ctrl) >= 0).astype(int)\n    return (truth_ctrl == pred_ctrl).sum() / len(truth_ctrl)\ndef compute_acc(results:\
+    \ Dict) -> Tuple[float, float, float, float]:\n    accs = []\n    for k in [20, 50, 100, 200]:\n        truth_k\
+    \ = np.concatenate(results[f\"truth_de_{k}\"])\n        pred_k = np.concatenate(results[f\"pred_de_{k}\"])\n\
+    \        ctrl_k = np.concatenate(results[f\"ctrl_de_{k}\"])\n        accs.append(acc(truth_k, pred_k, ctrl_k))\n\
+    \    return tuple(accs)"
+  interpretation: Implements directional accuracy (ACC) on top 20, 50, 100, and 200 DEGs by subtracting each paired
+    pre-perturbation control cell (truth - ctrl, pred - ctrl), thresholding at >= 0, and pooling all cell-by-DEG
+    entries across evaluated perturbations via np.concatenate.
+- id: code_scrgp_de_idx
+  source_type: code
+  repo_url: https://github.com/yuf-Liu/scRGP
+  commit: 1469113d1f9db6badeb090fe1f69ae045cbfd35f
+  file_path: scRGP/PertDataProcess.py
+  permalink: https://github.com/yuf-Liu/scRGP/blob/1469113d1f9db6badeb090fe1f69ae045cbfd35f/scRGP/PertDataProcess.py#L125-L165
+  excerpt: "de_genes = adata_.uns.get('rank_genes_groups_cov_all', None)\nde_idx = {k: np.where(adata_.var_names.isin(np.array(de_genes[pert_de_category][:k])))[0]\
+    \ if de else [-1] * k\n          for k in [20, 50, 100, 200]}\nX, y = rankdata(X, method='dense'), rankdata(y,\
+    \ method='dense')"
+  interpretation: Confirms per-cell dense-rank expression encoding (rankdata(..., method='dense')) and that top-20/50/100/200
+    DEG indices are sliced directly from precomputed adata.uns['rank_genes_groups_cov_all'] without evaluation-time
+    target masking; the upstream DE-ranking script is not in the pinned repository.
 protocols:
 - id: pearson
   contexts:
@@ -131,7 +171,7 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: other
     steps: []
     output:
       population: SC
@@ -139,14 +179,16 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_pearson
+    - evaluation_metrics
     - code_scrgp_compute_metrics
-    details: Evaluated directly on paired single-cell expression vectors (SC) without cell-level pseudobulk averaging
-      before metric computation (scRGP/inference.py#L99-L107).
+    - code_scrgp_de_idx
+    details: Per-cell dense-ranked expression vectors (rankdata(..., method='dense') in scRGP/PertDataProcess.py#L159)
+      evaluated directly on paired single-cell vectors (SC) without pseudobulk averaging (scRGP/inference.py#L99-L107).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: other
     steps: []
     output:
       population: SC
@@ -154,9 +196,11 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - metric_pearson
+    - evaluation_metrics
     - code_scrgp_compute_metrics
-    details: Evaluated directly on paired single-cell expression vectors (SC) without cell-level pseudobulk averaging
-      before metric computation (scRGP/inference.py#L99-L107).
+    - code_scrgp_de_idx
+    details: Predicted post-perturbation rank-based expression vectors evaluated directly on paired single-cell
+      vectors (SC) without pseudobulk averaging (scRGP/inference.py#L99-L107).
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
@@ -179,16 +223,19 @@ protocols:
     outcome: code_evidence_linked
     evidence:
     - code_scrgp_compute_metrics
-    details: Pinned yuf-Liu/scRGP scRGP/inference.py#L82-L132 computes MSE and Pearson correlation on individual
-      paired single-cell profiles (pred[idx] vs truth[idx]), averages across cells per perturbation, and then averages
-      equally across perturbations (correcting prior PBULK curation to SC).
+    details: Pinned yuf-Liu/scRGP scRGP/inference.py#L82-L132 computes Pearson correlation on individual paired
+      single-cell profiles (pred[idx] vs truth[idx]), averages across cells per perturbation, and then averages
+      equally across perturbations. (An unreported GEARS-template MSE field is also computed in compute_metrics
+      but is never reported in the manuscript.)
   evidence:
   - metric_pearson
+  - evaluation_metrics
   - code_scrgp_compute_metrics
+  - code_scrgp_de_idx
   confidence: code_backed
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
-- id: mse
+  details: Per-cell-pair Pearson correlation across all retained genes on dense-ranked expression profiles, averaged
+    across cell pairs within each perturbation and equally across perturbations.
+- id: pearson_deg
   contexts:
   - pooled_unseen_single_gene
   - norman_heldout_double_conditions__support_0_of_2
@@ -199,70 +246,199 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: other
     steps: []
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
     evidence:
+    - metric_pearson
+    - evaluation_metrics
     - code_scrgp_compute_metrics
-    details: Evaluated directly on paired single-cell expression vectors (SC) without cell-level pseudobulk averaging
-      before metric computation (scRGP/inference.py#L99-L107).
+    - code_scrgp_de_idx
+    details: Per-cell dense-ranked expression vectors (rankdata(..., method='dense') in scRGP/PertDataProcess.py#L159)
+      evaluated directly on paired single-cell vectors (SC) without pseudobulk averaging (scRGP/inference.py#L110-L120).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: other
     steps: []
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
     evidence:
+    - metric_pearson
+    - evaluation_metrics
     - code_scrgp_compute_metrics
-    details: Evaluated directly on paired single-cell expression vectors (SC) without cell-level pseudobulk averaging
-      before metric computation (scRGP/inference.py#L99-L107).
+    - code_scrgp_de_idx
+    details: Predicted post-perturbation rank-based expression vectors evaluated directly on paired single-cell
+      vectors (SC) without pseudobulk averaging (scRGP/inference.py#L110-L120).
   comparison_features:
-    feature_set: All
-    details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
-      by the DE object when applicable.
+    feature_set: DEG
+    k: 20, 50, 100, 200
+    details: Top 20, 50, 100, and 200 DEGs sliced from precomputed adata.uns['rank_genes_groups_cov_all'] in scRGP/PertDataProcess.py#L128-L140.
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      top_k_rule: fixed
+      details: Slices precomputed adata.uns['rank_genes_groups_cov_all'][:k] for k in {20, 50, 100, 200} in scRGP/PertDataProcess.py#L128-L140;
+        the upstream DE-ranking script is omitted from the pinned repository.
     target_gene_policy:
-      policy: ordinary
-      confidence: code_backed
+      policy: unspecified
+      confidence: uncertain
       evidence:
+      - code_scrgp_de_idx
       - code_scrgp_compute_metrics
-      details: scRGP/inference.py#L94-L125 evaluates all genes and top-20/50/100/200 DEGs without excluding or force-including
-        perturbed target genes.
+      details: scRGP/PertDataProcess.py#L128-L140 and scRGP/inference.py#L110-L120 slice precomputed adata.uns['rank_genes_groups_cov_all'][:k]
+        without evaluation-time target masking, but the upstream script generating rank_genes_groups_cov_all is
+        absent from the pinned repository.
+      unresolved_reason: Pinned yuf-Liu/scRGP at commit 1469113d1f9db6badeb090fe1f69ae045cbfd35f consumes precomputed
+        adata.uns['rank_genes_groups_cov_all'] without evaluation-time target filtering, so upstream target-gene
+        inclusion or exclusion during DEG list generation cannot be verified from pinned code.
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
-  metric_reported: Mean squared error
-  metric_canonical: mse
-  ranking_equivalence_family: squared-error
+  metric_reported: Pearson correlation coefficient on top 20, 50, 100, and 200 DEGs (PCC_DEGs)
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_scrgp_compute_metrics
-    details: Pinned yuf-Liu/scRGP scRGP/inference.py#L82-L132 computes MSE and Pearson correlation on individual
-      paired single-cell profiles (pred[idx] vs truth[idx]), averages across cells per perturbation, and then averages
-      equally across perturbations (correcting prior PBULK curation to SC).
+    - code_scrgp_de_idx
+    details: Pinned yuf-Liu/scRGP scRGP/inference.py#L110-L131 computes Pearson correlation on individual paired
+      single-cell DEG vectors (k in {20, 50, 100, 200}), averages across cells per perturbation, and then averages
+      equally across perturbations.
   evidence:
-  - metric_mse
+  - metric_pearson
+  - evaluation_metrics
   - code_scrgp_compute_metrics
+  - code_scrgp_de_idx
   confidence: code_backed
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  details: Per-cell-pair Pearson correlation restricted to precomputed top 20, 50, 100, and 200 DEGs on dense-ranked
+    expression profiles, averaged across cell pairs within each perturbation and equally across perturbations.
+- id: direction_accuracy_deg
+  contexts:
+  - pooled_unseen_single_gene
+  - norman_heldout_double_conditions__support_0_of_2
+  - norman_heldout_double_conditions__support_1_of_2
+  - norman_heldout_double_conditions__support_2_of_2
+  - replogle_k562_rpe1_cross_cell_line
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: other
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      evidence:
+      - evaluation_metrics
+      - code_scrgp_compute_acc
+      details: Subtract paired pre-perturbation control cell expression (truth - ctrl) in scRGP/inference.py#L64.
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - evaluation_metrics
+    - code_scrgp_compute_acc
+    - code_scrgp_de_idx
+    details: Per-cell dense-ranked post-perturbation expression minus randomly matched pre-perturbation control
+      cell expression (truth - ctrl) on top-k DEG coordinates.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: other
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      evidence:
+      - evaluation_metrics
+      - code_scrgp_compute_acc
+      details: Subtract paired pre-perturbation control cell expression (pred - ctrl) in scRGP/inference.py#L65.
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - evaluation_metrics
+    - code_scrgp_compute_acc
+    - code_scrgp_de_idx
+    details: Predicted per-cell rank-based expression minus the same paired pre-perturbation control cell expression
+      (pred - ctrl) on top-k DEG coordinates.
+  comparison_features:
+    feature_set: DEG
+    k: 20, 50, 100, 200
+    details: Top 20, 50, 100, and 200 DEGs sliced from precomputed adata.uns['rank_genes_groups_cov_all'] in scRGP/PertDataProcess.py#L128-L140.
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      top_k_rule: fixed
+      details: Slices precomputed adata.uns['rank_genes_groups_cov_all'][:k] for k in {20, 50, 100, 200} in scRGP/PertDataProcess.py#L128-L140;
+        the upstream DE-ranking script is omitted from the pinned repository.
+    target_gene_policy:
+      policy: unspecified
+      confidence: uncertain
+      evidence:
+      - code_scrgp_de_idx
+      - code_scrgp_compute_acc
+      details: scRGP/PertDataProcess.py#L128-L140 and scRGP/inference.py#L69-L79 slice precomputed adata.uns['rank_genes_groups_cov_all'][:k]
+        without evaluation-time target masking, but the upstream script generating rank_genes_groups_cov_all is
+        absent from the pinned repository.
+      unresolved_reason: Pinned yuf-Liu/scRGP at commit 1469113d1f9db6badeb090fe1f69ae045cbfd35f consumes precomputed
+        adata.uns['rank_genes_groups_cov_all'] without evaluation-time target filtering, so upstream target-gene
+        inclusion or exclusion during DEG list generation cannot be verified from pinned code.
+  feature_weighting:
+    weighting: uniform
+  metric_family: joint_distribution
+  metric_reported: Directional accuracy of gene expression changes (ACC)
+  metric_canonical: direction_accuracy
+  ranking_equivalence_family: direction-agreement
+  cross_perturbation_group: pooled_response
+  reference_population: control
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - code_scrgp_compute_acc
+    - code_scrgp_de_idx
+    details: Pinned yuf-Liu/scRGP scRGP/inference.py#L60-L79 computes directional accuracy by thresholding (truth
+      - ctrl) >= 0 and (pred - ctrl) >= 0 across all cell-by-DEG entries pooled across evaluated perturbations via
+      np.concatenate for k in {20, 50, 100, 200}.
+  evidence:
+  - evaluation_metrics
+  - code_scrgp_compute_acc
+  - code_scrgp_de_idx
+  confidence: code_backed
+  details: Fraction of cell-by-DEG entries whose predicted direction of change relative to paired control matches
+    the observed direction across top 20, 50, 100, and 200 DEGs. In pinned scRGP/inference.py, entries are pooled
+    across all cells and perturbations via np.concatenate (and thresholded at >= 0, whereas the manuscript equation
+    writes > 0).
 reporting_pipelines:
 - id: perturbation_equal_mean
   label: Per-perturbation mean of per-cell-pair metrics
   inputs:
   - pearson
-  - mse
+  - pearson_deg
   status: encoded
   confidence: code_backed
   evidence:
+  - evaluation_metrics
   - code_scrgp_compute_metrics
   steps:
   - operation: aggregation
@@ -274,4 +450,5 @@ reporting_pipelines:
     confidence: code_backed
     details: Averages per-cell-pair scores within each perturbation, then computes equal arithmetic mean across
       perturbations (scRGP/inference.py#L106-L131).
-  details: Single-cell pair metrics are averaged within each perturbation and then equally averaged across perturbations.
+  details: Single-cell pair Pearson correlations (all genes and top 20/50/100/200 DEGs) are averaged within each
+    perturbation and then equally averaged across perturbations.

@@ -120,6 +120,40 @@ evidence:
   interpretation: Confirms filtering to positive observed and predicted split-half energy estimates (S>0 and Q>0),
     the three formulas, and equal median aggregation across eligible perturbations within each essentiality stratum.
     The filter is not on cross-signal X.
+- id: response_vector_code
+  source_type: code
+  repo_url: https://github.com/xuanruihuang/which-cells-are-measured
+  commit: 575e6ff2e307d18444c5f027c8a855ccc0c4f3de
+  file_path: code/fate_budget.py
+  permalink: https://github.com/xuanruihuang/which-cells-are-measured/blob/575e6ff2e307d18444c5f027c8a855ccc0c4f3de/code/fate_budget.py#L73-L95
+  locator: code/fate_budget.py lines 73-95
+  excerpt: 'qc = (Ac[:, sel] + 0.5) / np.maximum(libc, 1)[:, None]
+
+    Pt = (A[:, sel].sum(0) + 0.5) / lib.sum()
+
+    Pc = (libc / libc.sum()) @ qc
+
+    return np.log2(Pt / Pc), np.log2(Pcomp / Pc)'
+  interpretation: Confirms that both target and source effect vectors sum raw counts within each perturbation replicate,
+    add a 0.5 count pseudocount before dividing by total group library size, and take log2 ratio against phase-weighted
+    control rates (plus thinning-null subtraction for knocked-down vectors).
+- id: vector_export_code
+  source_type: code
+  repo_url: https://github.com/xuanruihuang/which-cells-are-measured
+  commit: 575e6ff2e307d18444c5f027c8a855ccc0c4f3de
+  file_path: code/fate_vectors_export.py
+  permalink: https://github.com/xuanruihuang/which-cells-are-measured/blob/575e6ff2e307d18444c5f027c8a855ccc0c4f3de/code/fate_vectors_export.py#L29-L55
+  locator: code/fate_vectors_export.py lines 29-55
+  excerpt: 'V = [vectors(C, k, unit, u, ALL, sel) for u in (0, 1)]
+
+    K = [vectors(C, k, "random", u, [0], sel) for u in (0, 1)]
+
+    nl = [null_vector(C, k, u, sel) for u in (0, 1)]
+
+    e, ec = K[u][0] - nl[u], K[u][1].copy()'
+  interpretation: Confirms that all-cell total effects (tot_r/tot_g) and knocked-down effects (kd_r/kd_g, with matched
+    thinning-null subtraction) are constructed identically via fate_budget.vectors for both source-context predictors
+    and target-context ground truths.
 protocols:
 - id: all_cells_response_scale_factor
   contexts:
@@ -130,62 +164,102 @@ protocols:
       space: GEX
       expression_scale: counts
     steps:
+    - operation: sum_counts_across_cells
+      group_by:
+      - context
+      - perturbation
+      - replicate
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: normalize_counts
       method: total_count
       target:
         strategy: fixed
-        value: 10000
-      evidence: &id001
+        value: 1
+      details: 'Add 0.5 count pseudocount to summed pseudobulk raw counts and divide by total group library size:
+        (A.sum(0) + 0.5) / lib.sum().'
+      evidence:
       - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: log_transform
       base: 2
-      pseudocount: 1
-      evidence: *id001
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+      pseudocount: 0
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: subtract_reference
       reference_population: control
-      details: same-replicate non-targeting control cells; hESC ground truth uses all guide-assigned cells
+      details: Same-replicate phase-weighted non-targeting control rate Pc across all guide-assigned hESC cells.
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
-      controls from the same replicate.
+    pipeline_completeness: complete
+    evidence:
+    - response_construction
+    - response_vector_code
+    - vector_export_code
+    details: Pseudobulk summed raw counts plus 0.5 divided by total group library size, log2-transformed, and subtracted
+      against same-replicate phase-weighted non-targeting controls across all guide-assigned hESC cells.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: counts
     steps:
+    - operation: sum_counts_across_cells
+      group_by:
+      - context
+      - perturbation
+      - replicate
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: normalize_counts
       method: total_count
       target:
         strategy: fixed
-        value: 10000
-      evidence: &id002
+        value: 1
+      details: 'Add 0.5 count pseudocount to summed pseudobulk raw counts and divide by total group library size:
+        (A.sum(0) + 0.5) / lib.sum().'
+      evidence:
       - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: log_transform
       base: 2
-      pseudocount: 1
-      evidence: *id002
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+      pseudocount: 0
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: subtract_reference
       reference_population: control
-      details: same-replicate non-targeting control cells; hESC ground truth uses all guide-assigned cells
+      details: Same-replicate phase-weighted non-targeting control rate Pc across all guide-assigned source-cell-type
+        cells (transfer predictor).
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id002
-    details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
-      controls from the same replicate.
+    pipeline_completeness: complete
+    evidence:
+    - response_construction
+    - response_vector_code
+    - vector_export_code
+    details: 'Source-cell-type transfer predictor built identically from raw counts: pseudobulk summed raw counts
+      plus 0.5 divided by total group library size, log2-transformed, and subtracted against same-replicate phase-weighted
+      non-targeting controls.'
   comparison_features:
     feature_set: HEG
     details: genes reaching at least 1 CP10K in controls of all three hESC/K562 screens; target gene zeroed
@@ -212,6 +286,8 @@ protocols:
   - response_construction
   - metric_definitions
   - metric_code
+  - response_vector_code
+  - vector_export_code
   confidence: code_backed
   reference_details: same-replicate non-targeting control cells; hESC ground truth uses all guide-assigned cells
   details: sqrt(S/Q) compares reproducible observed and predicted response magnitudes; 1 indicates matched magnitude,
@@ -225,61 +301,104 @@ protocols:
       space: GEX
       expression_scale: counts
     steps:
+    - operation: sum_counts_across_cells
+      group_by:
+      - context
+      - perturbation
+      - replicate
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: normalize_counts
       method: total_count
       target:
         strategy: fixed
-        value: 10000
-      evidence: *id001
+        value: 1
+      details: 'Add 0.5 count pseudocount to summed pseudobulk raw counts and divide by total group library size:
+        (A.sum(0) + 0.5) / lib.sum().'
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: log_transform
       base: 2
-      pseudocount: 1
-      evidence: *id001
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+      pseudocount: 0
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: subtract_reference
       reference_population: control
-      details: same-replicate non-targeting controls; hESC ground truth restricted to effectively knocked-down cells
+      details: Same-replicate phase-weighted non-targeting control rate Pc on effectively knocked-down hESC cells,
+        minus the matched control thinning-null vector.
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
-      controls from the same replicate.
+    pipeline_completeness: complete
+    evidence:
+    - response_construction
+    - response_vector_code
+    - vector_export_code
+    details: Pseudobulk summed raw counts plus 0.5 divided by total group library size, log2-transformed, and subtracted
+      against same-replicate phase-weighted non-targeting controls and the matched thinning null on knocked-down
+      hESC cells.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: counts
     steps:
+    - operation: sum_counts_across_cells
+      group_by:
+      - context
+      - perturbation
+      - replicate
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: normalize_counts
       method: total_count
       target:
         strategy: fixed
-        value: 10000
-      evidence: &id003
+        value: 1
+      details: 'Add 0.5 count pseudocount to summed pseudobulk raw counts and divide by total group library size:
+        (A.sum(0) + 0.5) / lib.sum().'
+      evidence:
       - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: log_transform
       base: 2
-      pseudocount: 1
-      evidence: *id003
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+      pseudocount: 0
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: subtract_reference
       reference_population: control
-      details: same-replicate non-targeting controls; hESC ground truth restricted to effectively knocked-down cells
+      details: Same-replicate phase-weighted non-targeting control rate Pc across all guide-assigned source-cell-type
+        cells (transfer predictor).
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id003
-    details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
-      controls from the same replicate.
+    pipeline_completeness: complete
+    evidence:
+    - response_construction
+    - response_vector_code
+    - vector_export_code
+    details: 'Source-cell-type transfer predictor built identically from raw counts: pseudobulk summed raw counts
+      plus 0.5 divided by total group library size, log2-transformed, and subtracted against same-replicate phase-weighted
+      non-targeting controls.'
   comparison_features:
     feature_set: HEG
     details: genes reaching at least 1 CP10K in controls of all three hESC/K562 screens; target gene zeroed
@@ -306,6 +425,8 @@ protocols:
   - response_construction
   - metric_definitions
   - metric_code
+  - response_vector_code
+  - vector_export_code
   confidence: code_backed
   reference_details: same-replicate non-targeting controls; hESC ground truth restricted to effectively knocked-down
     cells
@@ -320,61 +441,102 @@ protocols:
       space: GEX
       expression_scale: counts
     steps:
+    - operation: sum_counts_across_cells
+      group_by:
+      - context
+      - perturbation
+      - replicate
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: normalize_counts
       method: total_count
       target:
         strategy: fixed
-        value: 10000
-      evidence: *id001
+        value: 1
+      details: 'Add 0.5 count pseudocount to summed pseudobulk raw counts and divide by total group library size:
+        (A.sum(0) + 0.5) / lib.sum().'
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: log_transform
       base: 2
-      pseudocount: 1
-      evidence: *id001
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+      pseudocount: 0
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: subtract_reference
       reference_population: control
-      details: same-replicate non-targeting control cells; hESC ground truth uses all guide-assigned cells
+      details: Same-replicate phase-weighted non-targeting control rate Pc across all guide-assigned hESC cells.
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
-      controls from the same replicate.
+    pipeline_completeness: complete
+    evidence:
+    - response_construction
+    - response_vector_code
+    - vector_export_code
+    details: Pseudobulk summed raw counts plus 0.5 divided by total group library size, log2-transformed, and subtracted
+      against same-replicate phase-weighted non-targeting controls across all guide-assigned hESC cells.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: counts
     steps:
+    - operation: sum_counts_across_cells
+      group_by:
+      - context
+      - perturbation
+      - replicate
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: normalize_counts
       method: total_count
       target:
         strategy: fixed
-        value: 10000
-      evidence: &id004
+        value: 1
+      details: 'Add 0.5 count pseudocount to summed pseudobulk raw counts and divide by total group library size:
+        (A.sum(0) + 0.5) / lib.sum().'
+      evidence:
       - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: log_transform
       base: 2
-      pseudocount: 1
-      evidence: *id004
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+      pseudocount: 0
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: subtract_reference
       reference_population: control
-      details: same-replicate non-targeting control cells; hESC ground truth uses all guide-assigned cells
+      details: Same-replicate phase-weighted non-targeting control rate Pc across all guide-assigned source-cell-type
+        cells (transfer predictor).
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id004
-    details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
-      controls from the same replicate.
+    pipeline_completeness: complete
+    evidence:
+    - response_construction
+    - response_vector_code
+    - vector_export_code
+    details: 'Source-cell-type transfer predictor built identically from raw counts: pseudobulk summed raw counts
+      plus 0.5 divided by total group library size, log2-transformed, and subtracted against same-replicate phase-weighted
+      non-targeting controls.'
   comparison_features:
     feature_set: HEG
     details: genes reaching at least 1 CP10K in controls of all three hESC/K562 screens; target gene zeroed
@@ -401,6 +563,8 @@ protocols:
   - response_construction
   - metric_definitions
   - metric_code
+  - response_vector_code
+  - vector_export_code
   confidence: code_backed
   reference_details: same-replicate non-targeting control cells; hESC ground truth uses all guide-assigned cells
 - id: knocked_down_cells_no_change_normalized_mse
@@ -412,61 +576,104 @@ protocols:
       space: GEX
       expression_scale: counts
     steps:
+    - operation: sum_counts_across_cells
+      group_by:
+      - context
+      - perturbation
+      - replicate
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: normalize_counts
       method: total_count
       target:
         strategy: fixed
-        value: 10000
-      evidence: *id001
+        value: 1
+      details: 'Add 0.5 count pseudocount to summed pseudobulk raw counts and divide by total group library size:
+        (A.sum(0) + 0.5) / lib.sum().'
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: log_transform
       base: 2
-      pseudocount: 1
-      evidence: *id001
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+      pseudocount: 0
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: subtract_reference
       reference_population: control
-      details: same-replicate non-targeting controls; hESC ground truth restricted to effectively knocked-down cells
+      details: Same-replicate phase-weighted non-targeting control rate Pc on effectively knocked-down hESC cells,
+        minus the matched control thinning-null vector.
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
-      controls from the same replicate.
+    pipeline_completeness: complete
+    evidence:
+    - response_construction
+    - response_vector_code
+    - vector_export_code
+    details: Pseudobulk summed raw counts plus 0.5 divided by total group library size, log2-transformed, and subtracted
+      against same-replicate phase-weighted non-targeting controls and the matched thinning null on knocked-down
+      hESC cells.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: counts
     steps:
+    - operation: sum_counts_across_cells
+      group_by:
+      - context
+      - perturbation
+      - replicate
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: normalize_counts
       method: total_count
       target:
         strategy: fixed
-        value: 10000
-      evidence: &id005
+        value: 1
+      details: 'Add 0.5 count pseudocount to summed pseudobulk raw counts and divide by total group library size:
+        (A.sum(0) + 0.5) / lib.sum().'
+      evidence:
       - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: log_transform
       base: 2
-      pseudocount: 1
-      evidence: *id005
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+      pseudocount: 0
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: subtract_reference
       reference_population: control
-      details: same-replicate non-targeting controls; hESC ground truth restricted to effectively knocked-down cells
+      details: Same-replicate phase-weighted non-targeting control rate Pc across all guide-assigned source-cell-type
+        cells (transfer predictor).
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id005
-    details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
-      controls from the same replicate.
+    pipeline_completeness: complete
+    evidence:
+    - response_construction
+    - response_vector_code
+    - vector_export_code
+    details: 'Source-cell-type transfer predictor built identically from raw counts: pseudobulk summed raw counts
+      plus 0.5 divided by total group library size, log2-transformed, and subtracted against same-replicate phase-weighted
+      non-targeting controls.'
   comparison_features:
     feature_set: HEG
     details: genes reaching at least 1 CP10K in controls of all three hESC/K562 screens; target gene zeroed
@@ -493,6 +700,8 @@ protocols:
   - response_construction
   - metric_definitions
   - metric_code
+  - response_vector_code
+  - vector_export_code
   confidence: code_backed
   reference_details: same-replicate non-targeting controls; hESC ground truth restricted to effectively knocked-down
     cells
@@ -505,61 +714,102 @@ protocols:
       space: GEX
       expression_scale: counts
     steps:
+    - operation: sum_counts_across_cells
+      group_by:
+      - context
+      - perturbation
+      - replicate
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: normalize_counts
       method: total_count
       target:
         strategy: fixed
-        value: 10000
-      evidence: *id001
+        value: 1
+      details: 'Add 0.5 count pseudocount to summed pseudobulk raw counts and divide by total group library size:
+        (A.sum(0) + 0.5) / lib.sum().'
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: log_transform
       base: 2
-      pseudocount: 1
-      evidence: *id001
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+      pseudocount: 0
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: subtract_reference
       reference_population: control
-      details: same-replicate non-targeting control cells; hESC ground truth uses all guide-assigned cells
+      details: Same-replicate phase-weighted non-targeting control rate Pc across all guide-assigned hESC cells.
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
-      controls from the same replicate.
+    pipeline_completeness: complete
+    evidence:
+    - response_construction
+    - response_vector_code
+    - vector_export_code
+    details: Pseudobulk summed raw counts plus 0.5 divided by total group library size, log2-transformed, and subtracted
+      against same-replicate phase-weighted non-targeting controls across all guide-assigned hESC cells.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: counts
     steps:
+    - operation: sum_counts_across_cells
+      group_by:
+      - context
+      - perturbation
+      - replicate
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: normalize_counts
       method: total_count
       target:
         strategy: fixed
-        value: 10000
-      evidence: &id006
+        value: 1
+      details: 'Add 0.5 count pseudocount to summed pseudobulk raw counts and divide by total group library size:
+        (A.sum(0) + 0.5) / lib.sum().'
+      evidence:
       - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: log_transform
       base: 2
-      pseudocount: 1
-      evidence: *id006
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+      pseudocount: 0
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: subtract_reference
       reference_population: control
-      details: same-replicate non-targeting control cells; hESC ground truth uses all guide-assigned cells
+      details: Same-replicate phase-weighted non-targeting control rate Pc across all guide-assigned source-cell-type
+        cells (transfer predictor).
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id006
-    details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
-      controls from the same replicate.
+    pipeline_completeness: complete
+    evidence:
+    - response_construction
+    - response_vector_code
+    - vector_export_code
+    details: 'Source-cell-type transfer predictor built identically from raw counts: pseudobulk summed raw counts
+      plus 0.5 divided by total group library size, log2-transformed, and subtracted against same-replicate phase-weighted
+      non-targeting controls.'
   comparison_features:
     feature_set: HEG
     details: genes reaching at least 1 CP10K in controls of all three hESC/K562 screens; target gene zeroed
@@ -585,6 +835,8 @@ protocols:
   - response_construction
   - metric_definitions
   - metric_code
+  - response_vector_code
+  - vector_export_code
   confidence: code_backed
   reference_details: same-replicate non-targeting control cells; hESC ground truth uses all guide-assigned cells
   details: X/sqrt(QS) uses independent-replicate cross-signals to correct both prediction and truth magnitudes for
@@ -598,61 +850,104 @@ protocols:
       space: GEX
       expression_scale: counts
     steps:
+    - operation: sum_counts_across_cells
+      group_by:
+      - context
+      - perturbation
+      - replicate
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: normalize_counts
       method: total_count
       target:
         strategy: fixed
-        value: 10000
-      evidence: *id001
+        value: 1
+      details: 'Add 0.5 count pseudocount to summed pseudobulk raw counts and divide by total group library size:
+        (A.sum(0) + 0.5) / lib.sum().'
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: log_transform
       base: 2
-      pseudocount: 1
-      evidence: *id001
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+      pseudocount: 0
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: subtract_reference
       reference_population: control
-      details: same-replicate non-targeting controls; hESC ground truth restricted to effectively knocked-down cells
+      details: Same-replicate phase-weighted non-targeting control rate Pc on effectively knocked-down hESC cells,
+        minus the matched control thinning-null vector.
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
-      controls from the same replicate.
+    pipeline_completeness: complete
+    evidence:
+    - response_construction
+    - response_vector_code
+    - vector_export_code
+    details: Pseudobulk summed raw counts plus 0.5 divided by total group library size, log2-transformed, and subtracted
+      against same-replicate phase-weighted non-targeting controls and the matched thinning null on knocked-down
+      hESC cells.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: counts
     steps:
+    - operation: sum_counts_across_cells
+      group_by:
+      - context
+      - perturbation
+      - replicate
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: normalize_counts
       method: total_count
       target:
         strategy: fixed
-        value: 10000
-      evidence: &id007
+        value: 1
+      details: 'Add 0.5 count pseudocount to summed pseudobulk raw counts and divide by total group library size:
+        (A.sum(0) + 0.5) / lib.sum().'
+      evidence:
       - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: log_transform
       base: 2
-      pseudocount: 1
-      evidence: *id007
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+      pseudocount: 0
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     - operation: subtract_reference
       reference_population: control
-      details: same-replicate non-targeting controls; hESC ground truth restricted to effectively knocked-down cells
+      details: Same-replicate phase-weighted non-targeting control rate Pc across all guide-assigned source-cell-type
+        cells (transfer predictor).
+      evidence:
+      - response_construction
+      - response_vector_code
+      - vector_export_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id007
-    details: Pseudobulk log2 ratios of raw counts plus 0.5, library-size normalized to CP10K, against non-targeting
-      controls from the same replicate.
+    pipeline_completeness: complete
+    evidence:
+    - response_construction
+    - response_vector_code
+    - vector_export_code
+    details: 'Source-cell-type transfer predictor built identically from raw counts: pseudobulk summed raw counts
+      plus 0.5 divided by total group library size, log2-transformed, and subtracted against same-replicate phase-weighted
+      non-targeting controls.'
   comparison_features:
     feature_set: HEG
     details: genes reaching at least 1 CP10K in controls of all three hESC/K562 screens; target gene zeroed
@@ -678,6 +973,8 @@ protocols:
   - response_construction
   - metric_definitions
   - metric_code
+  - response_vector_code
+  - vector_export_code
   confidence: code_backed
   reference_details: same-replicate non-targeting controls; hESC ground truth restricted to effectively knocked-down
     cells

@@ -260,6 +260,44 @@ evidence:
   interpretation: Verifies per-perturbation DE LFC Spearman, across-perturbation significant-DEG-count Spearman
     (left-joined on real-significant perturbations), DE average precision (sklearn average_precision_score on -log10(pred_fdr)),
     and uniform nan-ignoring mean aggregation across perturbations (aggregate_per_pert).
+- id: distribution_multiseed_reporting
+  source_type: paper
+  source_url: https://biorxiv.org/lookup/doi/10.64898/2026.06.15.732063
+  document_sha256: d848d5cec9ec87f1892ef3ce02ccf49a2c171df0a5c4a119720b487f9d191deb
+  line_start: 427
+  line_end: 427
+  locator: Appendix D, Table 6 caption (and Section 4, Metrics, line 91)
+  excerpt: 'Table 6: Full prior × head ablation on Distribution metrics for Parse 1M and Replogle (HepG2). We add
+    results from running 4-seed pooled mean ± SE runs. Bold = best in column within each dataset.'
+  interpretation: Explicitly establishes that the reported distribution metrics (W2, MMD2, FD) summarize the pooled-perturbation
+    per-run scores as the arithmetic mean (with SE) across four seeds, matching Section 4 (All numbers report mean
+    ± SE across four seeds).
+- id: eval_cp10k_basis_code
+  source_type: code
+  repo_url: https://github.com/sanjukta7/sc-evae
+  commit: 2b367c2acd085478705e2934edfdcf5c6121833b
+  file_path: src/sc-evae/config/eval.py
+  permalink: https://github.com/sanjukta7/sc-evae/blob/2b367c2acd085478705e2934edfdcf5c6121833b/src/sc-evae/config/eval.py#L174-L199
+  locator: src/sc-evae/config/eval.py lines 174-199
+  excerpt: 'cp10k_basis: str = "hvg_row_sum"
+
+    Under ``hvg_row_sum`` every output head collapses to the identical scale (``log1p(raw_g / HVG_row_sum * 1e4)``)'
+  interpretation: Confirms that EvalConfig defaults cp10k_basis to hvg_row_sum, mapping every evaluated cell onto
+    HVG-fractional CP10K log1p space.
+- id: to_metric_space_code
+  source_type: code
+  repo_url: https://github.com/sanjukta7/sc-evae
+  commit: 2b367c2acd085478705e2934edfdcf5c6121833b
+  file_path: src/sc-evae/training/train_utils.py
+  permalink: https://github.com/sanjukta7/sc-evae/blob/2b367c2acd085478705e2934edfdcf5c6121833b/src/sc-evae/training/train_utils.py#L451-L464
+  locator: src/sc-evae/training/train_utils.py lines 451-464
+  excerpt: 'cpx_clamped = cpx_full.clamp_min(0.0)
+
+    row_sum = cpx_clamped.sum(dim=-1, keepdim=True).clamp_min(1.0)
+
+    return torch.log1p(cpx_clamped * (1e4 / row_sum))'
+  interpretation: Confirms per-cell total-count normalization to 10,000 across the HVG panel followed by natural
+    log1p inside to_metric_space.
 protocols:
 - id: mmd2_pca30
   contexts:
@@ -268,13 +306,25 @@ protocols:
   observed_representation:
     input_state:
       population: SC
-      space: PCA
-      expression_scale: log_expression
+      space: GEX
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      details: Per-cell HVG-panel total-count normalization to 10,000 via to_metric_space(basis='hvg_row_sum').
+      evidence:
+      - eval_metric_space_code
+      - eval_cp10k_basis_code
+      - to_metric_space_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
+      - eval_metric_space_code
+      - to_metric_space_code
       - de_preprocessing
     - operation: embed
       target_space: PCA
@@ -282,24 +332,21 @@ protocols:
     output:
       population: SC
       space: PCA
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - distribution_definitions
     - eval_metric_space_code
     - eval_pooled_distribution_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Per-cell HVG-panel CP10K normalization and log1p via to_metric_space(basis='hvg_row_sum'), followed
+      by projection onto 30 PCs fitted on observed cells.
   predicted_representation:
     input_state:
       population: SC
-      space: PCA
+      space: GEX
       expression_scale: log_expression
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - de_preprocessing
     - operation: embed
       target_space: PCA
       method: top 30 PCs fitted on ground-truth cells; RBF bandwidth uses the median heuristic on real cells
@@ -311,8 +358,11 @@ protocols:
     - distribution_definitions
     - eval_metric_space_code
     - eval_pooled_distribution_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Model predictions are mapped into HVG-fractional log1p(CP10K) space via to_metric_space before downstream
+      evaluation; remains partial because compared eVAE decoder heads (NB, ZINB, hurdle, MSE, quantile-binned) and
+      external published baselines (STATE, scLDM) have heterogeneous upstream output scales.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -343,6 +393,8 @@ protocols:
   - eval_metric_space_code
   - eval_pooled_distribution_code
   - distribution_metrics_code
+  - eval_cp10k_basis_code
+  - to_metric_space_code
   confidence: code_backed
   details: Unbiased squared RBF-kernel MMD (diagonals excluded, median-distance heuristic on pooled pairwise squared
     distances) computed in true-fitted 30-PC space on cells pooled across all evaluated perturbations (up to 5,000
@@ -355,13 +407,25 @@ protocols:
   observed_representation:
     input_state:
       population: SC
-      space: PCA
-      expression_scale: log_expression
+      space: GEX
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      details: Per-cell HVG-panel total-count normalization to 10,000 via to_metric_space(basis='hvg_row_sum').
+      evidence:
+      - eval_metric_space_code
+      - eval_cp10k_basis_code
+      - to_metric_space_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
+      - eval_metric_space_code
+      - to_metric_space_code
       - de_preprocessing
     - operation: embed
       target_space: PCA
@@ -369,24 +433,21 @@ protocols:
     output:
       population: SC
       space: PCA
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - distribution_definitions
     - eval_metric_space_code
     - eval_pooled_distribution_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Per-cell HVG-panel CP10K normalization and log1p via to_metric_space(basis='hvg_row_sum'), followed
+      by projection onto 30 PCs fitted on observed cells.
   predicted_representation:
     input_state:
       population: SC
-      space: PCA
+      space: GEX
       expression_scale: log_expression
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - de_preprocessing
     - operation: embed
       target_space: PCA
       method: top 30 PCs fitted on ground-truth cells
@@ -398,8 +459,11 @@ protocols:
     - distribution_definitions
     - eval_metric_space_code
     - eval_pooled_distribution_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Model predictions are mapped into HVG-fractional log1p(CP10K) space via to_metric_space before downstream
+      evaluation; remains partial because compared eVAE decoder heads (NB, ZINB, hurdle, MSE, quantile-binned) and
+      external published baselines (STATE, scLDM) have heterogeneous upstream output scales.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -430,6 +494,8 @@ protocols:
   - eval_metric_space_code
   - eval_pooled_distribution_code
   - distribution_metrics_code
+  - eval_cp10k_basis_code
+  - to_metric_space_code
   confidence: code_backed
   details: Exact discrete 2-Wasserstein distance (ot.emd2 with squared-Euclidean ground cost, square-rooted) computed
     in true-fitted 30-PC space on cells pooled across all evaluated perturbations (up to 5,000 subsampled cells
@@ -442,13 +508,25 @@ protocols:
   observed_representation:
     input_state:
       population: SC
-      space: PCA
-      expression_scale: log_expression
+      space: GEX
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      details: Per-cell HVG-panel total-count normalization to 10,000 via to_metric_space(basis='hvg_row_sum').
+      evidence:
+      - eval_metric_space_code
+      - eval_cp10k_basis_code
+      - to_metric_space_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
+      - eval_metric_space_code
+      - to_metric_space_code
       - de_preprocessing
     - operation: embed
       target_space: PCA
@@ -456,24 +534,21 @@ protocols:
     output:
       population: SC
       space: PCA
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - distribution_definitions
     - eval_metric_space_code
     - eval_pooled_distribution_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Per-cell HVG-panel CP10K normalization and log1p via to_metric_space(basis='hvg_row_sum'), followed
+      by projection onto 30 PCs fitted on observed cells.
   predicted_representation:
     input_state:
       population: SC
-      space: PCA
+      space: GEX
       expression_scale: log_expression
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - de_preprocessing
     - operation: embed
       target_space: PCA
       method: top 30 PCs fitted on ground-truth cells
@@ -485,8 +560,11 @@ protocols:
     - distribution_definitions
     - eval_metric_space_code
     - eval_pooled_distribution_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Model predictions are mapped into HVG-fractional log1p(CP10K) space via to_metric_space before downstream
+      evaluation; remains partial because compared eVAE decoder heads (NB, ZINB, hurdle, MSE, quantile-binned) and
+      external published baselines (STATE, scLDM) have heterogeneous upstream output scales.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -517,6 +595,8 @@ protocols:
   - eval_metric_space_code
   - eval_pooled_distribution_code
   - distribution_frechet_code
+  - eval_cp10k_basis_code
+  - to_metric_space_code
   confidence: code_backed
   details: Multivariate Gaussian Fréchet distance (with 1e-6 identity covariance regularization) computed in true-fitted
     30-PC space on cells pooled across all evaluated perturbations.
@@ -527,38 +607,47 @@ protocols:
   - replogle_hepg2_gene_holdout_as_reported
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      details: Per-cell HVG-panel total-count normalization to 10,000 via to_metric_space(basis='hvg_row_sum').
+      evidence:
+      - eval_metric_space_code
+      - eval_cp10k_basis_code
+      - to_metric_space_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
+      - eval_metric_space_code
+      - to_metric_space_code
       - de_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - de_preprocessing
     - eval_metric_space_code
     - de_table_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Per-cell HVG-panel CP10K normalization and log1p via to_metric_space(basis='hvg_row_sum'), geometric
+      pseudobulks via expm1(mean(log1p)), log2 fold change, two-sided Mann-Whitney U tests, and BH FDR.
   predicted_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - de_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -569,8 +658,11 @@ protocols:
     - de_preprocessing
     - eval_metric_space_code
     - de_table_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Model predictions are mapped into HVG-fractional log1p(CP10K) space via to_metric_space before downstream
+      evaluation; remains partial because compared eVAE decoder heads (NB, ZINB, hurdle, MSE, quantile-binned) and
+      external published baselines (STATE, scLDM) have heterogeneous upstream output scales.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -603,6 +695,8 @@ protocols:
   - de_table_code
   - eval_state_calls_code
   - state_metrics_de_spearman_prauc_code
+  - eval_cp10k_basis_code
+  - to_metric_space_code
   confidence: code_backed
   details: Observed BH-FDR<0.05 supplies binary labels; predicted clipped -log10 BH-FDR supplies ranking scores.
     The executed function named by the paper is sklearn average_precision_score.
@@ -625,38 +719,47 @@ protocols:
   - replogle_hepg2_gene_holdout_as_reported
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      details: Per-cell HVG-panel total-count normalization to 10,000 via to_metric_space(basis='hvg_row_sum').
+      evidence:
+      - eval_metric_space_code
+      - eval_cp10k_basis_code
+      - to_metric_space_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
+      - eval_metric_space_code
+      - to_metric_space_code
       - de_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - de_preprocessing
     - eval_metric_space_code
     - de_table_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Per-cell HVG-panel CP10K normalization and log1p via to_metric_space(basis='hvg_row_sum'), geometric
+      pseudobulks via expm1(mean(log1p)), log2 fold change, two-sided Mann-Whitney U tests, and BH FDR.
   predicted_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - de_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -667,8 +770,11 @@ protocols:
     - de_preprocessing
     - eval_metric_space_code
     - de_table_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Model predictions are mapped into HVG-fractional log1p(CP10K) space via to_metric_space before downstream
+      evaluation; remains partial because compared eVAE decoder heads (NB, ZINB, hurdle, MSE, quantile-binned) and
+      external published baselines (STATE, scLDM) have heterogeneous upstream output scales.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -717,6 +823,8 @@ protocols:
   - de_table_code
   - eval_state_calls_code
   - state_metrics_de_spearman_prauc_code
+  - eval_cp10k_basis_code
+  - to_metric_space_code
   confidence: code_backed
   cross_perturbation_group: effect_size
   cross_perturbation_method: cross_perturbation_effect_size_agreement
@@ -740,38 +848,47 @@ protocols:
   - replogle_hepg2_gene_holdout_as_reported
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      details: Per-cell HVG-panel total-count normalization to 10,000 via to_metric_space(basis='hvg_row_sum').
+      evidence:
+      - eval_metric_space_code
+      - eval_cp10k_basis_code
+      - to_metric_space_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
+      - eval_metric_space_code
+      - to_metric_space_code
       - de_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - de_preprocessing
     - eval_metric_space_code
     - de_table_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Per-cell HVG-panel CP10K normalization and log1p via to_metric_space(basis='hvg_row_sum'), geometric
+      pseudobulks via expm1(mean(log1p)), log2 fold change, two-sided Mann-Whitney U tests, and BH FDR.
   predicted_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - de_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -782,8 +899,11 @@ protocols:
     - de_preprocessing
     - eval_metric_space_code
     - de_table_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Model predictions are mapped into HVG-fractional log1p(CP10K) space via to_metric_space before downstream
+      evaluation; remains partial because compared eVAE decoder heads (NB, ZINB, hurdle, MSE, quantile-binned) and
+      external published baselines (STATE, scLDM) have heterogeneous upstream output scales.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -832,6 +952,8 @@ protocols:
   - de_table_code
   - eval_state_calls_code
   - state_metrics_de_spearman_prauc_code
+  - eval_cp10k_basis_code
+  - to_metric_space_code
   confidence: code_backed
   details: Per-perturbation Spearman across observed significant genes between observed and predicted log2 fold
     changes; missing predicted LFC values are filled with zero.
@@ -853,8 +975,25 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      details: Per-cell HVG-panel total-count normalization to 10,000 via to_metric_space(basis='hvg_row_sum').
+      evidence:
+      - eval_metric_space_code
+      - eval_cp10k_basis_code
+      - to_metric_space_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - eval_metric_space_code
+      - to_metric_space_code
+      - de_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -871,12 +1010,14 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - eval_metric_space_code
     - eval_state_calls_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Per-cell HVG-panel CP10K normalization and log1p via to_metric_space(basis='hvg_row_sum'), condition
+      mean across cells, and observed control mean subtraction.
   predicted_representation:
     input_state:
       population: SC
@@ -903,8 +1044,11 @@ protocols:
     evidence:
     - eval_metric_space_code
     - eval_state_calls_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Model predictions are mapped into HVG-fractional log1p(CP10K) space via to_metric_space before downstream
+      evaluation; remains partial because compared eVAE decoder heads (NB, ZINB, hurdle, MSE, quantile-binned) and
+      external published baselines (STATE, scLDM) have heterogeneous upstream output scales.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -934,6 +1078,8 @@ protocols:
   - eval_metric_space_code
   - eval_state_calls_code
   - state_metrics_pds_overlap_code
+  - eval_cp10k_basis_code
+  - to_metric_space_code
   confidence: code_backed
   reference_details: cytokine-matched control population
   cross_perturbation_group: identity_matching
@@ -948,8 +1094,25 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      details: Per-cell HVG-panel total-count normalization to 10,000 via to_metric_space(basis='hvg_row_sum').
+      evidence:
+      - eval_metric_space_code
+      - eval_cp10k_basis_code
+      - to_metric_space_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - eval_metric_space_code
+      - to_metric_space_code
+      - de_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -966,12 +1129,14 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - eval_metric_space_code
     - eval_state_calls_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Per-cell HVG-panel CP10K normalization and log1p via to_metric_space(basis='hvg_row_sum'), condition
+      mean across cells, and observed control mean subtraction.
   predicted_representation:
     input_state:
       population: SC
@@ -998,8 +1163,11 @@ protocols:
     evidence:
     - eval_metric_space_code
     - eval_state_calls_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Model predictions are mapped into HVG-fractional log1p(CP10K) space via to_metric_space before downstream
+      evaluation; remains partial because compared eVAE decoder heads (NB, ZINB, hurdle, MSE, quantile-binned) and
+      external published baselines (STATE, scLDM) have heterogeneous upstream output scales.
   comparison_features:
     feature_set: All
     details: all genes except the query perturbation's CRISPR target gene
@@ -1034,6 +1202,8 @@ protocols:
   - eval_metric_space_code
   - eval_state_calls_code
   - state_metrics_pds_overlap_code
+  - eval_cp10k_basis_code
+  - to_metric_space_code
   confidence: code_backed
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank
@@ -1046,38 +1216,47 @@ protocols:
   - replogle_hepg2_gene_holdout_as_reported
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      details: Per-cell HVG-panel total-count normalization to 10,000 via to_metric_space(basis='hvg_row_sum').
+      evidence:
+      - eval_metric_space_code
+      - eval_cp10k_basis_code
+      - to_metric_space_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
+      - eval_metric_space_code
+      - to_metric_space_code
       - de_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - de_preprocessing
     - eval_metric_space_code
     - de_table_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Per-cell HVG-panel CP10K normalization and log1p via to_metric_space(basis='hvg_row_sum'), geometric
+      pseudobulks via expm1(mean(log1p)), log2 fold change, two-sided Mann-Whitney U tests, and BH FDR.
   predicted_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - de_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -1088,8 +1267,11 @@ protocols:
     - de_preprocessing
     - eval_metric_space_code
     - de_table_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Model predictions are mapped into HVG-fractional log1p(CP10K) space via to_metric_space before downstream
+      evaluation; remains partial because compared eVAE decoder heads (NB, ZINB, hurdle, MSE, quantile-binned) and
+      external published baselines (STATE, scLDM) have heterogeneous upstream output scales.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -1148,6 +1330,8 @@ protocols:
   - eval_state_calls_code
   - state_metrics_pds_overlap_code
   - state_metrics_de_spearman_prauc_code
+  - eval_cp10k_basis_code
+  - to_metric_space_code
   confidence: code_backed
   details: Per-perturbation top-N overlap of BH-FDR<0.05 Mann-Whitney U DEGs ranked by descending |log2 fold change|,
     with dynamic N equal to the count of observed significant genes for that perturbation (|intersection| / N),
@@ -1178,8 +1362,25 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      details: Per-cell HVG-panel total-count normalization to 10,000 via to_metric_space(basis='hvg_row_sum').
+      evidence:
+      - eval_metric_space_code
+      - eval_cp10k_basis_code
+      - to_metric_space_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - eval_metric_space_code
+      - to_metric_space_code
+      - de_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1195,12 +1396,14 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - eval_metric_space_code
     - eval_pearson_delta_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Per-cell HVG-panel CP10K normalization and log1p via to_metric_space(basis='hvg_row_sum'), condition
+      mean across cells, and observed control mean subtraction.
   predicted_representation:
     input_state:
       population: SC
@@ -1226,8 +1429,11 @@ protocols:
     evidence:
     - eval_metric_space_code
     - eval_pearson_delta_code
-    details: DE metrics use log1p-normalized expression, geometric pseudobulks in count space, per-perturbation
-      Mann-Whitney U tests, and BH-FDR correction; distribution metrics use PCA fitted on ground-truth cells.
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Model predictions are mapped into HVG-fractional log1p(CP10K) space via to_metric_space before downstream
+      evaluation; remains partial because compared eVAE decoder heads (NB, ZINB, hurdle, MSE, quantile-binned) and
+      external published baselines (STATE, scLDM) have heterogeneous upstream output scales.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -1261,6 +1467,8 @@ protocols:
   - eval_pearson_delta_code
   - eval_state_calls_code
   - state_metrics_de_spearman_prauc_code
+  - eval_cp10k_basis_code
+  - to_metric_space_code
   confidence: code_backed
   details: Per-perturbation Pearson correlation across all retained genes between predicted (pred_mean - pred_ctrl_mean)
     and observed (true_mean - true_ctrl_mean) log1p(CP10K) pseudobulk deltas, averaged uniformly across perturbations
@@ -1270,38 +1478,68 @@ reporting_pipelines:
   label: Reported MMD2
   inputs:
   - mmd2_pca30
-  status: unresolved
+  status: encoded
   evidence:
   - evaluation_design
+  - distribution_multiseed_reporting
   - eval_pooled_distribution_code
   confidence: explicit
-  details: Computed once per evaluation run on cells pooled across all evaluated perturbations in scripts/eval.py
-    (no per-perturbation reduction); multi-seed table summarization across checkpoints is performed outside eval.py.
-  steps: []
+  details: Computed once per seed on cells pooled across all evaluated perturbations in scripts/eval.py (no per-perturbation
+    reduction); Table 1, Figure 3, and Table 6 report the arithmetic mean (± SE) across four seeds.
+  steps:
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - evaluation_design
+    - distribution_multiseed_reporting
+    confidence: explicit
+    details: Equal-weight arithmetic mean across four seeds of the pooled-perturbation PCA-30 distribution score.
 - id: wasserstein2_pca30__reported
   label: Reported W2
   inputs:
   - wasserstein2_pca30
-  status: unresolved
+  status: encoded
   evidence:
   - evaluation_design
+  - distribution_multiseed_reporting
   - eval_pooled_distribution_code
   confidence: explicit
-  details: Computed once per evaluation run on cells pooled across all evaluated perturbations in scripts/eval.py
-    (no per-perturbation reduction); multi-seed table summarization across checkpoints is performed outside eval.py.
-  steps: []
+  details: Computed once per seed on cells pooled across all evaluated perturbations in scripts/eval.py (no per-perturbation
+    reduction); Table 1, Figure 3, and Table 6 report the arithmetic mean (± SE) across four seeds.
+  steps:
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - evaluation_design
+    - distribution_multiseed_reporting
+    confidence: explicit
+    details: Equal-weight arithmetic mean across four seeds of the pooled-perturbation PCA-30 distribution score.
 - id: frechet_pca30__reported
   label: Reported Fréchet distance
   inputs:
   - frechet_pca30
-  status: unresolved
+  status: encoded
   evidence:
   - evaluation_design
+  - distribution_multiseed_reporting
   - eval_pooled_distribution_code
   confidence: explicit
-  details: Computed once per evaluation run on cells pooled across all evaluated perturbations in scripts/eval.py
-    (no per-perturbation reduction); multi-seed table summarization across checkpoints is performed outside eval.py.
-  steps: []
+  details: Computed once per seed on cells pooled across all evaluated perturbations in scripts/eval.py (no per-perturbation
+    reduction); Table 1, Figure 3, and Table 6 report the arithmetic mean (± SE) across four seeds.
+  steps:
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - evaluation_design
+    - distribution_multiseed_reporting
+    confidence: explicit
+    details: Equal-weight arithmetic mean across four seeds of the pooled-perturbation PCA-30 distribution score.
 - id: de_average_precision__reported
   label: Reported PR-AUC
   inputs:

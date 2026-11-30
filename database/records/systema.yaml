@@ -160,6 +160,27 @@ evidence:
     results_df[''rmse_all''] = np.sqrt(results_df[''mse_all''])'
   interpretation: Computes all-gene control-centered Pearson delta (corr_all) and all-gene pseudobulk RMSE (sqrt(mse_all))
     over all panel genes without target-gene filtering.
+- id: preprocessing_norm_paper
+  source_type: paper
+  source_url: https://doi.org/10.1038/s41587-025-02777-8
+  document_sha256: 734831bfc2b242700af8ffabbb57a86a087445abdcc7b063e4413f1b32d32702
+  line_start: 231
+  line_end: 231
+  locator: Methods, Dataset details, Data processing
+  excerpt: We normalized each cell by total counts over all genes so that each cell has a total count equal to the
+    median of total counts, followed by a log transformation.
+  interpretation: Establishes median total-count library-size normalization followed by log transformation uniformly
+    across the benchmark datasets.
+- id: processing_norm_code
+  source_type: code
+  repo_url: https://github.com/mlbio-epfl/systema
+  commit: aaf5b5353993b48b78543f2f93b3e18ca65df515
+  file_path: processing/replogle_k562_gwps.ipynb
+  permalink: https://github.com/mlbio-epfl/systema/blob/aaf5b5353993b48b78543f2f93b3e18ca65df515/processing/replogle_k562_gwps.ipynb#L112-L117
+  excerpt: "\"sc.pp.normalize_total(adata_downsampled_)\n\",\n    \"sc.pp.log1p(adata_downsampled_)\n\",\n    \"\
+    sc.pp.highly_variable_genes(adata_downsampled_, n_top_genes=5000, subset=False)\n\","
+  interpretation: Code-backs Scanpy total-count normalization to median input total (default target_sum=None) and
+    natural-log log1p transformation before 5,000-HVG selection (matching all released processing notebooks).
 protocols:
 - id: pearson_control_all
   contexts:
@@ -174,43 +195,44 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: median_input_total
+      evidence:
+      - preprocessing_norm_paper
+      - processing_norm_code
     - operation: log_transform
       base: e
       pseudocount: 1
+      evidence:
+      - preprocessing_norm_paper
+      - processing_norm_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - perturbed_reference_code
     - operation: subtract_reference
       reference_population: control
       details: controls
+      evidence:
+      - code_systema_all_gene_metrics
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: library-size + log-normalized counts
+    pipeline_completeness: complete
+    details: Raw single-cell counts are total-count normalized to median input total (sc.pp.normalize_total default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed non-HVGs, and averaged per perturbation.
     evidence:
-    - code_systema_all_gene_metrics
+    - preprocessing
+    - preprocessing_norm_paper
+    - processing_norm_code
+    - perturbed_reference_code
   predicted_representation:
     input_state:
-      population: SC
+      population: PBULK
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
     - operation: subtract_reference
       reference_population: control
       details: controls
@@ -218,8 +240,10 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: library-size + log-normalized counts
+    details: Compares heterogeneous models (CPA, GEARS, scGPT, matching-mean, non-control mean) evaluated as post-perturbation
+      centroids in median-normalized log1p space.
     evidence:
+    - preprocessing
     - code_systema_all_gene_metrics
   comparison_features:
     feature_set: All
@@ -249,6 +273,8 @@ protocols:
   - reference_metrics
   - preprocessing
   - code_systema_all_gene_metrics
+  - preprocessing_norm_paper
+  - processing_norm_code
   confidence: code_backed
 - id: pearson_control_top20
   contexts:
@@ -263,41 +289,44 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: median_input_total
+      evidence:
+      - preprocessing_norm_paper
+      - processing_norm_code
     - operation: log_transform
       base: e
       pseudocount: 1
+      evidence:
+      - preprocessing_norm_paper
+      - processing_norm_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - perturbed_reference_code
     - operation: subtract_reference
       reference_population: control
       details: controls
+      evidence:
+      - code_systema_all_gene_metrics
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: library-size + log-normalized counts
+    pipeline_completeness: complete
+    details: Raw single-cell counts are total-count normalized to median input total (sc.pp.normalize_total default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed non-HVGs, and averaged per perturbation.
+    evidence:
+    - preprocessing
+    - preprocessing_norm_paper
+    - processing_norm_code
+    - perturbed_reference_code
   predicted_representation:
     input_state:
-      population: SC
+      population: PBULK
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
     - operation: subtract_reference
       reference_population: control
       details: controls
@@ -305,7 +334,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: library-size + log-normalized counts
+    details: Compares heterogeneous models (CPA, GEARS, scGPT, matching-mean, non-control mean) evaluated as post-perturbation
+      centroids in median-normalized log1p space.
+    evidence:
+    - preprocessing
+    - code_systema_all_gene_metrics
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -346,6 +379,8 @@ protocols:
   - standard_metrics
   - reference_metrics
   - top20_metric_code
+  - preprocessing_norm_paper
+  - processing_norm_code
   confidence: code_backed
   details: The paper's wording can suggest selection from both observed and inferred profiles. The released benchmark
     applies the observed-response top-20 list to both arrays; it computes a predicted top-20 list only for a separate
@@ -363,41 +398,45 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: median_input_total
+      evidence:
+      - preprocessing_norm_paper
+      - processing_norm_code
     - operation: log_transform
       base: e
       pseudocount: 1
+      evidence:
+      - preprocessing_norm_paper
+      - processing_norm_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - perturbed_reference_code
     - operation: subtract_reference
       reference_population: training_perturbations
       details: equal-weight mean of training perturbation centroids
+      evidence:
+      - perturbed_reference_code
+      - code_systema_all_gene_metrics
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: library-size + log-normalized counts
+    pipeline_completeness: complete
+    details: Raw single-cell counts are total-count normalized to median input total (sc.pp.normalize_total default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed non-HVGs, and averaged per perturbation.
+    evidence:
+    - preprocessing
+    - preprocessing_norm_paper
+    - processing_norm_code
+    - perturbed_reference_code
   predicted_representation:
     input_state:
-      population: SC
+      population: PBULK
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
     - operation: subtract_reference
       reference_population: training_perturbations
       details: equal-weight mean of training perturbation centroids
@@ -405,7 +444,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: library-size + log-normalized counts
+    details: Compares heterogeneous models (CPA, GEARS, scGPT, matching-mean, non-control mean) evaluated as post-perturbation
+      centroids in median-normalized log1p space.
+    evidence:
+    - preprocessing
+    - code_systema_all_gene_metrics
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -430,6 +473,8 @@ protocols:
   evidence:
   - reference_metrics
   - perturbed_reference_code
+  - preprocessing_norm_paper
+  - processing_norm_code
   confidence: code_backed
   reference_details: equal-weight mean of training perturbation centroids
 - id: pearson_pert_top20
@@ -445,41 +490,45 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: median_input_total
+      evidence:
+      - preprocessing_norm_paper
+      - processing_norm_code
     - operation: log_transform
       base: e
       pseudocount: 1
+      evidence:
+      - preprocessing_norm_paper
+      - processing_norm_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - perturbed_reference_code
     - operation: subtract_reference
       reference_population: training_perturbations
       details: equal-weight mean of training perturbation centroids
+      evidence:
+      - perturbed_reference_code
+      - code_systema_all_gene_metrics
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: library-size + log-normalized counts
+    pipeline_completeness: complete
+    details: Raw single-cell counts are total-count normalized to median input total (sc.pp.normalize_total default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed non-HVGs, and averaged per perturbation.
+    evidence:
+    - preprocessing
+    - preprocessing_norm_paper
+    - processing_norm_code
+    - perturbed_reference_code
   predicted_representation:
     input_state:
-      population: SC
+      population: PBULK
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
     - operation: subtract_reference
       reference_population: training_perturbations
       details: equal-weight mean of training perturbation centroids
@@ -487,7 +536,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: library-size + log-normalized counts
+    details: Compares heterogeneous models (CPA, GEARS, scGPT, matching-mean, non-control mean) evaluated as post-perturbation
+      centroids in median-normalized log1p space.
+    evidence:
+    - preprocessing
+    - code_systema_all_gene_metrics
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -529,6 +582,8 @@ protocols:
   - reference_metrics
   - top20_metric_code
   - perturbed_reference_code
+  - preprocessing_norm_paper
+  - processing_norm_code
   confidence: code_backed
   reference_details: equal-weight mean of training perturbation centroids
   details: The released benchmark reuses the observed-response top-20 list under both control and training-perturbation
@@ -546,49 +601,48 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: median_input_total
+      evidence:
+      - preprocessing_norm_paper
+      - processing_norm_code
     - operation: log_transform
       base: e
       pseudocount: 1
+      evidence:
+      - preprocessing_norm_paper
+      - processing_norm_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - perturbed_reference_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: library-size + log-normalized counts
+    pipeline_completeness: complete
+    details: Raw single-cell counts are total-count normalized to median input total (sc.pp.normalize_total default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed non-HVGs, and averaged per perturbation.
     evidence:
-    - code_systema_all_gene_metrics
-    - rmse_transform_code
+    - preprocessing
+    - preprocessing_norm_paper
+    - processing_norm_code
+    - perturbed_reference_code
   predicted_representation:
     input_state:
-      population: SC
+      population: PBULK
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+      expression_scale: log_expression
+    steps: []
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: library-size + log-normalized counts
+    details: Compares heterogeneous models (CPA, GEARS, scGPT, matching-mean, non-control mean) evaluated as post-perturbation
+      centroids in median-normalized log1p space.
     evidence:
+    - preprocessing
     - code_systema_all_gene_metrics
-    - rmse_transform_code
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -619,6 +673,8 @@ protocols:
   - reference_metrics
   - code_systema_all_gene_metrics
   - rmse_transform_code
+  - preprocessing_norm_paper
+  - processing_norm_code
   confidence: code_backed
 - id: rmse_top20
   contexts:
@@ -633,43 +689,48 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: median_input_total
+      evidence:
+      - preprocessing_norm_paper
+      - processing_norm_code
     - operation: log_transform
       base: e
       pseudocount: 1
+      evidence:
+      - preprocessing_norm_paper
+      - processing_norm_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - perturbed_reference_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: library-size + log-normalized counts
+    pipeline_completeness: complete
+    details: Raw single-cell counts are total-count normalized to median input total (sc.pp.normalize_total default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed non-HVGs, and averaged per perturbation.
+    evidence:
+    - preprocessing
+    - preprocessing_norm_paper
+    - processing_norm_code
+    - perturbed_reference_code
   predicted_representation:
     input_state:
-      population: SC
+      population: PBULK
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+      expression_scale: log_expression
+    steps: []
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: library-size + log-normalized counts
+    details: Compares heterogeneous models (CPA, GEARS, scGPT, matching-mean, non-control mean) evaluated as post-perturbation
+      centroids in median-normalized log1p space.
+    evidence:
+    - preprocessing
+    - code_systema_all_gene_metrics
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -712,6 +773,8 @@ protocols:
   - reference_metrics
   - top20_metric_code
   - rmse_transform_code
+  - preprocessing_norm_paper
+  - processing_norm_code
   confidence: code_backed
   details: The released benchmark applies the observed-response top-20 list to both arrays, computes MSE, and takes
     the square root of the stored MSE in a later notebook cell.
@@ -727,43 +790,48 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: median_input_total
+      evidence:
+      - preprocessing_norm_paper
+      - processing_norm_code
     - operation: log_transform
       base: e
       pseudocount: 1
+      evidence:
+      - preprocessing_norm_paper
+      - processing_norm_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - perturbed_reference_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: library-size + log-normalized counts
+    pipeline_completeness: complete
+    details: Raw single-cell counts are total-count normalized to median input total (sc.pp.normalize_total default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed non-HVGs, and averaged per perturbation.
+    evidence:
+    - preprocessing
+    - preprocessing_norm_paper
+    - processing_norm_code
+    - perturbed_reference_code
   predicted_representation:
     input_state:
-      population: SC
+      population: PBULK
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+      expression_scale: log_expression
+    steps: []
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: library-size + log-normalized counts
+    details: Compares heterogeneous models (CPA, GEARS, scGPT, matching-mean, non-control mean) evaluated as post-perturbation
+      centroids in median-normalized log1p space.
+    evidence:
+    - preprocessing
+    - code_systema_all_gene_metrics
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -788,6 +856,8 @@ protocols:
   evidence:
   - centroid_accuracy
   - centroid_accuracy_code
+  - preprocessing_norm_paper
+  - processing_norm_code
   confidence: code_backed
   cross_perturbation_group: identity_matching
   cross_perturbation_method: predicted_query_rank

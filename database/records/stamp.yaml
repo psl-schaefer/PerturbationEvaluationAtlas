@@ -144,6 +144,15 @@ evidence:
   interpretation: Establishes that STAMP's default DE ground-truth pipeline invokes Scanpy rank_genes_groups with
     method='t-test' and default corr_method='benjamini-hochberg', outputting names, BH-adjusted p-values (pvals_adj),
     fold changes, and scores.
+- id: stamp_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/bm2-lab/STAMP
+  commit: f40e2887c013647bb01570bd61bdfa01d6a05b00
+  file_path: DataProcess/myUtil.py
+  permalink: https://github.com/bm2-lab/STAMP/blob/f40e2887c013647bb01570bd61bdfa01d6a05b00/DataProcess/myUtil.py#L260-L263
+  excerpt: "    if doNor:\n        sc.pp.normalize_total(adata, target_sum=1e4)\n        sc.pp.log1p(adata)"
+  interpretation: Confirms raw scCRISPR-seq counts are normalized per cell to 10,000 total counts and transformed
+    with natural log1p before HVG selection and DE ground-truth generation.
 protocols:
 - id: subtask1_roc_auc_all
   contexts:
@@ -160,47 +169,50 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id001
+      evidence:
       - preprocessing
+      - stamp_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - ground_truth
+      - stamp_ttest_code
+      - ground_truth_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing
+    - stamp_preprocessing_code
+    - ground_truth
+    - stamp_ttest_code
+    - ground_truth_code
+    details: Raw scCRISPR-seq counts undergo cell/gene QC, per-cell total-count normalization to 10,000, natural
+      log1p transformation, 5,000-HVG plus perturbed-gene retention, and Scanpy t-test DE ground-truth extraction
+      (after adding 0.1 in getDEG).
   predicted_representation:
     input_state:
-      population: SC
+      population: DE
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id002
-      - preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id002
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      expression_scale: other
+    steps: []
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    evidence:
+    - metric_suite
+    - pooled_metric_code
+    details: STAMP directly outputs subtask-specific DE probabilities, direction probabilities, and fold-change
+      predictions from its neural task heads rather than count matrices; baseline comparators derive subtask outputs
+      via heterogeneous model pipelines.
   comparison_features:
     feature_set: HVG
     details: top 5,000 HVGs plus all perturbation-target genes
@@ -233,6 +245,7 @@ protocols:
   - ground_truth_code
   - pooled_metric_code
   - stamp_ttest_code
+  - stamp_preprocessing_code
   confidence: code_backed
   details: Binary truth is observed adjusted p <= 0.01. The predicted continuous subtask-1 score is evaluated across
     every perturbation-gene pair in the retained gene universe.
@@ -263,46 +276,50 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - ground_truth
+      - stamp_ttest_code
+      - ground_truth_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing
+    - stamp_preprocessing_code
+    - ground_truth
+    - stamp_ttest_code
+    - ground_truth_code
+    details: Raw scCRISPR-seq counts undergo cell/gene QC, per-cell total-count normalization to 10,000, natural
+      log1p transformation, 5,000-HVG plus perturbed-gene retention, and Scanpy t-test DE ground-truth extraction
+      (after adding 0.1 in getDEG).
   predicted_representation:
     input_state:
-      population: SC
+      population: DE
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id003
-      - preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id003
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      expression_scale: other
+    steps: []
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    evidence:
+    - metric_suite
+    - pooled_metric_code
+    details: STAMP directly outputs subtask-specific DE probabilities, direction probabilities, and fold-change
+      predictions from its neural task heads rather than count matrices; baseline comparators derive subtask outputs
+      via heterogeneous model pipelines.
   comparison_features:
     feature_set: HVG
     details: top 5,000 HVGs plus all perturbation-target genes
@@ -335,6 +352,7 @@ protocols:
   - ground_truth_code
   - pooled_metric_code
   - stamp_ttest_code
+  - stamp_preprocessing_code
   confidence: code_backed
   details: The implementation constructs a precision-recall curve and applies trapezoidal auc(recall, precision);
     this is not average precision.
@@ -364,46 +382,50 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - ground_truth
+      - stamp_ttest_code
+      - ground_truth_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing
+    - stamp_preprocessing_code
+    - ground_truth
+    - stamp_ttest_code
+    - ground_truth_code
+    details: Raw scCRISPR-seq counts undergo cell/gene QC, per-cell total-count normalization to 10,000, natural
+      log1p transformation, 5,000-HVG plus perturbed-gene retention, and Scanpy t-test DE ground-truth extraction
+      (after adding 0.1 in getDEG).
   predicted_representation:
     input_state:
-      population: SC
+      population: DE
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id004
-      - preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id004
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      expression_scale: other
+    steps: []
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    evidence:
+    - metric_suite
+    - pooled_metric_code
+    details: STAMP directly outputs subtask-specific DE probabilities, direction probabilities, and fold-change
+      predictions from its neural task heads rather than count matrices; baseline comparators derive subtask outputs
+      via heterogeneous model pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -447,6 +469,7 @@ protocols:
   - ground_truth_code
   - pooled_metric_code
   - stamp_ttest_code
+  - stamp_preprocessing_code
   confidence: code_backed
   details: Restricted to observed DEGs. Positive truth denotes an observed fold-change ratio >= 1; the predicted
     continuous subtask-2 output supplies the ranking score.
@@ -476,46 +499,50 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - ground_truth
+      - stamp_ttest_code
+      - ground_truth_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing
+    - stamp_preprocessing_code
+    - ground_truth
+    - stamp_ttest_code
+    - ground_truth_code
+    details: Raw scCRISPR-seq counts undergo cell/gene QC, per-cell total-count normalization to 10,000, natural
+      log1p transformation, 5,000-HVG plus perturbed-gene retention, and Scanpy t-test DE ground-truth extraction
+      (after adding 0.1 in getDEG).
   predicted_representation:
     input_state:
-      population: SC
+      population: DE
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id005
-      - preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id005
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      expression_scale: other
+    steps: []
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    evidence:
+    - metric_suite
+    - pooled_metric_code
+    details: STAMP directly outputs subtask-specific DE probabilities, direction probabilities, and fold-change
+      predictions from its neural task heads rather than count matrices; baseline comparators derive subtask outputs
+      via heterogeneous model pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -559,6 +586,7 @@ protocols:
   - ground_truth_code
   - pooled_metric_code
   - stamp_ttest_code
+  - stamp_preprocessing_code
   confidence: code_backed
   de_definition:
     method: t_test
@@ -585,46 +613,50 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - ground_truth
+      - stamp_ttest_code
+      - ground_truth_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing
+    - stamp_preprocessing_code
+    - ground_truth
+    - stamp_ttest_code
+    - ground_truth_code
+    details: Raw scCRISPR-seq counts undergo cell/gene QC, per-cell total-count normalization to 10,000, natural
+      log1p transformation, 5,000-HVG plus perturbed-gene retention, and Scanpy t-test DE ground-truth extraction
+      (after adding 0.1 in getDEG).
   predicted_representation:
     input_state:
-      population: SC
+      population: DE
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id006
-      - preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id006
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      expression_scale: other
+    steps: []
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id006
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    evidence:
+    - metric_suite
+    - pooled_metric_code
+    details: STAMP directly outputs subtask-specific DE probabilities, direction probabilities, and fold-change
+      predictions from its neural task heads rather than count matrices; baseline comparators derive subtask outputs
+      via heterogeneous model pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -672,6 +704,7 @@ protocols:
   - ground_truth_code
   - pooled_metric_code
   - stamp_ttest_code
+  - stamp_preprocessing_code
   confidence: code_backed
   details: 'The top-40 panel is balanced by construction: 20 genes from each end of the observed Scanpy t-test ordering.'
   de_definition:
@@ -702,46 +735,50 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - ground_truth
+      - stamp_ttest_code
+      - ground_truth_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing
+    - stamp_preprocessing_code
+    - ground_truth
+    - stamp_ttest_code
+    - ground_truth_code
+    details: Raw scCRISPR-seq counts undergo cell/gene QC, per-cell total-count normalization to 10,000, natural
+      log1p transformation, 5,000-HVG plus perturbed-gene retention, and Scanpy t-test DE ground-truth extraction
+      (after adding 0.1 in getDEG).
   predicted_representation:
     input_state:
-      population: SC
+      population: DE
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id007
-      - preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id007
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      expression_scale: other
+    steps: []
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id007
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    evidence:
+    - metric_suite
+    - pooled_metric_code
+    details: STAMP directly outputs subtask-specific DE probabilities, direction probabilities, and fold-change
+      predictions from its neural task heads rather than count matrices; baseline comparators derive subtask outputs
+      via heterogeneous model pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -789,6 +826,7 @@ protocols:
   - ground_truth_code
   - pooled_metric_code
   - stamp_ttest_code
+  - stamp_preprocessing_code
   confidence: code_backed
   de_definition:
     method: t_test
@@ -817,46 +855,50 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - ground_truth
+      - stamp_ttest_code
+      - ground_truth_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing
+    - stamp_preprocessing_code
+    - ground_truth
+    - stamp_ttest_code
+    - ground_truth_code
+    details: Raw scCRISPR-seq counts undergo cell/gene QC, per-cell total-count normalization to 10,000, natural
+      log1p transformation, 5,000-HVG plus perturbed-gene retention, and Scanpy t-test DE ground-truth extraction
+      (after adding 0.1 in getDEG).
   predicted_representation:
     input_state:
-      population: SC
+      population: DE
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id008
-      - preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id008
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      expression_scale: other
+    steps: []
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id008
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    evidence:
+    - metric_suite
+    - pooled_metric_code
+    details: STAMP directly outputs subtask-specific DE probabilities, direction probabilities, and fold-change
+      predictions from its neural task heads rather than count matrices; baseline comparators derive subtask outputs
+      via heterogeneous model pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -900,6 +942,7 @@ protocols:
   - ground_truth_code
   - pooled_metric_code
   - stamp_ttest_code
+  - stamp_preprocessing_code
   confidence: code_backed
   cross_perturbation_group: pooled_response
   details: One Pearson correlation pools predicted and observed fold-change ratios across all observed-DEG perturbation-gene
@@ -931,46 +974,50 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - ground_truth
+      - stamp_ttest_code
+      - ground_truth_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing
+    - stamp_preprocessing_code
+    - ground_truth
+    - stamp_ttest_code
+    - ground_truth_code
+    details: Raw scCRISPR-seq counts undergo cell/gene QC, per-cell total-count normalization to 10,000, natural
+      log1p transformation, 5,000-HVG plus perturbed-gene retention, and Scanpy t-test DE ground-truth extraction
+      (after adding 0.1 in getDEG).
   predicted_representation:
     input_state:
-      population: SC
+      population: DE
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id009
-      - preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id009
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      expression_scale: other
+    steps: []
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id009
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    evidence:
+    - metric_suite
+    - pooled_metric_code
+    details: STAMP directly outputs subtask-specific DE probabilities, direction probabilities, and fold-change
+      predictions from its neural task heads rather than count matrices; baseline comparators derive subtask outputs
+      via heterogeneous model pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1014,6 +1061,7 @@ protocols:
   - ground_truth_code
   - pooled_metric_code
   - stamp_ttest_code
+  - stamp_preprocessing_code
   confidence: code_backed
   cross_perturbation_group: pooled_response
   details: One mean squared error pools fold-change residuals across all observed-DEG perturbation-gene pairs in
@@ -1044,46 +1092,50 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - ground_truth
+      - stamp_ttest_code
+      - ground_truth_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing
+    - stamp_preprocessing_code
+    - ground_truth
+    - stamp_ttest_code
+    - ground_truth_code
+    details: Raw scCRISPR-seq counts undergo cell/gene QC, per-cell total-count normalization to 10,000, natural
+      log1p transformation, 5,000-HVG plus perturbed-gene retention, and Scanpy t-test DE ground-truth extraction
+      (after adding 0.1 in getDEG).
   predicted_representation:
     input_state:
-      population: SC
+      population: DE
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id010
-      - preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id010
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      expression_scale: other
+    steps: []
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id010
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    evidence:
+    - metric_suite
+    - pooled_metric_code
+    details: STAMP directly outputs subtask-specific DE probabilities, direction probabilities, and fold-change
+      predictions from its neural task heads rather than count matrices; baseline comparators derive subtask outputs
+      via heterogeneous model pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1131,6 +1183,7 @@ protocols:
   - ground_truth_code
   - pooled_metric_code
   - stamp_ttest_code
+  - stamp_preprocessing_code
   confidence: code_backed
   cross_perturbation_group: pooled_response
   de_definition:
@@ -1160,46 +1213,50 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
+      - stamp_preprocessing_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - ground_truth
+      - stamp_ttest_code
+      - ground_truth_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing
+    - stamp_preprocessing_code
+    - ground_truth
+    - stamp_ttest_code
+    - ground_truth_code
+    details: Raw scCRISPR-seq counts undergo cell/gene QC, per-cell total-count normalization to 10,000, natural
+      log1p transformation, 5,000-HVG plus perturbed-gene retention, and Scanpy t-test DE ground-truth extraction
+      (after adding 0.1 in getDEG).
   predicted_representation:
     input_state:
-      population: SC
+      population: DE
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id011
-      - preprocessing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id011
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      expression_scale: other
+    steps: []
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id011
-    details: cell and gene quality control, per-cell total-count normalization to 10,000, log transformation, and
-      the top 5,000 highly variable genes plus perturbation-target genes
+    evidence:
+    - metric_suite
+    - pooled_metric_code
+    details: STAMP directly outputs subtask-specific DE probabilities, direction probabilities, and fold-change
+      predictions from its neural task heads rather than count matrices; baseline comparators derive subtask outputs
+      via heterogeneous model pipelines.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1247,6 +1304,7 @@ protocols:
   - ground_truth_code
   - pooled_metric_code
   - stamp_ttest_code
+  - stamp_preprocessing_code
   confidence: code_backed
   cross_perturbation_group: pooled_response
   de_definition:

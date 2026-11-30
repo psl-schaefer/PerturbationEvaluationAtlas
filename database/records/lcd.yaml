@@ -224,6 +224,30 @@ evidence:
   interpretation: 'With gene_selection_prio_perturbed: true in experiments/{norman-1000,wessels-1000}/data.yaml,
     select_highly_variable_genes sorts all test and train perturbed target genes ahead of Seurat normalized dispersion
     so that all perturbed target genes are force-included in the 1,000-gene evaluation panel.'
+- id: released_observed_normalization
+  source_type: code
+  repo_url: https://github.com/larslorch/lcd-clipr
+  commit: 8fa006cd3c88495eea7890f2579762af0ae2a60d
+  file_path: lcd_clipr/realworld_data/helpers.py
+  permalink: https://github.com/larslorch/lcd-clipr/blob/8fa006cd3c88495eea7890f2579762af0ae2a60d/lcd_clipr/realworld_data/helpers.py#L320-L333
+  excerpt: "for env in envs:\n    idx = (adata.obs[\"guide_ids\"] == env).values\n    x = adata.X[idx]\n    fields['data_noisy'].append(onp.array(x))\n\
+    \    fields['data_normalized'].append(normalizer(onp.array(x)))"
+  interpretation: Confirms that observed raw-count matrices for both Norman and Wessels are transformed into data_normalized
+    via normalizer(x) with default ref_libsize=1e4 and numpy.log1p.
+- id: released_baseline_prediction_scales
+  source_type: code
+  repo_url: https://github.com/larslorch/lcd-clipr
+  commit: 8fa006cd3c88495eea7890f2579762af0ae2a60d
+  file_path: lcd_clipr/experiment/methods.py
+  permalink: https://github.com/larslorch/lcd-clipr/blob/8fa006cd3c88495eea7890f2579762af0ae2a60d/lcd_clipr/experiment/methods.py#L119-L170
+  excerpt: "cpa_samples = run_cpa( # uses count data\n    kwargs.seed, config, train_datasets.data_noisy, train_datasets.intv,\
+    \ envs,\npred[\"norm_train\"], pred[\"norm_test\"], pred[\"norm_remaining\"] = split(cpa_samples)\ngears_samples\
+    \ = run_gears(\n    kwargs.seed, config, train_datasets.data_normalized, train_datasets.intv, envs,\npred[\"\
+    counts_train\"], pred[\"counts_test\"], pred[\"counts_remaining\"] = split(pred_ours[\"counts\"])\npred[\"norm_train\"\
+    ], pred[\"norm_test\"], pred[\"norm_remaining\"] = split(pred_ours[\"norm\"])"
+  interpretation: Shows that LCD and CPA operate on raw count data and normalize generated counts via normalizer(1e4),
+    whereas GEARS, PePer, SALT, Ctrl, and Perturbed operate directly on data_normalized (log1p of 10,000-scaled
+    counts).
 protocols:
 - id: mmd_rbf_top20_de
   contexts:
@@ -243,20 +267,23 @@ protocols:
       evidence:
       - published_metric_clarification
       - released_normalization
+      - released_observed_normalization
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - published_metric_clarification
       - released_normalization
+      - released_observed_normalization
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - preprocessing
     - published_metric_clarification
     - released_normalization
+    - released_observed_normalization
     details: Metric inputs are normalized to 10,000 counts per cell and log1p transformed exactly once; 1,000 training-derived
       highly variable genes form the modeled universe. Median-control normalization is used upstream for gene selection,
       not as a second metric-layer transform.
@@ -264,24 +291,8 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence:
-      - published_metric_clarification
-      - released_normalization
-      - released_metric_scope
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - published_metric_clarification
-      - released_normalization
-      - released_metric_scope
+      expression_scale: other
+    steps: []
     output:
       population: SC
       space: GEX
@@ -290,8 +301,10 @@ protocols:
     - published_metric_clarification
     - released_normalization
     - released_metric_scope
-    details: Generated count samples are normalized to 10,000 counts per cell and log1p transformed exactly once
-      before evaluation; 1,000 training-derived highly variable genes form the modeled universe.
+    - released_baseline_prediction_scales
+    details: 'Compared methods produce norm_test on the shared log1p(10,000) scale via heterogeneous pipelines:
+      LCD and CPA generate raw counts normalized to 10,000 and log1p-transformed, whereas GEARS, PePer, SALT, Ctrl,
+      and Perturbed operate directly on normalized log1p expression.'
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -372,12 +385,14 @@ protocols:
       evidence:
       - published_metric_clarification
       - released_normalization
+      - released_observed_normalization
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - published_metric_clarification
       - released_normalization
+      - released_observed_normalization
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -388,34 +403,19 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - published_metric_clarification
     - released_normalization
+    - released_observed_normalization
     details: Observed count cells are normalized to 10,000 counts per cell, log1p transformed once, and averaged
       within each held-out condition before RMSE; 1,000 training-derived HVGs form the modeled universe.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: other
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence:
-      - published_metric_clarification
-      - released_normalization
-      - released_metric_scope
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - published_metric_clarification
-      - released_normalization
-      - released_metric_scope
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -431,8 +431,10 @@ protocols:
     - published_metric_clarification
     - released_normalization
     - released_metric_scope
-    details: Generated count cells are normalized to 10,000 counts per cell, log1p transformed once, and averaged
-      within each held-out condition before RMSE; 1,000 training-derived HVGs form the modeled universe.
+    - released_baseline_prediction_scales
+    details: 'Compared methods produce norm_test on the shared log1p(10,000) scale via heterogeneous pipelines:
+      LCD and CPA generate raw counts normalized to 10,000 and log1p-transformed, whereas GEARS, PePer, SALT, Ctrl,
+      and Perturbed operate directly on normalized log1p expression.'
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -511,12 +513,14 @@ protocols:
       evidence:
       - published_metric_clarification
       - released_normalization
+      - released_observed_normalization
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - published_metric_clarification
       - released_normalization
+      - released_observed_normalization
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -535,34 +539,19 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - published_metric_clarification
     - released_normalization
+    - released_observed_normalization
     details: Observed count cells are normalized to 10,000 counts per cell, log1p transformed once, averaged per
       condition, and centered on the average observed training-perturbation centroid across all 1,000 HVGs.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: other
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence:
-      - published_metric_clarification
-      - released_normalization
-      - released_metric_scope
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - published_metric_clarification
-      - released_normalization
-      - released_metric_scope
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -586,8 +575,10 @@ protocols:
     - published_metric_clarification
     - released_normalization
     - released_metric_scope
-    details: Generated count cells are normalized to 10,000 counts per cell, log1p transformed once, averaged per
-      condition, and centered on the same observed training-perturbation centroid across all 1,000 HVGs.
+    - released_baseline_prediction_scales
+    details: 'Compared methods produce norm_test on the shared log1p(10,000) scale via heterogeneous pipelines:
+      LCD and CPA generate raw counts normalized to 10,000 and log1p-transformed, whereas GEARS, PePer, SALT, Ctrl,
+      and Perturbed operate directly on normalized log1p expression.'
   comparison_features:
     feature_set: HVG
     details: Seurat dispersion estimated from control and single-gene training data

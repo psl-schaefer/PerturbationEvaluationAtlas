@@ -181,26 +181,64 @@ evidence:
   interpretation: 'Confirms PRESCRIBE calls Scanpy sc.tl.rank_genes_groups without overriding corr_method (defaulting
     to Benjamini-Hochberg). Note a paper-code discrepancy: Appendix G describes Wilcoxon adjusted p-values < 0.05,
     whereas this released helper leaves method at Scanpy''s default t-test and slices names[:20].'
+- id: preprocessing_code
+  source_type: code
+  repo_url: https://github.com/Bunnybeibei/PRESCRIBE
+  commit: 6f7264a205aaff654a9594863c5c10b656f88ebe
+  file_path: Step1_preprocess.py
+  permalink: https://github.com/Bunnybeibei/PRESCRIBE/blob/6f7264a205aaff654a9594863c5c10b656f88ebe/Step1_preprocess.py#L65-L72
+  excerpt: "adata.layers[\"counts\"] = adata.X.copy()\n\n    # Step 4.1: Preporcess ##############################################\n\
+    \    sc.pp.filter_cells(adata, min_counts=1000)\n    sc.pp.normalize_per_cell(adata)\n    sc.pp.filter_genes(adata,\
+    \ min_cells=50)\n    sc.pp.log1p(adata)"
+  interpretation: Code-backs per-cell total-count normalization to median total counts (Scanpy normalize_per_cell
+    default counts_per_cell_after=None) and natural-log log1p transformation from raw counts.
 protocols:
 - id: pearson_logfc_all
   contexts:
   - k562_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - preprocessing
+      - preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing
+      - preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - control_pseudobulk_code
+      - pearson_delta_code
     - operation: subtract_reference
       reference_population: control
       details: control cells
+      evidence:
+      - control_pseudobulk_code
+      - pearson_delta_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - preprocessing
-    details: Scanpy log-normalization; 2000 HVGs plus all perturbed genes
+    - preprocessing_code
+    - control_pseudobulk_code
+    - pearson_delta_code
+    details: Raw scPerturb K562 counts are filtered, total-count normalized to median input total (sc.pp.normalize_per_cell
+      default), log1p-transformed, subset to 2,000 HVGs plus perturbed genes, and averaged per condition.
   predicted_representation:
     input_state:
       population: PBULK
@@ -216,7 +254,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing
-    details: Scanpy log-normalization; 2000 HVGs plus all perturbed genes
+    details: Compares heterogeneous baselines (PRESCRIBE, GEARS, CPA, scGen, scGPT) whose internal prediction scales
+      and decoders are not uniformly documented.
   comparison_features:
     feature_set: HVG
     k: 2000+
@@ -250,6 +289,7 @@ protocols:
   - control_pseudobulk_code
   - pearson_delta_code
   - reporting_code
+  - preprocessing_code
   confidence: code_backed
   details: Although the paper describes log-fold changes, the released GEARS-derived evaluator implements subtraction
     of the control mean in log-normalized expression space; the long table preserves this discrepancy.
@@ -258,17 +298,45 @@ protocols:
   - k562_unseen_gene
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: log_expression
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - preprocessing
+      - preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing
+      - preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - control_pseudobulk_code
+      - direction_metric_code
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - direction_metric_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - preprocessing
-    details: Scanpy log-normalization; 2000 HVGs plus all perturbed genes
+    - preprocessing_code
+    - control_pseudobulk_code
+    - direction_metric_code
+    details: Raw scPerturb K562 counts are filtered, total-count normalized to median input total (sc.pp.normalize_per_cell
+      default), log1p-transformed, subset to 2,000 HVGs plus perturbed genes, and averaged per condition.
   predicted_representation:
     input_state:
       population: DE
@@ -281,7 +349,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing
-    details: Scanpy log-normalization; 2000 HVGs plus all perturbed genes
+    details: Compares heterogeneous baselines (PRESCRIBE, GEARS, CPA, scGen, scGPT) whose internal prediction scales
+      and decoders are not uniformly documented.
   comparison_features:
     feature_set: HVG
     k: 2000+
@@ -315,6 +384,7 @@ protocols:
   - control_pseudobulk_code
   - direction_metric_code
   - reporting_code
+  - preprocessing_code
   confidence: code_backed
   details: Fraction of genes whose predicted and observed control-relative changes have identical signs; zero is
     treated as its own sign class.
@@ -334,20 +404,47 @@ protocols:
   - k562_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - preprocessing
+      - preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing
+      - preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - control_pseudobulk_code
+      - pearson_delta_code
     - operation: subtract_reference
       reference_population: control
       details: control cells
+      evidence:
+      - control_pseudobulk_code
+      - pearson_delta_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - preprocessing
-    details: Scanpy log-normalization; 2000 HVGs plus all perturbed genes
+    - preprocessing_code
+    - control_pseudobulk_code
+    - pearson_delta_code
+    details: Raw scPerturb K562 counts are filtered, total-count normalized to median input total (sc.pp.normalize_per_cell
+      default), log1p-transformed, subset to 2,000 HVGs plus perturbed genes, and averaged per condition.
   predicted_representation:
     input_state:
       population: PBULK
@@ -363,7 +460,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing
-    details: Scanpy log-normalization; 2000 HVGs plus all perturbed genes
+    details: Compares heterogeneous baselines (PRESCRIBE, GEARS, CPA, scGen, scGPT) whose internal prediction scales
+      and decoders are not uniformly documented.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -418,23 +516,52 @@ protocols:
   - pearson_delta_code
   - reporting_code
   - deg_rank_genes_groups_code
+  - preprocessing_code
   confidence: code_backed
 - id: direction_logfc_top20
   contexts:
   - k562_unseen_gene
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
-      expression_scale: log_expression
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - preprocessing
+      - preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing
+      - preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - control_pseudobulk_code
+      - direction_metric_code
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - direction_metric_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - preprocessing
-    details: Scanpy log-normalization; 2000 HVGs plus all perturbed genes
+    - preprocessing_code
+    - control_pseudobulk_code
+    - direction_metric_code
+    details: Raw scPerturb K562 counts are filtered, total-count normalized to median input total (sc.pp.normalize_per_cell
+      default), log1p-transformed, subset to 2,000 HVGs plus perturbed genes, and averaged per condition.
   predicted_representation:
     input_state:
       population: DE
@@ -447,7 +574,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing
-    details: Scanpy log-normalization; 2000 HVGs plus all perturbed genes
+    details: Compares heterogeneous baselines (PRESCRIBE, GEARS, CPA, scGen, scGPT) whose internal prediction scales
+      and decoders are not uniformly documented.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -499,6 +627,7 @@ protocols:
   - direction_metric_code
   - reporting_code
   - deg_rank_genes_groups_code
+  - preprocessing_code
   confidence: code_backed
   details: Observed DEGs are defined at adjusted p<0.05 and the released evaluator uses the first 20 genes from
     the stored observed rank_genes_groups_cov_all ordering.

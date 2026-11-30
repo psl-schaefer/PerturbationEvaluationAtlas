@@ -163,26 +163,65 @@ evidence:
     \ = pvals_adj_dict"
   interpretation: Confirms that Byte_Pert_Data computes perturbation-versus-control DEGs using Scanpy sc.tl.rank_genes_groups(...,
     method='wilcoxon', rankby_abs=True) with Scanpy's default corr_method='benjamini-hochberg' for pvals_adj.
+- id: pinned_byte_pert_data_preprocessing
+  source_type: code
+  repo_url: https://github.com/Chen-Li-17/Byte_Pert_Data
+  commit: e12fd1571a7cf0df4b38599ba97361710cd0712c
+  file_path: v1/dataloader.py
+  permalink: https://github.com/Chen-Li-17/Byte_Pert_Data/blob/e12fd1571a7cf0df4b38599ba97361710cd0712c/v1/dataloader.py#L288-L296
+  excerpt: 'sc.pp.filter_cells(self.adata_split, min_genes=200)
+
+    sc.pp.normalize_per_cell(self.adata_split, key_n_counts=''n_counts_all'')
+
+    sc.pp.log1p(self.adata_split)
+
+    self.adata_split = self.adata_split[:, self.var_genes]'
+  interpretation: Code-backs Scanpy per-cell total-count normalization to the median total count (counts_per_cell_after=None
+    default) and natural-log log1p transformation on raw scPerturb counts prior to HVG subsetting.
 protocols:
 - id: pcc_control_top20_de
   contexts:
   - replogle_k562_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pinned_byte_pert_data_evaluator
     - operation: subtract_reference
       reference_population: control
       details: mean control-cell expression
+      evidence:
+      - pinned_byte_pert_data_evaluator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: &id001
+    pipeline_completeness: complete
+    evidence:
     - dataset_preprocessing
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    - pinned_byte_pert_data_preprocessing
+    - pinned_byte_pert_data_evaluator
+    details: Raw scPerturb counts are total-count normalized to median input total (sc.pp.normalize_per_cell default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed genes, averaged per perturbation, and control-centered.
   predicted_representation:
     input_state:
       population: PBULK
@@ -198,7 +237,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    details: Compares heterogeneous models (GEARS, CPA, scGPT, scFoundation, CellOracle, and simple baselines) whose
+      internal prediction scales and generation paths differ.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -247,6 +287,7 @@ protocols:
   - external_get_metric_call_code
   - pinned_byte_pert_data_evaluator
   - pinned_byte_pert_data_deg_call
+  - pinned_byte_pert_data_preprocessing
   confidence: explicit
   details: Each perturbation is scored separately. The public Byte_Pert_Data implementation defines the evaluated
     feature panel, and the paper's dataset-level result is reconstructed as an equal-weight mean across perturbations.
@@ -256,19 +297,44 @@ protocols:
   - replogle_k562_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pinned_byte_pert_data_evaluator
     - operation: subtract_reference
       reference_population: control
       details: mean control-cell expression
+      evidence:
+      - pinned_byte_pert_data_evaluator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    pipeline_completeness: complete
+    evidence:
+    - dataset_preprocessing
+    - pinned_byte_pert_data_preprocessing
+    - pinned_byte_pert_data_evaluator
+    details: Raw scPerturb counts are total-count normalized to median input total (sc.pp.normalize_per_cell default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed genes, averaged per perturbation, and control-centered.
   predicted_representation:
     input_state:
       population: PBULK
@@ -284,7 +350,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    details: Compares heterogeneous models (GEARS, CPA, scGPT, scFoundation, CellOracle, and simple baselines) whose
+      internal prediction scales and generation paths differ.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -333,6 +400,7 @@ protocols:
   - external_get_metric_call_code
   - pinned_byte_pert_data_evaluator
   - pinned_byte_pert_data_deg_call
+  - pinned_byte_pert_data_preprocessing
   confidence: explicit
   details: Each perturbation is scored separately. The public Byte_Pert_Data implementation defines the evaluated
     feature panel, and the paper's dataset-level result is reconstructed as an equal-weight mean across perturbations.
@@ -342,19 +410,44 @@ protocols:
   - replogle_k562_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pinned_byte_pert_data_evaluator
     - operation: subtract_reference
       reference_population: control
       details: mean control-cell expression
+      evidence:
+      - pinned_byte_pert_data_evaluator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    pipeline_completeness: complete
+    evidence:
+    - dataset_preprocessing
+    - pinned_byte_pert_data_preprocessing
+    - pinned_byte_pert_data_evaluator
+    details: Raw scPerturb counts are total-count normalized to median input total (sc.pp.normalize_per_cell default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed genes, averaged per perturbation, and control-centered.
   predicted_representation:
     input_state:
       population: PBULK
@@ -370,7 +463,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    details: Compares heterogeneous models (GEARS, CPA, scGPT, scFoundation, CellOracle, and simple baselines) whose
+      internal prediction scales and generation paths differ.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -419,6 +513,7 @@ protocols:
   - external_get_metric_call_code
   - pinned_byte_pert_data_evaluator
   - pinned_byte_pert_data_deg_call
+  - pinned_byte_pert_data_preprocessing
   confidence: explicit
   details: Each perturbation is scored separately. The public Byte_Pert_Data implementation defines the evaluated
     feature panel, and the paper's dataset-level result is reconstructed as an equal-weight mean across perturbations.
@@ -428,19 +523,44 @@ protocols:
   - replogle_k562_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pinned_byte_pert_data_evaluator
     - operation: subtract_reference
       reference_population: control
       details: mean control-cell expression
+      evidence:
+      - pinned_byte_pert_data_evaluator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    pipeline_completeness: complete
+    evidence:
+    - dataset_preprocessing
+    - pinned_byte_pert_data_preprocessing
+    - pinned_byte_pert_data_evaluator
+    details: Raw scPerturb counts are total-count normalized to median input total (sc.pp.normalize_per_cell default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed genes, averaged per perturbation, and control-centered.
   predicted_representation:
     input_state:
       population: PBULK
@@ -456,7 +576,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    details: Compares heterogeneous models (GEARS, CPA, scGPT, scFoundation, CellOracle, and simple baselines) whose
+      internal prediction scales and generation paths differ.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -505,6 +626,7 @@ protocols:
   - external_get_metric_call_code
   - pinned_byte_pert_data_evaluator
   - pinned_byte_pert_data_deg_call
+  - pinned_byte_pert_data_preprocessing
   confidence: explicit
   details: Each perturbation is scored separately. The public Byte_Pert_Data implementation defines the evaluated
     feature panel, and the paper's dataset-level result is reconstructed as an equal-weight mean across perturbations.
@@ -514,19 +636,44 @@ protocols:
   - replogle_k562_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pinned_byte_pert_data_evaluator
     - operation: subtract_reference
       reference_population: control
       details: mean control-cell expression
+      evidence:
+      - pinned_byte_pert_data_evaluator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    pipeline_completeness: complete
+    evidence:
+    - dataset_preprocessing
+    - pinned_byte_pert_data_preprocessing
+    - pinned_byte_pert_data_evaluator
+    details: Raw scPerturb counts are total-count normalized to median input total (sc.pp.normalize_per_cell default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed genes, averaged per perturbation, and control-centered.
   predicted_representation:
     input_state:
       population: PBULK
@@ -542,7 +689,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    details: Compares heterogeneous models (GEARS, CPA, scGPT, scFoundation, CellOracle, and simple baselines) whose
+      internal prediction scales and generation paths differ.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -593,6 +741,7 @@ protocols:
   - external_get_metric_call_code
   - pinned_byte_pert_data_evaluator
   - pinned_byte_pert_data_deg_call
+  - pinned_byte_pert_data_preprocessing
   confidence: explicit
   details: Each perturbation is scored separately. The public Byte_Pert_Data implementation defines the evaluated
     feature panel, and the paper's dataset-level result is reconstructed as an equal-weight mean across perturbations.
@@ -602,19 +751,44 @@ protocols:
   - replogle_k562_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pinned_byte_pert_data_evaluator
     - operation: subtract_reference
       reference_population: control
       details: mean control-cell expression
+      evidence:
+      - pinned_byte_pert_data_evaluator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    pipeline_completeness: complete
+    evidence:
+    - dataset_preprocessing
+    - pinned_byte_pert_data_preprocessing
+    - pinned_byte_pert_data_evaluator
+    details: Raw scPerturb counts are total-count normalized to median input total (sc.pp.normalize_per_cell default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed genes, averaged per perturbation, and control-centered.
   predicted_representation:
     input_state:
       population: PBULK
@@ -630,7 +804,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    details: Compares heterogeneous models (GEARS, CPA, scGPT, scFoundation, CellOracle, and simple baselines) whose
+      internal prediction scales and generation paths differ.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -677,6 +852,7 @@ protocols:
   - released_evaluator_gap
   - external_get_metric_call_code
   - pinned_byte_pert_data_deg_call
+  - pinned_byte_pert_data_preprocessing
   confidence: explicit
   details: Each perturbation is scored separately. The public Byte_Pert_Data implementation defines the evaluated
     feature panel, and the paper's dataset-level result is reconstructed as an equal-weight mean across perturbations.
@@ -686,19 +862,44 @@ protocols:
   - replogle_k562_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pinned_byte_pert_data_evaluator
     - operation: subtract_reference
       reference_population: control
       details: mean control-cell expression
+      evidence:
+      - pinned_byte_pert_data_evaluator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    pipeline_completeness: complete
+    evidence:
+    - dataset_preprocessing
+    - pinned_byte_pert_data_preprocessing
+    - pinned_byte_pert_data_evaluator
+    details: Raw scPerturb counts are total-count normalized to median input total (sc.pp.normalize_per_cell default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed genes, averaged per perturbation, and control-centered.
   predicted_representation:
     input_state:
       population: PBULK
@@ -714,7 +915,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    details: Compares heterogeneous models (GEARS, CPA, scGPT, scFoundation, CellOracle, and simple baselines) whose
+      internal prediction scales and generation paths differ.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -761,6 +963,7 @@ protocols:
   - released_evaluator_gap
   - external_get_metric_call_code
   - pinned_byte_pert_data_deg_call
+  - pinned_byte_pert_data_preprocessing
   confidence: explicit
   details: Each perturbation is scored separately. The public Byte_Pert_Data implementation defines the evaluated
     feature panel, and the paper's dataset-level result is reconstructed as an equal-weight mean across perturbations.
@@ -770,19 +973,44 @@ protocols:
   - replogle_k562_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pinned_byte_pert_data_evaluator
     - operation: subtract_reference
       reference_population: control
       details: mean control-cell expression
+      evidence:
+      - pinned_byte_pert_data_evaluator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    pipeline_completeness: complete
+    evidence:
+    - dataset_preprocessing
+    - pinned_byte_pert_data_preprocessing
+    - pinned_byte_pert_data_evaluator
+    details: Raw scPerturb counts are total-count normalized to median input total (sc.pp.normalize_per_cell default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed genes, averaged per perturbation, and control-centered.
   predicted_representation:
     input_state:
       population: PBULK
@@ -798,7 +1026,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    details: Compares heterogeneous models (GEARS, CPA, scGPT, scFoundation, CellOracle, and simple baselines) whose
+      internal prediction scales and generation paths differ.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -845,6 +1074,7 @@ protocols:
   - released_evaluator_gap
   - external_get_metric_call_code
   - pinned_byte_pert_data_deg_call
+  - pinned_byte_pert_data_preprocessing
   confidence: explicit
   details: Each perturbation is scored separately. The public Byte_Pert_Data implementation defines the evaluated
     feature panel, and the paper's dataset-level result is reconstructed as an equal-weight mean across perturbations.
@@ -854,19 +1084,44 @@ protocols:
   - replogle_k562_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pinned_byte_pert_data_evaluator
     - operation: subtract_reference
       reference_population: control
       details: mean control-cell expression
+      evidence:
+      - pinned_byte_pert_data_evaluator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    pipeline_completeness: complete
+    evidence:
+    - dataset_preprocessing
+    - pinned_byte_pert_data_preprocessing
+    - pinned_byte_pert_data_evaluator
+    details: Raw scPerturb counts are total-count normalized to median input total (sc.pp.normalize_per_cell default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed genes, averaged per perturbation, and control-centered.
   predicted_representation:
     input_state:
       population: PBULK
@@ -882,7 +1137,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    details: Compares heterogeneous models (GEARS, CPA, scGPT, scFoundation, CellOracle, and simple baselines) whose
+      internal prediction scales and generation paths differ.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -929,6 +1185,7 @@ protocols:
   - released_evaluator_gap
   - external_get_metric_call_code
   - pinned_byte_pert_data_deg_call
+  - pinned_byte_pert_data_preprocessing
   confidence: explicit
   details: Each perturbation is scored separately. The public Byte_Pert_Data implementation defines the evaluated
     feature panel, and the paper's dataset-level result is reconstructed as an equal-weight mean across perturbations.
@@ -938,19 +1195,44 @@ protocols:
   - replogle_k562_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pinned_byte_pert_data_evaluator
     - operation: subtract_reference
       reference_population: control
       details: mean control-cell expression
+      evidence:
+      - pinned_byte_pert_data_evaluator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    pipeline_completeness: complete
+    evidence:
+    - dataset_preprocessing
+    - pinned_byte_pert_data_preprocessing
+    - pinned_byte_pert_data_evaluator
+    details: Raw scPerturb counts are total-count normalized to median input total (sc.pp.normalize_per_cell default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed genes, averaged per perturbation, and control-centered.
   predicted_representation:
     input_state:
       population: PBULK
@@ -966,7 +1248,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    details: Compares heterogeneous models (GEARS, CPA, scGPT, scFoundation, CellOracle, and simple baselines) whose
+      internal prediction scales and generation paths differ.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1014,6 +1297,7 @@ protocols:
   - released_evaluator_gap
   - external_get_metric_call_code
   - pinned_byte_pert_data_deg_call
+  - pinned_byte_pert_data_preprocessing
   confidence: explicit
   details: Each perturbation is scored separately. The public Byte_Pert_Data implementation defines the evaluated
     feature panel, and the paper's dataset-level result is reconstructed as an equal-weight mean across perturbations.
@@ -1023,19 +1307,44 @@ protocols:
   - replogle_k562_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pinned_byte_pert_data_evaluator
     - operation: subtract_reference
       reference_population: control
       details: mean control-cell expression
+      evidence:
+      - pinned_byte_pert_data_evaluator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    pipeline_completeness: complete
+    evidence:
+    - dataset_preprocessing
+    - pinned_byte_pert_data_preprocessing
+    - pinned_byte_pert_data_evaluator
+    details: Raw scPerturb counts are total-count normalized to median input total (sc.pp.normalize_per_cell default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed genes, averaged per perturbation, and control-centered.
   predicted_representation:
     input_state:
       population: PBULK
@@ -1051,7 +1360,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    details: Compares heterogeneous models (GEARS, CPA, scGPT, scFoundation, CellOracle, and simple baselines) whose
+      internal prediction scales and generation paths differ.
   comparison_features:
     feature_set: HEG
     details: matched-control expression, descending, after the operational evaluator's adjusted-p>=0.1 selection
@@ -1084,6 +1394,7 @@ protocols:
   - released_evaluator_gap
   - external_get_metric_call_code
   - pinned_byte_pert_data_evaluator
+  - pinned_byte_pert_data_preprocessing
   confidence: inferred
   details: 'Operational public implementation: genes with adjusted p>=0.1 are ranked by matched-control mean expression,
     but when fewer than 200 are available the code falls back to significant genes. The paper reports one SHG_MAE
@@ -1094,19 +1405,44 @@ protocols:
   - replogle_k562_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - dataset_preprocessing
+      - pinned_byte_pert_data_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pinned_byte_pert_data_evaluator
     - operation: subtract_reference
       reference_population: control
       details: mean control-cell expression
+      evidence:
+      - pinned_byte_pert_data_evaluator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    pipeline_completeness: complete
+    evidence:
+    - dataset_preprocessing
+    - pinned_byte_pert_data_preprocessing
+    - pinned_byte_pert_data_evaluator
+    details: Raw scPerturb counts are total-count normalized to median input total (sc.pp.normalize_per_cell default),
+      log1p-transformed, subset to 5,000 HVGs plus perturbed genes, averaged per perturbation, and control-centered.
   predicted_representation:
     input_state:
       population: PBULK
@@ -1122,7 +1458,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: Scanpy log normalization after per-dataset selection of 5,000 HVGs plus perturbed genes
+    details: Compares heterogeneous models (GEARS, CPA, scGPT, scFoundation, CellOracle, and simple baselines) whose
+      internal prediction scales and generation paths differ.
   comparison_features:
     feature_set: Other
     details: matched-control expression, ascending, after the operational evaluator's adjusted-p>=0.1 selection
@@ -1155,6 +1492,7 @@ protocols:
   - released_evaluator_gap
   - external_get_metric_call_code
   - pinned_byte_pert_data_evaluator
+  - pinned_byte_pert_data_preprocessing
   confidence: inferred
   details: 'Operational public implementation: genes with adjusted p>=0.1 are ranked by matched-control mean expression,
     but when fewer than 200 are available the code falls back to significant genes. The paper reports one SLG_MAE

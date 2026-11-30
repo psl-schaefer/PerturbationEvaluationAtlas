@@ -154,6 +154,65 @@ evidence:
     \    reference=\"\",\n    method=\"t-test\",\n    rankby_abs=True,\n)"
   interpretation: Confirms that Replogle-2022 (RPE1, and identically K562-ess and K562-gwps later in the same script)
     uses sc.tl.rank_genes_groups(method='t-test', rankby_abs=True).
+- id: norman_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/gao-lab/CASCADE
+  commit: d62354e0ab44d6ae81f34440ba23b66864d230a3
+  file_path: data/download/Norman-2019/collect.py
+  permalink: https://github.com/gao-lab/CASCADE/blob/d62354e0ab44d6ae81f34440ba23b66864d230a3/data/download/Norman-2019/collect.py#L129-L134
+  locator: data/download/Norman-2019/collect.py lines 129-134
+  excerpt: 'adata.layers["counts"] = adata.X.copy()
+
+    sc.pp.normalize_total(adata, target_sum=1e4, key_added="ncounts")
+
+    sc.pp.log1p(adata)'
+  interpretation: Normalizes raw Norman-2019 counts per cell to target_sum=10,000 and applies natural log1p.
+- id: adamson_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/gao-lab/CASCADE
+  commit: d62354e0ab44d6ae81f34440ba23b66864d230a3
+  file_path: data/download/Adamson-2016/collect.py
+  permalink: https://github.com/gao-lab/CASCADE/blob/d62354e0ab44d6ae81f34440ba23b66864d230a3/data/download/Adamson-2016/collect.py#L124-L129
+  locator: data/download/Adamson-2016/collect.py lines 124-129
+  excerpt: 'adata.layers["counts"] = adata.X.copy()
+
+    sc.pp.normalize_total(adata, target_sum=1e4, key_added="ncounts")
+
+    sc.pp.log1p(adata)'
+  interpretation: Normalizes raw Adamson-2016 counts per cell to target_sum=10,000 and applies natural log1p.
+- id: replogle_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/gao-lab/CASCADE
+  commit: d62354e0ab44d6ae81f34440ba23b66864d230a3
+  file_path: data/download/Replogle-2022/collect.py
+  permalink: https://github.com/gao-lab/CASCADE/blob/d62354e0ab44d6ae81f34440ba23b66864d230a3/data/download/Replogle-2022/collect.py#L123-L760
+  locator: data/download/Replogle-2022/collect.py lines 123-760 (RPE1, K562-ess, K562-gwps)
+  excerpt: 'sc.pp.normalize_total(rpe1, target_sum=1e4, key_added="ncounts")
+
+    sc.pp.log1p(rpe1)
+
+    sc.pp.normalize_total(k562_ess, target_sum=1e4, key_added="ncounts")
+
+    sc.pp.log1p(k562_ess)
+
+    sc.pp.normalize_total(k562_gwps, target_sum=1e4, key_added="ncounts")
+
+    sc.pp.log1p(k562_gwps)'
+  interpretation: Normalizes raw Replogle-2022 RPE1, K562-essential, and K562-GWPS counts per cell to target_sum=10,000
+    and applies natural log1p identically across all three screens.
+- id: pred_lognorm_flag_code
+  source_type: code
+  repo_url: https://github.com/gao-lab/CASCADE
+  commit: d62354e0ab44d6ae81f34440ba23b66864d230a3
+  file_path: evaluation/workflow/scripts/metrics_ctfact.py
+  permalink: https://github.com/gao-lab/CASCADE/blob/d62354e0ab44d6ae81f34440ba23b66864d230a3/evaluation/workflow/scripts/metrics_ctfact.py#L42-L47
+  locator: evaluation/workflow/scripts/metrics_ctfact.py lines 42-47
+  excerpt: "if args.log_normalize:\n    if issparse(pred.X):\n        pred.X = pred.X.multiply(1e4 / np.asarray(pred.obs[[\"\
+    ncounts\"]])).log1p()\n    else:\n        pred.X = np.log1p(pred.X * (1e4 / np.asarray(pred.obs[[\"ncounts\"\
+    ]])))"
+  interpretation: Shows that metrics_ctfact.py conditionally scales count-output predictions by 1e4/ncounts and
+    applies log1p when --log-normalize is passed, whereas baseline models predicting in log-normalized space bypass
+    this conversion.
 protocols:
 - id: delta_pearson_top20_de
   contexts:
@@ -168,61 +227,77 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: &id001
+        strategy: fixed
+        value: 10000
+      evidence:
       - benchmark_design
-      - metric_code
-      details: The source states count normalization but does not provide a controlled target.
+      - norman_preprocessing_code
+      - adamson_preprocessing_code
+      - replogle_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
+      - norman_preprocessing_code
+      - adamson_preprocessing_code
+      - replogle_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_definitions
+      - metric_code
     - operation: subtract_reference
       reference_population: control
       details: unperturbed-control centroid
+      evidence:
+      - metric_definitions
+      - metric_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
-      rankings and excludes perturbations with E-distance at most 2
+    pipeline_completeness: complete
+    evidence:
+    - benchmark_design
+    - norman_preprocessing_code
+    - adamson_preprocessing_code
+    - replogle_preprocessing_code
+    - metric_code
+    details: Raw single-cell counts across all five Perturb-seq screens are normalized per cell to target_sum=10,000
+      and natural log1p-transformed via Scanpy before perturbation averaging (and control subtraction for delta
+      Pearson); perturbations with E-distance <= 2 are excluded.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: unknown
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id002
-      - benchmark_design
-      - metric_code
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id002
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_definitions
+      - metric_code
     - operation: subtract_reference
       reference_population: control
       details: unperturbed-control centroid
+      evidence:
+      - metric_definitions
+      - metric_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
-    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
-      rankings and excludes perturbations with E-distance at most 2
+    evidence:
+    - benchmark_design
+    - metric_code
+    - pred_lognorm_flag_code
+    details: Count-output predictions (such as CASCADE with --log-normalize) are scaled by 1e4/ncounts and log1p-transformed
+      in metrics_ctfact.py, whereas compared baselines (GEARS, CPA, scGPT, biolord, State) output directly on the
+      log1p(CP10k) scale; predicted representations therefore span heterogeneous model output conversions.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -291,59 +366,77 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: fixed
+        value: 10000
+      evidence:
+      - benchmark_design
+      - norman_preprocessing_code
+      - adamson_preprocessing_code
+      - replogle_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
+      - norman_preprocessing_code
+      - adamson_preprocessing_code
+      - replogle_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_definitions
+      - metric_code
     - operation: subtract_reference
       reference_population: control
       details: unperturbed-control centroid
+      evidence:
+      - metric_definitions
+      - metric_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
-      rankings and excludes perturbations with E-distance at most 2
+    pipeline_completeness: complete
+    evidence:
+    - benchmark_design
+    - norman_preprocessing_code
+    - adamson_preprocessing_code
+    - replogle_preprocessing_code
+    - metric_code
+    details: Raw single-cell counts across all five Perturb-seq screens are normalized per cell to target_sum=10,000
+      and natural log1p-transformed via Scanpy before perturbation averaging (and control subtraction for delta
+      Pearson); perturbations with E-distance <= 2 are excluded.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: unknown
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id003
-      - benchmark_design
-      - metric_code
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id003
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_definitions
+      - metric_code
     - operation: subtract_reference
       reference_population: control
       details: unperturbed-control centroid
+      evidence:
+      - metric_definitions
+      - metric_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
-    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
-      rankings and excludes perturbations with E-distance at most 2
+    evidence:
+    - benchmark_design
+    - metric_code
+    - pred_lognorm_flag_code
+    details: Count-output predictions (such as CASCADE with --log-normalize) are scaled by 1e4/ncounts and log1p-transformed
+      in metrics_ctfact.py, whereas compared baselines (GEARS, CPA, scGPT, biolord, State) output directly on the
+      log1p(CP10k) scale; predicted representations therefore span heterogeneous model output conversions.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -411,59 +504,77 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: fixed
+        value: 10000
+      evidence:
+      - benchmark_design
+      - norman_preprocessing_code
+      - adamson_preprocessing_code
+      - replogle_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
+      - norman_preprocessing_code
+      - adamson_preprocessing_code
+      - replogle_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_definitions
+      - metric_code
     - operation: subtract_reference
       reference_population: control
       details: unperturbed-control centroid
+      evidence:
+      - metric_definitions
+      - metric_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
-      rankings and excludes perturbations with E-distance at most 2
+    pipeline_completeness: complete
+    evidence:
+    - benchmark_design
+    - norman_preprocessing_code
+    - adamson_preprocessing_code
+    - replogle_preprocessing_code
+    - metric_code
+    details: Raw single-cell counts across all five Perturb-seq screens are normalized per cell to target_sum=10,000
+      and natural log1p-transformed via Scanpy before perturbation averaging (and control subtraction for delta
+      Pearson); perturbations with E-distance <= 2 are excluded.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: unknown
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id004
-      - benchmark_design
-      - metric_code
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id004
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_definitions
+      - metric_code
     - operation: subtract_reference
       reference_population: control
       details: unperturbed-control centroid
+      evidence:
+      - metric_definitions
+      - metric_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
-    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
-      rankings and excludes perturbations with E-distance at most 2
+    evidence:
+    - benchmark_design
+    - metric_code
+    - pred_lognorm_flag_code
+    details: Count-output predictions (such as CASCADE with --log-normalize) are scaled by 1e4/ncounts and log1p-transformed
+      in metrics_ctfact.py, whereas compared baselines (GEARS, CPA, scGPT, biolord, State) output directly on the
+      log1p(CP10k) scale; predicted representations therefore span heterogeneous model output conversions.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -531,59 +642,77 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: fixed
+        value: 10000
+      evidence:
+      - benchmark_design
+      - norman_preprocessing_code
+      - adamson_preprocessing_code
+      - replogle_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
+      - norman_preprocessing_code
+      - adamson_preprocessing_code
+      - replogle_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_definitions
+      - metric_code
     - operation: subtract_reference
       reference_population: control
       details: unperturbed-control centroid
+      evidence:
+      - metric_definitions
+      - metric_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
-      rankings and excludes perturbations with E-distance at most 2
+    pipeline_completeness: complete
+    evidence:
+    - benchmark_design
+    - norman_preprocessing_code
+    - adamson_preprocessing_code
+    - replogle_preprocessing_code
+    - metric_code
+    details: Raw single-cell counts across all five Perturb-seq screens are normalized per cell to target_sum=10,000
+      and natural log1p-transformed via Scanpy before perturbation averaging (and control subtraction for delta
+      Pearson); perturbations with E-distance <= 2 are excluded.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: unknown
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id005
-      - benchmark_design
-      - metric_code
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id005
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_definitions
+      - metric_code
     - operation: subtract_reference
       reference_population: control
       details: unperturbed-control centroid
+      evidence:
+      - metric_definitions
+      - metric_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
-    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
-      rankings and excludes perturbations with E-distance at most 2
+    evidence:
+    - benchmark_design
+    - metric_code
+    - pred_lognorm_flag_code
+    details: Count-output predictions (such as CASCADE with --log-normalize) are scaled by 1e4/ncounts and log1p-transformed
+      in metrics_ctfact.py, whereas compared baselines (GEARS, CPA, scGPT, biolord, State) output directly on the
+      log1p(CP10k) scale; predicted representations therefore span heterogeneous model output conversions.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -630,59 +759,77 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: fixed
+        value: 10000
+      evidence:
+      - benchmark_design
+      - norman_preprocessing_code
+      - adamson_preprocessing_code
+      - replogle_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
+      - norman_preprocessing_code
+      - adamson_preprocessing_code
+      - replogle_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_definitions
+      - metric_code
     - operation: subtract_reference
       reference_population: control
       details: unperturbed-control centroid
+      evidence:
+      - metric_definitions
+      - metric_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
-      rankings and excludes perturbations with E-distance at most 2
+    pipeline_completeness: complete
+    evidence:
+    - benchmark_design
+    - norman_preprocessing_code
+    - adamson_preprocessing_code
+    - replogle_preprocessing_code
+    - metric_code
+    details: Raw single-cell counts across all five Perturb-seq screens are normalized per cell to target_sum=10,000
+      and natural log1p-transformed via Scanpy before perturbation averaging (and control subtraction for delta
+      Pearson); perturbations with E-distance <= 2 are excluded.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: unknown
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id006
-      - benchmark_design
-      - metric_code
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id006
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_definitions
+      - metric_code
     - operation: subtract_reference
       reference_population: control
       details: unperturbed-control centroid
+      evidence:
+      - metric_definitions
+      - metric_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id006
-    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
-      rankings and excludes perturbations with E-distance at most 2
+    evidence:
+    - benchmark_design
+    - metric_code
+    - pred_lognorm_flag_code
+    details: Count-output predictions (such as CASCADE with --log-normalize) are scaled by 1e4/ncounts and log1p-transformed
+      in metrics_ctfact.py, whereas compared baselines (GEARS, CPA, scGPT, biolord, State) output directly on the
+      log1p(CP10k) scale; predicted representations therefore span heterogeneous model output conversions.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -751,59 +898,77 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: fixed
+        value: 10000
+      evidence:
+      - benchmark_design
+      - norman_preprocessing_code
+      - adamson_preprocessing_code
+      - replogle_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
+      - norman_preprocessing_code
+      - adamson_preprocessing_code
+      - replogle_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_definitions
+      - metric_code
     - operation: subtract_reference
       reference_population: control
       details: unperturbed-control centroid
+      evidence:
+      - metric_definitions
+      - metric_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
-      rankings and excludes perturbations with E-distance at most 2
+    pipeline_completeness: complete
+    evidence:
+    - benchmark_design
+    - norman_preprocessing_code
+    - adamson_preprocessing_code
+    - replogle_preprocessing_code
+    - metric_code
+    details: Raw single-cell counts across all five Perturb-seq screens are normalized per cell to target_sum=10,000
+      and natural log1p-transformed via Scanpy before perturbation averaging (and control subtraction for delta
+      Pearson); perturbations with E-distance <= 2 are excluded.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: unknown
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id007
-      - benchmark_design
-      - metric_code
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id007
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_definitions
+      - metric_code
     - operation: subtract_reference
       reference_population: control
       details: unperturbed-control centroid
+      evidence:
+      - metric_definitions
+      - metric_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id007
-    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
-      rankings and excludes perturbations with E-distance at most 2
+    evidence:
+    - benchmark_design
+    - metric_code
+    - pred_lognorm_flag_code
+    details: Count-output predictions (such as CASCADE with --log-normalize) are scaled by 1e4/ncounts and log1p-transformed
+      in metrics_ctfact.py, whereas compared baselines (GEARS, CPA, scGPT, biolord, State) output directly on the
+      log1p(CP10k) scale; predicted representations therefore span heterogeneous model output conversions.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -871,59 +1036,77 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: fixed
+        value: 10000
+      evidence:
+      - benchmark_design
+      - norman_preprocessing_code
+      - adamson_preprocessing_code
+      - replogle_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
+      - norman_preprocessing_code
+      - adamson_preprocessing_code
+      - replogle_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_definitions
+      - metric_code
     - operation: subtract_reference
       reference_population: control
       details: unperturbed-control centroid
+      evidence:
+      - metric_definitions
+      - metric_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
-      rankings and excludes perturbations with E-distance at most 2
+    pipeline_completeness: complete
+    evidence:
+    - benchmark_design
+    - norman_preprocessing_code
+    - adamson_preprocessing_code
+    - replogle_preprocessing_code
+    - metric_code
+    details: Raw single-cell counts across all five Perturb-seq screens are normalized per cell to target_sum=10,000
+      and natural log1p-transformed via Scanpy before perturbation averaging (and control subtraction for delta
+      Pearson); perturbations with E-distance <= 2 are excluded.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: unknown
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id008
-      - benchmark_design
-      - metric_code
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id008
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_definitions
+      - metric_code
     - operation: subtract_reference
       reference_population: control
       details: unperturbed-control centroid
+      evidence:
+      - metric_definitions
+      - metric_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id008
-    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
-      rankings and excludes perturbations with E-distance at most 2
+    evidence:
+    - benchmark_design
+    - metric_code
+    - pred_lognorm_flag_code
+    details: Count-output predictions (such as CASCADE with --log-normalize) are scaled by 1e4/ncounts and log1p-transformed
+      in metrics_ctfact.py, whereas compared baselines (GEARS, CPA, scGPT, biolord, State) output directly on the
+      log1p(CP10k) scale; predicted representations therefore span heterogeneous model output conversions.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -991,59 +1174,77 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: fixed
+        value: 10000
+      evidence:
+      - benchmark_design
+      - norman_preprocessing_code
+      - adamson_preprocessing_code
+      - replogle_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - benchmark_design
+      - norman_preprocessing_code
+      - adamson_preprocessing_code
+      - replogle_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_definitions
+      - metric_code
     - operation: subtract_reference
       reference_population: control
       details: unperturbed-control centroid
+      evidence:
+      - metric_definitions
+      - metric_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
-      rankings and excludes perturbations with E-distance at most 2
+    pipeline_completeness: complete
+    evidence:
+    - benchmark_design
+    - norman_preprocessing_code
+    - adamson_preprocessing_code
+    - replogle_preprocessing_code
+    - metric_code
+    details: Raw single-cell counts across all five Perturb-seq screens are normalized per cell to target_sum=10,000
+      and natural log1p-transformed via Scanpy before perturbation averaging (and control subtraction for delta
+      Pearson); perturbations with E-distance <= 2 are excluded.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: unknown
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id009
-      - benchmark_design
-      - metric_code
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id009
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_definitions
+      - metric_code
     - operation: subtract_reference
       reference_population: control
       details: unperturbed-control centroid
+      evidence:
+      - metric_definitions
+      - metric_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id009
-    details: Raw counts are library-size normalized and log1p transformed; evaluation uses observed-test differential-expression
-      rankings and excludes perturbations with E-distance at most 2
+    evidence:
+    - benchmark_design
+    - metric_code
+    - pred_lognorm_flag_code
+    details: Count-output predictions (such as CASCADE with --log-normalize) are scaled by 1e4/ncounts and log1p-transformed
+      in metrics_ctfact.py, whereas compared baselines (GEARS, CPA, scGPT, biolord, State) output directly on the
+      log1p(CP10k) scale; predicted representations therefore span heterogeneous model output conversions.
   comparison_features:
     feature_set: All
     target_gene_policy:

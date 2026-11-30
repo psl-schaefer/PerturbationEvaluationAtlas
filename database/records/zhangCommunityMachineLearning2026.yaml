@@ -128,29 +128,78 @@ evidence:
     \ np.mean(errors)"
   interpretation: Confirms that Challenge 1 evaluation computes the unscaled L1 sum of absolute component errors
     np.sum(np.abs(pred[pert][0] - gt)) over the five T-cell-state proportions, matching the paper Methods definition.
+- id: preprocessing_and_annotation
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.05.21.726863
+  document_sha256: d72098ff3b33b018c745aece7ea0ed1e9e24d3b3b7566f1cd5c4c04e16548887
+  line_start: 324
+  line_end: 340
+  locator: Methods, Data preprocessing and normalization and Cell state annotation
+  excerpt: Screens 1 and 2 were processed and normalized separately using the same pipeline. ... For each screen,
+    the filtered raw count matrices were normalized by scaling the total counts per cell to 5,000, followed by a
+    log (x+1) transformation. ... For Screen 1, dimensionality reduction to the top 50 principal components (PCs)
+    was performed, followed by construction of a nearest-neighbor graph using 30 neighbors. Leiden clustering was
+    applied with a resolution of 0.4 , and each cluster was annotated by comparing its differentially expressed
+    genes to known T cell state markers ... For Screen 2, batch correction with Screen 1 was performed by (1) subsetting
+    to shared genes, concatenating the normalized count matrices, (2) performing dimensionality reduction to the
+    top 50 PCs, and (3) applying Harmony with default parameters to obtain batch-corrected PCs. Using these PCs,
+    a nearest-neighbor graph was constructed with 30 neighbors, Leiden clustering was applied with a resolution
+    of 1.5 , and each cluster was assigned to a cell state based on the majority vote of cells previously annotated
+    in Screen 1.
+  interpretation: Establishes the full observed single-cell pipeline from raw Cell Ranger counts to 5,000-UMI total-count
+    normalization, log(x+1), 50-PC (and Harmony for Screen 2) embedding, 30-NN Leiden clustering, and 5-state T-cell
+    annotation for both screens.
 protocols:
 - id: challenge1_state_proportion_l1
   contexts:
   - tcell_screen1_heldout_gene
   observed_representation:
     input_state:
-      population: COMP
-      space: BIO
-      expression_scale: unknown
+      population: SC
+      space: GEX
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 5000
+      evidence:
+      - preprocessing_and_annotation
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_and_annotation
+    - operation: embed
+      target_space: PCA
+      method: Top 50 PCs, 30-neighbor graph, Leiden clustering (resolution 0.4), marker-based annotation into 5
+        T-cell states
+      evidence:
+      - preprocessing_and_annotation
     - operation: compute_cell_state_composition
+      details: Per-perturbation proportions across the five annotated T-cell states (progenitor, effector, cycling,
+        terminal exhausted, other).
+      evidence:
+      - preprocessing_and_annotation
+      - screen1_state_proportion_code
     - operation: embed
       target_space: BIO
-      method: other
+      method: Five-state T-cell proportion vector (progenitor, effector, cycling, terminal exhausted, other)
+      evidence:
+      - challenge1_l1
+      - screen1_state_proportion_code
     output:
       population: COMP
       space: BIO
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - preprocessing_and_annotation
     - challenge1_l1
     - screen1_state_proportion_code
-    details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
-      these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
+    details: Filtered raw counts scaled to 5,000 UMIs per cell and log(x+1)-transformed, reduced to 50 PCs (with
+      Harmony integration for Screen 2), Leiden-clustered into five T-cell states, and aggregated to per-perturbation
+      five-state proportions.
   predicted_representation:
     input_state:
       population: COMP
@@ -168,8 +217,8 @@ protocols:
     evidence:
     - challenge1_l1
     - screen1_state_proportion_code
-    details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
-      these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
+    details: Challenge participants and benchmark predictors submit predicted five-state T-cell proportion vectors
+      directly from heterogeneous ML/feature pipelines; upstream model representations remain partial.
   comparison_features:
     feature_set: All
     k: 5
@@ -196,6 +245,7 @@ protocols:
   - challenge1_l1
   - screen1_state_proportion_code
   - challenge1_l1_code
+  - preprocessing_and_annotation
   confidence: code_backed
   details: The five coordinates are progenitor, effector, cycling, terminal exhausted, and other T-cell-state proportions
     (methods_run_screen1/utils.py#L28-L44). Figure 2/3/5 evaluation notebooks (e.g., fig2/barplot.ipynb#L100-L122)
@@ -206,23 +256,51 @@ protocols:
   - tcell_screen2_intervention_ranking
   observed_representation:
     input_state:
-      population: COMP
-      space: BIO
-      expression_scale: unknown
+      population: SC
+      space: GEX
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 5000
+      evidence:
+      - preprocessing_and_annotation
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_and_annotation
+    - operation: embed
+      target_space: PCA
+      method: Top 50 PCs with default Harmony batch correction against Screen 1, 30-neighbor graph, Leiden clustering
+        (resolution 1.5), and Screen-1 majority-vote annotation into 5 T-cell states
+      evidence:
+      - preprocessing_and_annotation
     - operation: compute_cell_state_composition
+      details: Per-perturbation proportions across the five annotated T-cell states (progenitor, effector, cycling,
+        terminal exhausted, other).
+      evidence:
+      - preprocessing_and_annotation
+      - screen1_state_proportion_code
     - operation: embed
       target_space: BIO
-      method: other
+      method: Five-state T-cell proportions mapped to scalar ICB or CAR-T intervention objective scores
+      evidence:
+      - objective_definitions
+      - screen1_state_proportion_code
     output:
       population: COMP
       space: BIO
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - preprocessing_and_annotation
     - objective_definitions
     - screen1_state_proportion_code
-    details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
-      these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
+    details: Filtered raw counts scaled to 5,000 UMIs per cell and log(x+1)-transformed, reduced to 50 PCs (with
+      Harmony integration for Screen 2), Leiden-clustered into five T-cell states, and aggregated to per-perturbation
+      five-state proportions mapped to the scalar ICB or CAR-T intervention objective.
   predicted_representation:
     input_state:
       population: COMP
@@ -240,8 +318,8 @@ protocols:
     evidence:
     - challenge1_l1
     - objective_definitions
-    details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
-      these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
+    details: Challenge participants and benchmark predictors submit predicted five-state T-cell proportion vectors
+      directly from heterogeneous ML/feature pipelines; upstream model representations remain partial.
   comparison_features:
     feature_set: Curated
     details: progenitor proportion with a cycling-proportion threshold of 0.05
@@ -268,6 +346,7 @@ protocols:
   - objective_definitions
   - ranking_auc
   - ranking_auc_code
+  - preprocessing_and_annotation
   confidence: explicit
   cross_perturbation_group: hit_retrieval
   cross_perturbation_method: perturbation_hit_retrieval
@@ -286,23 +365,51 @@ protocols:
   - tcell_screen2_intervention_ranking
   observed_representation:
     input_state:
-      population: COMP
-      space: BIO
-      expression_scale: unknown
+      population: SC
+      space: GEX
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 5000
+      evidence:
+      - preprocessing_and_annotation
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_and_annotation
+    - operation: embed
+      target_space: PCA
+      method: Top 50 PCs with default Harmony batch correction against Screen 1, 30-neighbor graph, Leiden clustering
+        (resolution 1.5), and Screen-1 majority-vote annotation into 5 T-cell states
+      evidence:
+      - preprocessing_and_annotation
     - operation: compute_cell_state_composition
+      details: Per-perturbation proportions across the five annotated T-cell states (progenitor, effector, cycling,
+        terminal exhausted, other).
+      evidence:
+      - preprocessing_and_annotation
+      - screen1_state_proportion_code
     - operation: embed
       target_space: BIO
-      method: other
+      method: Five-state T-cell proportions mapped to scalar ICB or CAR-T intervention objective scores
+      evidence:
+      - objective_definitions
+      - screen1_state_proportion_code
     output:
       population: COMP
       space: BIO
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - preprocessing_and_annotation
     - objective_definitions
     - screen1_state_proportion_code
-    details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
-      these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
+    details: Filtered raw counts scaled to 5,000 UMIs per cell and log(x+1)-transformed, reduced to 50 PCs (with
+      Harmony integration for Screen 2), Leiden-clustered into five T-cell states, and aggregated to per-perturbation
+      five-state proportions mapped to the scalar ICB or CAR-T intervention objective.
   predicted_representation:
     input_state:
       population: COMP
@@ -320,8 +427,8 @@ protocols:
     evidence:
     - challenge1_l1
     - objective_definitions
-    details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
-      these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
+    details: Challenge participants and benchmark predictors submit predicted five-state T-cell proportion vectors
+      directly from heterogeneous ML/feature pipelines; upstream model representations remain partial.
   comparison_features:
     feature_set: Curated
     details: progenitor proportion with a cycling-proportion threshold of 0.05
@@ -348,6 +455,7 @@ protocols:
   - objective_definitions
   - ranking_auc
   - ranking_auc_code
+  - preprocessing_and_annotation
   confidence: explicit
   cross_perturbation_group: hit_retrieval
   cross_perturbation_method: perturbation_hit_retrieval
@@ -365,23 +473,51 @@ protocols:
   - tcell_screen2_intervention_ranking
   observed_representation:
     input_state:
-      population: COMP
-      space: BIO
-      expression_scale: unknown
+      population: SC
+      space: GEX
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 5000
+      evidence:
+      - preprocessing_and_annotation
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_and_annotation
+    - operation: embed
+      target_space: PCA
+      method: Top 50 PCs with default Harmony batch correction against Screen 1, 30-neighbor graph, Leiden clustering
+        (resolution 1.5), and Screen-1 majority-vote annotation into 5 T-cell states
+      evidence:
+      - preprocessing_and_annotation
     - operation: compute_cell_state_composition
+      details: Per-perturbation proportions across the five annotated T-cell states (progenitor, effector, cycling,
+        terminal exhausted, other).
+      evidence:
+      - preprocessing_and_annotation
+      - screen1_state_proportion_code
     - operation: embed
       target_space: BIO
-      method: other
+      method: Five-state T-cell proportions mapped to scalar ICB or CAR-T intervention objective scores
+      evidence:
+      - objective_definitions
+      - screen1_state_proportion_code
     output:
       population: COMP
       space: BIO
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - preprocessing_and_annotation
     - objective_definitions
     - screen1_state_proportion_code
-    details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
-      these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
+    details: Filtered raw counts scaled to 5,000 UMIs per cell and log(x+1)-transformed, reduced to 50 PCs (with
+      Harmony integration for Screen 2), Leiden-clustered into five T-cell states, and aggregated to per-perturbation
+      five-state proportions mapped to the scalar ICB or CAR-T intervention objective.
   predicted_representation:
     input_state:
       population: COMP
@@ -399,8 +535,8 @@ protocols:
     evidence:
     - challenge1_l1
     - objective_definitions
-    details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
-      these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
+    details: Challenge participants and benchmark predictors submit predicted five-state T-cell proportion vectors
+      directly from heterogeneous ML/feature pipelines; upstream model representations remain partial.
   comparison_features:
     feature_set: Curated
     details: progenitor, effector, terminally exhausted, and cycling proportions relative to validation-screen controls,
@@ -428,6 +564,7 @@ protocols:
   - objective_definitions
   - ranking_auc
   - ranking_auc_code
+  - preprocessing_and_annotation
   confidence: explicit
   cross_perturbation_group: hit_retrieval
   cross_perturbation_method: perturbation_hit_retrieval
@@ -445,23 +582,51 @@ protocols:
   - tcell_screen2_intervention_ranking
   observed_representation:
     input_state:
-      population: COMP
-      space: BIO
-      expression_scale: unknown
+      population: SC
+      space: GEX
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 5000
+      evidence:
+      - preprocessing_and_annotation
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_and_annotation
+    - operation: embed
+      target_space: PCA
+      method: Top 50 PCs with default Harmony batch correction against Screen 1, 30-neighbor graph, Leiden clustering
+        (resolution 1.5), and Screen-1 majority-vote annotation into 5 T-cell states
+      evidence:
+      - preprocessing_and_annotation
     - operation: compute_cell_state_composition
+      details: Per-perturbation proportions across the five annotated T-cell states (progenitor, effector, cycling,
+        terminal exhausted, other).
+      evidence:
+      - preprocessing_and_annotation
+      - screen1_state_proportion_code
     - operation: embed
       target_space: BIO
-      method: other
+      method: Five-state T-cell proportions mapped to scalar ICB or CAR-T intervention objective scores
+      evidence:
+      - objective_definitions
+      - screen1_state_proportion_code
     output:
       population: COMP
       space: BIO
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - preprocessing_and_annotation
     - objective_definitions
     - screen1_state_proportion_code
-    details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
-      these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
+    details: Filtered raw counts scaled to 5,000 UMIs per cell and log(x+1)-transformed, reduced to 50 PCs (with
+      Harmony integration for Screen 2), Leiden-clustered into five T-cell states, and aggregated to per-perturbation
+      five-state proportions mapped to the scalar ICB or CAR-T intervention objective.
   predicted_representation:
     input_state:
       population: COMP
@@ -479,8 +644,8 @@ protocols:
     evidence:
     - challenge1_l1
     - objective_definitions
-    details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
-      these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
+    details: Challenge participants and benchmark predictors submit predicted five-state T-cell proportion vectors
+      directly from heterogeneous ML/feature pipelines; upstream model representations remain partial.
   comparison_features:
     feature_set: Curated
     details: progenitor, effector, terminally exhausted, and cycling proportions relative to validation-screen controls,
@@ -508,6 +673,7 @@ protocols:
   - objective_definitions
   - ranking_auc
   - ranking_auc_code
+  - preprocessing_and_annotation
   confidence: explicit
   cross_perturbation_group: hit_retrieval
   cross_perturbation_method: perturbation_hit_retrieval
@@ -525,23 +691,51 @@ protocols:
   - tcell_screen2_intervention_ranking
   observed_representation:
     input_state:
-      population: COMP
-      space: BIO
-      expression_scale: unknown
+      population: SC
+      space: GEX
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 5000
+      evidence:
+      - preprocessing_and_annotation
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_and_annotation
+    - operation: embed
+      target_space: PCA
+      method: Top 50 PCs with default Harmony batch correction against Screen 1, 30-neighbor graph, Leiden clustering
+        (resolution 1.5), and Screen-1 majority-vote annotation into 5 T-cell states
+      evidence:
+      - preprocessing_and_annotation
     - operation: compute_cell_state_composition
+      details: Per-perturbation proportions across the five annotated T-cell states (progenitor, effector, cycling,
+        terminal exhausted, other).
+      evidence:
+      - preprocessing_and_annotation
+      - screen1_state_proportion_code
     - operation: embed
       target_space: BIO
-      method: other
+      method: Five-state T-cell proportions mapped to scalar ICB or CAR-T intervention objective scores
+      evidence:
+      - objective_definitions
+      - screen1_state_proportion_code
     output:
       population: COMP
       space: BIO
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - preprocessing_and_annotation
     - objective_definitions
     - screen1_state_proportion_code
-    details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
-      these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
+    details: Filtered raw counts scaled to 5,000 UMIs per cell and log(x+1)-transformed, reduced to 50 PCs (with
+      Harmony integration for Screen 2), Leiden-clustered into five T-cell states, and aggregated to per-perturbation
+      five-state proportions mapped to the scalar ICB or CAR-T intervention objective.
   predicted_representation:
     input_state:
       population: COMP
@@ -559,8 +753,8 @@ protocols:
     evidence:
     - challenge1_l1
     - objective_definitions
-    details: Screen-derived cell-state labels are reduced to five proportions per perturbation; Challenge 1 compares
-      these vectors directly, while Challenge 2 maps them to intervention scores and compares complete gene rankings
+    details: Challenge participants and benchmark predictors submit predicted five-state T-cell proportion vectors
+      directly from heterogeneous ML/feature pipelines; upstream model representations remain partial.
   comparison_features:
     feature_set: All
     k: 5
@@ -586,6 +780,7 @@ protocols:
   - objective_definitions
   - ranking_auc
   - ranking_auc_code
+  - preprocessing_and_annotation
   confidence: explicit
   cross_perturbation_group: hit_retrieval
   cross_perturbation_method: perturbation_hit_retrieval

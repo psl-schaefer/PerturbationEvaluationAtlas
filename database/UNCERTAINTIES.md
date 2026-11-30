@@ -41,11 +41,11 @@ The public challenge page establishes the adipocyte CRISPR resource but does not
 
 ## Record-level uncertainty index
 
-Generated from **92 records** containing **488 flagged objects**:
+Generated from **88 records** containing **471 flagged objects**:
 
-- `confidence=uncertain`: 412
+- `confidence=uncertain`: 407
 - `status=not_publicly_documented`: 30
-- `status=unresolved`: 74
+- `status=unresolved`: 58
 
 The index intentionally excludes `pipeline_completeness: partial`. Those
 labels describe documentation coverage, not a discrete unresolved claim.
@@ -108,9 +108,9 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — Although the inherited PRESCRIBE dataset panel unions the top 2,000 HVGs with all perturbed genes, neither CisTransCell nor the inherited PRESCRIBE paper prose specifies target-gene handling inside the top-20 DEG selection.
 - `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — Although the inherited PRESCRIBE dataset panel unions the top 2,000 HVGs with all perturbed genes, neither CisTransCell nor the inherited PRESCRIBE paper prose specifies target-gene handling inside the top-20 DEG selection.
 - `reporting_pipelines[0]` — **status=unresolved** — CisTransCell explicitly inherits the score definition, but its paper does not release the perturbation-level reducer; the row therefore does not borrow PRESCRIBE's code-backed aggregation as if it were executed unchanged.
-- `reporting_pipelines[1]` — **status=unresolved** — The required score reduction could not be fully encoded.
-- `reporting_pipelines[2]` — **status=unresolved** — The required score reduction could not be fully encoded.
-- `reporting_pipelines[3]` — **status=unresolved** — The required score reduction could not be fully encoded.
+- `reporting_pipelines[1]` — **status=unresolved** — CisTransCell explicitly inherits the score definition from PRESCRIBE, but neither paper prose specifies the perturbation-level reducer and CisTransCell releases no code; the row therefore does not borrow PRESCRIBE code-backed aggregation as if executed unchanged.
+- `reporting_pipelines[2]` — **status=unresolved** — CisTransCell explicitly inherits the score definition from PRESCRIBE, but neither paper prose specifies the perturbation-level reducer and CisTransCell releases no code; the row therefore does not borrow PRESCRIBE code-backed aggregation as if executed unchanged.
+- `reporting_pipelines[3]` — **status=unresolved** — CisTransCell explicitly inherits the score definition from PRESCRIBE, but neither paper prose specifies the perturbation-level reducer and CisTransCell releases no code; the row therefore does not borrow PRESCRIBE code-backed aggregation as if executed unchanged.
 
 ### [clmX.yaml](records/clmX.yaml)
 
@@ -209,49 +209,22 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 - `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — Neither the manuscript text nor the pinned minhchaudo/ot-gene-pert repository defines or implements an MMD evaluation protocol.
 
-### [dspin.yaml](records/dspin.yaml)
-
-- `reporting_pipelines[0]` — **status=unresolved** — Cosine similarity between generated and measured vectors of cell-subtype proportions; the final reduction over dosage conditions is not specified.
-
 ### [dynamo.yaml](records/dynamo.yaml)
 
 - `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 - `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 - `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 
-### [eVAE.yaml](records/eVAE.yaml)
-
-- `reporting_pipelines[0]` — **status=unresolved** — Computed once per evaluation run on cells pooled across all evaluated perturbations in scripts/eval.py (no per-perturbation reduction); multi-seed table summarization across checkpoints is performed outside eval.py.
-- `reporting_pipelines[1]` — **status=unresolved** — Computed once per evaluation run on cells pooled across all evaluated perturbations in scripts/eval.py (no per-perturbation reduction); multi-seed table summarization across checkpoints is performed outside eval.py.
-- `reporting_pipelines[2]` — **status=unresolved** — Computed once per evaluation run on cells pooled across all evaluated perturbations in scripts/eval.py (no per-perturbation reduction); multi-seed table summarization across checkpoints is performed outside eval.py.
-
 ### [fengKnowledgedrivenFrameworkPredicting2026.yaml](records/fengKnowledgedrivenFrameworkPredicting2026.yaml)
 
-- `reporting_pipelines[0]` — **status=unresolved** — The release defines condition-level Pearson delta, flat-condition omission, within-cell-line means and an equal Tahoe cell-line mean. The publication additionally reports a mean and 95% CI over five independent evaluations, but the released code does not expose the complete cross-run reduction or a uniform path for every dataset context.
 - `reporting_pipelines[1]` — **status=unresolved** — Released evaluators disagree; Tahoe averages per-condition top-50 correlations, whereas the multi-cell path flattens condition-by-gene values before one correlation. The five-run mean/95% CI path is also not released.
-- `reporting_pipelines[2]` — **status=unresolved** — Released evaluators average per-condition sign-match fractions within each cell line, and Tahoe then equally averages cell lines. The publication's complete five-independent-evaluation mean/95% CI reduction is not released.
-- `reporting_pipelines[3]` — **status=unresolved** — Released evaluators average per-condition top-50 sign-match fractions within cell line, but the runtime DEG mask conflicts with the paper definition and the five-run mean/95% CI computation is not released.
 - `reporting_pipelines[4]` — **status=unresolved** — The Tahoe evaluator computes uncentered condition-by-HVG MSE within cell line and equally averages cell-line values. Equivalent complete reporting paths for all dataset contexts and the five-run mean/95% CI are not released.
 - `reporting_pipelines[5]` — **status=unresolved** — The Tahoe evaluator computes MSE on top-50 response deltas, but complete matching paths are absent from the released multi-cell and combination evaluators; the DEG-selection and five-run reporting conflicts remain unresolved.
 - `reporting_pipelines[6]` — **status=unresolved** — The release contains incompatible PDS paths (Euclidean, city-block and a separate cosine helper), with differing centering and normalization. The publication does not identify which path generated each reported panel, so the shared reporting pipeline remains unresolved.
 
-### [flecs.yaml](records/flecs.yaml)
-
-- `reporting_pipelines[0]` — **status=unresolved** — The evaluator uses a Seaborn line plot over ten resampled EMD values for each drug, mode, and trajectory time, and separately computes five random-half lower-bound values. It does not define a scalar reduction across trajectory times or drugs, so the paper-level reporting construction remains source-underdetermined.
-
 ### [fuBenchmarkingGeneExpression2026.yaml](records/fuBenchmarkingGeneExpression2026.yaml)
 
 - `protocols[1]` — **confidence=uncertain** — For the plotted column, score Spearman rank correlation across genes on the observed and decoded treatment-minus-control mean log-expression vectors. The Methods instead define the inputs as Scanpy log-fold changes and restrict to genes with defined values on both sides. These transformations can rank genes differently.
-
-### [grape.yaml](records/grape.yaml)
-
-- `reporting_pipelines[0]` — **status=unresolved** — Table 1 reports mean plus/minus a dispersion and Figure 4 shows sample-level DAC/PCC distributions, but the number of random 70/30 splits, within-sample and across-sample reduction, repeat weighting, dispersion identity, and missing/degenerate-case handling are not stated. No aggregation step is guessed.
-- `reporting_pipelines[1]` — **status=unresolved** — Table 1 reports mean plus/minus a dispersion and Figure 4 shows sample-level DAC/PCC distributions, but the number of random 70/30 splits, within-sample and across-sample reduction, repeat weighting, dispersion identity, and missing/degenerate-case handling are not stated. No aggregation step is guessed.
-- `reporting_pipelines[2]` — **status=unresolved, confidence=uncertain** — Table 1 reports mean plus/minus a dispersion and Figure 4 shows sample-level DAC/PCC distributions, but the number of random 70/30 splits, within-sample and across-sample reduction, repeat weighting, dispersion identity, and missing/degenerate-case handling are not stated. No aggregation step is guessed.
-- `reporting_pipelines[3]` — **status=unresolved, confidence=uncertain** — Table 1 reports mean plus/minus a dispersion and Figure 4 shows sample-level DAC/PCC distributions, but the number of random 70/30 splits, within-sample and across-sample reduction, repeat weighting, dispersion identity, and missing/degenerate-case handling are not stated. No aggregation step is guessed.
-- `reporting_pipelines[4]` — **status=unresolved** — Table 1 reports mean plus/minus a dispersion and Figure 4 shows sample-level DAC/PCC distributions, but the number of random 70/30 splits, within-sample and across-sample reduction, repeat weighting, dispersion identity, and missing/degenerate-case handling are not stated. No aggregation step is guessed.
-- `reporting_pipelines[5]` — **status=unresolved, confidence=uncertain** — Table 1 reports mean plus/minus a dispersion and Figure 4 shows sample-level DAC/PCC distributions, but the number of random 70/30 splits, within-sample and across-sample reduction, repeat weighting, dispersion identity, and missing/degenerate-case handling are not stated. No aggregation step is guessed.
-- `reporting_pipelines[6]` — **status=unresolved, confidence=uncertain** — Table 1 reports mean plus/minus a dispersion and Figure 4 shows sample-level DAC/PCC distributions, but the number of random 70/30 splits, within-sample and across-sample reduction, repeat weighting, dispersion identity, and missing/degenerate-case handling are not stated. No aggregation step is guessed.
 
 ### [hasanajMultimodalBenchmarkingFoundation2025.yaml](records/hasanajMultimodalBenchmarkingFoundation2025.yaml)
 
@@ -335,6 +308,11 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 - `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
 - `reporting_pipelines[2]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
+
+### [liuScRGPPredictionSinglecell2025.yaml](records/liuScRGPPredictionSinglecell2025.yaml)
+
+- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — scRGP/PertDataProcess.py#L128-L140 and scRGP/inference.py#L110-L120 slice precomputed adata.uns['rank_genes_groups_cov_all'][:k] without evaluation-time target masking, but the upstream script generating rank_genes_groups_cov_all is absent from the pinned repository.
+- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — scRGP/PertDataProcess.py#L128-L140 and scRGP/inference.py#L69-L79 slice precomputed adata.uns['rank_genes_groups_cov_all'][:k] without evaluation-time target masking, but the upstream script generating rank_genes_groups_cov_all is absent from the pinned repository.
 
 ### [lpm.yaml](records/lpm.yaml)
 
@@ -529,10 +507,7 @@ labels describe documentation coverage, not a discrete unresolved claim.
 ### [scLambda.yaml](records/scLambda.yaml)
 
 - `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The paper states that top-20 DE genes per perturbation are selected using Scanpy's t-test pipeline, but the released repository (commit a5be849797eb26e098c7002b819a5261f51dbead) only implements full-panel PCC and nonzero-variance W2 in demos/Norman_tutorial.ipynb and demos/multi_cell_line_for_jurkat_eval.ipynb.
-- `protocols[3]` — **confidence=uncertain** — The paper reports a top-20-DE W2 variant using Scanpy's t-test pipeline per perturbation, but the released repository (inspected at commit a5be849797eb26e098c7002b819a5261f51dbead) only implements W2 on the measured nonzero-variance gene panel in demos/multi_cell_line_for_jurkat_eval.ipynb and omits top-20 DEG selection and evaluation code.
 - `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The paper states that top-20 DE genes per perturbation are selected using Scanpy's t-test pipeline, but the released repository (commit a5be849797eb26e098c7002b819a5261f51dbead) only implements full-panel PCC and nonzero-variance W2 in demos/Norman_tutorial.ipynb and demos/multi_cell_line_for_jurkat_eval.ipynb.
-- `reporting_pipelines[3]` — **confidence=uncertain** — Equal-weight mean across test perturbations and ten random splits as stated in prose; the released repository omits the top-20-DE W2 evaluation script.
-- `reporting_pipelines[3].steps[0]` — **confidence=uncertain** — The paper reports average W2 on the top 20 DE genes across test perturbations, while released notebooks only execute W2 perturbation averaging on the nonzero-variance gene panel.
 
 ### [scPerb.yaml](records/scPerb.yaml)
 
@@ -623,7 +598,7 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [sungScDEBARTPredictingSilico2026.yaml](records/sungScDEBARTPredictingSilico2026.yaml)
 
-- `reporting_pipelines[0]` — **status=unresolved, confidence=uncertain** — Figure 2 reports mean performance over test perturbations across three seeds with 95% intervals. The nesting or pooling of seed and target observations is not resolved.
+- `reporting_pipelines[0]` — **status=unresolved, confidence=uncertain** — Figure 2 reports mean performance over all test perturbations across three random seeds with 95% confidence intervals. Released evaluate_scDEBART.py averages per-perturbation scores uniformly within a single seed (skipping perturbations with fewer than three valid genes), but no multi-seed aggregation or Figure 2 plotting script is released, leaving the nesting versus pooling of seed and perturbation observations unresolved.
 
 ### [tajOmniPertDeepLearning2025.yaml](records/tajOmniPertDeepLearning2025.yaml)
 
@@ -650,8 +625,8 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [wangPredictingDrugResponses2025.yaml](records/wangPredictingDrugResponses2025.yaml)
 
-- `reporting_pipelines[2]` — **status=unresolved** — Spearman correlation across top-50 observed DE genes between predicted and observed log-fold-change vectors; reported for detailed condition-level analyses rather than the full headline comparison.
-- `reporting_pipelines[3]` — **status=unresolved** — Fraction of the selected genes for which predicted and observed mean log-fold changes have the same sign, computed separately per drug-by-cell-type condition.
+- `reporting_pipelines[2]` — **status=unresolved** — Spearman correlation on top-50 observed DEGs is annotated only on individual drug-by-cell-type scatter plots (Figs. 2d and 4f) and is not computed in CRISP/eval.py; no cross-condition summary reducer is documented or released.
+- `reporting_pipelines[3]` — **status=unresolved** — Direction accuracy on top-50 observed DEGs is not computed in CRISP/eval.py and is presented heterogeneously across figures—as per-condition box plots with medians (Figs. 2e, 4c, 4e) and as mean with 95% CI across drug-batch combinations (Fig. 4d)—so no single universal reporting reducer applies across all contexts.
 
 ### [wangRegVeloGeneregulatoryinformedDynamics2026.yaml](records/wangRegVeloGeneregulatoryinformedDynamics2026.yaml)
 
@@ -674,8 +649,8 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[11]` — **confidence=uncertain** — DE precision at k=200 compares the independently significance-filtered, absolute-LFC-ranked observed and predicted prefixes. The exact SpeciesFormer package revision and behavior when fewer than k genes pass the threshold are not pinned.
 - `protocols[12]` — **confidence=uncertain** — DE precision at k=500 compares the independently significance-filtered, absolute-LFC-ranked observed and predicted prefixes. The exact SpeciesFormer package revision and behavior when fewer than k genes pass the threshold are not pinned.
 - `protocols[13]` — **confidence=uncertain** — DE precision at all DE genes divides recovered observed-significant genes by the number of predicted-significant genes. The exact SpeciesFormer package revision is unpinned, so package-specific scarcity and tie behavior remain unresolved.
-- `protocols[14]` — **confidence=uncertain** — Predicted-query normalized inverse rank of the matching observed response under Euclidean distance.
-- `protocols[15]` — **confidence=uncertain** — ROC-AUC uses observed adjusted-P<0.05 status as the binary truth label and predicted -log10(adjusted P) as the continuous gene-ranking score. SpeciesFormer does not pin the Cell-Eval revision; for AUPRC, the exact numerical PR-area convention therefore remains source-limited.
+- `protocols[14]` — **confidence=uncertain** — Predicted-query normalized inverse rank of the matching observed response under Euclidean distance. SpeciesFormer does not pin the Cell-Eval revision or state whether perturbation deltas are signed or absolute (Cell-Eval changed PDS from absolute to signed effects across revisions), and per-dataset normalization/gene-universe defaults remain unreported.
+- `protocols[15]` — **confidence=uncertain** — ROC-AUC uses observed adjusted-P<0.05 status as the binary truth label and predicted -log10(adjusted P) as the continuous gene-ranking score. SpeciesFormer does not pin the Cell-Eval revision or report per-dataset gene-universe and normalization defaults.
 - `protocols[16]` — **confidence=uncertain** — PR-AUC/AUPRC uses observed adjusted-P<0.05 status as the binary truth label and predicted -log10(adjusted P) as the continuous gene-ranking score. SpeciesFormer does not pin the Cell-Eval revision; for AUPRC, the exact numerical PR-area convention therefore remains source-limited.
 - `reporting_pipelines[0]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
 - `reporting_pipelines[1]` — **confidence=uncertain** — No additional structured explanation; inspect the linked YAML record.
@@ -809,7 +784,3 @@ labels describe documentation coverage, not a discrete unresolved claim.
 ### [zengBaiZeMultiViewDynamic2026.yaml](records/zengBaiZeMultiViewDynamic2026.yaml)
 
 - `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
-
-### [zhangBuildingVirtualCell2026.yaml](records/zhangBuildingVirtualCell2026.yaml)
-
-- `reporting_pipelines[0]` — **status=unresolved** — Wasserstein-1 between weight-normalized predicted and observed empirical cell-state populations. The exact across-time reduction is not stated in the main text.

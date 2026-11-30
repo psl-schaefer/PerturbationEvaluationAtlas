@@ -295,6 +295,60 @@ evidence:
   interpretation: Confirms that sciPlex3 top-50 DEG selection calls Scanpy sc.tl.rank_genes_groups without overriding
     method or corr_method (Scanpy defaults method='t-test' and corr_method='benjamini-hochberg') with rankby_abs=True,
     selecting top-50 names ranked by absolute t-statistic.
+- id: pbmc_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/theislab/cellflow_reproducibility
+  commit: b93f5d4e1c46b52166d025257cce4782359c362b
+  file_path: fig_2/prepare_data/pbmc_cytokines/compute_deg_genes.py
+  permalink: https://github.com/theislab/cellflow_reproducibility/blob/b93f5d4e1c46b52166d025257cce4782359c362b/fig_2/prepare_data/pbmc_cytokines/compute_deg_genes.py#L12-L14
+  locator: compute_deg_genes.py lines 12-14
+  excerpt: 'adata.X = adata.layers["counts"]
+
+    sc.pp.normalize_total(adata, target_sum=1e4)
+
+    sc.pp.log1p(adata)'
+  interpretation: Confirms that PBMC raw counts are total-count normalized to 10,000 per cell and transformed with
+    natural log1p.
+- id: pbmc_pca_code
+  source_type: code
+  repo_url: https://github.com/theislab/cellflow_reproducibility
+  commit: b93f5d4e1c46b52166d025257cce4782359c362b
+  file_path: fig_2/prepare_data/pbmc_cytokines/compute_full_adata_pca.py
+  permalink: https://github.com/theislab/cellflow_reproducibility/blob/b93f5d4e1c46b52166d025257cce4782359c362b/fig_2/prepare_data/pbmc_cytokines/compute_full_adata_pca.py#L9-L16
+  locator: compute_full_adata_pca.py lines 9-16
+  excerpt: 'adata=sc.read_h5ad("/lustre/groups/ml01/workspace/ot_perturbation/data/pbmc/pbmc_new_cytokine_processed.h5ad")
+
+    cfp.preprocessing.centered_pca(adata, n_comps=30, keep_centered_data=False)'
+  interpretation: Confirms the 30-PC centered PCA projection fit on the full processed PBMC cytokine dataset for
+    distributional evaluation.
+- id: sciplex3_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/theislab/cellflow_reproducibility
+  commit: b93f5d4e1c46b52166d025257cce4782359c362b
+  file_path: suppl_fig/sciplex/prepare_data/sciplex/f_process_sciplex.ipynb
+  permalink: https://github.com/theislab/cellflow_reproducibility/blob/b93f5d4e1c46b52166d025257cce4782359c362b/suppl_fig/sciplex/prepare_data/sciplex/f_process_sciplex.ipynb#L194-L197
+  locator: f_process_sciplex.ipynb lines 194-197
+  excerpt: 'sc.pp.normalize_total(adata)
+
+    sc.pp.log1p(adata)'
+  interpretation: Confirms that sciPlex3 raw counts are normalized with Scanpy default sc.pp.normalize_total (median
+    total count across cells) followed by natural log1p.
+- id: sciplex3_eval_pca_code
+  source_type: code
+  repo_url: https://github.com/theislab/cellflow_reproducibility
+  commit: b93f5d4e1c46b52166d025257cce4782359c362b
+  file_path: suppl_fig/sciplex/runs_cellflow/load_models/sciplex/pca_attention_pooling/evaluate_sciplex.py
+  permalink: https://github.com/theislab/cellflow_reproducibility/blob/b93f5d4e1c46b52166d025257cce4782359c362b/suppl_fig/sciplex/runs_cellflow/load_models/sciplex/pca_attention_pooling/evaluate_sciplex.py#L23-L39
+  locator: evaluate_sciplex.py lines 23-39
+  excerpt: 'adata_ref = sc.read_h5ad("/lustre/groups/ml01/workspace/ot_perturbation/data/sciplex/full_adata_with_splits.h5ad")
+
+    cfpp.centered_pca(adata_ref, n_comps=20)
+
+    cfpp.project_pca(query_adata=adata_pred_ood, ref_adata=adata_ref)
+
+    cfpp.project_pca(query_adata=adata_ood, ref_adata=adata_ref)'
+  interpretation: Confirms that sciPlex3 latent-space evaluation projects observed and decoded predicted cells onto
+    20 centered PCs fitted on the full sciPlex3 reference dataset.
 protocols:
 - id: r2_top50_degs
   contexts:
@@ -310,53 +364,55 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: &id001
+        strategy: fixed
+        value: 10000
+      evidence:
       - pbmc_preprocessing
-      - sciplex3_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
+      - pbmc_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - pbmc_preprocessing
+      - pbmc_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - pbmc_metrics
+      - r2_implementation_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: library-size + log1p
+    pipeline_completeness: complete
+    evidence:
+    - pbmc_preprocessing
+    - pbmc_preprocessing_code
+    details: Per-cell total-count normalization to 10,000, natural log1p, and within-condition cell mean on 2,000
+      HVGs.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id002
-      - pbmc_preprocessing
-      - sciplex3_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id002
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - pbmc_metrics
+      - r2_implementation_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
-    details: library-size + log1p
+    evidence:
+    - pbmc_preprocessing
+    - pbmc_preprocessing_code
+    details: Predicted cells enter evaluation in log1p(CP10K) gene space (CellFlow decodes from 100-PC latent X_recon,
+      while baselines act directly on log1p expression); upstream model-specific generation pipelines are heterogeneous.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -399,6 +455,7 @@ protocols:
   - r2_implementation_code
   - pbmc_execution_code
   - pbmc_deg_selection_code
+  - pbmc_preprocessing_code
   confidence: code_backed
 - id: reported_energy_pca30
   contexts:
@@ -414,57 +471,70 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: fixed
+        value: 10000
+      evidence:
+      - pbmc_preprocessing
+      - pbmc_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - pbmc_preprocessing
+      - pbmc_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - reported_energy_implementation_code
+      - pbmc_execution_code
     - operation: embed
       target_space: PCA
-      method: 30 PCs fit to the full PBMC cytokine dataset
+      method: 30 centered PCs fit to the full PBMC cytokine dataset via cfp.preprocessing.centered_pca
+      evidence:
+      - pbmc_preprocessing
+      - pbmc_pca_code
     output:
       population: PBULK
       space: PCA
-    pipeline_completeness: partial
-    evidence: *id001
-    details: library-size + log1p
+    pipeline_completeness: complete
+    evidence:
+    - pbmc_preprocessing
+    - pbmc_preprocessing_code
+    - pbmc_pca_code
+    details: Per-cell total-count normalization to 10,000, natural log1p, and within-condition cell mean projected
+      onto 30 centered PCs fit to the full PBMC dataset.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id003
-      - pbmc_preprocessing
-      - sciplex3_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id003
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - reported_energy_implementation_code
+      - pbmc_execution_code
     - operation: embed
       target_space: PCA
-      method: 30 PCs fit to the full PBMC cytokine dataset
+      method: 30 centered PCs fit to the full PBMC cytokine dataset via project_pca
+      evidence:
+      - pbmc_preprocessing
+      - pbmc_pca_code
+      - pbmc_execution_code
     output:
       population: PBULK
       space: PCA
     pipeline_completeness: partial
-    evidence: *id003
-    details: library-size + log1p
+    evidence:
+    - pbmc_preprocessing
+    - pbmc_preprocessing_code
+    - pbmc_pca_code
+    details: Predicted cells enter evaluation in log1p(CP10K) gene space (CellFlow decodes from 100-PC latent X_recon,
+      while baselines act directly on log1p expression); upstream model-specific generation pipelines are heterogeneous.
   comparison_features:
     feature_set: HVG
     k: 2000
@@ -491,6 +561,8 @@ protocols:
   - pbmc_preprocessing
   - reported_energy_implementation_code
   - pbmc_execution_code
+  - pbmc_preprocessing_code
+  - pbmc_pca_code
   confidence: code_backed
   details: The authors report energy distance, but the pinned implementation uses squared Euclidean pairwise costs
     and algebraically equals 2*||mean(observed)-mean(predicted)||^2. The long table preserves that discrepancy;
@@ -509,49 +581,56 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: fixed
+        value: 10000
+      evidence:
+      - pbmc_preprocessing
+      - pbmc_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - pbmc_preprocessing
+      - pbmc_preprocessing_code
     - operation: embed
       target_space: PCA
-      method: 30 PCs fit to the full PBMC cytokine dataset
+      method: 30 centered PCs fit to the full PBMC cytokine dataset via cfp.preprocessing.centered_pca
+      evidence:
+      - pbmc_preprocessing
+      - pbmc_pca_code
     output:
       population: SC
       space: PCA
-    pipeline_completeness: partial
-    evidence: *id001
-    details: library-size + log1p
+    pipeline_completeness: complete
+    evidence:
+    - pbmc_preprocessing
+    - pbmc_preprocessing_code
+    - pbmc_pca_code
+    details: Per-cell total-count normalization to 10,000, natural log1p, and projection onto 30 centered PCs fit
+      to the full PBMC dataset.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id004
-      - pbmc_preprocessing
-      - sciplex3_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id004
     - operation: embed
       target_space: PCA
-      method: 30 PCs fit to the full PBMC cytokine dataset
+      method: 30 centered PCs fit to the full PBMC cytokine dataset via project_pca
+      evidence:
+      - pbmc_preprocessing
+      - pbmc_pca_code
+      - pbmc_execution_code
     output:
       population: SC
       space: PCA
     pipeline_completeness: partial
-    evidence: *id004
-    details: library-size + log1p
+    evidence:
+    - pbmc_preprocessing
+    - pbmc_preprocessing_code
+    - pbmc_pca_code
+    details: Predicted cells enter evaluation in log1p(CP10K) gene space (CellFlow decodes from 100-PC latent X_recon,
+      while baselines act directly on log1p expression); upstream model-specific generation pipelines are heterogeneous.
   comparison_features:
     feature_set: HVG
     k: 2000
@@ -576,6 +655,8 @@ protocols:
   - distribution_metric_definitions
   - pbmc_preprocessing
   - pbmc_execution_code
+  - pbmc_preprocessing_code
+  - pbmc_pca_code
   confidence: code_backed
 - id: sinkhorn_pca30
   contexts:
@@ -591,49 +672,56 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: fixed
+        value: 10000
+      evidence:
+      - pbmc_preprocessing
+      - pbmc_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - pbmc_preprocessing
+      - pbmc_preprocessing_code
     - operation: embed
       target_space: PCA
-      method: 30 PCs fit to the full PBMC cytokine dataset
+      method: 30 centered PCs fit to the full PBMC cytokine dataset via cfp.preprocessing.centered_pca
+      evidence:
+      - pbmc_preprocessing
+      - pbmc_pca_code
     output:
       population: SC
       space: PCA
-    pipeline_completeness: partial
-    evidence: *id001
-    details: library-size + log1p
+    pipeline_completeness: complete
+    evidence:
+    - pbmc_preprocessing
+    - pbmc_preprocessing_code
+    - pbmc_pca_code
+    details: Per-cell total-count normalization to 10,000, natural log1p, and projection onto 30 centered PCs fit
+      to the full PBMC dataset.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id005
-      - pbmc_preprocessing
-      - sciplex3_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id005
     - operation: embed
       target_space: PCA
-      method: 30 PCs fit to the full PBMC cytokine dataset
+      method: 30 centered PCs fit to the full PBMC cytokine dataset via project_pca
+      evidence:
+      - pbmc_preprocessing
+      - pbmc_pca_code
+      - pbmc_execution_code
     output:
       population: SC
       space: PCA
     pipeline_completeness: partial
-    evidence: *id005
-    details: library-size + log1p
+    evidence:
+    - pbmc_preprocessing
+    - pbmc_preprocessing_code
+    - pbmc_pca_code
+    details: Predicted cells enter evaluation in log1p(CP10K) gene space (CellFlow decodes from 100-PC latent X_recon,
+      while baselines act directly on log1p expression); upstream model-specific generation pipelines are heterogeneous.
   comparison_features:
     feature_set: HVG
     k: 2000
@@ -659,6 +747,8 @@ protocols:
   - pbmc_preprocessing
   - pbmc_execution_code
   - pbmc_sinkhorn_figure_trace
+  - pbmc_preprocessing_code
+  - pbmc_pca_code
   confidence: inferred
   details: The reported PBMC figures appear to use epsilon=10 based on a visual comparison of their axis scales
     with the released epsilon-10 and epsilon-100 result columns. The supplement's generic method instead states
@@ -677,51 +767,54 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: median_input_total
+      evidence:
+      - sciplex3_preprocessing
+      - sciplex3_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - sciplex3_preprocessing
+      - sciplex3_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - sciplex3_results
+      - r2_implementation_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: library-size + log1p
+    pipeline_completeness: complete
+    evidence:
+    - sciplex3_preprocessing
+    - sciplex3_preprocessing_code
+    details: Per-cell median total-count normalization (sc.pp.normalize_total default), natural log1p on 2,000 HVGs,
+      and within-condition cell mean.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id006
-      - pbmc_preprocessing
-      - sciplex3_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id006
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - sciplex3_results
+      - r2_implementation_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id006
-    details: library-size + log1p
+    evidence:
+    - sciplex3_preprocessing
+    - sciplex3_preprocessing_code
+    details: Predicted cells enter evaluation in log1p gene space (CellFlow decodes from latent space into X_recon_pred,
+      while compared models chemCPA, CondOT, biolord, and baselines use heterogeneous internal decoders/representations).
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -762,6 +855,7 @@ protocols:
   - sciplex3_preprocessing
   - r2_implementation_code
   - sciplex3_deg_selection_code
+  - sciplex3_preprocessing_code
   confidence: explicit
 - id: reported_energy_sciplex3
   contexts:
@@ -775,59 +869,67 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: median_input_total
+      evidence:
+      - sciplex3_preprocessing
+      - sciplex3_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - sciplex3_preprocessing
+      - sciplex3_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - reported_energy_implementation_code
+      - sciplex3_eval_pca_code
     - operation: embed
       target_space: PCA
-      method: 100-dimensional CellFlow PCA embedding; the exact evaluation projection is not separately stated for
-        this panel
+      method: 20 centered PCs fit to the full sciPlex3 dataset via cfpp.centered_pca(adata_ref, n_comps=20) and
+        cfpp.project_pca
+      evidence:
+      - sciplex3_eval_pca_code
     output:
       population: PBULK
       space: PCA
-    pipeline_completeness: partial
-    evidence: *id001
-    details: library-size + log1p
+    pipeline_completeness: complete
+    evidence:
+    - sciplex3_preprocessing
+    - sciplex3_preprocessing_code
+    - sciplex3_eval_pca_code
+    details: Per-cell median total-count normalization (sc.pp.normalize_total default), natural log1p on 2,000 HVGs,
+      and within-condition cell mean projected onto 20 centered PCs fit to the full sciPlex3 reference dataset.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id007
-      - pbmc_preprocessing
-      - sciplex3_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id007
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - reported_energy_implementation_code
+      - sciplex3_eval_pca_code
     - operation: embed
       target_space: PCA
-      method: 100-dimensional CellFlow PCA embedding; the exact evaluation projection is not separately stated for
-        this panel
+      method: 20 centered PCs fit to the full sciPlex3 dataset via cfpp.project_pca
+      evidence:
+      - sciplex3_eval_pca_code
     output:
       population: PBULK
       space: PCA
     pipeline_completeness: partial
-    evidence: *id007
-    details: library-size + log1p
+    evidence:
+    - sciplex3_preprocessing
+    - sciplex3_preprocessing_code
+    - sciplex3_eval_pca_code
+    details: Predicted cells enter evaluation in log1p gene space (CellFlow decodes from latent space into X_recon_pred,
+      while compared models chemCPA, CondOT, biolord, and baselines use heterogeneous internal decoders/representations).
   comparison_features:
     feature_set: HVG
     k: 2000
@@ -851,6 +953,8 @@ protocols:
   - sciplex3_results
   - sciplex3_preprocessing
   - reported_energy_implementation_code
+  - sciplex3_preprocessing_code
+  - sciplex3_eval_pca_code
   confidence: code_backed
   details: The paper calls this latent-space energy distance. The pinned CellFlow metric implementation uses squared
     Euclidean pairwise costs and therefore reduces to twice squared distance between condition means. Exact averaging

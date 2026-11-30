@@ -129,6 +129,30 @@ evidence:
     de_gene_subset = de_gene_subset.iloc[0,0:20].tolist()'
   interpretation: Verifies condition-level MSE and Pearson on the full pseudobulk vectors and on the first 20 names
     from the observed DE ranking, including replacement of undefined all-gene Pearson values by zero.
+- id: sciplex_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/NiekBrouwer98/drug-response-prediction-with-PRMs-paper
+  commit: 21767412b695df2f8fcd2a772534feeeed4c46fb
+  file_path: scripts/01_process_measured_profiles/sciplex_data_loaders.py
+  permalink: https://github.com/NiekBrouwer98/drug-response-prediction-with-PRMs-paper/blob/21767412b695df2f8fcd2a772534feeeed4c46fb/scripts/01_process_measured_profiles/sciplex_data_loaders.py#L91-L99
+  locator: sciplex_data_loaders.py lines 91-99
+  excerpt: "def set_data(self):\n    sciplex = sc.read_h5ad(os.path.join(data_dir, 'sciplex_raw', 'Srivatsan_2019_raw.h5ad'))\n\
+    \    sciplex = sciplex[(sciplex.obs['dose']==10000) | (sciplex.obs['vehicle']==True)]\n    sciplex = sciplex[sciplex.obs['cell_type']==self.cell_line_subset].copy()\n\
+    \    sc.pp.normalize_total(sciplex)\n    sc.pp.log1p(sciplex)"
+  interpretation: Loads raw SciPlex3 counts per cell line at highest dose (10,000 nM) and vehicle, applies Scanpy
+    default median total-count normalization (target_sum=None), and applies natural log1p.
+- id: pseudobulk_aggregation_code
+  source_type: code
+  repo_url: https://github.com/NiekBrouwer98/drug-response-prediction-with-PRMs-paper
+  commit: 21767412b695df2f8fcd2a772534feeeed4c46fb
+  file_path: scripts/02_process_predicted_profiles/create_pseudobulk.py
+  permalink: https://github.com/NiekBrouwer98/drug-response-prediction-with-PRMs-paper/blob/21767412b695df2f8fcd2a772534feeeed4c46fb/scripts/02_process_predicted_profiles/create_pseudobulk.py#L69-L74
+  locator: create_pseudobulk.py lines 69-74
+  excerpt: "def process_sciplex_observations(adata, file_suffix):\n    input_data_df = pd.DataFrame.sparse.from_spmatrix(adata.X,\
+    \ columns=adata.var_names, index=adata.obs_names)\n    input_data_df['condition'] = adata.obs['condition']\n\
+    \    input_data_df['cell_type'] = adata.obs['cell_type']\n    input_data_df = input_data_df.groupby(['cell_type','condition']).mean()"
+  interpretation: Averages log-normalized single-cell expression across cells within each (cell_type, condition)
+    group to form the measured SciPlex3 pseudobulk profiles.
 protocols:
 - id: mse_all_genes
   contexts:
@@ -142,47 +166,57 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: &id001
+        strategy: median_input_total
+      evidence:
       - preprocessing_and_de
-      details: The source states count normalization but does not provide a controlled target.
+      - sciplex_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_and_de
+      - sciplex_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - preprocessing_and_de
+      - pseudobulk_aggregation_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Raw counts are total-count normalized and ln1p transformed; replicate cells are averaged within each
-      cell-line-by-drug condition, and differential-expression genes are ranked against time-matched DMSO controls
-      using Scanpy on the processed matrix
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing_and_de
+    - sciplex_preprocessing_code
+    - pseudobulk_aggregation_code
+    details: Raw SciPlex3 counts are normalized per cell to the cell-line median total count (sc.pp.normalize_total
+      default), natural log1p-transformed, unified to 19,264 genes, and averaged within each (cell line, drug) condition.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id002
-      - preprocessing_and_de
-      details: The source states count normalization but does not provide a controlled target.
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - reconstruction_metrics
+      - reconstruction_metric_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
-    details: Raw counts are total-count normalized and ln1p transformed; replicate cells are averaged within each
-      cell-line-by-drug condition, and differential-expression genes are ranked against time-matched DMSO controls
-      using Scanpy on the processed matrix
+    evidence:
+    - preprocessing_and_de
+    - reconstruction_metrics
+    - reconstruction_metric_code
+    details: Predicted post-treatment profiles come from heterogeneous compared models (CPA, GEARS, scFoundation,
+      and baselines) whose model-specific output transformations are external to the pinned evaluation scripts,
+      then averaged to condition pseudobulks on the log-normalized scale.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -225,46 +259,57 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: median_input_total
+      evidence:
+      - preprocessing_and_de
+      - sciplex_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_and_de
+      - sciplex_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - preprocessing_and_de
+      - pseudobulk_aggregation_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Raw counts are total-count normalized and ln1p transformed; replicate cells are averaged within each
-      cell-line-by-drug condition, and differential-expression genes are ranked against time-matched DMSO controls
-      using Scanpy on the processed matrix
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing_and_de
+    - sciplex_preprocessing_code
+    - pseudobulk_aggregation_code
+    details: Raw SciPlex3 counts are normalized per cell to the cell-line median total count (sc.pp.normalize_total
+      default), natural log1p-transformed, unified to 19,264 genes, and averaged within each (cell line, drug) condition.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id003
-      - preprocessing_and_de
-      details: The source states count normalization but does not provide a controlled target.
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - reconstruction_metrics
+      - reconstruction_metric_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
-    details: Raw counts are total-count normalized and ln1p transformed; replicate cells are averaged within each
-      cell-line-by-drug condition, and differential-expression genes are ranked against time-matched DMSO controls
-      using Scanpy on the processed matrix
+    evidence:
+    - preprocessing_and_de
+    - reconstruction_metrics
+    - reconstruction_metric_code
+    details: Predicted post-treatment profiles come from heterogeneous compared models (CPA, GEARS, scFoundation,
+      and baselines) whose model-specific output transformations are external to the pinned evaluation scripts,
+      then averaged to condition pseudobulks on the log-normalized scale.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -308,46 +353,57 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: median_input_total
+      evidence:
+      - preprocessing_and_de
+      - sciplex_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_and_de
+      - sciplex_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - preprocessing_and_de
+      - pseudobulk_aggregation_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Raw counts are total-count normalized and ln1p transformed; replicate cells are averaged within each
-      cell-line-by-drug condition, and differential-expression genes are ranked against time-matched DMSO controls
-      using Scanpy on the processed matrix
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing_and_de
+    - sciplex_preprocessing_code
+    - pseudobulk_aggregation_code
+    details: Raw SciPlex3 counts are normalized per cell to the cell-line median total count (sc.pp.normalize_total
+      default), natural log1p-transformed, unified to 19,264 genes, and averaged within each (cell line, drug) condition.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id004
-      - preprocessing_and_de
-      details: The source states count normalization but does not provide a controlled target.
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - reconstruction_metrics
+      - reconstruction_metric_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
-    details: Raw counts are total-count normalized and ln1p transformed; replicate cells are averaged within each
-      cell-line-by-drug condition, and differential-expression genes are ranked against time-matched DMSO controls
-      using Scanpy on the processed matrix
+    evidence:
+    - preprocessing_and_de
+    - reconstruction_metrics
+    - reconstruction_metric_code
+    details: Predicted post-treatment profiles come from heterogeneous compared models (CPA, GEARS, scFoundation,
+      and baselines) whose model-specific output transformations are external to the pinned evaluation scripts,
+      then averaged to condition pseudobulks on the log-normalized scale.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -412,46 +468,57 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
-      details: The source states count normalization but does not provide a controlled target.
+        strategy: median_input_total
+      evidence:
+      - preprocessing_and_de
+      - sciplex_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_and_de
+      - sciplex_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - preprocessing_and_de
+      - pseudobulk_aggregation_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Raw counts are total-count normalized and ln1p transformed; replicate cells are averaged within each
-      cell-line-by-drug condition, and differential-expression genes are ranked against time-matched DMSO controls
-      using Scanpy on the processed matrix
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing_and_de
+    - sciplex_preprocessing_code
+    - pseudobulk_aggregation_code
+    details: Raw SciPlex3 counts are normalized per cell to the cell-line median total count (sc.pp.normalize_total
+      default), natural log1p-transformed, unified to 19,264 genes, and averaged within each (cell line, drug) condition.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id005
-      - preprocessing_and_de
-      details: The source states count normalization but does not provide a controlled target.
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - reconstruction_metrics
+      - reconstruction_metric_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
-    details: Raw counts are total-count normalized and ln1p transformed; replicate cells are averaged within each
-      cell-line-by-drug condition, and differential-expression genes are ranked against time-matched DMSO controls
-      using Scanpy on the processed matrix
+    evidence:
+    - preprocessing_and_de
+    - reconstruction_metrics
+    - reconstruction_metric_code
+    details: Predicted post-treatment profiles come from heterogeneous compared models (CPA, GEARS, scFoundation,
+      and baselines) whose model-specific output transformations are external to the pinned evaluation scripts,
+      then averaged to condition pseudobulks on the log-normalized scale.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance

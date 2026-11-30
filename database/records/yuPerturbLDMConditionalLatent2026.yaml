@@ -176,6 +176,45 @@ evidence:
   interpretation: Primary optimal-transport Wasserstein metric computes exact multivariate 1-Wasserstein distance
     via POT ot.emd(a, b, M) with Euclidean cell-cell cost M (subsampled to ot_subsample=2000); secondary 128-projection
     sliced Wasserstein-1 is also computed alongside it.
+- id: tahoe_preprocessing
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.08.07.743610
+  document_sha256: 950091fc9e8ca7198e50b68def5f8a6d7e0a9e5a3e7ee7e9a598554d1b4adef2
+  line_start: 246
+  line_end: 246
+  locator: Methods, Tahoe drug-response atlas
+  excerpt: Tahoe supplied the data for model fitting and the primary conditional-generation benchmark. We normalised
+    cells to 10,000 counts per cell and log-transformed the data. Genes detected in fewer than three cells were
+    removed, and those detected in at least 1% of cells were retained. The resulting feature space contained 13,784
+    genes.
+  interpretation: Establishes that Tahoe-100M single-cell counts are library-size normalized to 10,000 counts per
+    cell and log-transformed via Scanpy.
+- id: pbmc_preprocessing
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.08.07.743610
+  document_sha256: 950091fc9e8ca7198e50b68def5f8a6d7e0a9e5a3e7ee7e9a598554d1b4adef2
+  line_start: 303
+  line_end: 303
+  locator: Methods, PBMC stimulation transfer
+  excerpt: Dataset and split. PBMC stimulation experiments used the same architecture with categorical conditioning.
+    Cells were filtered, normalised to 10,000 counts per cell and log-transformed. The Fig. 5 comparison used 2,000
+    highly variable genes selected on the complete dataset, so held-out stimulated cells informed the feature space.
+  interpretation: Establishes that Kang PBMC IFN-beta counts are filtered, library-size normalized to 10,000 counts
+    per cell, and log-transformed.
+- id: code_perturbldm_pbmc_preprocess
+  source_type: code
+  repo_url: https://github.com/davidroad/PerturbLDM
+  commit: cc2a2a42d49cd5ce7357d987f169ad7eb0afed62
+  file_path: PerturbLDM/examples/exp_pbmc_ifn.py
+  permalink: https://github.com/davidroad/PerturbLDM/blob/cc2a2a42d49cd5ce7357d987f169ad7eb0afed62/PerturbLDM/examples/exp_pbmc_ifn.py#L76-L80
+  excerpt: 'adata = sc.read_h5ad(use_dataset_path)
+
+    sc.pp.filter_cells(adata, min_genes=10)
+
+    sc.pp.normalize_total(adata, target_sum=1e4)
+
+    sc.pp.log1p(adata)'
+  interpretation: Confirms Scanpy library-size normalization to target_sum=1e4 followed by natural log1p transformation.
 protocols:
 - id: pearson
   contexts:
@@ -185,8 +224,24 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - tahoe_preprocessing
+      - pbmc_preprocessing
+      - code_perturbldm_pbmc_preprocess
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - tahoe_preprocessing
+      - pbmc_preprocessing
+      - code_perturbldm_pbmc_preprocess
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -194,17 +249,20 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - tahoe_preprocessing
+    - pbmc_preprocessing
+    - code_perturbldm_pbmc_preprocess
     - metric_expression_panel
     - code_perturbldm_decode_metrics
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Raw single-cell counts for Tahoe-100M and Kang PBMC are total-count normalized to 10,000 and natural
+      log1p-transformed via Scanpy, then averaged across cells per condition.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -217,8 +275,9 @@ protocols:
     evidence:
     - metric_expression_panel
     - code_perturbldm_decode_metrics
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: PerturbLDM decodes latent samples directly to clamped non-negative log1p(10,000) expression, whereas
+      compared baselines (CPA, chemCPA, MLP, Random Forest, Squidiff, scGen, and marginal controls) operate via
+      heterogeneous model-output pipelines without a single uniform transform from counts.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
@@ -259,8 +318,24 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - tahoe_preprocessing
+      - pbmc_preprocessing
+      - code_perturbldm_pbmc_preprocess
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - tahoe_preprocessing
+      - pbmc_preprocessing
+      - code_perturbldm_pbmc_preprocess
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -268,16 +343,19 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - tahoe_preprocessing
+    - pbmc_preprocessing
+    - code_perturbldm_pbmc_preprocess
     - code_perturbldm_decode_metrics
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Raw single-cell counts for Tahoe-100M and Kang PBMC are total-count normalized to 10,000 and natural
+      log1p-transformed via Scanpy, then averaged across cells per condition.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -289,8 +367,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - code_perturbldm_decode_metrics
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: PerturbLDM decodes latent samples directly to clamped non-negative log1p(10,000) expression, whereas
+      compared baselines (CPA, chemCPA, MLP, Random Forest, Squidiff, scGen, and marginal controls) operate via
+      heterogeneous model-output pipelines without a single uniform transform from counts.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
@@ -331,8 +410,24 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - tahoe_preprocessing
+      - pbmc_preprocessing
+      - code_perturbldm_pbmc_preprocess
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - tahoe_preprocessing
+      - pbmc_preprocessing
+      - code_perturbldm_pbmc_preprocess
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -340,17 +435,20 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - tahoe_preprocessing
+    - pbmc_preprocessing
+    - code_perturbldm_pbmc_preprocess
     - metric_expression_panel
     - code_perturbldm_decode_metrics
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Raw single-cell counts for Tahoe-100M and Kang PBMC are total-count normalized to 10,000 and natural
+      log1p-transformed via Scanpy, then averaged across cells per condition.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -363,8 +461,9 @@ protocols:
     evidence:
     - metric_expression_panel
     - code_perturbldm_decode_metrics
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: PerturbLDM decodes latent samples directly to clamped non-negative log1p(10,000) expression, whereas
+      compared baselines (CPA, chemCPA, MLP, Random Forest, Squidiff, scGen, and marginal controls) operate via
+      heterogeneous model-output pipelines without a single uniform transform from counts.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
@@ -405,8 +504,24 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - tahoe_preprocessing
+      - pbmc_preprocessing
+      - code_perturbldm_pbmc_preprocess
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - tahoe_preprocessing
+      - pbmc_preprocessing
+      - code_perturbldm_pbmc_preprocess
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -414,17 +529,20 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - tahoe_preprocessing
+    - pbmc_preprocessing
+    - code_perturbldm_pbmc_preprocess
     - metric_expression_panel
     - code_perturbldm_decode_metrics
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Raw single-cell counts for Tahoe-100M and Kang PBMC are total-count normalized to 10,000 and natural
+      log1p-transformed via Scanpy, then averaged across cells per condition.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -437,8 +555,9 @@ protocols:
     evidence:
     - metric_expression_panel
     - code_perturbldm_decode_metrics
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: PerturbLDM decodes latent samples directly to clamped non-negative log1p(10,000) expression, whereas
+      compared baselines (CPA, chemCPA, MLP, Random Forest, Squidiff, scGen, and marginal controls) operate via
+      heterogeneous model-output pipelines without a single uniform transform from counts.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
@@ -479,22 +598,41 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - tahoe_preprocessing
+      - pbmc_preprocessing
+      - code_perturbldm_pbmc_preprocess
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - tahoe_preprocessing
+      - pbmc_preprocessing
+      - code_perturbldm_pbmc_preprocess
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - tahoe_preprocessing
+    - pbmc_preprocessing
+    - code_perturbldm_pbmc_preprocess
     - metric_distributional_panel
     - code_perturbldm_mmd
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Raw single-cell counts for Tahoe-100M and Kang PBMC are total-count normalized to 10,000 and natural
+      log1p-transformed via Scanpy for single-cell distributional evaluation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: SC
@@ -503,8 +641,9 @@ protocols:
     evidence:
     - metric_distributional_panel
     - code_perturbldm_mmd
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: PerturbLDM decodes latent samples directly to clamped non-negative log1p(10,000) expression, whereas
+      compared baselines (CPA, chemCPA, MLP, Random Forest, Squidiff, scGen, and marginal controls) operate via
+      heterogeneous model-output pipelines without a single uniform transform from counts.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
@@ -542,21 +681,40 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - tahoe_preprocessing
+      - pbmc_preprocessing
+      - code_perturbldm_pbmc_preprocess
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - tahoe_preprocessing
+      - pbmc_preprocessing
+      - code_perturbldm_pbmc_preprocess
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - tahoe_preprocessing
+    - pbmc_preprocessing
+    - code_perturbldm_pbmc_preprocess
     - code_perturbldm_wasserstein_ot
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Raw single-cell counts for Tahoe-100M and Kang PBMC are total-count normalized to 10,000 and natural
+      log1p-transformed via Scanpy for single-cell distributional evaluation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: SC
@@ -564,8 +722,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - code_perturbldm_wasserstein_ot
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: PerturbLDM decodes latent samples directly to clamped non-negative log1p(10,000) expression, whereas
+      compared baselines (CPA, chemCPA, MLP, Random Forest, Squidiff, scGen, and marginal controls) operate via
+      heterogeneous model-output pipelines without a single uniform transform from counts.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
@@ -604,22 +763,41 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - tahoe_preprocessing
+      - pbmc_preprocessing
+      - code_perturbldm_pbmc_preprocess
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - tahoe_preprocessing
+      - pbmc_preprocessing
+      - code_perturbldm_pbmc_preprocess
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - tahoe_preprocessing
+    - pbmc_preprocessing
+    - code_perturbldm_pbmc_preprocess
     - metric_distributional_panel
     - code_perturbldm_energy
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Raw single-cell counts for Tahoe-100M and Kang PBMC are total-count normalized to 10,000 and natural
+      log1p-transformed via Scanpy for single-cell distributional evaluation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: SC
@@ -628,8 +806,9 @@ protocols:
     evidence:
     - metric_distributional_panel
     - code_perturbldm_energy
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: PerturbLDM decodes latent samples directly to clamped non-negative log1p(10,000) expression, whereas
+      compared baselines (CPA, chemCPA, MLP, Random Forest, Squidiff, scGen, and marginal controls) operate via
+      heterogeneous model-output pipelines without a single uniform transform from counts.
   comparison_features:
     feature_set: All
     details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented

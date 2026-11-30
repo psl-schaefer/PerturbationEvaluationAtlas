@@ -454,6 +454,17 @@ evidence:
     "fdr": mwu_fdr,'
   interpretation: Confirms pdex>=0.2.0 (required by Cell-Eval v0.7.0) computes DE via Mann-Whitney U with scipy.stats.false_discovery_control
     (default method='bh', Benjamini-Hochberg).
+- id: pb_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/altoslabs/perturbench
+  commit: c84038bc1ea409aa54f3832cfa6f34f5059adf0c
+  file_path: src/perturbench/analysis/preprocess.py
+  permalink: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/analysis/preprocess.py#L107-L115
+  excerpt: "sc.pp.filter_genes(adata, min_cells=10)\n    sc.pp.calculate_qc_metrics(adata, inplace=True)\n\n   \
+    \ ## Normalize if needed\n    adata.layers[\"counts\"] = adata.X.copy()\n    sc.pp.normalize_total(adata)\n\
+    \    sc.pp.log1p(adata)"
+  interpretation: Code-backs PerturBench total-count normalization to median input total (sc.pp.normalize_total
+    default target_sum=None) and natural-log log1p transformation from raw counts.
 protocols:
 - id: pb_cosine_logfc
   contexts:
@@ -470,28 +481,34 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: &id001
-      - perturbench_design
-      - vcc_design
+      evidence:
+      - pb_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - pca_discrepancy
     - operation: subtract_reference
       reference_population: control
       details: matched controls
+      evidence:
+      - pca_discrepancy
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    pipeline_completeness: complete
+    evidence:
+    - perturbench_design
+    - pb_preprocessing_code
+    - pca_discrepancy
+    details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
+      and log1p-transformed before aggregation or embedding.
   predicted_representation:
     input_state:
       population: SC
@@ -502,13 +519,15 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: &id002
+      evidence:
       - perturbench_design
       - vcc_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence:
+      - perturbench_design
+      - vcc_design
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -520,10 +539,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
+      in PerturBench log1p median-normalized space.
   comparison_features:
     feature_set: Other
     details: union of 4000 HVGs, per-condition top-25 DE genes, and perturbed genes
@@ -555,6 +575,7 @@ protocols:
   - perturbench_results
   - pb_atomic_metric_code
   - pb_protocol_aggregation_code
+  - pb_preprocessing_code
   confidence: code_backed
 - id: pb_rmse_mean
   contexts:
@@ -571,23 +592,29 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - pca_discrepancy
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    pipeline_completeness: complete
+    evidence:
+    - perturbench_design
+    - pb_preprocessing_code
+    - pca_discrepancy
+    details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
+      and log1p-transformed before aggregation or embedding.
   predicted_representation:
     input_state:
       population: SC
@@ -598,13 +625,15 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: &id003
+      evidence:
       - perturbench_design
       - vcc_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id003
+      evidence:
+      - perturbench_design
+      - vcc_design
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -613,10 +642,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
+      in PerturBench log1p median-normalized space.
   comparison_features:
     feature_set: Other
     details: union of 4000 HVGs, per-condition top-25 DE genes, and perturbed genes
@@ -648,6 +678,7 @@ protocols:
   - perturbench_results
   - pb_atomic_metric_code
   - pb_protocol_aggregation_code
+  - pb_preprocessing_code
   confidence: code_backed
 - id: pb_energy_gex
   contexts:
@@ -664,19 +695,23 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    pipeline_completeness: complete
+    evidence:
+    - perturbench_design
+    - pb_preprocessing_code
+    - pca_discrepancy
+    details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
+      and log1p-transformed before aggregation or embedding.
   predicted_representation:
     input_state:
       population: SC
@@ -687,21 +722,24 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: &id004
+      evidence:
       - perturbench_design
       - vcc_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id004
+      evidence:
+      - perturbench_design
+      - vcc_design
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
+      in PerturBench log1p median-normalized space.
   comparison_features:
     feature_set: Other
     details: union of 4000 HVGs, per-condition top-25 DE genes, and perturbed genes
@@ -733,6 +771,7 @@ protocols:
   - perturbench_results
   - pb_atomic_metric_code
   - pb_protocol_aggregation_code
+  - pb_preprocessing_code
   confidence: code_backed
   details: Despite the MMD label, the pinned implementation is GeomLoss energy distance with p=2.
 - id: pb_energy_pca
@@ -750,23 +789,30 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: embed
       target_space: PCA
       method: reference-test-cell PCA with 100 PCs, following the released pinned evaluator; manuscript reports
         30 PCs
+      evidence:
+      - pca_discrepancy
+      - pca_call_without_override
     output:
       population: SC
       space: PCA
-    pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    pipeline_completeness: complete
+    evidence:
+    - perturbench_design
+    - pb_preprocessing_code
+    - pca_discrepancy
+    details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
+      and log1p-transformed before aggregation or embedding.
   predicted_representation:
     input_state:
       population: SC
@@ -777,13 +823,15 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: &id005
+      evidence:
       - perturbench_design
       - vcc_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id005
+      evidence:
+      - perturbench_design
+      - vcc_design
     - operation: embed
       target_space: PCA
       method: reference-test-cell PCA with 100 PCs, following the released pinned evaluator; manuscript reports
@@ -792,10 +840,11 @@ protocols:
       population: SC
       space: PCA
     pipeline_completeness: partial
-    evidence: *id005
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
+      in PerturBench log1p median-normalized space.
   comparison_features:
     feature_set: Other
     details: union of 4000 HVGs, per-condition top-25 DE genes, and perturbed genes
@@ -831,6 +880,7 @@ protocols:
   - pb_protocol_aggregation_code
   - pca_discrepancy
   - pca_call_without_override
+  - pb_preprocessing_code
   confidence: code_backed
   details: The released pinned evaluator receives no PCA override and therefore uses 100 PCs. This code-backed setting
     is used by the Atlas; the manuscript's conflicting 30-PC statement is retained as a paper/code discrepancy.
@@ -849,21 +899,27 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - pca_discrepancy
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    pipeline_completeness: complete
+    evidence:
+    - perturbench_design
+    - pb_preprocessing_code
+    - pca_discrepancy
+    details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
+      and log1p-transformed before aggregation or embedding.
   predicted_representation:
     input_state:
       population: SC
@@ -874,23 +930,26 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: &id006
+      evidence:
       - perturbench_design
       - vcc_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id006
+      evidence:
+      - perturbench_design
+      - vcc_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id006
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
+      in PerturBench log1p median-normalized space.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -934,6 +993,7 @@ protocols:
   - pb_atomic_metric_code
   - pb_protocol_aggregation_code
   - pb_deg_aggregation_code
+  - pb_preprocessing_code
   confidence: code_backed
   details: Intersection fraction of separately ranked observed and predicted absolute top-50 response-gene sets.
   de_definition:
@@ -965,26 +1025,34 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - pca_discrepancy
     - operation: subtract_reference
       reference_population: control
       details: matched controls
+      evidence:
+      - pca_discrepancy
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    pipeline_completeness: complete
+    evidence:
+    - perturbench_design
+    - pb_preprocessing_code
+    - pca_discrepancy
+    details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
+      and log1p-transformed before aggregation or embedding.
   predicted_representation:
     input_state:
       population: SC
@@ -995,13 +1063,15 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: &id007
+      evidence:
       - perturbench_design
       - vcc_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id007
+      evidence:
+      - perturbench_design
+      - vcc_design
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1013,10 +1083,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id007
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
+      in PerturBench log1p median-normalized space.
   comparison_features:
     feature_set: Other
     details: union of 4000 HVGs, per-condition top-25 DE genes, and perturbed genes
@@ -1055,6 +1126,7 @@ protocols:
   - pb_pairwise_evaluation_code
   - pb_rank_evaluation_code
   - pb_protocol_aggregation_code
+  - pb_preprocessing_code
   confidence: code_backed
   cross_perturbation_group: identity_matching
   cross_perturbation_method: observed_query_rank
@@ -1073,23 +1145,29 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - pca_discrepancy
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    pipeline_completeness: complete
+    evidence:
+    - perturbench_design
+    - pb_preprocessing_code
+    - pca_discrepancy
+    details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
+      and log1p-transformed before aggregation or embedding.
   predicted_representation:
     input_state:
       population: SC
@@ -1100,13 +1178,15 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: &id008
+      evidence:
       - perturbench_design
       - vcc_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id008
+      evidence:
+      - perturbench_design
+      - vcc_design
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1115,10 +1195,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id008
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
+      in PerturBench log1p median-normalized space.
   comparison_features:
     feature_set: Other
     details: union of 4000 HVGs, per-condition top-25 DE genes, and perturbed genes
@@ -1157,6 +1238,7 @@ protocols:
   - pb_pairwise_evaluation_code
   - pb_rank_evaluation_code
   - pb_protocol_aggregation_code
+  - pb_preprocessing_code
   confidence: code_backed
   cross_perturbation_group: identity_matching
   cross_perturbation_method: observed_query_rank
@@ -1175,19 +1257,23 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    pipeline_completeness: complete
+    evidence:
+    - perturbench_design
+    - pb_preprocessing_code
+    - pca_discrepancy
+    details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
+      and log1p-transformed before aggregation or embedding.
   predicted_representation:
     input_state:
       population: SC
@@ -1198,21 +1284,24 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: &id009
+      evidence:
       - perturbench_design
       - vcc_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id009
+      evidence:
+      - perturbench_design
+      - vcc_design
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id009
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
+      in PerturBench log1p median-normalized space.
   comparison_features:
     feature_set: Other
     details: union of 4000 HVGs, per-condition top-25 DE genes, and perturbed genes
@@ -1251,6 +1340,7 @@ protocols:
   - pb_pairwise_evaluation_code
   - pb_rank_evaluation_code
   - pb_protocol_aggregation_code
+  - pb_preprocessing_code
   confidence: code_backed
   cross_perturbation_group: identity_matching
   cross_perturbation_method: observed_query_rank
@@ -1270,23 +1360,30 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: embed
       target_space: PCA
       method: reference-test-cell PCA with 100 PCs, following the released pinned evaluator; manuscript reports
         30 PCs
+      evidence:
+      - pca_discrepancy
+      - pca_call_without_override
     output:
       population: SC
       space: PCA
-    pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    pipeline_completeness: complete
+    evidence:
+    - perturbench_design
+    - pb_preprocessing_code
+    - pca_discrepancy
+    details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
+      and log1p-transformed before aggregation or embedding.
   predicted_representation:
     input_state:
       population: SC
@@ -1297,13 +1394,15 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: &id010
+      evidence:
       - perturbench_design
       - vcc_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id010
+      evidence:
+      - perturbench_design
+      - vcc_design
     - operation: embed
       target_space: PCA
       method: reference-test-cell PCA with 100 PCs, following the released pinned evaluator; manuscript reports
@@ -1312,10 +1411,11 @@ protocols:
       population: SC
       space: PCA
     pipeline_completeness: partial
-    evidence: *id010
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
+      in PerturBench log1p median-normalized space.
   comparison_features:
     feature_set: Other
     details: union of 4000 HVGs, per-condition top-25 DE genes, and perturbed genes
@@ -1358,6 +1458,7 @@ protocols:
   - pb_protocol_aggregation_code
   - pca_discrepancy
   - pca_call_without_override
+  - pb_preprocessing_code
   confidence: code_backed
   cross_perturbation_group: identity_matching
   cross_perturbation_method: observed_query_rank
@@ -1378,21 +1479,27 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - pb_preprocessing_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - pca_discrepancy
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    pipeline_completeness: complete
+    evidence:
+    - perturbench_design
+    - pb_preprocessing_code
+    - pca_discrepancy
+    details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
+      and log1p-transformed before aggregation or embedding.
   predicted_representation:
     input_state:
       population: SC
@@ -1403,23 +1510,26 @@ protocols:
       method: total_count
       target:
         strategy: median_input_total
-      evidence: &id011
+      evidence:
       - perturbench_design
       - vcc_design
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id011
+      evidence:
+      - perturbench_design
+      - vcc_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id011
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
+      in PerturBench log1p median-normalized space.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1471,6 +1581,7 @@ protocols:
   - pb_rank_evaluation_code
   - pb_protocol_aggregation_code
   - pb_deg_aggregation_code
+  - pb_preprocessing_code
   confidence: code_backed
   cross_perturbation_group: identity_matching
   cross_perturbation_method: observed_query_rank
@@ -1495,54 +1606,36 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence: *id001
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: ARC Virtual Cell Challenge H1 ground truth (adata_Test.h5ad) is loaded pre-processed in cell_eval_final_test.ipynb
+      without documenting upstream count normalization target in PRiMeFlow.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence: &id012
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id012
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id012
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: ARC Virtual Cell Challenge leaderboard compares heterogeneous submissions evaluated via cell-eval without
+      uniformly documented upstream count normalization.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1611,17 +1704,8 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence: *id001
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1633,27 +1717,17 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: ARC Virtual Cell Challenge H1 ground truth (adata_Test.h5ad) is loaded pre-processed in cell_eval_final_test.ipynb
+      without documenting upstream count normalization target in PRiMeFlow.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence: &id013
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id013
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1665,10 +1739,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id013
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: ARC Virtual Cell Challenge leaderboard compares heterogeneous submissions evaluated via cell-eval without
+      uniformly documented upstream count normalization.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -1708,17 +1783,8 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence: *id001
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1727,27 +1793,17 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: ARC Virtual Cell Challenge H1 ground truth (adata_Test.h5ad) is loaded pre-processed in cell_eval_final_test.ipynb
+      without documenting upstream count normalization target in PRiMeFlow.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence: &id014
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id014
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1756,10 +1812,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id014
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: ARC Virtual Cell Challenge leaderboard compares heterogeneous submissions evaluated via cell-eval without
+      uniformly documented upstream count normalization.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -1799,17 +1856,8 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence: *id001
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1821,27 +1869,17 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: ARC Virtual Cell Challenge H1 ground truth (adata_Test.h5ad) is loaded pre-processed in cell_eval_final_test.ipynb
+      without documenting upstream count normalization target in PRiMeFlow.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence: &id015
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id015
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1853,10 +1891,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id015
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: ARC Virtual Cell Challenge leaderboard compares heterogeneous submissions evaluated via cell-eval without
+      uniformly documented upstream count normalization.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -1896,54 +1935,36 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence: *id001
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: ARC Virtual Cell Challenge H1 ground truth (adata_Test.h5ad) is loaded pre-processed in cell_eval_final_test.ipynb
+      without documenting upstream count normalization target in PRiMeFlow.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence: &id016
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id016
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id016
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: ARC Virtual Cell Challenge leaderboard compares heterogeneous submissions evaluated via cell-eval without
+      uniformly documented upstream count normalization.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -2010,54 +2031,36 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence: *id001
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: ARC Virtual Cell Challenge H1 ground truth (adata_Test.h5ad) is loaded pre-processed in cell_eval_final_test.ipynb
+      without documenting upstream count normalization target in PRiMeFlow.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence: &id017
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id017
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id017
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: ARC Virtual Cell Challenge leaderboard compares heterogeneous submissions evaluated via cell-eval without
+      uniformly documented upstream count normalization.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -2111,54 +2114,36 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence: *id001
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: ARC Virtual Cell Challenge H1 ground truth (adata_Test.h5ad) is loaded pre-processed in cell_eval_final_test.ipynb
+      without documenting upstream count normalization target in PRiMeFlow.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence: &id018
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id018
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id018
-    details: PerturBench datasets use the framework's CP10K-log1p preprocessing; Virtual Cell Challenge predictions
-      are converted back to count space, normalized to the challenge median sequencing depth, and evaluated through
-      Cell-Eval
+    evidence:
+    - perturbench_design
+    - vcc_design
+    details: ARC Virtual Cell Challenge leaderboard compares heterogeneous submissions evaluated via cell-eval without
+      uniformly documented upstream count normalization.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance

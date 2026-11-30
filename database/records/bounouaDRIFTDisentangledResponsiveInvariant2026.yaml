@@ -362,9 +362,26 @@ evidence:
     fdr\"] = false_discovery_control(\n    dataframe[\"p_value\"].values, method=\"bh\"\n)"
   interpretation: Confirms that pdex parallel_differential_expression applies Benjamini-Hochberg FDR adjustment
     via scipy.stats.false_discovery_control(method='bh').
+- id: combosciplex_preprocessing
+  source_type: code
+  repo_url: https://github.com/MustaphaBounoua/drift
+  commit: fe190febb664ec6acaa7c9adf9c16439dbc73bb2
+  file_path: drift/data.py
+  permalink: https://github.com/MustaphaBounoua/drift/blob/fe190febb664ec6acaa7c9adf9c16439dbc73bb2/drift/data.py#L99-L108
+  excerpt: 'a = ad.read_h5ad(os.path.join(data_dir, "combosciplex.h5ad"))
+
+    a.X = a.layers["counts"].copy()
+
+    sc.pp.normalize_total(a)
+
+    sc.pp.log1p(a)
+
+    sc.pp.highly_variable_genes(a, n_top_genes=5000)'
+  interpretation: Establishes exact ComboSciPlex preprocessing from raw counts via scanpy total-count normalization
+    to median total counts and natural-log log1p transformation before 5,000-HVG filtering.
 protocols:
 - id: pearson_hvg
-  contexts: &id001
+  contexts:
   - norman_additive
   - norman_holdout_single
   - norman_holdout_pair
@@ -437,7 +454,11 @@ protocols:
   confidence: code_backed
   details: Pearson correlation of predicted and measured shifts from the control mean.
 - id: direction_accuracy_hvg
-  contexts: *id001
+  contexts:
+  - norman_additive
+  - norman_holdout_single
+  - norman_holdout_pair
+  - rpe1_holdout
   observed_representation:
     input_state:
       population: SC
@@ -506,7 +527,11 @@ protocols:
   confidence: code_backed
   details: Fraction of equal signs (including zero) of predicted and measured shifts from the control mean.
 - id: pearson_top20
-  contexts: *id001
+  contexts:
+  - norman_additive
+  - norman_holdout_single
+  - norman_holdout_pair
+  - rpe1_holdout
   observed_representation:
     input_state:
       population: SC
@@ -590,7 +615,11 @@ protocols:
   confidence: code_backed
   details: Pearson correlation of predicted and measured shifts from the control mean.
 - id: direction_accuracy_top20
-  contexts: *id001
+  contexts:
+  - norman_additive
+  - norman_holdout_single
+  - norman_holdout_pair
+  - rpe1_holdout
   observed_representation:
     input_state:
       population: SC
@@ -674,7 +703,11 @@ protocols:
   confidence: code_backed
   details: Fraction of equal signs (including zero) of predicted and measured shifts from the control mean.
 - id: l2_hvg
-  contexts: *id001
+  contexts:
+  - norman_additive
+  - norman_holdout_single
+  - norman_holdout_pair
+  - rpe1_holdout
   observed_representation:
     input_state:
       population: SC
@@ -739,7 +772,11 @@ protocols:
   confidence: code_backed
   details: Euclidean norm of predicted and observed condition means.
 - id: mse_hvg
-  contexts: *id001
+  contexts:
+  - norman_additive
+  - norman_holdout_single
+  - norman_holdout_pair
+  - rpe1_holdout
   observed_representation:
     input_state:
       population: SC
@@ -804,7 +841,11 @@ protocols:
   confidence: code_backed
   details: Mean squared difference of predicted and observed condition means.
 - id: mae_hvg
-  contexts: *id001
+  contexts:
+  - norman_additive
+  - norman_holdout_single
+  - norman_holdout_pair
+  - rpe1_holdout
   observed_representation:
     input_state:
       population: SC
@@ -869,7 +910,11 @@ protocols:
   confidence: code_backed
   details: Mean absolute difference of predicted and observed condition means.
 - id: genetic_des
-  contexts: *id001
+  contexts:
+  - norman_additive
+  - norman_holdout_single
+  - norman_holdout_pair
+  - rpe1_holdout
   observed_representation:
     input_state:
       population: SC
@@ -966,7 +1011,11 @@ protocols:
     thresholds: []
     details: Compare fold change on the significant panel selected from observed responses.
 - id: genetic_pds
-  contexts: *id001
+  contexts:
+  - norman_additive
+  - norman_holdout_single
+  - norman_holdout_pair
+  - rpe1_holdout
   observed_representation:
     input_state:
       population: SC
@@ -1243,8 +1292,19 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - combosciplex_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - combosciplex_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1254,9 +1314,11 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Pearson correlation of control-relative pseudobulks.
+    pipeline_completeness: complete
+    details: Raw ComboSciPlex counts are total-count normalized to median input total and log1p-transformed (drift/data.py),
+      then scored on 1,000 test HVGs.
     evidence:
+    - combosciplex_preprocessing
     - drug_scorer
   predicted_representation:
     input_state:
@@ -1274,7 +1336,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: Pearson correlation of control-relative pseudobulks.
+    details: Pearson correlation of control-relative pseudobulks. Predicted outputs are compared across heterogeneous
+      baselines whose internal scales and inverse transforms are not uniformly documented.
     evidence:
     - drug_scorer
   comparison_features:
@@ -1306,6 +1369,7 @@ protocols:
   - drug_scorer
   - cell_eval_version
   - drug_centroid_scores
+  - combosciplex_preprocessing
   confidence: code_backed
   details: Pearson correlation of control-relative pseudobulks.
 - id: drug_l2
@@ -1315,8 +1379,19 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - combosciplex_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - combosciplex_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1324,9 +1399,11 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Euclidean norm of the difference in mean profiles.
+    pipeline_completeness: complete
+    details: Raw ComboSciPlex counts are total-count normalized to median input total and log1p-transformed (drift/data.py),
+      then scored on 1,000 test HVGs.
     evidence:
+    - combosciplex_preprocessing
     - drug_scorer
   predicted_representation:
     input_state:
@@ -1342,7 +1419,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: Euclidean norm of the difference in mean profiles.
+    details: Euclidean norm of the difference in mean profiles. Predicted outputs are compared across heterogeneous
+      baselines whose internal scales and inverse transforms are not uniformly documented.
     evidence:
     - drug_scorer
   comparison_features:
@@ -1372,6 +1450,7 @@ protocols:
   - splits
   - drug_scorer
   - cell_eval_version
+  - combosciplex_preprocessing
   confidence: code_backed
   details: Euclidean norm of the difference in mean profiles.
 - id: drug_mse
@@ -1381,8 +1460,19 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - combosciplex_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - combosciplex_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1390,9 +1480,11 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Mean squared error across mean-expression features.
+    pipeline_completeness: complete
+    details: Raw ComboSciPlex counts are total-count normalized to median input total and log1p-transformed (drift/data.py),
+      then scored on 1,000 test HVGs.
     evidence:
+    - combosciplex_preprocessing
     - drug_scorer
   predicted_representation:
     input_state:
@@ -1408,7 +1500,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: Mean squared error across mean-expression features.
+    details: Mean squared error across mean-expression features. Predicted outputs are compared across heterogeneous
+      baselines whose internal scales and inverse transforms are not uniformly documented.
     evidence:
     - drug_scorer
   comparison_features:
@@ -1440,6 +1533,7 @@ protocols:
   - drug_scorer
   - cell_eval_version
   - drug_centroid_scores
+  - combosciplex_preprocessing
   confidence: code_backed
   details: Mean squared error across mean-expression features.
 - id: drug_mae
@@ -1449,8 +1543,19 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - combosciplex_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - combosciplex_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1458,9 +1563,11 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Mean absolute error across mean-expression features.
+    pipeline_completeness: complete
+    details: Raw ComboSciPlex counts are total-count normalized to median input total and log1p-transformed (drift/data.py),
+      then scored on 1,000 test HVGs.
     evidence:
+    - combosciplex_preprocessing
     - drug_scorer
   predicted_representation:
     input_state:
@@ -1476,7 +1583,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: Mean absolute error across mean-expression features.
+    details: Mean absolute error across mean-expression features. Predicted outputs are compared across heterogeneous
+      baselines whose internal scales and inverse transforms are not uniformly documented.
     evidence:
     - drug_scorer
   comparison_features:
@@ -1508,6 +1616,7 @@ protocols:
   - drug_scorer
   - cell_eval_version
   - drug_centroid_scores
+  - combosciplex_preprocessing
   confidence: code_backed
   details: Mean absolute error across mean-expression features.
 - id: drug_spearman
@@ -1517,17 +1626,30 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - combosciplex_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - combosciplex_preprocessing
     - operation: compute_differential_expression
       details: Read per-gene fold changes supplied by cell-eval, with significance selection based on the observed
         comparison.
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    details: Condition/control fold changes on the observed significant panel.
+    pipeline_completeness: complete
+    details: Raw ComboSciPlex counts are total-count normalized to median input total and log1p-transformed (drift/data.py),
+      then scored on 1,000 test HVGs.
     evidence:
+    - combosciplex_preprocessing
     - drug_scorer
     - drug_lfc_spearman
   predicted_representation:
@@ -1543,7 +1665,8 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: Condition/control fold changes on the observed significant panel.
+    details: Condition/control fold changes on the observed significant panel. Predicted outputs are compared across
+      heterogeneous baselines whose internal scales and inverse transforms are not uniformly documented.
     evidence:
     - drug_scorer
     - drug_lfc_spearman
@@ -1595,6 +1718,7 @@ protocols:
   - cell_eval_pdex_call_code
   - pdex_mann_whitney_code
   - pdex_bh_fdr_code
+  - combosciplex_preprocessing
   confidence: code_backed
   details: Spearman correlation on observed significant genes. cell-eval joins observed and predicted fold changes
     before ranking. The paper calls these log fold changes.
@@ -1614,8 +1738,19 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - combosciplex_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - combosciplex_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1627,9 +1762,11 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Predicted-query normalized rank, L1 on absolute control-relative perturbation effects.
+    pipeline_completeness: complete
+    details: Raw ComboSciPlex counts are total-count normalized to median input total and log1p-transformed (drift/data.py),
+      then scored on 1,000 test HVGs.
     evidence:
+    - combosciplex_preprocessing
     - drug_scorer
     - drug_rank
   predicted_representation:
@@ -1650,7 +1787,9 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: Predicted-query normalized rank, L1 on absolute control-relative perturbation effects.
+    details: Predicted-query normalized rank, L1 on absolute control-relative perturbation effects. Predicted outputs
+      are compared across heterogeneous baselines whose internal scales and inverse transforms are not uniformly
+      documented.
     evidence:
     - drug_scorer
     - drug_rank
@@ -1683,6 +1822,7 @@ protocols:
   - drug_scorer
   - cell_eval_version
   - drug_rank
+  - combosciplex_preprocessing
   confidence: code_backed
   details: Predicted-query normalized rank, L1 on absolute control-relative perturbation effects.
   cross_perturbation_group: identity_matching

@@ -199,29 +199,62 @@ evidence:
 
     adata_sciplex.obs.loc[adata_sciplex.obs.condition.isin(ood_drugs), ''split_ood_finetuning''] = ''ood'''
   interpretation: All observations for the chosen OOD drug labels are withheld in the sci-Plex fine-tuning split.
+- id: sciplex_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/theislab/chemCPA
+  commit: 43e830eb0958c54e4aa64442c17ec0fed19b3f15
+  file_path: preprocessing/3_lincs_sciplex_gene_matching.py
+  permalink: https://github.com/theislab/chemCPA/blob/43e830eb0958c54e4aa64442c17ec0fed19b3f15/preprocessing/3_lincs_sciplex_gene_matching.py#L161-L165
+  excerpt: 'sc.pp.normalize_per_cell(adata_sciplex)
+
+    sc.pp.log1p(adata_sciplex)
+
+    sc.pp.highly_variable_genes(adata_sciplex, n_top_genes=1032, subset=False)'
+  interpretation: Verifies that raw SciPlex-3 count chunks are normalized per cell to the median total count via
+    sc.pp.normalize_per_cell with default arguments and transformed with natural log1p before gene selection and
+    model training.
 protocols:
 - id: clipped_r2_977
-  contexts: &id001
+  contexts:
   - drug_cell_line
   - unseen_drug
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - preprocessing
+      - sciplex_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing
+      - sciplex_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - condition_means
+      - condition_scores
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Condition-specific gene means on normalized log-expression.
+    pipeline_completeness: complete
+    details: Raw SciPlex-3 counts are normalized per cell to median total counts via sc.pp.normalize_per_cell, log1p-transformed,
+      and averaged across cells per condition.
     evidence:
     - condition_means
     - preprocessing
+    - sciplex_preprocessing_code
+    - condition_scores
   predicted_representation:
     input_state:
       population: SC
@@ -232,14 +265,21 @@ protocols:
       group_by:
       - context
       - perturbation
+      evidence:
+      - condition_means
+      - condition_scores
+      - scgen_comparator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Condition-specific gene means on normalized log-expression.
+    pipeline_completeness: complete
+    details: All evaluated models (chemCPA, CPA, scGen, and control baseline) output single-cell predictions on
+      the shared median-total log1p expression scale and are averaged across cells per condition.
     evidence:
     - condition_means
     - preprocessing
+    - condition_scores
+    - scgen_comparator
   comparison_features:
     feature_set: Curated
     target_gene_policy:
@@ -271,29 +311,51 @@ protocols:
   - predictive_r2
   - condition_scores
   - scgen_comparator
+  - sciplex_preprocessing_code
   confidence: code_backed
   details: Per-condition predictive coefficient of determination across the selected genes, clipped at zero by the
     released chemCPA implementation.
 - id: clipped_r2_977_top50
-  contexts: *id001
+  contexts:
+  - drug_cell_line
+  - unseen_drug
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - preprocessing
+      - sciplex_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing
+      - sciplex_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - condition_means
+      - condition_scores
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Condition-specific gene means on normalized log-expression.
+    pipeline_completeness: complete
+    details: Raw SciPlex-3 counts are normalized per cell to median total counts via sc.pp.normalize_per_cell, log1p-transformed,
+      and averaged across cells per condition.
     evidence:
     - condition_means
     - preprocessing
+    - sciplex_preprocessing_code
+    - condition_scores
   predicted_representation:
     input_state:
       population: SC
@@ -304,14 +366,21 @@ protocols:
       group_by:
       - context
       - perturbation
+      evidence:
+      - condition_means
+      - condition_scores
+      - scgen_comparator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Condition-specific gene means on normalized log-expression.
+    pipeline_completeness: complete
+    details: All evaluated models (chemCPA, CPA, scGen, and control baseline) output single-cell predictions on
+      the shared median-total log1p expression scale and are averaged across cells per condition.
     evidence:
     - condition_means
     - preprocessing
+    - condition_scores
+    - scgen_comparator
   comparison_features:
     feature_set: DEG
     target_gene_policy:
@@ -363,30 +432,50 @@ protocols:
   - de_panel
   - de_ranking
   - scgen_comparator
+  - sciplex_preprocessing_code
   confidence: code_backed
   details: Per-condition predictive coefficient of determination across the selected genes, clipped at zero by the
     released chemCPA implementation.
 - id: clipped_r2_2000
-  contexts: &id002
+  contexts:
   - unseen_drug
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - preprocessing
+      - sciplex_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing
+      - sciplex_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - condition_means
+      - condition_scores
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Condition-specific gene means on normalized log-expression.
+    pipeline_completeness: complete
+    details: Raw SciPlex-3 counts are normalized per cell to median total counts via sc.pp.normalize_per_cell, log1p-transformed,
+      and averaged across cells per condition.
     evidence:
     - condition_means
     - preprocessing
+    - sciplex_preprocessing_code
+    - condition_scores
   predicted_representation:
     input_state:
       population: SC
@@ -397,14 +486,21 @@ protocols:
       group_by:
       - context
       - perturbation
+      evidence:
+      - condition_means
+      - condition_scores
+      - scgen_comparator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Condition-specific gene means on normalized log-expression.
+    pipeline_completeness: complete
+    details: All evaluated models (chemCPA, CPA, scGen, and control baseline) output single-cell predictions on
+      the shared median-total log1p expression scale and are averaged across cells per condition.
     evidence:
     - condition_means
     - preprocessing
+    - condition_scores
+    - scgen_comparator
   comparison_features:
     feature_set: Curated
     target_gene_policy:
@@ -434,29 +530,50 @@ protocols:
   - reported_panels
   - predictive_r2
   - condition_scores
+  - sciplex_preprocessing_code
   confidence: code_backed
   details: Per-condition predictive coefficient of determination across the selected genes, clipped at zero by the
     released chemCPA implementation.
 - id: clipped_r2_2000_top50
-  contexts: *id002
+  contexts:
+  - unseen_drug
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - preprocessing
+      - sciplex_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing
+      - sciplex_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - condition_means
+      - condition_scores
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Condition-specific gene means on normalized log-expression.
+    pipeline_completeness: complete
+    details: Raw SciPlex-3 counts are normalized per cell to median total counts via sc.pp.normalize_per_cell, log1p-transformed,
+      and averaged across cells per condition.
     evidence:
     - condition_means
     - preprocessing
+    - sciplex_preprocessing_code
+    - condition_scores
   predicted_representation:
     input_state:
       population: SC
@@ -467,14 +584,21 @@ protocols:
       group_by:
       - context
       - perturbation
+      evidence:
+      - condition_means
+      - condition_scores
+      - scgen_comparator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Condition-specific gene means on normalized log-expression.
+    pipeline_completeness: complete
+    details: All evaluated models (chemCPA, CPA, scGen, and control baseline) output single-cell predictions on
+      the shared median-total log1p expression scale and are averaged across cells per condition.
     evidence:
     - condition_means
     - preprocessing
+    - condition_scores
+    - scgen_comparator
   comparison_features:
     feature_set: DEG
     target_gene_policy:
@@ -524,6 +648,7 @@ protocols:
   - condition_scores
   - de_panel
   - de_ranking
+  - sciplex_preprocessing_code
   confidence: code_backed
   details: Per-condition predictive coefficient of determination across the selected genes, clipped at zero by the
     released chemCPA implementation.

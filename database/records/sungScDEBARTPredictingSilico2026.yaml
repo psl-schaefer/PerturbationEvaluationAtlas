@@ -118,25 +118,57 @@ evidence:
   interpretation: Masks every gene with perturbed or control nonzero proportion below 0.3 to logfc = 0.0; combined
     with CRISPRi zero-target cell filtering (nonzero_proportion1 = 0.0), this deterministically zeroes out the perturbed
     target gene before evaluation.
+- id: scvi_de_pipeline_code
+  source_type: code
+  repo_url: https://github.com/Jieun-Sung/scDEBART
+  commit: 8996c7ca8c336d636de4ba06a4d5d97b2bbe2ce8
+  file_path: Preprocess_perturbseq/cal_de_for_perturbseq.py
+  permalink: https://github.com/Jieun-Sung/scDEBART/blob/8996c7ca8c336d636de4ba06a4d5d97b2bbe2ce8/Preprocess_perturbseq/cal_de_for_perturbseq.py#L410-L435
+  excerpt: "adata = anndata.read_h5ad(args.input_adata)\n    adata.layers[\"counts\"] = adata.X.copy()\n    scvi.model.SCVI.setup_anndata(adata,\
+    \ layer=\"counts\", labels_key=\"perturb_gene\", batch_key=\"perturb_gene\")\n    model = scvi.model.SCVI(adata,\
+    \ n_latent=64)\n    _g_sampling_each = 1000"
+  interpretation: Code-backs training a 64-latent-dimension perturbation-aware scVI model directly on raw UMI counts
+    with 1,000 posterior samples per condition.
+- id: scvi_lfc_call_code
+  source_type: code
+  repo_url: https://github.com/Jieun-Sung/scDEBART
+  commit: 8996c7ca8c336d636de4ba06a4d5d97b2bbe2ce8
+  file_path: Preprocess_perturbseq/cal_de_for_perturbseq.py
+  permalink: https://github.com/Jieun-Sung/scDEBART/blob/8996c7ca8c336d636de4ba06a4d5d97b2bbe2ce8/Preprocess_perturbseq/cal_de_for_perturbseq.py#L64-L77
+  excerpt: "df = _g_model.differential_expression(\n            groupby=\"perturb_gene\",\n            group1=g1,\n\
+    \            group2=g2,\n            mode=\"change\",\n            delta=0.25,\n            all_stats=True,\n\
+    \            n_samples_overall=_g_sampling_each,"
+  interpretation: Code-backs computing scVI posterior median log fold-change (lfc_median) between perturbed and
+    unperturbed cells from 1,000 posterior samples.
 protocols:
 - id: cosine_top50
   contexts:
   - hepg2_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: other
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: other
+      details: Fit perturbation-aware scVI (n_latent=64) on raw counts, compute posterior median logFC (lfc_median)
+        from 1,000 samples relative to unperturbed controls, and zero-mask genes with nonzero proportion < 0.3.
+      evidence:
+      - observed_effect
+      - scvi_de_pipeline_code
+      - scvi_lfc_call_code
+      - de_nonzero_mask_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: The scoring input is the per-target scVI posterior median logFC vector relative to unperturbed HepG2
-      cells; it is already an estimated condition effect.
+    pipeline_completeness: complete
+    details: Raw HepG2 counts are modeled with perturbation-aware scVI (n_latent=64) to obtain posterior median
+      logFC vectors (1,000 samples) filtered at nonzero proportion >= 0.3.
     evidence:
     - observed_effect
-    - topk_cosine
+    - scvi_de_pipeline_code
+    - scvi_lfc_call_code
+    - de_nonzero_mask_code
   predicted_representation:
     input_state:
       population: PBULK
@@ -147,7 +179,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: scDEBART directly predicts a condition-level logFC vector on the matched gene vocabulary.
+    details: Compares scDEBART (direct logFC output) alongside baselines (scVI-MLP, scVI-LR, GEARS, scGPT) whose
+      absolute-expression outputs undergo heterogeneous conversions to logFC.
     evidence:
     - metric
     - topk_cosine
@@ -202,6 +235,8 @@ protocols:
   - topk_cosine
   - qc_zero_target_filter
   - de_nonzero_mask_code
+  - scvi_de_pipeline_code
+  - scvi_lfc_call_code
   confidence: code_backed
   details: Unsigned feature ranking selects genes; the cosine itself uses the signed predicted and measured responses.
 - id: cosine_top100
@@ -209,19 +244,29 @@ protocols:
   - hepg2_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: other
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: other
+      details: Fit perturbation-aware scVI (n_latent=64) on raw counts, compute posterior median logFC (lfc_median)
+        from 1,000 samples relative to unperturbed controls, and zero-mask genes with nonzero proportion < 0.3.
+      evidence:
+      - observed_effect
+      - scvi_de_pipeline_code
+      - scvi_lfc_call_code
+      - de_nonzero_mask_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: The scoring input is the per-target scVI posterior median logFC vector relative to unperturbed HepG2
-      cells; it is already an estimated condition effect.
+    pipeline_completeness: complete
+    details: Raw HepG2 counts are modeled with perturbation-aware scVI (n_latent=64) to obtain posterior median
+      logFC vectors (1,000 samples) filtered at nonzero proportion >= 0.3.
     evidence:
     - observed_effect
-    - topk_cosine
+    - scvi_de_pipeline_code
+    - scvi_lfc_call_code
+    - de_nonzero_mask_code
   predicted_representation:
     input_state:
       population: PBULK
@@ -232,7 +277,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: scDEBART directly predicts a condition-level logFC vector on the matched gene vocabulary.
+    details: Compares scDEBART (direct logFC output) alongside baselines (scVI-MLP, scVI-LR, GEARS, scGPT) whose
+      absolute-expression outputs undergo heterogeneous conversions to logFC.
     evidence:
     - metric
     - topk_cosine
@@ -287,6 +333,8 @@ protocols:
   - topk_cosine
   - qc_zero_target_filter
   - de_nonzero_mask_code
+  - scvi_de_pipeline_code
+  - scvi_lfc_call_code
   confidence: code_backed
   details: Unsigned feature ranking selects genes; the cosine itself uses the signed predicted and measured responses.
 - id: cosine_top200
@@ -294,19 +342,29 @@ protocols:
   - hepg2_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: other
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: other
+      details: Fit perturbation-aware scVI (n_latent=64) on raw counts, compute posterior median logFC (lfc_median)
+        from 1,000 samples relative to unperturbed controls, and zero-mask genes with nonzero proportion < 0.3.
+      evidence:
+      - observed_effect
+      - scvi_de_pipeline_code
+      - scvi_lfc_call_code
+      - de_nonzero_mask_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: The scoring input is the per-target scVI posterior median logFC vector relative to unperturbed HepG2
-      cells; it is already an estimated condition effect.
+    pipeline_completeness: complete
+    details: Raw HepG2 counts are modeled with perturbation-aware scVI (n_latent=64) to obtain posterior median
+      logFC vectors (1,000 samples) filtered at nonzero proportion >= 0.3.
     evidence:
     - observed_effect
-    - topk_cosine
+    - scvi_de_pipeline_code
+    - scvi_lfc_call_code
+    - de_nonzero_mask_code
   predicted_representation:
     input_state:
       population: PBULK
@@ -317,7 +375,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: scDEBART directly predicts a condition-level logFC vector on the matched gene vocabulary.
+    details: Compares scDEBART (direct logFC output) alongside baselines (scVI-MLP, scVI-LR, GEARS, scGPT) whose
+      absolute-expression outputs undergo heterogeneous conversions to logFC.
     evidence:
     - metric
     - topk_cosine
@@ -372,6 +431,8 @@ protocols:
   - topk_cosine
   - qc_zero_target_filter
   - de_nonzero_mask_code
+  - scvi_de_pipeline_code
+  - scvi_lfc_call_code
   confidence: code_backed
   details: Unsigned feature ranking selects genes; the cosine itself uses the signed predicted and measured responses.
 - id: cosine_top300
@@ -379,19 +440,29 @@ protocols:
   - hepg2_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: other
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: other
+      details: Fit perturbation-aware scVI (n_latent=64) on raw counts, compute posterior median logFC (lfc_median)
+        from 1,000 samples relative to unperturbed controls, and zero-mask genes with nonzero proportion < 0.3.
+      evidence:
+      - observed_effect
+      - scvi_de_pipeline_code
+      - scvi_lfc_call_code
+      - de_nonzero_mask_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: The scoring input is the per-target scVI posterior median logFC vector relative to unperturbed HepG2
-      cells; it is already an estimated condition effect.
+    pipeline_completeness: complete
+    details: Raw HepG2 counts are modeled with perturbation-aware scVI (n_latent=64) to obtain posterior median
+      logFC vectors (1,000 samples) filtered at nonzero proportion >= 0.3.
     evidence:
     - observed_effect
-    - topk_cosine
+    - scvi_de_pipeline_code
+    - scvi_lfc_call_code
+    - de_nonzero_mask_code
   predicted_representation:
     input_state:
       population: PBULK
@@ -402,7 +473,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: scDEBART directly predicts a condition-level logFC vector on the matched gene vocabulary.
+    details: Compares scDEBART (direct logFC output) alongside baselines (scVI-MLP, scVI-LR, GEARS, scGPT) whose
+      absolute-expression outputs undergo heterogeneous conversions to logFC.
     evidence:
     - metric
     - topk_cosine
@@ -457,6 +529,8 @@ protocols:
   - topk_cosine
   - qc_zero_target_filter
   - de_nonzero_mask_code
+  - scvi_de_pipeline_code
+  - scvi_lfc_call_code
   confidence: code_backed
   details: Unsigned feature ranking selects genes; the cosine itself uses the signed predicted and measured responses.
 - id: cosine_top400
@@ -464,19 +538,29 @@ protocols:
   - hepg2_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: other
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: other
+      details: Fit perturbation-aware scVI (n_latent=64) on raw counts, compute posterior median logFC (lfc_median)
+        from 1,000 samples relative to unperturbed controls, and zero-mask genes with nonzero proportion < 0.3.
+      evidence:
+      - observed_effect
+      - scvi_de_pipeline_code
+      - scvi_lfc_call_code
+      - de_nonzero_mask_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: The scoring input is the per-target scVI posterior median logFC vector relative to unperturbed HepG2
-      cells; it is already an estimated condition effect.
+    pipeline_completeness: complete
+    details: Raw HepG2 counts are modeled with perturbation-aware scVI (n_latent=64) to obtain posterior median
+      logFC vectors (1,000 samples) filtered at nonzero proportion >= 0.3.
     evidence:
     - observed_effect
-    - topk_cosine
+    - scvi_de_pipeline_code
+    - scvi_lfc_call_code
+    - de_nonzero_mask_code
   predicted_representation:
     input_state:
       population: PBULK
@@ -487,7 +571,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: scDEBART directly predicts a condition-level logFC vector on the matched gene vocabulary.
+    details: Compares scDEBART (direct logFC output) alongside baselines (scVI-MLP, scVI-LR, GEARS, scGPT) whose
+      absolute-expression outputs undergo heterogeneous conversions to logFC.
     evidence:
     - metric
     - topk_cosine
@@ -542,6 +627,8 @@ protocols:
   - topk_cosine
   - qc_zero_target_filter
   - de_nonzero_mask_code
+  - scvi_de_pipeline_code
+  - scvi_lfc_call_code
   confidence: code_backed
   details: Unsigned feature ranking selects genes; the cosine itself uses the signed predicted and measured responses.
 - id: cosine_top500
@@ -549,19 +636,29 @@ protocols:
   - hepg2_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: other
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: other
+      details: Fit perturbation-aware scVI (n_latent=64) on raw counts, compute posterior median logFC (lfc_median)
+        from 1,000 samples relative to unperturbed controls, and zero-mask genes with nonzero proportion < 0.3.
+      evidence:
+      - observed_effect
+      - scvi_de_pipeline_code
+      - scvi_lfc_call_code
+      - de_nonzero_mask_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: The scoring input is the per-target scVI posterior median logFC vector relative to unperturbed HepG2
-      cells; it is already an estimated condition effect.
+    pipeline_completeness: complete
+    details: Raw HepG2 counts are modeled with perturbation-aware scVI (n_latent=64) to obtain posterior median
+      logFC vectors (1,000 samples) filtered at nonzero proportion >= 0.3.
     evidence:
     - observed_effect
-    - topk_cosine
+    - scvi_de_pipeline_code
+    - scvi_lfc_call_code
+    - de_nonzero_mask_code
   predicted_representation:
     input_state:
       population: PBULK
@@ -572,7 +669,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: scDEBART directly predicts a condition-level logFC vector on the matched gene vocabulary.
+    details: Compares scDEBART (direct logFC output) alongside baselines (scVI-MLP, scVI-LR, GEARS, scGPT) whose
+      absolute-expression outputs undergo heterogeneous conversions to logFC.
     evidence:
     - metric
     - topk_cosine
@@ -627,6 +725,8 @@ protocols:
   - topk_cosine
   - qc_zero_target_filter
   - de_nonzero_mask_code
+  - scvi_de_pipeline_code
+  - scvi_lfc_call_code
   confidence: code_backed
   details: Unsigned feature ranking selects genes; the cosine itself uses the signed predicted and measured responses.
 reporting_pipelines:
@@ -644,5 +744,7 @@ reporting_pipelines:
   evidence:
   - genetic_split
   confidence: uncertain
-  details: Figure 2 reports mean performance over test perturbations across three seeds with 95% intervals. The
-    nesting or pooling of seed and target observations is not resolved.
+  details: Figure 2 reports mean performance over all test perturbations across three random seeds with 95% confidence
+    intervals. Released evaluate_scDEBART.py averages per-perturbation scores uniformly within a single seed (skipping
+    perturbations with fewer than three valid genes), but no multi-seed aggregation or Figure 2 plotting script
+    is released, leaving the nesting versus pooling of seed and perturbation observations unresolved.
