@@ -55,21 +55,28 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             "ordinary", "exclude_own_target", "exclude_all_panel_targets",
             "force_include_target", "not_applicable", "unspecified",
         }
+        legacy_keys = {
+            "target_policy_details", "target_policy_evidence",
+            "target_policy_confidence", "target_policy_unresolved_reason",
+        }
         for path in (database_dir / "records").glob("*.yaml"):
             data = yaml.safe_load(path.read_text())
             evidence = {item["id"] for item in data["evidence"]}
             for protocol in data["protocols"]:
                 features = protocol["comparison_features"]
-                policy = features["target_gene_policy"]
+                self.assertFalse(legacy_keys & set(features), f"{path.name}:{protocol['id']}")
+                tp = features["target_gene_policy"]
+                self.assertIsInstance(tp, dict, f"{path.name}:{protocol['id']}")
+                policy = tp["policy"]
                 self.assertIn(policy, controlled, f"{path.name}:{protocol['id']}")
-                self.assertTrue(features["target_policy_details"])
-                self.assertFalse(set(features["target_policy_evidence"]) - evidence)
+                self.assertTrue(tp["details"])
+                self.assertFalse(set(tp["evidence"]) - evidence)
                 if policy == "unspecified":
-                    self.assertTrue(features["target_policy_unresolved_reason"])
+                    self.assertTrue(tp["unresolved_reason"])
                 else:
-                    self.assertFalse(features.get("target_policy_unresolved_reason"))
+                    self.assertNotIn("unresolved_reason", tp, f"{path.name}:{protocol['id']}")
                 if policy not in {"not_applicable", "unspecified"}:
-                    self.assertTrue(features["target_policy_evidence"])
+                    self.assertTrue(tp["evidence"])
 
     def test_target_gene_policy_changes_v3_semantic_identity(self) -> None:
         base = {
@@ -77,7 +84,10 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 "output": {"population": "PBULK", "space": "GEX"},
                 "steps": [],
             },
-            "comparison_features": {"feature_set": "All", "target_gene_policy": "ordinary"},
+            "comparison_features": {
+                "feature_set": "All",
+                "target_gene_policy": {"policy": "ordinary"},
+            },
             "feature_weighting": {"weighting": "uniform"},
             "ranking_equivalence_family": "pearson",
         }
@@ -89,7 +99,8 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
         excluded = v3_matrix_column({
             **base,
             "comparison_features": {
-                "feature_set": "All", "target_gene_policy": "exclude_own_target",
+                "feature_set": "All",
+                "target_gene_policy": {"policy": "exclude_own_target"},
             },
         }, metric)
         self.assertNotEqual(ordinary, excluded)
@@ -109,7 +120,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
         for (filename, protocol_id), expected in cases.items():
             data = cache.setdefault(filename, yaml.safe_load((database_dir / filename).read_text()))
             protocol = next(item for item in data["protocols"] if item["id"] == protocol_id)
-            self.assertEqual(protocol["comparison_features"]["target_gene_policy"], expected)
+            self.assertEqual(protocol["comparison_features"]["target_gene_policy"]["policy"], expected)
 
     def test_public_curator_prose_does_not_describe_the_atlas_as_a_pilot(self) -> None:
         database_dir = Path(__file__).resolve().parents[1]

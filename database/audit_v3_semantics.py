@@ -207,25 +207,27 @@ def review_protocol(
     if weighting["weighting"] == "continuous" and not weighting.get("weight_source"):
         feature_ok = False
         issues.append("weighting:continuous_without_source")
-    target_policy = features.get("target_gene_policy")
+    tp_raw = features.get("target_gene_policy")
+    tp = tp_raw if isinstance(tp_raw, dict) else {}
+    target_policy = tp.get("policy")
     target_ok = target_policy in {
         "ordinary", "exclude_own_target", "exclude_all_panel_targets",
         "force_include_target", "not_applicable", "unspecified",
     }
     if not target_ok:
         issues.append("target_policy:missing_or_invalid")
-    elif target_policy == "unspecified" and not features.get("target_policy_unresolved_reason"):
+    elif target_policy == "unspecified" and not tp.get("unresolved_reason"):
         target_ok = False
         issues.append("target_policy:unexplained_unspecified")
-    elif target_policy != "unspecified" and features.get("target_policy_unresolved_reason"):
+    elif target_policy != "unspecified" and "unresolved_reason" in tp:
         target_ok = False
         issues.append("target_policy:unexpected_unresolved_reason")
-    if target_policy not in {"not_applicable", "unspecified"} and not features.get("target_policy_evidence"):
+    if target_policy not in {"not_applicable", "unspecified"} and not tp.get("evidence"):
         target_ok = False
         issues.append("target_policy:missing_evidence")
-    if features.get("target_policy_confidence") == "code_backed":
+    if tp.get("confidence") == "code_backed":
         target_code = [
-            evidence.get(item) for item in features.get("target_policy_evidence", [])
+            evidence.get(item) for item in tp.get("evidence", [])
         ]
         if not any(
             item and item.get("source_type") == "code"

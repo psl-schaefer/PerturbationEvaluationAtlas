@@ -2621,38 +2621,61 @@ def v3_validate_protocol(
         fail(f"{path}: protocol {protocol['id']} invalid feature_set")
     if features.get("feature_ranking_basis") not in V3_FEATURE_RANKING_BASES | {None}:
         fail(f"{path}: protocol {protocol['id']} invalid feature_ranking_basis")
-    target_required = {
-        "target_gene_policy", "target_policy_details", "target_policy_evidence",
-        "target_policy_confidence",
-    }
-    target_missing = target_required - features.keys()
+    legacy_target_keys = sorted(
+        key for key in (
+            "target_policy_details", "target_policy_evidence",
+            "target_policy_confidence", "target_policy_unresolved_reason",
+        )
+        if key in features
+    )
+    if legacy_target_keys:
+        fail(
+            f"{path}: protocol {protocol['id']} has legacy flat target policy keys "
+            f"{legacy_target_keys}; nest under comparison_features.target_gene_policy"
+        )
+    target_block = features.get("target_gene_policy")
+    if not isinstance(target_block, dict):
+        fail(
+            f"{path}: protocol {protocol['id']} comparison_features.target_gene_policy "
+            "must be a mapping"
+        )
+    target_required = {"policy", "confidence", "evidence", "details"}
+    target_allowed = target_required | {"unresolved_reason"}
+    target_missing = target_required - target_block.keys()
     if target_missing:
         fail(
-            f"{path}: protocol {protocol['id']} target policy missing "
+            f"{path}: protocol {protocol['id']} target_gene_policy missing "
             f"{sorted(target_missing)}"
         )
-    target_policy = features["target_gene_policy"]
+    target_extra = set(target_block.keys()) - target_allowed
+    if target_extra:
+        fail(
+            f"{path}: protocol {protocol['id']} target_gene_policy has unsupported keys "
+            f"{sorted(target_extra)}"
+        )
+    target_policy = target_block["policy"]
     if target_policy not in V3_TARGET_GENE_POLICIES:
         fail(f"{path}: protocol {protocol['id']} invalid target_gene_policy")
-    if not str(features["target_policy_details"]).strip():
+    if not str(target_block["details"]).strip():
         fail(f"{path}: protocol {protocol['id']} target policy needs details")
-    if features["target_policy_confidence"] not in CONFIDENCE:
+    if target_block["confidence"] not in CONFIDENCE:
         fail(f"{path}: protocol {protocol['id']} invalid target policy confidence")
     v3_validate_evidence_links(
-        features["target_policy_evidence"], evidence_ids=evidence_ids, path=path,
+        target_block["evidence"], evidence_ids=evidence_ids, path=path,
         owner=f"protocol {protocol['id']} target policy",
         required=target_policy != "not_applicable",
     )
     if target_policy in {
         "ordinary", "exclude_own_target", "exclude_all_panel_targets",
         "force_include_target",
-    } and not features["target_policy_evidence"]:
+    } and not target_block["evidence"]:
         fail(f"{path}: protocol {protocol['id']} substantive target policy needs evidence")
-    unresolved_value = features.get("target_policy_unresolved_reason")
+    has_unresolved_key = "unresolved_reason" in target_block
+    unresolved_value = target_block.get("unresolved_reason")
     unresolved = "" if unresolved_value is None else str(unresolved_value).strip()
     if target_policy == "unspecified" and not unresolved:
         fail(f"{path}: protocol {protocol['id']} unspecified target policy needs a reason")
-    if target_policy != "unspecified" and unresolved:
+    if target_policy != "unspecified" and has_unresolved_key:
         fail(f"{path}: protocol {protocol['id']} resolved target policy cannot have an unresolved reason")
     v3_validate_feature_universe(
         features, path=path, owner=f"protocol {protocol['id']}"
@@ -2794,7 +2817,7 @@ def v3_matrix_column(
     wide_family = wide_families[0] if len(wide_families) == 1 else wide_families[index]
     parts = [
         output["population"], output["space"], v3_centering(protocol), feature,
-        f"target-{features['target_gene_policy']}", weight, wide_family,
+        f"target-{features['target_gene_policy']['policy']}", weight, wide_family,
     ]
     if protocol.get("cross_perturbation_group"):
         parts.append(protocol["cross_perturbation_group"])
@@ -2950,7 +2973,7 @@ def main() -> None:
             for evidence_id in protocol["code_review"].get("evidence", []):
                 if evidence_id not in local_evidence:
                     local_evidence.append(evidence_id)
-            for evidence_id in protocol["comparison_features"].get("target_policy_evidence", []):
+            for evidence_id in protocol["comparison_features"]["target_gene_policy"].get("evidence", []):
                 if evidence_id not in local_evidence:
                     local_evidence.append(evidence_id)
             global_evidence = [f"{citekey}__{item}" for item in local_evidence]
@@ -3036,15 +3059,15 @@ def main() -> None:
                     features.get("de_definition"), ensure_ascii=False,
                     separators=(",", ":")
                 ) if features.get("de_definition") else "",
-                "target_gene_policy": features["target_gene_policy"],
-                "target_policy_details": features["target_policy_details"],
+                "target_gene_policy": features["target_gene_policy"]["policy"],
+                "target_policy_details": features["target_gene_policy"]["details"],
                 "target_policy_evidence_ids": joined([
                     f"{citekey}__{item}"
-                    for item in features["target_policy_evidence"]
+                    for item in features["target_gene_policy"]["evidence"]
                 ]),
-                "target_policy_confidence": features["target_policy_confidence"],
+                "target_policy_confidence": features["target_gene_policy"]["confidence"],
                 "target_policy_unresolved_reason": joined(
-                    features.get("target_policy_unresolved_reason")
+                    features["target_gene_policy"].get("unresolved_reason")
                 ),
                 "weighting": weighting["weighting"],
                 "weight_source": joined(weighting.get("weight_source")),

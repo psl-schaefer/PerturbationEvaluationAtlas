@@ -127,11 +127,13 @@ class EvidenceBasisOntologyTests(unittest.TestCase):
                 "feature_ranking_basis": "effect",
                 "k": 20,
                 "de_definition": de_def,
-                "target_gene_policy": "unspecified",
-                "target_policy_details": "Unspecified.",
-                "target_policy_evidence": ["ev1"],
-                "target_policy_confidence": "uncertain",
-                "target_policy_unresolved_reason": "Not documented.",
+                "target_gene_policy": {
+                    "policy": "unspecified",
+                    "confidence": "uncertain",
+                    "evidence": ["ev1"],
+                    "details": "Unspecified.",
+                    "unresolved_reason": "Not documented.",
+                },
             },
             "feature_weighting": {"weighting": "uniform"},
             "metric_family": "centroid",
@@ -179,3 +181,93 @@ class EvidenceBasisOntologyTests(unittest.TestCase):
                 metrics=metrics,
                 equivalences=equivalences,
             )
+
+    def test_target_gene_policy_rejects_legacy_flat_keys_and_resolved_unresolved_reason(self) -> None:
+        metrics, equivalences = v3_load_registries()
+        base_rep = {
+            "input_state": {
+                "population": "PBULK",
+                "space": "GEX",
+                "expression_scale": "log_expression",
+            },
+            "steps": [],
+            "output": {"population": "PBULK", "space": "GEX"},
+            "pipeline_completeness": "partial",
+            "evidence": ["ev1"],
+        }
+        base_protocol = {
+            "id": "pearson_all",
+            "contexts": ["ctx1"],
+            "observed_representation": base_rep,
+            "predicted_representation": base_rep,
+            "comparison_features": {
+                "feature_set": "All",
+                "target_gene_policy": {
+                    "policy": "ordinary",
+                    "confidence": "explicit",
+                    "evidence": ["ev1"],
+                    "details": "All assayed genes scored without target filtering.",
+                },
+            },
+            "feature_weighting": {"weighting": "uniform"},
+            "metric_family": "centroid",
+            "metric_reported": "Pearson",
+            "metric_canonical": "pearson",
+            "ranking_equivalence_family": "pearson",
+            "reference_population": "control",
+            "code_review": {"outcome": "no_verifiable_code", "details": "No public code."},
+            "evidence": ["ev1"],
+            "confidence": "explicit",
+        }
+        v3_validate_protocol(
+            base_protocol,
+            path=Path("example.yaml"),
+            context_ids={"ctx1"},
+            evidence_ids={"ev1"},
+            metrics=metrics,
+            equivalences=equivalences,
+        )
+
+        legacy_protocol = {
+            **base_protocol,
+            "comparison_features": {
+                "feature_set": "All",
+                "target_gene_policy": "ordinary",
+                "target_policy_details": "All genes.",
+                "target_policy_evidence": ["ev1"],
+                "target_policy_confidence": "explicit",
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "legacy flat target policy keys"):
+            v3_validate_protocol(
+                legacy_protocol,
+                path=Path("example.yaml"),
+                context_ids={"ctx1"},
+                evidence_ids={"ev1"},
+                metrics=metrics,
+                equivalences=equivalences,
+            )
+
+        for bad_unresolved in (None, "", "Should not be present"):
+            resolved_with_reason = {
+                **base_protocol,
+                "comparison_features": {
+                    "feature_set": "All",
+                    "target_gene_policy": {
+                        "policy": "ordinary",
+                        "confidence": "explicit",
+                        "evidence": ["ev1"],
+                        "details": "All genes.",
+                        "unresolved_reason": bad_unresolved,
+                    },
+                },
+            }
+            with self.assertRaisesRegex(ValueError, "resolved target policy cannot have an unresolved reason"):
+                v3_validate_protocol(
+                    resolved_with_reason,
+                    path=Path("example.yaml"),
+                    context_ids={"ctx1"},
+                    evidence_ids={"ev1"},
+                    metrics=metrics,
+                    equivalences=equivalences,
+                )

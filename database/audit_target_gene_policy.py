@@ -102,12 +102,13 @@ def main() -> None:
             before = "__".join(
                 item for item in after.split("__") if not item.startswith("target-")
             )
-            policy = features["target_gene_policy"]
+            tp = features["target_gene_policy"]
+            policy = tp["policy"]
             previous = {
                 key: value for key, value in features.items()
                 if not key.startswith("target_")
             }
-            policy_evidence = features["target_policy_evidence"]
+            policy_evidence = tp["evidence"]
             global_evidence = [f"{citekey}__{item}" for item in policy_evidence]
             rows.append({
                 "protocol_id": f"{citekey}__{protocol['id']}",
@@ -117,13 +118,13 @@ def main() -> None:
                 "tasks": joined(tasks),
                 "previous_feature_construction": json.dumps(previous, ensure_ascii=False, sort_keys=True),
                 "target_gene_policy": policy,
-                "target_policy_details": features["target_policy_details"],
+                "target_policy_details": tp["details"],
                 "target_policy_evidence_ids": joined(global_evidence),
                 "target_policy_evidence_summary": joined([
                     evidence_summary(citekey, evidence[item]) for item in policy_evidence
                 ]),
-                "target_policy_confidence": features["target_policy_confidence"],
-                "unresolved_reason": features.get("target_policy_unresolved_reason", ""),
+                "target_policy_confidence": tp["confidence"],
+                "unresolved_reason": tp.get("unresolved_reason", ""),
                 "matrix_family_before_policy": before,
                 "matrix_family_after_policy": after,
             })

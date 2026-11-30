@@ -136,7 +136,13 @@ class TaskTaxonomyResolutionTests(unittest.TestCase):
         source = legacy_record()
         source["protocols"][0]["comparison_features"] = {
             "feature_set": "All",
-            "target_gene_policy": "unspecified",
+            "target_gene_policy": {
+                "policy": "unspecified",
+                "confidence": "uncertain",
+                "evidence": ["ev1"],
+                "details": "Unspecified.",
+                "unresolved_reason": "Not documented.",
+            },
         }
         migrated, _ = migrate_record(
             "example",
@@ -160,7 +166,16 @@ class TaskTaxonomyResolutionTests(unittest.TestCase):
 
         self.assertEqual(
             migrated["protocols"][0]["comparison_features"],
-            {"feature_set": "DEG", "target_gene_policy": "unspecified"},
+            {
+                "feature_set": "DEG",
+                "target_gene_policy": {
+                    "policy": "unspecified",
+                    "confidence": "uncertain",
+                    "evidence": ["ev1"],
+                    "details": "Unspecified.",
+                    "unresolved_reason": "Not documented.",
+                },
+            },
         )
 
 
