@@ -2355,6 +2355,22 @@ V3_FEATURE_DE_RANKING_COMPATIBILITY = {
 V3_WEIGHTINGS = {"uniform", "continuous"}
 V3_WEIGHT_SOURCES = {"DE_statistic", "effect_magnitude", "variance_ratio", "other"}
 V3_CODE_REVIEW_OUTCOMES = {"code_evidence_linked", "no_verifiable_code"}
+V3_DISCREPANCY_KINDS = {
+    "formula_bug",
+    "feature_selection_mismatch",
+    "preprocessing_mismatch",
+    "aggregation_axis_mismatch",
+    "target_policy_mismatch",
+    "reference_mismatch",
+    "de_method_mismatch",
+    "other",
+}
+V3_DISCREPANCY_RANKING_IMPACTS = {
+    "changes_rankings",
+    "rank_preserving",
+    "unknown",
+}
+V3_DISCREPANCY_KEYS = {"kinds", "ranking_impact", "evidence", "summary"}
 V3_CROSS_METHODS = {
     "observed_query_rank", "predicted_query_rank", "neighborhood_agreement",
     "reference_cluster_assignment_agreement", "independent_partition_agreement",
@@ -2362,12 +2378,23 @@ V3_CROSS_METHODS = {
     "perturbation_hit_retrieval",
 }
 V3_REPORTING_STATUSES = {"encoded", "unresolved", "not_publicly_documented"}
-V3_DE_METHODS = {
-    "wilcoxon_rank_sum", "mann_whitney_u", "t_test", "deseq2", "edger",
-    "limma", "unknown", "other",
+V3_DE_STATISTICAL_TEST_METHODS = {
+    "wilcoxon_mann_whitney", "t_test", "t_test_overestim_var",
+    "deseq2", "edger", "limma",
+}
+V3_DE_METHODS = V3_DE_STATISTICAL_TEST_METHODS | {
+    "effect_size_only", "unknown", "other",
 }
 V3_DE_MULTIPLE_TESTING = {
-    "none", "benjamini_hochberg", "bonferroni", "unknown", "other",
+    "none", "not_applicable", "benjamini_hochberg", "bonferroni",
+    "unknown", "other",
+}
+V3_DE_STATISTICAL_RANKING_BASES = {
+    "significance", "test_statistic", "p_value", "adjusted_p_value",
+}
+V3_DE_STATISTICAL_THRESHOLD_QUANTITIES = {
+    "significance", "test_statistic", "p_value", "adjusted_p_value",
+    "fdr", "q_value",
 }
 V3_DE_EVIDENCE_BASES = {
     "effect_size", "test_statistic", "p_value", "adjusted_p_value",
@@ -2399,7 +2426,10 @@ V3_PROTOCOL_FIELDS = [
     "hit_truth_source", "hit_truth_score_method", "hit_truth_resource",
     "hit_truth_rule", "hit_truth_threshold", "hit_truth_multiple_testing",
     "de_definition", "code_review_outcome", "code_review_evidence_ids",
-    "code_review_details", "matrix_column", "confidence", "evidence_ids", "details",
+    "code_review_details", "code_review_has_discrepancy",
+    "code_review_discrepancy_kinds", "code_review_discrepancy_ranking_impact",
+    "code_review_discrepancy_evidence_ids", "code_review_discrepancy_summary",
+    "matrix_column", "confidence", "evidence_ids", "details",
 ]
 V3_PIPELINE_FIELDS = [
     "reporting_pipeline_id", "work_id", "paper", "record_type", "role", "label",
@@ -2545,11 +2575,44 @@ def v3_validate_de(definition: dict[str, Any], *, path: Path, owner: str) -> Non
     for field, vocabulary in checks:
         if definition.get(field) not in vocabulary:
             fail(f"{path}: {owner} invalid {field}")
-    if not isinstance(definition.get("thresholds"), list):
+    thresholds = definition.get("thresholds")
+    if not isinstance(thresholds, list):
         fail(f"{path}: {owner} thresholds must be a list")
     ranking_basis = definition.get("ranking_basis")
     if ranking_basis is not None and ranking_basis not in V3_DE_RANKING_BASES:
         fail(f"{path}: {owner} invalid ranking_basis")
+    method = definition["method"]
+    multiple_testing = definition["multiple_testing"]
+    if method == "effect_size_only":
+        if multiple_testing != "not_applicable":
+            fail(
+                f"{path}: {owner} effect_size_only requires "
+                "multiple_testing='not_applicable'"
+            )
+        if definition["evidence_basis"] != "effect_size":
+            fail(
+                f"{path}: {owner} effect_size_only requires "
+                "evidence_basis='effect_size'"
+            )
+        if ranking_basis in V3_DE_STATISTICAL_RANKING_BASES:
+            fail(
+                f"{path}: {owner} effect_size_only cannot use statistical "
+                f"ranking_basis={ranking_basis!r}"
+            )
+        for index, threshold in enumerate(thresholds):
+            if (
+                isinstance(threshold, dict)
+                and threshold.get("quantity") in V3_DE_STATISTICAL_THRESHOLD_QUANTITIES
+            ):
+                fail(
+                    f"{path}: {owner} effect_size_only threshold {index} cannot "
+                    f"use statistical quantity={threshold.get('quantity')!r}"
+                )
+    elif method in V3_DE_STATISTICAL_TEST_METHODS and multiple_testing == "not_applicable":
+        fail(
+            f"{path}: {owner} statistical test method={method!r} cannot use "
+            "multiple_testing='not_applicable' (use 'none' or 'unknown')"
+        )
 
 
 def v3_validate_feature_de_ranking_consistency(
@@ -2601,10 +2664,93 @@ def v3_validate_feature_universe(
         fail(f"{path}: {owner} inner feature k exceeds feature_universe_k")
 
 
+def v3_validate_code_review_discrepancy(
+    review: dict[str, Any],
+    *,
+    path: Path,
+    protocol_id: str,
+    evidence_ids: set[str],
+    evidence_by_id: dict[str, dict[str, Any]] | None = None,
+) -> None:
+    if "discrepancy" not in review:
+        return
+    if review.get("outcome") != "code_evidence_linked":
+        fail(
+            f"{path}: protocol {protocol_id} code_review.discrepancy is only allowed "
+            "when code_review.outcome is 'code_evidence_linked'"
+        )
+    discrepancy = review["discrepancy"]
+    if not isinstance(discrepancy, dict):
+        fail(f"{path}: protocol {protocol_id} code_review.discrepancy must be a mapping")
+    missing = V3_DISCREPANCY_KEYS - discrepancy.keys()
+    extra = set(discrepancy.keys()) - V3_DISCREPANCY_KEYS
+    if missing:
+        fail(
+            f"{path}: protocol {protocol_id} code_review.discrepancy missing "
+            f"{sorted(missing)}"
+        )
+    if extra:
+        fail(
+            f"{path}: protocol {protocol_id} code_review.discrepancy has unknown "
+            f"keys {sorted(extra)}"
+        )
+    kinds = discrepancy["kinds"]
+    if not isinstance(kinds, list) or not kinds:
+        fail(
+            f"{path}: protocol {protocol_id} code_review.discrepancy.kinds must be "
+            "a non-empty list"
+        )
+    if any(not isinstance(item, str) or item not in V3_DISCREPANCY_KINDS for item in kinds):
+        fail(
+            f"{path}: protocol {protocol_id} code_review.discrepancy.kinds contains "
+            f"invalid value(s): {kinds!r}"
+        )
+    if len(set(kinds)) != len(kinds):
+        fail(
+            f"{path}: protocol {protocol_id} code_review.discrepancy.kinds contains "
+            f"duplicate value(s): {kinds!r}"
+        )
+    ranking_impact = discrepancy["ranking_impact"]
+    if not isinstance(ranking_impact, str) or ranking_impact not in V3_DISCREPANCY_RANKING_IMPACTS:
+        fail(
+            f"{path}: protocol {protocol_id} code_review.discrepancy.ranking_impact "
+            f"invalid: {ranking_impact!r}"
+        )
+    disc_evidence = discrepancy["evidence"]
+    v3_validate_evidence_links(
+        disc_evidence,
+        evidence_ids=evidence_ids,
+        path=path,
+        owner=f"protocol {protocol_id} code_review.discrepancy",
+    )
+    if len(set(disc_evidence)) != len(disc_evidence):
+        fail(
+            f"{path}: protocol {protocol_id} code_review.discrepancy.evidence "
+            f"contains duplicate IDs: {disc_evidence!r}"
+        )
+    if evidence_by_id is not None:
+        has_code = any(
+            evidence_by_id.get(eid, {}).get("source_type") == "code"
+            for eid in disc_evidence
+        )
+        if not has_code:
+            fail(
+                f"{path}: protocol {protocol_id} code_review.discrepancy.evidence "
+                "must reference at least one code evidence record"
+            )
+    summary = discrepancy["summary"]
+    if not isinstance(summary, str) or not summary.strip():
+        fail(
+            f"{path}: protocol {protocol_id} code_review.discrepancy.summary must be "
+            "a non-empty string"
+        )
+
+
 def v3_validate_protocol(
     protocol: dict[str, Any], *, path: Path, context_ids: set[str],
     evidence_ids: set[str], metrics: dict[str, dict[str, Any]],
     equivalences: set[str],
+    evidence_by_id: dict[str, dict[str, Any]] | None = None,
 ) -> None:
     required = {
         "id", "contexts", "observed_representation", "predicted_representation",
@@ -2764,6 +2910,13 @@ def v3_validate_protocol(
         )
     elif not str(review.get("details", "")).strip():
         fail(f"{path}: protocol {protocol['id']} no_verifiable_code needs details")
+    v3_validate_code_review_discrepancy(
+        review,
+        path=path,
+        protocol_id=protocol["id"],
+        evidence_ids=evidence_ids,
+        evidence_by_id=evidence_by_id,
+    )
     is_de_protocol = (
         protocol["metric_family"] == "differential_expression"
         or protocol["observed_representation"]["output"]["population"] == "DE"
@@ -2975,6 +3128,7 @@ def main() -> None:
                 protocol, path=path, context_ids=set(contexts),
                 evidence_ids=set(evidence), metrics=metrics,
                 equivalences=equivalences,
+                evidence_by_id=evidence,
             )
             protocol_id = f"{citekey}__{protocol['id']}"
             if protocol_id in seen_protocols:
@@ -3024,6 +3178,11 @@ def main() -> None:
             for evidence_id in protocol["code_review"].get("evidence", []):
                 if evidence_id not in local_evidence:
                     local_evidence.append(evidence_id)
+            discrepancy = protocol["code_review"].get("discrepancy")
+            if discrepancy:
+                for evidence_id in discrepancy.get("evidence", []):
+                    if evidence_id not in local_evidence:
+                        local_evidence.append(evidence_id)
             for evidence_id in protocol["comparison_features"]["target_gene_policy"].get("evidence", []):
                 if evidence_id not in local_evidence:
                     local_evidence.append(evidence_id)
@@ -3151,6 +3310,21 @@ def main() -> None:
                     f"{citekey}__{item}" for item in review.get("evidence", [])
                 ]),
                 "code_review_details": joined(review.get("details")),
+                "code_review_has_discrepancy": "true" if discrepancy else "false",
+                "code_review_discrepancy_kinds": (
+                    joined(sorted(discrepancy["kinds"])) if discrepancy else ""
+                ),
+                "code_review_discrepancy_ranking_impact": (
+                    discrepancy["ranking_impact"] if discrepancy else ""
+                ),
+                "code_review_discrepancy_evidence_ids": (
+                    joined([f"{citekey}__{item}" for item in discrepancy["evidence"]])
+                    if discrepancy
+                    else ""
+                ),
+                "code_review_discrepancy_summary": (
+                    discrepancy["summary"].strip() if discrepancy else ""
+                ),
                 "matrix_column": column,
                 "confidence": protocol["confidence"],
                 "evidence_ids": joined(global_evidence),

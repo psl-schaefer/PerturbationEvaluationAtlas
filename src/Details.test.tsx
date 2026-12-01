@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { CellDetails } from './Details'
-import type { Evidence, MatrixCell, Protocol, ProtocolContext } from './types'
+import type { Evidence, MatrixCell, Protocol, ProtocolContext, ReportingPipeline } from './types'
 
 function protocol(id: string, title: string, evidenceIds: string): Protocol {
   return {
@@ -283,11 +283,27 @@ describe('CellDetails evidence hierarchy', () => {
     expect(html).toContain('<dt>Reference details</dt><dd>Non-targeting control cells</dd>')
   })
 
-  it('renders only the compact target-gene policy label without audit metadata or details', () => {
+  it('renders a compact target-gene policy headline with collapsible policy details', () => {
     const resolved = protocol('protocol-a', 'Resolved metric', '')
     resolved.target_gene_policy = 'exclude_own_target'
+    resolved.target_policy_exclusion_stage = 'before_feature_selection'
+    resolved.target_policy_backfill = 'yes'
     resolved.target_policy_details = 'Query target removed before top-20 DEG selection.'
     resolved.target_policy_confidence = 'code_backed'
+
+    const afterNoBackfill = protocol('protocol-d', 'After exclusion metric', '')
+    afterNoBackfill.target_gene_policy = 'exclude_own_target'
+    afterNoBackfill.target_policy_exclusion_stage = 'after_feature_selection'
+    afterNoBackfill.target_policy_backfill = 'no'
+    afterNoBackfill.target_policy_details = 'Top-20 panel truncated first, then own target removed.'
+    afterNoBackfill.target_policy_confidence = 'code_backed'
+
+    const allGenes = protocol('protocol-e', 'All-genes exclusion metric', '')
+    allGenes.target_gene_policy = 'exclude_own_target'
+    allGenes.target_policy_exclusion_stage = 'not_applicable'
+    allGenes.target_policy_backfill = 'not_applicable'
+    allGenes.target_policy_details = 'All genes scored except own target.'
+    allGenes.target_policy_confidence = 'code_backed'
 
     const unspecified = protocol('protocol-b', 'Unspecified metric', '')
     unspecified.target_gene_policy = 'unspecified'
@@ -297,48 +313,12 @@ describe('CellDetails evidence hierarchy', () => {
 
     const notApplicable = protocol('protocol-c', 'Chemical metric', '')
     notApplicable.target_gene_policy = 'not_applicable'
-    notApplicable.target_policy_details = 'No evaluated context in this protocol has a gene perturbation target.'
+    notApplicable.target_policy_details = ''
     notApplicable.target_policy_confidence = 'explicit'
 
     const html = renderToStaticMarkup(<CellDetails
-      cell={{ ...cell, protocolIds: ['protocol-a', 'protocol-b', 'protocol-c'], contextIds: ['context-a'] }}
-      protocolsById={new Map([resolved, unspecified, notApplicable].map((item) => [item.protocol_id, item]))}
-      contextsById={new Map([['context-a', context('context-a', 'protocol-a')]])}
-      evidenceById={new Map()}
-    />)
-
-    expect(html).toContain('<dt>Target-gene policy</dt><dd>Own target excluded</dd>')
-    expect(html).toContain('<dt>Target-gene policy</dt><dd>Unspecified</dd>')
-    expect(html).toContain('<dt>Target-gene policy</dt><dd>No gene target applies</dd>')
-    expect(html).not.toContain('Target-policy details')
-    expect(html).not.toContain('Query target removed before top-20 DEG selection.')
-    expect(html).not.toContain('Unresolved target handling')
-    expect(html).not.toContain('No pinned implementation or primary-source statement')
-    expect(html).not.toContain('The available sources identify the comparison feature construction')
-    expect(html).not.toContain('No evaluated context in this protocol has a gene perturbation target.')
-    expect(html).not.toContain('Unspecified · uncertain')
-    expect(html).not.toContain('Own target excluded · code_backed')
-  })
-
-  it('renders human-readable target-gene exclusion timing and backfill without raw tokens', () => {
-    const beforeBackfill = protocol('protocol-a', 'Before metric', '')
-    beforeBackfill.target_gene_policy = 'exclude_own_target'
-    beforeBackfill.target_policy_exclusion_stage = 'before_feature_selection'
-    beforeBackfill.target_policy_backfill = 'yes'
-
-    const afterNoBackfill = protocol('protocol-b', 'After metric', '')
-    afterNoBackfill.target_gene_policy = 'exclude_own_target'
-    afterNoBackfill.target_policy_exclusion_stage = 'after_feature_selection'
-    afterNoBackfill.target_policy_backfill = 'no'
-
-    const allGenes = protocol('protocol-c', 'All-genes metric', '')
-    allGenes.target_gene_policy = 'exclude_own_target'
-    allGenes.target_policy_exclusion_stage = 'not_applicable'
-    allGenes.target_policy_backfill = 'not_applicable'
-
-    const html = renderToStaticMarkup(<CellDetails
-      cell={{ ...cell, protocolIds: ['protocol-a', 'protocol-b', 'protocol-c'], contextIds: ['context-a'] }}
-      protocolsById={new Map([beforeBackfill, afterNoBackfill, allGenes].map((item) => [item.protocol_id, item]))}
+      cell={{ ...cell, protocolIds: ['protocol-a', 'protocol-d', 'protocol-e', 'protocol-b', 'protocol-c'], contextIds: ['context-a'] }}
+      protocolsById={new Map([resolved, afterNoBackfill, allGenes, unspecified, notApplicable].map((item) => [item.protocol_id, item]))}
       contextsById={new Map([['context-a', context('context-a', 'protocol-a')]])}
       evidenceById={new Map()}
     />)
@@ -350,8 +330,130 @@ describe('CellDetails evidence hierarchy', () => {
       '<dt>Target-gene policy</dt><dd>Own target excluded · Excluded after feature selection · No backfill (panel shrinks)</dd>',
     )
     expect(html).toContain('<dt>Target-gene policy</dt><dd>Own target excluded</dd>')
+    expect(html).toContain('<dt>Target-gene policy</dt><dd>Unspecified</dd>')
+    expect(html).toContain('<dt>Target-gene policy</dt><dd>No gene target applies</dd>')
+    expect(html).toContain('<summary>Target-gene policy details</summary>')
+    expect(html).toContain('Query target removed before top-20 DEG selection.')
+    expect(html).toContain('No pinned implementation or primary-source statement')
     expect(html).not.toContain('before_feature_selection')
     expect(html).not.toContain('after_feature_selection')
     expect(html).not.toContain('not_applicable')
+    expect(html).not.toContain('Unspecified · uncertain')
+    expect(html).not.toContain('Own target excluded · code_backed')
+  })
+
+  it('renders per-protocol contexts, reporting pipelines, humanized DE/representation tokens, and code headers', () => {
+    const proto = protocol('protocol-a', 'Weighted MAE', 'ev-proto')
+    proto.weight_data = 'observed'
+    proto.weight_transform = 'limma moderated t capped and normalized'
+    proto.cross_perturbation_group = 'identity_matching'
+    proto.cross_perturbation_method = 'cosine_retrieval_rank'
+    proto.observed_representation = JSON.stringify({
+      steps: [
+        { operation: 'normalize_counts', target: { strategy: 'median' } },
+        { operation: 'compute_differential_expression', definition: 'protocol_de_definition' },
+      ],
+      output: { population: 'DE', space: 'GEX' },
+      pipeline_completeness: 'partial',
+    })
+    proto.predicted_representation = proto.observed_representation
+    proto.de_definition = JSON.stringify({
+      method: 't_test',
+      thresholds: [],
+      operator: 'lt',
+    })
+
+    const ctx = context('context-a', 'protocol-a')
+    ctx.additional_subset_details = 'Highest dose only'
+
+    const pipeline: ReportingPipeline = {
+      reporting_pipeline_id: 'paper-1__final_score',
+      paper: 'paper-1',
+      label: 'Official leaderboard composite',
+      input_protocol_ids: 'protocol-a',
+      status: 'reported',
+      steps: JSON.stringify([{ step_type: 'baseline_normalization', reference: 'training_mean' }]),
+      step_summary: 'Baseline ratio vs training mean',
+      confidence: 'explicit',
+      evidence_ids: 'ev-pipeline-only',
+      details: 'Log2 baseline ratio capped at 5.',
+    }
+
+    const evProto = evidence('ev-proto', 'Code excerpt', 'code', {
+      file_path: 'metrics.py',
+      locator: 'code cell 4',
+      permalink: 'https://github.com/example/repo/blob/abc/metrics.py#L1-L5',
+    })
+    const evPipeline = evidence('ev-pipeline-only', 'Composite score excerpt', 'project_documentation')
+
+    const html = renderToStaticMarkup(<CellDetails
+      cell={{ ...cell, protocolIds: ['protocol-a'], contextIds: ['context-a'] }}
+      protocolsById={new Map([[proto.protocol_id, proto]])}
+      contextsById={new Map([[ctx.protocol_context_id, ctx]])}
+      evidenceById={new Map([[evProto.evidence_id, evProto], [evPipeline.evidence_id, evPipeline]])}
+      datasetNamesById={new Map([['dataset-1', 'Replogle K562']])}
+      reportingPipelinesByProtocolId={new Map([['protocol-a', [pipeline]]])}
+    />)
+
+    expect(html).toContain('Datasets &amp; contexts')
+    expect(html).toContain('Replogle K562')
+    expect(html).toContain('Highest dose only')
+    expect(html).toContain('Reporting &amp; score transformation (1)')
+    expect(html).toContain('Official leaderboard composite')
+    expect(html).toContain('Composite score excerpt')
+    expect(html).toContain('Median total counts per cell')
+    expect(html).toContain('See evaluated DE definition below')
+    expect(html).toContain('<dt>Thresholds</dt><dd>None</dd>')
+    expect(html).toContain('<dt>Operator</dt><dd>&lt;</dd>')
+    expect(html).toContain('(partial)')
+    expect(html).toContain('metrics.py · code cell 4')
+  })
+
+  it('renders a readable paper-code discrepancy callout only when present', () => {
+    const discrepant = protocol('protocol-a', 'Macro AUROC', 'paper-ev;code-ev')
+    discrepant.code_review_outcome = 'code_evidence_linked'
+    discrepant.code_review_has_discrepancy = 'true'
+    discrepant.code_review_discrepancy_kinds = 'aggregation_axis_mismatch;formula_bug'
+    discrepant.code_review_discrepancy_ranking_impact = 'changes_rankings'
+    discrepant.code_review_discrepancy_evidence_ids = 'paper-ev;code-ev'
+    discrepant.code_review_discrepancy_summary = 'Paper states per-gene macro-AUROC, but pinned code pools all pairs globally.'
+
+    const clean = protocol('protocol-b', 'Clean MSE', 'paper-ev')
+    clean.code_review_outcome = 'code_evidence_linked'
+    clean.code_review_has_discrepancy = 'false'
+
+    const evPaper = evidence('paper-ev', 'Paper excerpt', 'paper', { locator: 'Methods, Section 3' })
+    const evCode = evidence('code-ev', 'Code excerpt', 'code', {
+      file_path: 'eval.py',
+      permalink: 'https://github.com/example/repo/blob/0123456789abcdef0123456789abcdef01234567/eval.py#L10-L20',
+    })
+
+    const htmlWith = renderToStaticMarkup(<CellDetails
+      cell={{ ...cell, protocolIds: ['protocol-a'], contextIds: ['context-a'] }}
+      protocolsById={new Map([[discrepant.protocol_id, discrepant]])}
+      contextsById={new Map([['context-a', context('context-a', 'protocol-a')]])}
+      evidenceById={new Map([[evPaper.evidence_id, evPaper], [evCode.evidence_id, evCode]])}
+    />)
+
+    expect(htmlWith).toContain('Paper–code discrepancy')
+    expect(htmlWith).toContain('Aggregation-axis mismatch')
+    expect(htmlWith).toContain('Formula bug')
+    expect(htmlWith).toContain('May change model rankings')
+    expect(htmlWith).toContain('Paper states per-gene macro-AUROC, but pinned code pools all pairs globally.')
+    expect(htmlWith).toContain('Methods, Section 3')
+    expect(htmlWith).toContain('eval.py')
+    expect(htmlWith).not.toContain('aggregation_axis_mismatch')
+    expect(htmlWith).not.toContain('formula_bug')
+    expect(htmlWith).not.toContain('changes_rankings')
+
+    const htmlWithout = renderToStaticMarkup(<CellDetails
+      cell={{ ...cell, protocolIds: ['protocol-b'], contextIds: ['context-b'] }}
+      protocolsById={new Map([[clean.protocol_id, clean]])}
+      contextsById={new Map([['context-b', context('context-b', 'protocol-b')]])}
+      evidenceById={new Map([[evPaper.evidence_id, evPaper]])}
+    />)
+
+    expect(htmlWithout).not.toContain('discrepancy-callout')
+    expect(htmlWithout).not.toContain('Paper–code discrepancy')
   })
 })

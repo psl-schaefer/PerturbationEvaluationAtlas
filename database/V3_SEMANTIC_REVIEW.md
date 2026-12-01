@@ -6,10 +6,13 @@ coherence, feature, target-gene-policy and DE semantics, metric registry compati
 cross-perturbation construction, mandatory code-review disposition, and
 ReportingPipeline linkage.
 
-- AtomicProtocols reviewed: **1585**
-- Semantic review: **1585 pass**, **0 require review**
-- Code-review outcomes: `{'code_evidence_linked': 1103, 'no_verifiable_code': 482}`
-- Cross-perturbation classification: `{'pooled_response': 50, 'identity_matching': 96, 'ordinary_per_case': 1389, 'effect_size': 25, 'hit_retrieval': 14, 'relational_structure': 9, 'unresolved': 2}`
+- AtomicProtocols reviewed: **1614**
+- Semantic review: **1614 pass**, **0 require review**
+- Code-review outcomes: `{'code_evidence_linked': 1103, 'no_verifiable_code': 511}`
+- Documented paper–code discrepancies: **121 protocols across 49 distinct works**
+- Discrepancy kinds: `{'aggregation_axis_mismatch': 19, 'de_method_mismatch': 7, 'feature_selection_mismatch': 34, 'formula_bug': 56, 'preprocessing_mismatch': 45, 'reference_mismatch': 6, 'target_policy_mismatch': 3}`
+- Discrepancy ranking impact: `{'changes_rankings': 116, 'rank_preserving': 2, 'unknown': 3}`
+- Cross-perturbation classification: `{'pooled_response': 75, 'identity_matching': 96, 'ordinary_per_case': 1392, 'effect_size': 26, 'hit_retrieval': 14, 'relational_structure': 9, 'unresolved': 2}`
 - Conservative evidence-token exceptions manually adjudicated: **5**
 
 The audit validates the ontology-level scientific construction against the

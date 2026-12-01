@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { loadAtlasData, loadAtlasEvidence, loadAtlasManifest } from './data'
-import type { AtlasData, Evidence, Manifest } from './types'
+import { loadAtlasData, loadAtlasEvidence, loadAtlasManifest, loadAtlasReportingPipelines } from './data'
+import type { AtlasData, Evidence, Manifest, ReportingPipeline } from './types'
 
 let cachedData: AtlasData | null = null
 let cachedPromise: Promise<AtlasData> | null = null
 let cachedEvidence: Evidence[] | null = null
 let cachedEvidencePromise: Promise<Evidence[]> | null = null
+let cachedReportingPipelines: ReportingPipeline[] | null = null
+let cachedReportingPipelinesPromise: Promise<ReportingPipeline[]> | null = null
 let cachedManifest: Manifest | null = null
 let cachedManifestPromise: Promise<Manifest> | null = null
 
@@ -46,6 +48,18 @@ export function atlasEvidence(): Promise<Evidence[]> {
   return cachedEvidencePromise
 }
 
+export function atlasReportingPipelines(): Promise<ReportingPipeline[]> {
+  if (cachedReportingPipelines) return Promise.resolve(cachedReportingPipelines)
+  cachedReportingPipelinesPromise ??= loadAtlasReportingPipelines().then((pipelines) => {
+    cachedReportingPipelines = pipelines
+    return pipelines
+  }).catch((reason: unknown) => {
+    cachedReportingPipelinesPromise = null
+    throw reason
+  })
+  return cachedReportingPipelinesPromise
+}
+
 export function useAtlasData() {
   const [data, setData] = useState<AtlasData | null>(cachedData)
   const [error, setError] = useState('')
@@ -74,6 +88,21 @@ export function useAtlasEvidence() {
     return () => { active = false }
   }, [])
   return { evidence, error }
+}
+
+export function useAtlasReportingPipelines() {
+  const [reportingPipelines, setReportingPipelines] = useState<ReportingPipeline[] | null>(cachedReportingPipelines)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    atlasReportingPipelines().then((value) => {
+      if (active) setReportingPipelines(value)
+    }).catch((reason: unknown) => {
+      if (active) setError(reason instanceof Error ? reason.message : String(reason))
+    })
+    return () => { active = false }
+  }, [])
+  return { reportingPipelines, error }
 }
 
 export function useAtlasManifest() {

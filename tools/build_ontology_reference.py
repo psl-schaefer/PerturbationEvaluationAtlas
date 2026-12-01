@@ -144,6 +144,14 @@ def _collect_vocabulary_counts(
         record("metric_family", row.get("metric_family", ""), paper)
         record("cross_perturbation_group", row.get("cross_perturbation_group", ""), paper)
         record("code_review_outcome", row.get("code_review_outcome", ""), paper)
+        for kind in (row.get("code_review_discrepancy_kinds") or "").split(";"):
+            if kind.strip():
+                record("code_review_discrepancy_kinds", kind.strip(), paper)
+        record(
+            "code_review_discrepancy_ranking_impact",
+            row.get("code_review_discrepancy_ranking_impact", ""),
+            paper,
+        )
         record("confidence", row.get("confidence", ""), paper)
 
         obs = _parse_json_cell(row.get("observed_representation", ""))
@@ -282,11 +290,22 @@ def _canonical_enum_map() -> dict[str, list[str]]:
             "top_k_set",
             "signed_classes",
         ],
-        "de_method": sorted(db_build.V3_DE_METHODS),
+        "de_method": [
+            "wilcoxon_mann_whitney",
+            "t_test",
+            "t_test_overestim_var",
+            "deseq2",
+            "edger",
+            "limma",
+            "effect_size_only",
+            "other",
+            "unknown",
+        ],
         "de_multiple_testing": [
             "benjamini_hochberg",
             "bonferroni",
             "none",
+            "not_applicable",
             "other",
             "unknown",
         ],
@@ -322,6 +341,21 @@ def _canonical_enum_map() -> dict[str, list[str]]:
             "other",
         ],
         "code_review_outcome": sorted(db_build.V3_CODE_REVIEW_OUTCOMES),
+        "code_review_discrepancy_kinds": [
+            "formula_bug",
+            "feature_selection_mismatch",
+            "preprocessing_mismatch",
+            "aggregation_axis_mismatch",
+            "target_policy_mismatch",
+            "reference_mismatch",
+            "de_method_mismatch",
+            "other",
+        ],
+        "code_review_discrepancy_ranking_impact": [
+            "changes_rankings",
+            "rank_preserving",
+            "unknown",
+        ],
         "confidence": ["code_backed", "explicit", "inferred", "uncertain"],
         "evidence_source_type": [
             "paper",
@@ -364,6 +398,8 @@ def _authoritative_sets() -> dict[str, set[str]]:
         "aggregation_unit": set(db_build.AGGREGATION_UNITS),
         "normalization_formula": set(db_build.NORMALIZATION_FORMULAS),
         "code_review_outcome": set(db_build.V3_CODE_REVIEW_OUTCOMES),
+        "code_review_discrepancy_kinds": set(db_build.V3_DISCREPANCY_KINDS),
+        "code_review_discrepancy_ranking_impact": set(db_build.V3_DISCREPANCY_RANKING_IMPACTS),
         "confidence": set(db_build.CONFIDENCE),
         "evidence_source_type": set(db_build.EVIDENCE_SOURCE_TYPES),
     }

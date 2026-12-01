@@ -7,14 +7,14 @@ import {
   availableInterventionKeys, bandOrderForGrouping, bandValueExpandedLabel, buildCells,
   compareBandValues, contextHasIntervention, DEFAULT_COLUMN_GROUPING, DEFAULT_REPORTING_TIER,
   eligibleDatasetsForInterventions, formatToken, METRIC_FAMILY_ORDER, ROLE_LABELS, sortPapers,
-  sortWideProtocols, TARGET_CONTEXT_ORDER, tierMatches, VISIBLE_ROLE_ORDER,
+  sortWideProtocols, splitIds, TARGET_CONTEXT_ORDER, tierMatches, VISIBLE_ROLE_ORDER,
   visiblePublicationRole, wideProtocol, type ColumnGrouping, type VisiblePublicationRole,
 } from './model'
 import type {
-  ReportingTier, WideProtocol,
+  ReportingPipeline, ReportingTier, WideProtocol,
 } from './types'
 import type { Hover, Selection } from './ui-types'
-import { useAtlasData, useAtlasEvidence } from './useAtlasData'
+import { useAtlasData, useAtlasEvidence, useAtlasReportingPipelines } from './useAtlasData'
 
 const DEFAULT_INTERVENTION = 'genetic:1'
 const DEFAULT_YEAR_TO = new Date().getFullYear()
@@ -81,8 +81,61 @@ const GUIDE_PROTOCOL_ROWS = [
   { key: 'metric', label: 'Metric', first: 'Pearson', second: 'Cosine', colorKey: 'metricGroup', colorValue: 'Expression centroid', changed: true },
 ]
 
+function serializeAtlasQuery({
+  selectedInterventions,
+  interventionOptions,
+  evaluationScope,
+  protocolFilters,
+}: {
+  selectedInterventions: Set<string>
+  interventionOptions: string[]
+  evaluationScope: EvaluationScope
+  protocolFilters: ProtocolFilters
+}): string {
+  const params = new URLSearchParams()
+  const isAllInterventions = interventionOptions.length > 0
+    && selectedInterventions.size === interventionOptions.length
+  const isDefaultIntervention = selectedInterventions.size === 1
+    && selectedInterventions.has(DEFAULT_INTERVENTION)
+  if (isAllInterventions) {
+    params.set('intervention', 'all')
+  } else if (!isDefaultIntervention && selectedInterventions.size > 0) {
+    for (const value of [...selectedInterventions].sort()) {
+      params.append('intervention', value)
+    }
+  }
+  if (evaluationScope !== 'per-condition') {
+    params.set('evaluationScope', evaluationScope)
+  }
+  for (const key of PROTOCOL_FILTER_KEYS) {
+    for (const value of [...protocolFilters[key]].sort()) {
+      params.append(key, value)
+    }
+  }
+  return params.toString()
+}
+
+function keepPopoverInViewport(details: HTMLDetailsElement) {
+  const popover = details.querySelector<HTMLElement>(':scope > .filter-popover, :scope > .more-filter-popover, :scope > .atlas-view-options-popover')
+  if (!popover) return
+  popover.style.left = ''
+  popover.style.right = ''
+  if (!details.open) return
+  if (window.getComputedStyle(popover).position !== 'absolute') return
+  const rect = popover.getBoundingClientRect()
+  if (rect.right > window.innerWidth - 12) {
+    popover.style.left = 'auto'
+    popover.style.right = '0'
+    const flipped = popover.getBoundingClientRect()
+    if (flipped.left < 12) {
+      popover.style.right = `${Math.round(flipped.left - 12)}px`
+    }
+  }
+}
+
 function closeSiblingDetails(event: SyntheticEvent<HTMLDetailsElement>) {
   const target = event.currentTarget
+  keepPopoverInViewport(target)
   if (!target.open) return
   const parent = target.parentElement
   if (!parent) return
@@ -129,6 +182,7 @@ export function AtlasPage({ query = '' }: { query?: string }) {
   const initialQuery = useMemo(() => parseAtlasQuery(query), [query])
   const { data, error } = useAtlasData()
   const { evidence } = useAtlasEvidence()
+  const { reportingPipelines } = useAtlasReportingPipelines()
   const [selectedInterventionsState, setSelectedInterventions] = useState<Set<string> | null>(() =>
     initialQuery.allInterventions
       ? null
@@ -191,6 +245,17 @@ export function AtlasPage({ query = '' }: { query?: string }) {
   const datasetNamesById = useMemo(
     () => new Map(data?.datasets.map((value) => [value.id, value.name]) ?? []), [data],
   )
+  const reportingPipelinesByProtocolId = useMemo(() => {
+    const map = new Map<string, ReportingPipeline[]>()
+    for (const pipeline of reportingPipelines ?? []) {
+      for (const protocolId of splitIds(pipeline.input_protocol_ids)) {
+        const list = map.get(protocolId) ?? []
+        list.push(pipeline)
+        map.set(protocolId, list)
+      }
+    }
+    return map
+  }, [reportingPipelines])
 
   const interventionOptions = useMemo(() => {
     if (!data) return []
@@ -200,6 +265,21 @@ export function AtlasPage({ query = '' }: { query?: string }) {
     () => selectedInterventionsState ?? new Set(interventionOptions),
     [selectedInterventionsState, interventionOptions],
   )
+
+  useEffect(() => {
+    if (!data || typeof window === 'undefined') return
+    if (!window.location.hash.startsWith('#/atlas')) return
+    const nextQuery = serializeAtlasQuery({
+      selectedInterventions,
+      interventionOptions,
+      evaluationScope,
+      protocolFilters,
+    })
+    const nextHash = nextQuery ? `#/atlas?${nextQuery}` : '#/atlas'
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, '', nextHash)
+    }
+  }, [data, selectedInterventions, interventionOptions, evaluationScope, protocolFilters])
   const datasetOptions = useMemo(() => {
     if (!data) return []
     return eligibleDatasetsForInterventions(
@@ -588,6 +668,8 @@ export function AtlasPage({ query = '' }: { query?: string }) {
             : selectedCell ? <CellDetails
               cell={selectedCell} paper={papersById.get(selectedCell.paperId)}
               protocolsById={protocolsById} contextsById={contextsById} evidenceById={evidenceById}
+              datasetNamesById={datasetNamesById}
+              reportingPipelinesByProtocolId={reportingPipelinesByProtocolId}
             /> : null}
         </aside> : null}
       </div>

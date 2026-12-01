@@ -164,6 +164,7 @@ const DISPLAY_LABELS: Record<string, string> = {
   'deg-set-precision': 'DEG-set precision',
   'direction-reach-at-90-percent-purity': 'Direction reach at 90% purity',
   'earth-movers-distance': "Earth mover's distance",
+  'effect-size-only': 'Effect size only',
   'entropy-regularized-wasserstein': 'Entropy-regularized Wasserstein',
   'exact-wasserstein-2': 'Exact Wasserstein-2',
   'frechet-distance': 'Fréchet distance',
@@ -205,6 +206,7 @@ const DISPLAY_LABELS: Record<string, string> = {
   'symmetric-gaussian-kl': 'Symmetric Gaussian KL',
   't-test': 't-test',
   't-test-distance': 't-test distance',
+  't-test-overestim-var': 't-test (overestim. var.)',
   'three-class-down-f1': 'Three-class F1: down',
   'three-class-down-precision': 'Three-class precision: down',
   'three-class-down-recall': 'Three-class recall: down',
@@ -235,6 +237,7 @@ const DISPLAY_LABELS: Record<string, string> = {
   'wasserstein-2': 'Wasserstein-2',
   wasserstein_2: 'Wasserstein-2',
   'weighted-program-proportion-L1': 'Weighted program-proportion L1',
+  'wilcoxon-mann-whitney': 'Wilcoxon–Mann–Whitney',
   'wilcoxon-rank-sum': 'Wilcoxon rank-sum',
   'z-score-features': 'Z-score features',
 }
@@ -249,6 +252,8 @@ const NORMALIZED_DISPLAY_LABELS = new Map(
 const METRIC_DESCRIPTIONS: Record<string, string> = {
   auprc: 'Area under the precision–recall curve. Groups average precision (step-function area), trapezoidal PR-AUC, and unpinned AUPRC under one heading; open a filled cell for the exact estimator and evidence.',
   'clipped-r2': 'Standard R² with every negative value replaced by zero. This can create ties among poorly performing predictions. Open a filled cell for the exact aggregation and evidence.',
+  'direction-concordance': 'Agreement (or disagreement) in up- versus down-regulation sign between predicted and observed responses. Open a filled cell to verify polarity (higher-is-better agreement vs. lower-is-better opposite-direction fraction) and evidence.',
+  'energy-distance': 'Distance-based two-sample discrepancy between predicted and observed cell distributions. Open a filled cell for feature space, implementation details, and evidence.',
   'explained-variance': 'Explained-variance score; unlike R², it does not penalize a constant prediction offset. Open a filled cell for the exact aggregation and evidence.',
   'log-likelihood': 'Importance-weighted evidence lower bound (IWELBO) over held-out cells. Higher is better; open a filled cell for the exact generative likelihood.',
   'marginal-nll': 'Mean negative log density of observed log-expression values under independently predicted per-gene distributions. The current protocols use histograms, truncated Gaussians, or zero-inflated truncated Gaussians—not Poisson or negative-binomial count likelihoods.',
@@ -260,6 +265,7 @@ const METRIC_DESCRIPTIONS: Record<string, string> = {
   'squared-error': 'Metrics in this family produce the same model ranking as squared error when their stated normalization and evaluation set are fixed. Open a filled cell for the exact reported metric and formula.',
   'topk-overlap': 'Intersection of independently selected observed and predicted top-K sets. It is usually divided by K; fixed-K counts differ only by a constant scale. The construction is symmetric and equals both precision and recall when both sets contain exactly K items.',
   'topk-precision': 'Fraction of the predicted top-K or effective predicted prefix that belongs to the observed truth set.',
+  'transposed-retrieval-rank-MSE': 'Prediction-query retrieval ranking using squared-error / Euclidean distance: tests whether each predicted perturbation is closer to its matching observed perturbation than to other observed perturbations. Open a filled cell for exact rank vs. accuracy formula and evidence.',
 }
 
 export function displayToken(value = ''): string {
@@ -291,6 +297,8 @@ export type ProtocolDisplayField =
   | 'metricFamily'
   | 'crossPerturbation'
   | 'codeReview'
+  | 'discrepancyKind'
+  | 'discrepancyRankingImpact'
   | 'weightSource'
   | 'deObject'
   | 'size'
@@ -417,6 +425,21 @@ export const PROTOCOL_DISPLAY_LABELS: Readonly<Record<ProtocolDisplayField, Fiel
     implementation_not_found: label('Implementation not found'),
     no_verifiable_code: label('No verifiable code'),
     pending_review: label('Pending review'),
+  },
+  discrepancyKind: {
+    formula_bug: label('Formula bug', 'Mathematical formula or estimator bug'),
+    feature_selection_mismatch: label('Feature-selection mismatch'),
+    preprocessing_mismatch: label('Preprocessing mismatch'),
+    aggregation_axis_mismatch: label('Aggregation-axis mismatch'),
+    target_policy_mismatch: label('Target-gene policy mismatch'),
+    reference_mismatch: label('Reference-population mismatch'),
+    de_method_mismatch: label('DE method mismatch'),
+    other: label('Other discrepancy'),
+  },
+  discrepancyRankingImpact: {
+    changes_rankings: label('May change rankings', 'May change model rankings'),
+    rank_preserving: label('Rank-preserving'),
+    unknown: label('Ranking impact unknown'),
   },
   weightSource: {
     DE_statistic: label('DE statistic', 'Differential-expression statistic'),

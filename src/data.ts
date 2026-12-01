@@ -1,5 +1,5 @@
 import type { OntologyReferenceData } from './ontologyReferenceTypes'
-import type { AtlasData, Evidence, Manifest } from './types'
+import type { AtlasData, Evidence, Manifest, ReportingPipeline } from './types'
 
 async function json<T>(path: string): Promise<T> {
   const response = await fetch(`${import.meta.env.BASE_URL}data/${path}`)
@@ -24,6 +24,10 @@ export async function loadAtlasData(existingManifest?: Manifest | null): Promise
 
 export async function loadAtlasEvidence(): Promise<Evidence[]> {
   return json<Evidence[]>('evidence.json')
+}
+
+export async function loadAtlasReportingPipelines(): Promise<ReportingPipeline[]> {
+  return json<ReportingPipeline[]>('reporting_pipelines.json')
 }
 
 export async function loadAtlasManifest(): Promise<Manifest> {

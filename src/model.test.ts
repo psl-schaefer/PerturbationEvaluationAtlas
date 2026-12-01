@@ -97,6 +97,12 @@ describe('wide protocol model', () => {
     expect(protocolValueLabel('targetPolicyBackfill', 'yes')).toBe('Backfilled to preserve K')
     expect(protocolValueLabel('targetPolicyBackfill', 'no')).toBe('No backfill (panel shrinks)')
     expect(protocolValueLabel('targetPolicyBackfill', 'unknown')).toBe('Backfill unknown')
+    expect(protocolValueLabel('discrepancyKind', 'formula_bug', 'compact')).toBe('Formula bug')
+    expect(protocolValueLabel('discrepancyKind', 'aggregation_axis_mismatch', 'compact')).toBe('Aggregation-axis mismatch')
+    expect(protocolValueLabel('discrepancyKind', 'target_policy_mismatch', 'compact')).toBe('Target-gene policy mismatch')
+    expect(protocolValueLabel('discrepancyRankingImpact', 'changes_rankings', 'expanded')).toBe('May change model rankings')
+    expect(protocolValueLabel('discrepancyRankingImpact', 'rank_preserving', 'expanded')).toBe('Rank-preserving')
+    expect(protocolValueLabel('discrepancyRankingImpact', 'unknown', 'expanded')).toBe('Ranking impact unknown')
   })
 
   it('registers every controlled value in the public protocol snapshot', () => {
@@ -118,6 +124,7 @@ describe('wide protocol model', () => {
       ['metricFamily', 'metric_family'],
       ['crossPerturbation', 'cross_perturbation_group'],
       ['codeReview', 'code_review_outcome'],
+      ['discrepancyRankingImpact', 'code_review_discrepancy_ranking_impact'],
       ['weightSource', 'weight_source'],
     ] as const
 
@@ -125,9 +132,15 @@ describe('wide protocol model', () => {
       for (const item of liveProtocols) {
         if (!item[protocolField] && !['featureRanking', 'crossPerturbation'].includes(displayField)) continue
         expect(
-          hasProtocolDisplayLabel(displayField, item[protocolField]),
+          hasProtocolDisplayLabel(displayField, item[protocolField] ?? ''),
           `${displayField}: ${item[protocolField] || '(empty)'}`,
         ).toBe(true)
+      }
+    }
+    for (const item of liveProtocols) {
+      const kinds = (item.code_review_discrepancy_kinds ?? '').split(';').map((k) => k.trim()).filter(Boolean)
+      for (const kind of kinds) {
+        expect(hasProtocolDisplayLabel('discrepancyKind', kind), `discrepancyKind: ${kind}`).toBe(true)
       }
     }
   })
@@ -513,9 +526,13 @@ describe('exported public snapshot', () => {
     expect(displayToken('deseq2')).toBe('DESeq2')
     expect(displayToken('mann_whitney_u')).toBe('Mann–Whitney U')
     expect(displayToken('wilcoxon_rank_sum')).toBe('Wilcoxon rank-sum')
+    expect(displayToken('wilcoxon_mann_whitney')).toBe('Wilcoxon–Mann–Whitney')
     expect(displayToken('benjamini_hochberg')).toBe('Benjamini–Hochberg')
     expect(displayToken('adjusted_p_value')).toBe('Adjusted p-value')
     expect(displayToken('t_test')).toBe('t-test')
+    expect(displayToken('t_test_overestim_var')).toBe('t-test (overestim. var.)')
+    expect(displayToken('effect_size_only')).toBe('Effect size only')
+    expect(displayToken('not_applicable')).toBe('Not applicable')
     expect(displayToken('z_score_features')).toBe('Z-score features')
 
     expect(itemTypeLabel('journalArticle')).toBe('Journal article')

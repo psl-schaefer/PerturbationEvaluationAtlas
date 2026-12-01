@@ -417,7 +417,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                         supported_code=supported_code,
                     )
                 )
-        self.assertEqual(len(reviewed), 1585)
+        self.assertEqual(len(reviewed), 1614)
         self.assertEqual(
             [row for row in reviewed if row["semantic_review_status"] != "pass"],
             [],
@@ -1020,7 +1020,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             de_protocol["observed_representation"]["steps"][0]["target"]["value"],
             1_000_000,
         )
-        self.assertEqual(de_protocol["de_definition"]["method"], "wilcoxon_rank_sum")
+        self.assertEqual(de_protocol["de_definition"]["method"], "wilcoxon_mann_whitney")
         self.assertEqual(
             de_protocol["de_definition"]["multiple_testing"],
             "benjamini_hochberg",
@@ -1080,7 +1080,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
         )
         self.assertEqual(
             scgen["protocols"][1]["comparison_features"]["de_definition"]["method"],
-            "wilcoxon_rank_sum",
+            "wilcoxon_mann_whitney",
         )
 
         scdca = yaml.safe_load((data_dir / "scDCA.yaml").read_text())

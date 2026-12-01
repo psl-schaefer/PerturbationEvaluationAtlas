@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import csv
 import re
+import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,11 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parent
+if str(ROOT.parent) not in sys.path:
+    sys.path.insert(0, str(ROOT.parent))
+
+from database.build import V3_DISCREPANCY_KINDS, V3_DISCREPANCY_RANKING_IMPACTS
+
 DATA_DIR = ROOT / "records"
 OUTPUT = ROOT / "audit_outputs" / "protocol_semantic_review.csv"
 REPORT = ROOT / "V3_SEMANTIC_REVIEW.md"
@@ -289,6 +295,31 @@ def review_protocol(
         if paper_has_code and "inspected" not in details:
             code_ok = False
             issues.append("code:paper_code_not_acknowledged")
+    if "discrepancy" in review:
+        if review["outcome"] != "code_evidence_linked":
+            code_ok = False
+            issues.append("code:discrepancy_without_code_review")
+        else:
+            disc = review["discrepancy"]
+            if (
+                not isinstance(disc, dict)
+                or not disc.get("kinds")
+                or any(k not in V3_DISCREPANCY_KINDS for k in disc.get("kinds", []))
+                or disc.get("ranking_impact") not in V3_DISCREPANCY_RANKING_IMPACTS
+                or not str(disc.get("summary", "")).strip()
+            ):
+                code_ok = False
+                issues.append("code:invalid_discrepancy_metadata")
+            else:
+                disc_ids = disc.get("evidence", [])
+                has_verified_code = any(
+                    (evidence.get(eid) or {}).get("source_type") == "code"
+                    and f"{citekey}__{eid}" in supported_code
+                    for eid in disc_ids
+                )
+                if not disc_ids or not has_verified_code:
+                    code_ok = False
+                    issues.append("code:discrepancy_unverified_code")
 
     reporting = [item for item in pipelines if protocol["id"] in item["inputs"]]
     reporting_ok = all(item["status"] in {"encoded", "unresolved", "not_publicly_documented"} for item in reporting)
@@ -351,12 +382,25 @@ def main() -> None:
     status = Counter(row["semantic_review_status"] for row in rows)
     cross = Counter()
     code = Counter()
+    discrepancy_protocols = 0
+    discrepancy_works: set[str] = set()
+    discrepancy_kinds: Counter[str] = Counter()
+    discrepancy_impacts: Counter[str] = Counter()
     manual = 0
     for path in sorted(DATA_DIR.glob("*.yaml")):
         document = yaml.safe_load(path.read_text())
+        work_id = document["paper"]["work_id"]
         for protocol in document["protocols"]:
             cross[protocol.get("cross_perturbation_group", "ordinary_per_case") or "unresolved"] += 1
-            code[protocol["code_review"]["outcome"]] += 1
+            review = protocol["code_review"]
+            code[review["outcome"]] += 1
+            if review.get("discrepancy"):
+                disc = review["discrepancy"]
+                discrepancy_protocols += 1
+                discrepancy_works.add(work_id)
+                for kind in disc.get("kinds", []):
+                    discrepancy_kinds[kind] += 1
+                discrepancy_impacts[disc.get("ranking_impact", "")] += 1
             if f"{document['paper']['citekey']}__{protocol['id']}" in MANUALLY_REVIEWED_EVIDENCE:
                 manual += 1
 
@@ -373,6 +417,9 @@ def main() -> None:
         f"- AtomicProtocols reviewed: **{len(rows)}**",
         f"- Semantic review: **{status['pass']} pass**, **{status['review']} require review**",
         f"- Code-review outcomes: `{dict(code)}`",
+        f"- Documented paper–code discrepancies: **{discrepancy_protocols} protocols across {len(discrepancy_works)} distinct works**",
+        f"- Discrepancy kinds: `{dict(sorted(discrepancy_kinds.items()))}`",
+        f"- Discrepancy ranking impact: `{dict(sorted(discrepancy_impacts.items()))}`",
         f"- Cross-perturbation classification: `{dict(cross)}`",
         f"- Conservative evidence-token exceptions manually adjudicated: **{manual}**",
         "",

@@ -213,6 +213,18 @@ evidence:
     metrics[''acc_de''] = safe_mean(acc_de_list)'
   interpretation: Computes Pearson Delta and directional accuracy over all genes and over the top-20 absolute-delta
     genes (top_de_genes[condition]) without excluding or force-including target genes in the top-20 subset.
+- id: de_bh_fdr_paper
+  source_type: paper
+  source_url: https://arxiv.org/abs/2602.04901
+  document_sha256: 8bf87d89f0fea33fbdb58ee6a8c3f878beb91babf5619f36d389f66de637e027
+  line_start: 537
+  line_end: 537
+  locator: Appendix A.3.2, Differential Expression (DE) Profiling
+  excerpt: To characterize the transcriptomic impact of each perturbation, we identified differentially expressed
+    genes (DEGs) via the Wilcoxon rank-sum test. Genes with Benjamini-Hochberg adjusted p-values below 0.05 were
+    designated as DEGs
+  interpretation: Specifies Benjamini-Hochberg FDR adjustment at 0.05 for Wilcoxon DEGs, whereas the pinned training/evaluation
+    script applies Bonferroni adjustment.
 protocols:
 - id: pearson_delta_all
   contexts:
@@ -385,9 +397,9 @@ protocols:
     details: top 20 observed genes ranked by absolute mean control-delta effect
     k: 20
     de_definition:
-      method: other
+      method: effect_size_only
       reference_population: control
-      multiple_testing: none
+      multiple_testing: not_applicable
       evidence_basis: effect_size
       evaluated_object: top_k_set
       thresholds: []
@@ -597,9 +609,9 @@ protocols:
     details: top 20 observed genes ranked by absolute mean control-delta effect
     k: 20
     de_definition:
-      method: other
+      method: effect_size_only
       reference_population: control
-      multiple_testing: none
+      multiple_testing: not_applicable
       evidence_basis: effect_size
       evaluated_object: top_k_set
       thresholds: []
@@ -700,7 +712,7 @@ protocols:
     feature_ranking_basis: significance
     details: observed Wilcoxon BH-adjusted p<0.05 genes
     de_definition:
-      method: wilcoxon_rank_sum
+      method: wilcoxon_mann_whitney
       reference_population: control
       multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
@@ -738,6 +750,16 @@ protocols:
     details: Verified in ttruan2426-dot/scBIG commit 5659ce995f0f1299155ae073540b78bb3e3f3524 (scbig/experiments/train_norman_additive.py#L478-L519,L572-L616);
       note that code applies Bonferroni scaling (pvalues * len(pvalues)) rather than the Benjamini-Hochberg adjustment
       stated in Appendix A.3.2.
+    discrepancy:
+      kinds:
+      - de_method_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - de_bh_fdr_paper
+      - code_scbig_wilcoxon_de
+      summary: Appendix A.3.2 specifies Benjamini-Hochberg FDR adjustment at 0.05 for Wilcoxon DEGs, whereas pinned
+        train_norman_additive.py applies Bonferroni adjustment np.minimum(pvalues * len(pvalues), 1.0), shrinking
+        the significant DEG set and potentially changing model rankings.
   evidence:
   - benchmark_panel
   - dataset_and_splits
@@ -748,7 +770,7 @@ protocols:
   details: Despite the reported DES name, the formula is a per-perturbation Spearman correlation of predicted and
     observed log-fold changes over observed significant genes.
   de_definition:
-    method: wilcoxon_rank_sum
+    method: wilcoxon_mann_whitney
     reference_population: control
     multiple_testing: benjamini_hochberg
     evidence_basis: effect_size

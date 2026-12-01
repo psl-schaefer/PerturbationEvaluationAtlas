@@ -86,6 +86,11 @@ export interface Protocol {
   code_review_outcome: string
   code_review_evidence_ids?: string
   code_review_details: string
+  code_review_has_discrepancy?: string
+  code_review_discrepancy_kinds?: string
+  code_review_discrepancy_ranking_impact?: string
+  code_review_discrepancy_evidence_ids?: string
+  code_review_discrepancy_summary?: string
   details: string
   [key: string]: string | undefined
 }
@@ -144,10 +149,10 @@ export interface Evidence {
 
 export interface ReportingPipeline {
   reporting_pipeline_id: string
-  work_id: string
+  work_id?: string
   paper: string
-  record_type: string
-  role: PublicationRole
+  record_type?: string
+  role?: PublicationRole
   label: string
   input_protocol_ids: string
   status: string

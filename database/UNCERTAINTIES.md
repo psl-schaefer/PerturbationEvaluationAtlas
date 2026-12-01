@@ -41,9 +41,9 @@ The public challenge page establishes the adipocyte CRISPR resource but does not
 
 ## Record-level uncertainty index
 
-Generated from **88 records** containing **471 flagged objects**:
+Generated from **89 records** containing **475 flagged objects**:
 
-- `confidence=uncertain`: 407
+- `confidence=uncertain`: 411
 - `status=not_publicly_documented`: 30
 - `status=unresolved`: 58
 
@@ -784,3 +784,10 @@ labels describe documentation coverage, not a discrete unresolved claim.
 ### [zengBaiZeMultiViewDynamic2026.yaml](records/zengBaiZeMultiViewDynamic2026.yaml)
 
 - `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The available sources identify the comparison feature construction but do not resolve a target-specific inclusion or exclusion operation.
+
+### [zhengTransferringDenseResponse2026.yaml](records/zhengTransferringDenseResponse2026.yaml)
+
+- `protocols[21].comparison_features.target_gene_policy` — **confidence=uncertain** — The panel is defined by the two decoders' shared genes.
+- `protocols[22].comparison_features.target_gene_policy` — **confidence=uncertain** — The panel is defined by the two decoders' shared genes.
+- `protocols[23].comparison_features.target_gene_policy` — **confidence=uncertain** — The panel is defined by the two decoders' shared genes.
+- `protocols[24].comparison_features.target_gene_policy` — **confidence=uncertain** — The panel is defined by the two decoders' shared genes.

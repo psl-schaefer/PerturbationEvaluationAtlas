@@ -43,14 +43,14 @@ function parseHash(): { route: string; query: string; section: string } {
 }
 
 function useHashRoute() {
-  const [location, setLocation] = useState(parseHash)
+  const [location, setLocation] = useState(() => ({ ...parseHash(), navId: 0 }))
   useEffect(() => {
     const update = () => {
       if (window.location.hash === '#main-content') {
         document.getElementById('main-content')?.focus()
         return
       }
-      setLocation(parseHash())
+      setLocation((prev) => ({ ...parseHash(), navId: prev.navId + 1 }))
     }
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
@@ -153,7 +153,7 @@ export default function App() {
   }, [location.route])
   return (
     <SiteShell route={location.route}>
-      <RouteErrorBoundary key={`${location.route}?${location.query}`}>
+      <RouteErrorBoundary key={`${location.route}?${location.query}#${location.navId}`}>
         {routePage(location)}
       </RouteErrorBoundary>
     </SiteShell>

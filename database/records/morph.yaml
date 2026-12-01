@@ -3,7 +3,7 @@ paper:
   citekey: morph
   role: model_paper
   record_type: paper
-coverage: standard_fivefold_anchor_protocols_excluding_outlier_split_and_downstream_gi_classification
+coverage: standard_fivefold_anchor_protocols_and_rpe1_to_k562_controls_only_transfer_excluding_outlier_split_and_downstream_gi_classification
 contexts:
 - id: replogle_k562_essential_unseen_gene
   datasets:
@@ -35,6 +35,24 @@ contexts:
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
+- id: replogle_rpe1_to_k562_essential_transfer_controls_only
+  datasets:
+  - replogle2022_k562_essential
+  dataset_selections:
+    replogle2022_k562_essential:
+      subset_scope: selected
+      additional_subset_details: Overlapping single-gene perturbations between the Replogle RPE1 training screen
+        and K562 essential-gene target screen.
+  evidence:
+  - cell_line_transfer_design
+  - cell_line_transfer_results
+  - code_morph_transfer_ctrl_finetune
+  - code_morph_transfer_barplots
+  details: Trained on all Replogle RPE1 perturbations, fine-tuned using only K562 control cells by minimizing reconstruction
+    loss, and evaluated on K562 essential-gene perturbations across five random seeds (Figure 3a-b).
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: controls_only
 - id: norman_unseen_combination__support_0_of_2
   datasets:
   - norman2019
@@ -289,12 +307,77 @@ evidence:
   interpretation: In the May 2025 preprint-era uhlerlab/MORPH commit (027e8288), morph/evaluate.py computes control-centered
     pseudobulk Pearson correlation over the top-50 Scanpy rank_genes_groups DEGs (pearsonr_change_de) and over all
     5,000 HVG columns (pearsonr_change_whole) without excluding or force-including perturbed target genes.
+- id: cell_line_transfer_design
+  source_type: paper
+  source_url: https://doi.org/10.1101/2025.06.27.661992
+  document_sha256: 27afe9e7798d46f16e9e30d0040f6e250e58cb4093a89ba91bf1f7ebbeff18b3
+  line_start: 56
+  line_end: 59
+  locator: Results, transferring perturbation effects across cell lines
+  excerpt: trained it on RPE1 perturbation data and assessed its transferability to K562 ... first trained on all
+    RPE1 perturbations, then fine-tuned using only K562 control cells by minimizing reconstruction loss ... outperforms
+    both baseline models (Figure 3a).
+  interpretation: Establishes the cross-cell-line zero-shot transfer setting from Replogle RPE1 to K562 using only
+    K562 control cells for fine-tuning.
+- id: cell_line_transfer_results
+  source_type: paper
+  source_url: https://doi.org/10.1101/2025.06.27.661992
+  document_sha256: 27afe9e7798d46f16e9e30d0040f6e250e58cb4093a89ba91bf1f7ebbeff18b3
+  line_start: 163
+  line_end: 163
+  locator: Figure 3a-b caption
+  excerpt: Evaluation of model performance in transferring perturbation effects across cell lines using MMD and
+    RMSE metrics ... trained on the training cell line and fine-tuned using only control cells from the test cell
+    line ("Fine-tuned on control") ... Comparison of the performance of the model fine-tuned on control cells (K562),
+    measured using MMD
+  interpretation: Connects the RPE1-to-K562 controls-only transfer setting specifically to the MMD and RMSE protocols
+    in Figure 3a-b; Pearson correlation delta and direction agreement are not reported for this transfer experiment.
+- id: code_morph_transfer_ctrl_finetune
+  source_type: code
+  repo_url: https://github.com/uhlerlab/MORPH
+  commit: 445fcf9557c16334f179a314e021e46a13c45dee
+  file_path: analysis/cell_line_transfer/cell_line_transfer_ctrl_finetune.py
+  permalink: https://github.com/uhlerlab/MORPH/blob/445fcf9557c16334f179a314e021e46a13c45dee/analysis/cell_line_transfer/cell_line_transfer_ctrl_finetune.py#L358-L441
+  excerpt: "n_top_deg = 50\ndegs = [np.where(adata_test.var_names == gene)[0][0] for gene in deg_list[:n_top_deg]]\n\
+    rmse_loss_de[pert_name] = np.sqrt(mse(y_true_deg.mean(0), y_pred_deg.mean(0)))\nmin_counts = 32\nnum_batches\
+    \ = min_sample_size // min_counts\nfor i in range(num_batches):\n    mmd_loss_de_temp = mmd_loss_de_fn(torch.tensor(y_pred_mmd_deg[i*min_counts:(i+1)*min_counts]),\
+    \ torch.tensor(y_true_mmd_deg[i*min_counts:(i+1)*min_counts])).item()\nmmd_de = np.mean([i[0] for i in mmd_loss_de_summary.values()])\n\
+    rmse_de = np.mean([i for i in rmse_loss_de.values()])"
+  interpretation: The controls-only transfer evaluator computes the same uncentered top-50 DEG pseudobulk RMSE and
+    ten-kernel biased mini-batch MMD (fix_sigma=200, min_counts=32) as morph/evaluate.py, averaging across perturbations
+    for each seed.
+- id: code_morph_transfer_barplots
+  source_type: code
+  repo_url: https://github.com/uhlerlab/MORPH
+  commit: 445fcf9557c16334f179a314e021e46a13c45dee
+  file_path: analysis/cell_line_transfer/barplots/create_barplots.ipynb
+  permalink: https://github.com/uhlerlab/MORPH/blob/445fcf9557c16334f179a314e021e46a13c45dee/analysis/cell_line_transfer/barplots/create_barplots.ipynb#L39-L193
+  excerpt: 'cl_train_dataset = ''transfer_cell_line_rpe1_train''
+
+    cl_test_dataset = ''transfer_cell_line_k562_essential_test''
+
+    random_seeds = [8, 9, 10, 11, 12]
+
+    ft_ctrl_df.rename(columns={''mmd_de'': ''mmd'', ''rmse_de'': ''rmse''}, inplace=True)'
+  interpretation: Confirms that Figure 3a evaluates RPE1-to-K562 essential-gene transfer over five random seeds
+    using the top-50 DEG columns mmd_de and rmse_de.
+- id: code_morph_transfer_seed_aggregation
+  source_type: code
+  repo_url: https://github.com/uhlerlab/MORPH
+  commit: 445fcf9557c16334f179a314e021e46a13c45dee
+  file_path: analysis/cell_line_transfer/barplots/create_barplots.ipynb
+  permalink: https://github.com/uhlerlab/MORPH/blob/445fcf9557c16334f179a314e021e46a13c45dee/analysis/cell_line_transfer/barplots/create_barplots.ipynb#L835-L842
+  excerpt: "grouped_data = all_results_df.groupby(\"model_name\").agg(\n    mmd_mean=(\"mmd\", \"mean\"),\n    mmd_std=(\"\
+    mmd\", \"std\"),\n    rmse_mean=(\"rmse\", \"mean\"),\n    rmse_std=(\"rmse\", \"std\"),"
+  interpretation: Averages per-seed top-50 DEG MMD and RMSE summaries uniformly across the five random seeds for
+    Figure 3a.
 protocols:
 - id: rmse_uncentered_top50_de
   contexts:
   - replogle_k562_essential_unseen_gene
   - replogle_rpe1_essential_unseen_gene
   - replogle_k562_gwps_unseen_gene
+  - replogle_rpe1_to_k562_essential_transfer_controls_only
   - norman_unseen_combination__support_0_of_2
   - norman_unseen_combination__support_1_of_2
   - norman_unseen_combination__support_2_of_2
@@ -411,6 +494,10 @@ protocols:
   - norman_results
   - code_morph_deg_call
   - code_morph_rmse_and_direction
+  - cell_line_transfer_design
+  - cell_line_transfer_results
+  - code_morph_transfer_ctrl_finetune
+  - code_morph_transfer_barplots
   confidence: code_backed
   details: Conventional sqrt(mean squared error across genes) between predicted and observed condition means. The
     square root is taken per perturbation before the inferred perturbation and explicit fold means, so this must
@@ -998,9 +1085,9 @@ protocols:
   details: Fraction of all retained HVGs whose predicted and observed control-relative effects have the same sign;
     exact zero handling is not stated.
   de_definition:
-    method: other
+    method: effect_size_only
     reference_population: control
-    multiple_testing: none
+    multiple_testing: not_applicable
     evidence_basis: effect_size
     evaluated_object: signed_classes
     thresholds: []
@@ -1014,6 +1101,7 @@ protocols:
   - replogle_k562_essential_unseen_gene
   - replogle_rpe1_essential_unseen_gene
   - replogle_k562_gwps_unseen_gene
+  - replogle_rpe1_to_k562_essential_transfer_controls_only
   - norman_unseen_combination__support_0_of_2
   - norman_unseen_combination__support_1_of_2
   - norman_unseen_combination__support_2_of_2
@@ -1113,6 +1201,16 @@ protocols:
     - released_mmd_kernel
     - released_mmd_parameters
     - released_mmd_perturbation_aggregation
+    discrepancy:
+      kinds:
+      - formula_bug
+      ranking_impact: changes_rankings
+      evidence:
+      - metric_definitions
+      - released_mmd_kernel
+      summary: Paper states an unbiased MMD estimator, but pinned MMD_loss retains diagonal self-kernel terms via
+        torch.mean(XX + YY - XY - YX) (biased V-statistic), introducing dispersion-dependent bias that can alter
+        model rankings.
   evidence:
   - single_gene_design
   - fold_design
@@ -1125,6 +1223,10 @@ protocols:
   - anchor_results
   - norman_results
   - code_morph_deg_call
+  - cell_line_transfer_design
+  - cell_line_transfer_results
+  - code_morph_transfer_ctrl_finetune
+  - code_morph_transfer_barplots
   confidence: code_backed
   details: Released implementation of a ten-kernel Gaussian MMD mixture over predicted and observed cells. For the
     top-50 panel, fixed sigma=200 produces bandwidths 6.25, 12.5, 25, 50, 100, 200, 400, 800, 1,600, and 3,200.
@@ -1216,6 +1318,16 @@ protocols:
     - released_mmd_kernel
     - released_mmd_parameters
     - released_mmd_perturbation_aggregation
+    discrepancy:
+      kinds:
+      - formula_bug
+      ranking_impact: changes_rankings
+      evidence:
+      - metric_definitions
+      - released_mmd_kernel
+      summary: Paper states an unbiased MMD estimator, but pinned MMD_loss retains diagonal self-kernel terms via
+        torch.mean(XX + YY - XY - YX) (biased V-statistic), introducing dispersion-dependent bias that can alter
+        model rankings.
   evidence:
   - single_gene_design
   - fold_design
@@ -1460,4 +1572,71 @@ reporting_pipelines:
   - fold_design
   - released_mmd_batch_aggregation
   - released_mmd_perturbation_aggregation
+  confidence: code_backed
+- id: rmse_uncentered_top50_de__transfer_reported
+  label: Reported RMSE (RPE1-to-K562 transfer)
+  inputs:
+  - rmse_uncentered_top50_de
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_morph_transfer_ctrl_finetune
+    confidence: code_backed
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_morph_transfer_barplots
+    - code_morph_transfer_seed_aggregation
+    confidence: code_backed
+    details: Equal mean of per-seed perturbation-averaged top-50 DEG RMSE across five random seeds (8-12) in Figure
+      3a.
+  evidence:
+  - cell_line_transfer_results
+  - code_morph_transfer_ctrl_finetune
+  - code_morph_transfer_barplots
+  - code_morph_transfer_seed_aggregation
+  confidence: code_backed
+- id: mmd_rbf_uncentered_top50_de__transfer_reported
+  label: Reported MMD (RPE1-to-K562 transfer)
+  inputs:
+  - mmd_rbf_uncentered_top50_de
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_morph_transfer_ctrl_finetune
+    confidence: code_backed
+    details: After independently subsampling observed and predicted cells to the smaller group size, compute MMD
+      on complete 32-cell mini-batches, discard any remainder, and average batch MMD values within each perturbation.
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_morph_transfer_ctrl_finetune
+    confidence: code_backed
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_morph_transfer_barplots
+    - code_morph_transfer_seed_aggregation
+    confidence: code_backed
+    details: Equal mean of per-seed perturbation-averaged top-50 DEG MMD across five random seeds (8-12) in Figure
+      3a.
+  evidence:
+  - cell_line_transfer_results
+  - code_morph_transfer_ctrl_finetune
+  - code_morph_transfer_barplots
+  - code_morph_transfer_seed_aggregation
   confidence: code_backed

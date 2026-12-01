@@ -28,6 +28,7 @@ TABLES = {
     "protocols.csv": "protocols.json",
     "protocol_contexts.csv": "contexts.json",
     "evidence.csv": "evidence.json",
+    "reporting_pipelines.csv": "reporting_pipelines.json",
 }
 PUBLIC_TABLE_FIELDS: dict[str, tuple[str, ...]] = {
     "protocols.csv": (
@@ -52,9 +53,16 @@ PUBLIC_TABLE_FIELDS: dict[str, tuple[str, ...]] = {
         "target_gene_policy",
         "target_policy_exclusion_stage",
         "target_policy_backfill",
+        "target_policy_details",
+        "target_policy_evidence_ids",
+        "target_policy_confidence",
+        "target_policy_unresolved_reason",
         "space",
         "weighting",
         "weight_source",
+        "weight_reference",
+        "weight_data",
+        "weight_transform",
         "metric_family",
         "metric_reported",
         "metric_canonical",
@@ -64,20 +72,33 @@ PUBLIC_TABLE_FIELDS: dict[str, tuple[str, ...]] = {
         "confidence",
         "evidence_ids",
         "cross_perturbation_group",
+        "cross_perturbation_method",
         "de_definition",
         "code_review_outcome",
         "code_review_details",
+        "code_review_has_discrepancy",
+        "code_review_discrepancy_kinds",
+        "code_review_discrepancy_ranking_impact",
+        "code_review_discrepancy_evidence_ids",
+        "code_review_discrepancy_summary",
         "details",
     ),
     "protocol_contexts.csv": (
         "protocol_context_id",
         "protocol_id",
         "paper",
+        "context_id",
         "dataset",
+        "dataset_reported",
+        "subset_scope",
+        "subset_ids",
+        "additional_subset_details",
         "intervention_compositions",
         "target_context_data",
+        "target_context_combination_component_support",
         "reporting_tier",
         "evidence_ids",
+        "details",
     ),
     "evidence.csv": (
         "evidence_id",
@@ -89,6 +110,18 @@ PUBLIC_TABLE_FIELDS: dict[str, tuple[str, ...]] = {
         "commit",
         "file_path",
         "permalink",
+    ),
+    "reporting_pipelines.csv": (
+        "reporting_pipeline_id",
+        "paper",
+        "label",
+        "input_protocol_ids",
+        "status",
+        "steps",
+        "step_summary",
+        "confidence",
+        "evidence_ids",
+        "details",
     ),
 }
 PRIVATE_MARKERS = ("/Users/", "/home/", "file://", "../LiteratureDB", "\\\\Users\\")
@@ -209,6 +242,23 @@ def sanitize_public(value: Any) -> Any:
     return value
 
 
+GITHUB_REPO_RE = re.compile(r"^(https?://github\.com/[^/\s]+/[^/\s#?]+)")
+
+
+def fallback_repository_url(record: dict[str, Any]) -> str:
+    for item in record.get("evidence") or []:
+        if not isinstance(item, dict) or item.get("source_type") != "code":
+            continue
+        repo_url = str(item.get("repo_url") or "").strip()
+        if repo_url.startswith(("http://", "https://")):
+            return repo_url.rstrip("/")
+        permalink = str(item.get("permalink") or "").strip()
+        match = GITHUB_REPO_RE.match(permalink)
+        if match:
+            return match.group(1)
+    return ""
+
+
 def main() -> int:
     records = [
         yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -259,7 +309,7 @@ def main() -> int:
             "citation_count": None,
             "citation_source": "",
             "citation_retrieved_at": "",
-            "repository_url": release.get("repository_url") or record["paper"].get("repository_url") or "",
+            "repository_url": release.get("repository_url") or record["paper"].get("repository_url") or fallback_repository_url(record),
             "software_version": release.get("version") or "",
             "source_commit": release.get("source_commit") or "",
             "software_license": release.get("license") or "",
@@ -336,7 +386,7 @@ def main() -> int:
     datasets = [datasets_by_id[key] for key in sorted(datasets_by_id)]
 
     tables = {name: read_csv(DATA / name) for name in TABLES}
-    reporting_pipelines = read_csv(DATA / "reporting_pipelines.csv")
+    reporting_pipelines = tables["reporting_pipelines.csv"]
     projected_tables = {
         name: [
             {field: row.get(field, "") for field in PUBLIC_TABLE_FIELDS[name]}
@@ -346,7 +396,7 @@ def main() -> int:
     }
     public_tables = sanitize_public(projected_tables)
     PUBLIC.mkdir(parents=True, exist_ok=True)
-    for obsolete_name in ("summaries.json", "reporting_pipelines.json"):
+    for obsolete_name in ("summaries.json",):
         obsolete = PUBLIC / obsolete_name
         if obsolete.exists():
             obsolete.unlink()

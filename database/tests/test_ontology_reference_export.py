@@ -64,6 +64,8 @@ class OntologyReferenceExportTests(unittest.TestCase):
             "aggregation_unit": set(db_build.AGGREGATION_UNITS),
             "normalization_formula": set(db_build.NORMALIZATION_FORMULAS),
             "code_review_outcome": set(db_build.V3_CODE_REVIEW_OUTCOMES),
+            "code_review_discrepancy_kinds": set(db_build.V3_DISCREPANCY_KINDS),
+            "code_review_discrepancy_ranking_impact": set(db_build.V3_DISCREPANCY_RANKING_IMPACTS),
             "confidence": set(db_build.CONFIDENCE),
             "evidence_source_type": set(db_build.EVIDENCE_SOURCE_TYPES),
         }

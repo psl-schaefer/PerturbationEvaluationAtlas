@@ -7,6 +7,9 @@ import yaml
 
 from database.build import (
     V3_DE_EVIDENCE_BASES,
+    V3_DE_METHODS,
+    V3_DE_MULTIPLE_TESTING,
+    V3_DE_STATISTICAL_TEST_METHODS,
     v3_load_registries,
     v3_validate_de,
     v3_validate_feature_de_ranking_consistency,
@@ -516,3 +519,113 @@ class EvidenceBasisOntologyTests(unittest.TestCase):
             self.assertEqual(csv_rows[pid]["target_policy_backfill"], exp_backfill, pid)
             self.assertEqual(public_rows[pid]["target_policy_exclusion_stage"], exp_stage, pid)
             self.assertEqual(public_rows[pid]["target_policy_backfill"], exp_backfill, pid)
+
+    def test_de_method_and_multiple_testing_ontology_rules(self) -> None:
+        self.assertIn("effect_size_only", V3_DE_METHODS)
+        self.assertIn("wilcoxon_mann_whitney", V3_DE_METHODS)
+        self.assertIn("t_test_overestim_var", V3_DE_METHODS)
+        self.assertNotIn("wilcoxon_rank_sum", V3_DE_METHODS)
+        self.assertNotIn("mann_whitney_u", V3_DE_METHODS)
+        self.assertIn("not_applicable", V3_DE_MULTIPLE_TESTING)
+
+        valid_effect_only = {
+            "method": "effect_size_only",
+            "reference_population": "control",
+            "multiple_testing": "not_applicable",
+            "evidence_basis": "effect_size",
+            "evaluated_object": "top_k_set",
+            "thresholds": [{"quantity": "absolute_effect_size", "operator": "gte", "value": 0.25}],
+            "ranking_basis": "effect_size",
+            "applies_to": "both",
+        }
+        v3_validate_de(valid_effect_only, path=Path("example.yaml"), owner="example")
+
+        for bad_mt in ("none", "benjamini_hochberg", "unknown"):
+            with self.assertRaisesRegex(ValueError, "effect_size_only requires multiple_testing='not_applicable'"):
+                v3_validate_de(
+                    {**valid_effect_only, "multiple_testing": bad_mt},
+                    path=Path("example.yaml"),
+                    owner="example",
+                )
+
+        for bad_basis in ("adjusted_p_value", "p_value", "test_statistic", "signed_score", "mixed"):
+            with self.assertRaisesRegex(ValueError, "effect_size_only requires evidence_basis='effect_size'"):
+                v3_validate_de(
+                    {**valid_effect_only, "evidence_basis": bad_basis},
+                    path=Path("example.yaml"),
+                    owner="example",
+                )
+
+        for bad_rank in ("significance", "test_statistic", "p_value", "adjusted_p_value"):
+            with self.assertRaisesRegex(ValueError, "effect_size_only cannot use statistical ranking_basis"):
+                v3_validate_de(
+                    {**valid_effect_only, "ranking_basis": bad_rank},
+                    path=Path("example.yaml"),
+                    owner="example",
+                )
+
+        for bad_qty in ("p_value", "adjusted_p_value", "test_statistic"):
+            with self.assertRaisesRegex(ValueError, "cannot use statistical quantity"):
+                v3_validate_de(
+                    {**valid_effect_only, "thresholds": [{"quantity": bad_qty, "operator": "lt", "value": 0.05}]},
+                    path=Path("example.yaml"),
+                    owner="example",
+                )
+
+        for stat_method in sorted(V3_DE_STATISTICAL_TEST_METHODS):
+            v3_validate_de(
+                {
+                    "method": stat_method,
+                    "reference_population": "control",
+                    "multiple_testing": "none",
+                    "evidence_basis": "test_statistic",
+                    "evaluated_object": "top_k_set",
+                    "thresholds": [],
+                    "applies_to": "observed",
+                },
+                path=Path("example.yaml"),
+                owner="example",
+            )
+            with self.assertRaisesRegex(ValueError, "cannot use multiple_testing='not_applicable'"):
+                v3_validate_de(
+                    {
+                        "method": stat_method,
+                        "reference_population": "control",
+                        "multiple_testing": "not_applicable",
+                        "evidence_basis": "test_statistic",
+                        "evaluated_object": "top_k_set",
+                        "thresholds": [],
+                        "applies_to": "observed",
+                    },
+                    path=Path("example.yaml"),
+                    owner="example",
+                )
+
+        for legacy_method in ("wilcoxon_rank_sum", "mann_whitney_u"):
+            with self.assertRaisesRegex(ValueError, "invalid method"):
+                v3_validate_de(
+                    {
+                        "method": legacy_method,
+                        "reference_population": "control",
+                        "multiple_testing": "benjamini_hochberg",
+                        "evidence_basis": "adjusted_p_value",
+                        "evaluated_object": "binary_calls",
+                        "thresholds": [],
+                        "applies_to": "both",
+                    },
+                    path=Path("example.yaml"),
+                    owner="example",
+                )
+
+    def test_no_legacy_wilcoxon_or_mwu_methods_remain(self) -> None:
+        found = set()
+        for path in sorted((ROOT / "records").glob("*.yaml")):
+            data = yaml.safe_load(path.read_text()) or {}
+            for protocol in data.get("protocols", []):
+                top = protocol.get("de_definition")
+                if isinstance(top, dict) and top.get("method") in {"wilcoxon_rank_sum", "mann_whitney_u"}:
+                    found.add((path.name, protocol["id"], "protocol", top.get("method")))
+                nested = (protocol.get("comparison_features") or {}).get("de_definition")
+                if isinstance(nested, dict) and nested.get("method") in {"wilcoxon_rank_sum", "mann_whitney_u"}:
+                    found.add((path.name, protocol["id"], "comparison_features", nested.get("method")))
+        self.assertEqual(found, set())

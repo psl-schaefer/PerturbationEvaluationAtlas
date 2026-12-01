@@ -366,9 +366,10 @@ def de_definition(
     text = details.lower()
     method = "unknown"
     for token, value in (
-        ("wilcoxon", "wilcoxon_rank_sum"),
-        ("mann-whitney", "mann_whitney_u"),
-        ("mann whitney", "mann_whitney_u"),
+        ("wilcoxon", "wilcoxon_mann_whitney"),
+        ("mann-whitney", "wilcoxon_mann_whitney"),
+        ("mann whitney", "wilcoxon_mann_whitney"),
+        ("t-test_overestim_var", "t_test_overestim_var"),
         ("t-test", "t_test"),
         ("deseq2", "deseq2"),
         ("edger", "edger"),

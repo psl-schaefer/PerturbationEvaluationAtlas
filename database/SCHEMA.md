@@ -575,7 +575,7 @@ DE semantics no longer use `de_calling: threshold/top_k`. They are explicit:
 
 ```yaml
 de_definition:
-  method: wilcoxon_rank_sum
+  method: wilcoxon_mann_whitney
   reference_population: control
   covariates: []
   multiple_testing: benjamini_hochberg
@@ -594,16 +594,29 @@ de_definition:
   details: ...
 ```
 
-The current controlled methods include Wilcoxon rank-sum, Mann–Whitney U,
-t-test, DESeq2, edgeR, limma, `unknown`, and `other`. Evidence bases cover
-effect size, test statistic, p-value, adjusted p-value, signed score, class
-label, `mixed`, `unknown`, and `other`. Use `mixed` only for a deliberate
-combination of at least two established evidence types. Use `unknown` when the
-source does not establish the evidence basis. Reserve `other` for a known
-evidence signal that the controlled vocabulary does not yet model. Evaluated
-objects are continuous evidence, ranked genes, binary calls, signed classes,
-and top-K sets. `applies_to` is `observed`, `predicted`, or `both`, enabling
-asymmetric DE evaluation.
+The current controlled methods are `wilcoxon_mann_whitney` (consolidating the
+mathematically equivalent Wilcoxon rank-sum and Mann–Whitney U tests),
+`t_test` (Welch's, Student's, or Scanpy default `t-test`),
+`t_test_overestim_var` (Scanpy's variance-overestimating `t-test_overestim_var`),
+`deseq2`, `edger`, `limma`, `effect_size_only` (deterministic control-relative
+mean difference / ATE, log-fold change, cell-level delta, or non-additive
+residual with no statistical hypothesis test), `unknown`, and `other` (reserved
+for asymmetric, precomputed/upstream, bootstrap/CI, or non-gene-level
+constructions such as pathway enrichment scores). Multiple-testing correction
+is `benjamini_hochberg`, `bonferroni`, `none` (a statistical test was run
+without adjustment), `not_applicable` (no hypothesis test was run), `unknown`,
+or `other`. When `method` is `effect_size_only`, `multiple_testing` must be
+`not_applicable`, `evidence_basis` must be `effect_size`, and statistical
+significance/test-statistic quantities are disallowed in `ranking_basis` and
+`thresholds`. Named statistical test methods cannot use `multiple_testing:
+not_applicable`. Evidence bases cover effect size, test statistic, p-value,
+adjusted p-value, signed score, class label, `mixed`, `unknown`, and `other`.
+Use `mixed` only for a deliberate combination of at least two established
+evidence types. Use `unknown` when the source does not establish the evidence
+basis. Reserve `other` for a known evidence signal that the controlled
+vocabulary does not yet model. Evaluated objects are continuous evidence,
+ranked genes, binary calls, signed classes, and top-K sets. `applies_to` is
+`observed`, `predicted`, or `both`, enabling asymmetric DE evaluation.
 
 ### Cross-perturbation evaluation
 
@@ -634,6 +647,14 @@ code_review:
   outcome: code_evidence_linked  # or no_verifiable_code
   evidence: [metric_implementation_code]
   details: ...
+  discrepancy:                   # optional; allowed only when outcome is code_evidence_linked
+    kinds: [aggregation_axis_mismatch]
+    ranking_impact: changes_rankings  # changes_rankings | rank_preserving | unknown
+    evidence: [paper_metric_definition, metric_implementation_code]
+    summary: >
+      Paper states per-gene macro-AUROC, but pinned code pools all held-out
+      perturbation-gene tuples into one micro/pooled AUROC, which can change
+      model rankings.
 ```
 
 When evaluation code is public, it must be inspected and linked using immutable
@@ -646,16 +667,49 @@ revision cannot be recovered. There is no `pending` state in a frozen release.
 The canonical protocol records the evaluation practice the authors intended to
 use. Released code supplies exact implementation detail when it agrees with the
 paper or resolves otherwise underspecified prose. If the paper/specification
-clearly defines an intended metric but released code contains a demonstrable bug
-or conflicting implementation, the intended construction remains canonical and
-the executed difference must be explicit and code-backed. In that case:
+clearly defines an intended metric, preprocessing step, feature set, reference
+population, DE procedure, target-gene rule, or aggregation axis, **and**
+inspected pinned code demonstrably contradicts that claim or contains a bug, the
+intended construction remains canonical and the executed divergence is recorded
+structurally under `code_review.discrepancy`:
 
 - `metric_reported` preserves the authors' terminology;
-- canonical representation/metric fields encode the intended construction;
-- `details` explain exactly what the released code does differently and whether
-  rankings can change;
-- protocol evidence links both the paper definition and immutable code; and
-- `code_review` links the conflicting implementation.
+- canonical representation/metric fields encode the intended construction and
+  `matrix_column` wide-protocol identity is not altered;
+- `code_review.discrepancy` is allowed **only** when
+  `code_review.outcome == "code_evidence_linked"` and requires:
+  - `kinds`: a non-empty list of unique controlled categories from:
+    - `formula_bug`: mathematical formula, sign, denominator, argument order, or
+      estimator bug vs. the stated equation/definition;
+    - `feature_selection_mismatch`: different gene set, top-K rule, or DE filter
+      than stated;
+    - `preprocessing_mismatch`: different normalization, log base, scale,
+      embedding dimensionality, or step order than stated;
+    - `aggregation_axis_mismatch`: different contraction axis (e.g., pooled
+      global vs. per-perturbation or per-cell vs. pseudobulk);
+    - `target_policy_mismatch`: target gene excluded or included contrary to
+      prose;
+    - `reference_mismatch`: control/reference population or pairing differs from
+      prose;
+    - `de_method_mismatch`: different DE test, threshold, or multiple-testing
+      rule than stated;
+    - `other`: a genuine discrepancy that does not fit any controlled category
+      above;
+  - `ranking_impact`: one of `changes_rankings` (can alter relative model
+    ordering), `rank_preserving` (strictly monotone or algebraically equivalent
+    difference that preserves ordering), or `unknown` (cannot establish without
+    empirical re-execution);
+  - `evidence`: non-empty list of valid evidence IDs on the record, including at
+    least one pinned `code` evidence record (and ideally both the contradicting
+    paper/specification excerpt and the pinned code excerpt);
+  - `summary`: a concise, plain-language statement of (a) what the paper or
+    specification states, (b) what the pinned code actually executes, and (c)
+    why model rankings can or cannot change.
+
+Do **not** attach `code_review.discrepancy` for ordinary underspecification
+resolved by code (e.g., prose saying “normalized expression” where code supplies
+`normalize_total(1e4) + log1p`), unused helper functions, or speculation lacking
+both a stated claim and pinned code evidence.
 
 If author intent is ambiguous rather than merely implemented incorrectly, do not
 guess: retain `partial`, `unknown`, `unresolved`, or
@@ -723,12 +777,16 @@ rather than merging all paper evidence into one undifferentiated panel.
 - `protocol_review_audit.csv`: lossless v2.2-to-v3.0 migration review
 - `protocol_semantic_review.csv`: v3 semantic and code-review disposition for
   every AtomicProtocol
+- `audit_outputs/paper_code_discrepancies.csv` and
+  `PAPER_CODE_DISCREPANCY_AUDIT.md`: structured inventory of verified
+  paper–code discrepancies
 
 Run:
 
 ```bash
 python database/build.py
 python database/audit_v3_semantics.py
+python database/audit_paper_code_discrepancies.py
 ```
 
 The one-time v2-to-v3 migration parity audit was completed in the private

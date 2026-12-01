@@ -1,28 +1,53 @@
 import {
   displayToken, formatToken, itemTypeLabel, paperLabel, protocolValueLabel, ROLE_LABELS,
-  splitIds, wideProtocolTitle,
+  splitIds, targetContextDataLabel, wideProtocolTitle,
 } from './model'
-import type { Evidence, MatrixCell, Paper, Protocol, ProtocolContext } from './types'
+import type { Evidence, MatrixCell, Paper, Protocol, ProtocolContext, ReportingPipeline } from './types'
 import type { Hover } from './ui-types'
 
 type JsonObject = Record<string, unknown>
+
+const COMPARISON_OPERATORS: Record<string, string> = {
+  lt: '<',
+  le: '≤',
+  lte: '≤',
+  gt: '>',
+  ge: '≥',
+  gte: '≥',
+  eq: '=',
+  ne: '≠',
+}
 
 function parsed(value: string): JsonObject | null {
   if (!value) return null
   try { return JSON.parse(value) as JsonObject } catch { return null }
 }
 
-function displayValue(value: unknown): string {
+function parsedArray(value: string): JsonObject[] {
+  if (!value) return []
+  try {
+    const out = JSON.parse(value) as unknown
+    return Array.isArray(out) ? out as JsonObject[] : []
+  } catch {
+    return []
+  }
+}
+
+function displayValue(value: unknown, fieldKey = ''): string {
   if (value === null || value === undefined || value === '') return 'Not specified'
-  if (Array.isArray(value)) return value.map(displayValue).join(', ')
+  if (Array.isArray(value)) return value.length ? value.map((item) => displayValue(item)).join(', ') : 'None'
   if (typeof value === 'object') {
     return Object.entries(value as JsonObject)
-      .map(([key, item]) => `${displayToken(key)}: ${displayValue(item)}`)
+      .map(([key, item]) => `${displayToken(key)}: ${displayValue(item, key)}`)
       .join(' · ')
   }
   if (typeof value === 'number') return value.toLocaleString('en-US')
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   const text = String(value)
+  if (fieldKey === 'operator' && COMPARISON_OPERATORS[text.toLowerCase()]) {
+    return COMPARISON_OPERATORS[text.toLowerCase()]
+  }
+  if (text === 'protocol_de_definition') return 'See evaluated DE definition below'
   if (/^[A-Za-z0-9_-]+$/.test(text)) return displayToken(text)
   return text
 }
@@ -33,9 +58,15 @@ function representationFieldValue(key: string, value: unknown): string {
     if (target.strategy === 'fixed' && typeof target.value === 'number') {
       return `Fixed at ${target.value.toLocaleString('en-US')} counts per cell`
     }
+    if (target.strategy === 'median') {
+      return 'Median total counts per cell'
+    }
+    if (target.strategy === 'other') {
+      return target.value ? String(target.value) : 'Other / unspecified target'
+    }
   }
   if (key === 'base' && value === 'e') return 'Natural logarithm (e)'
-  return displayValue(value)
+  return displayValue(value, key)
 }
 
 function representationDetails(value: unknown): string {
@@ -152,14 +183,44 @@ export function PaperDetails({ paper, visibleCount }: { paper: Paper; visibleCou
   )
 }
 
+function weightingNote(protocol: Protocol): string {
+  const parts: string[] = []
+  if (protocol.weight_data) parts.push(`Computed from ${displayToken(protocol.weight_data).toLowerCase()}`)
+  if (protocol.weight_reference && protocol.weight_reference !== 'none') {
+    parts.push(`reference: ${protocolValueLabel('referencePopulation', protocol.weight_reference).toLowerCase()}`)
+  }
+  if (protocol.weight_transform) parts.push(protocol.weight_transform)
+  return parts.join(' · ')
+}
+
+function contextLine(
+  ctx: ProtocolContext,
+  datasetNamesById?: Map<string, string>,
+): string {
+  const dataset = datasetNamesById?.get(ctx.dataset) || ctx.dataset_reported || formatToken(ctx.dataset)
+  const extras: string[] = []
+  if (ctx.target_context_data) extras.push(targetContextDataLabel(ctx.target_context_data))
+  if (ctx.target_context_combination_component_support) {
+    extras.push(`component support: ${formatToken(ctx.target_context_combination_component_support)}`)
+  }
+  if (ctx.additional_subset_details) {
+    extras.push(ctx.additional_subset_details)
+  } else if (ctx.subset_ids) {
+    extras.push(`subsets: ${splitIds(ctx.subset_ids).map(formatToken).join(', ')}`)
+  }
+  return extras.length ? `${dataset} (${extras.join(' · ')})` : dataset
+}
+
 export function CellDetails({
-  cell, paper, protocolsById, contextsById, evidenceById,
+  cell, paper, protocolsById, contextsById, evidenceById, datasetNamesById, reportingPipelinesByProtocolId,
 }: {
   cell: MatrixCell
   paper?: Paper
   protocolsById: Map<string, Protocol>
   contextsById: Map<string, ProtocolContext>
   evidenceById: Map<string, Evidence>
+  datasetNamesById?: Map<string, string>
+  reportingPipelinesByProtocolId?: Map<string, ReportingPipeline[]>
 }) {
   const protocols = cell.protocolIds.map((id) => protocolsById.get(id)).filter(Boolean) as Protocol[]
   const contexts = cell.contextIds.map((id) => contextsById.get(id)).filter(Boolean) as ProtocolContext[]
@@ -179,19 +240,45 @@ export function CellDetails({
       <section>
         <h3>Exact implementations ({protocols.length})</h3>
         {protocols.map((protocol) => {
-          const evidence = splitIds(protocol.evidence_ids)
+          const protocolEvidenceIds = new Set(splitIds(protocol.evidence_ids))
+          const evidence = [...protocolEvidenceIds]
             .map((id) => evidenceById.get(id)).filter(Boolean) as Evidence[]
+          const protocolContexts = contexts.filter((ctx) => ctx.protocol_id === protocol.protocol_id)
+          const uniqueContextLines = [...new Set(protocolContexts.map((ctx) => contextLine(ctx, datasetNamesById)))]
+          const pipelines = reportingPipelinesByProtocolId?.get(protocol.protocol_id) ?? []
           const observed = parsed(protocol.observed_representation)
           const predicted = parsed(protocol.predicted_representation)
           const sameRepresentation = protocol.observed_representation === protocol.predicted_representation
           const featureDe = parsed(protocol.feature_de_definition)
           const deDefinition = parsed(protocol.de_definition)
+          const weightExtra = weightingNote(protocol)
+          const targetPolicyEvidence = splitIds(protocol.target_policy_evidence_ids ?? '')
+            .map((id) => evidenceById.get(id)).filter(Boolean) as Evidence[]
+          const hasTargetPolicyNotes = Boolean(
+            protocol.target_policy_details || protocol.target_policy_unresolved_reason,
+          )
+          const hasDiscrepancy = protocol.code_review_has_discrepancy === 'true'
+          const discrepancyKinds = splitIds(protocol.code_review_discrepancy_kinds ?? '')
+          const discrepancyImpact = (protocol.code_review_discrepancy_ranking_impact ?? '').trim()
+          const discrepancyEvidence = splitIds(protocol.code_review_discrepancy_evidence_ids ?? '')
+            .map((id) => evidenceById.get(id)).filter(Boolean) as Evidence[]
+          const discrepancySummary = (protocol.code_review_discrepancy_summary ?? '').trim()
           return (
             <article className="atomic-protocol" key={protocol.protocol_id}>
               <p className="reported-metric-label">Reported metric</p>
               <h4>{protocol.metric_reported || 'Not specified'}</h4>
               <dl className="compact-list">
                 <div><dt>Canonical metric</dt><dd>{displayToken(protocol.metric_canonical)}</dd></div>
+                {uniqueContextLines.length ? (
+                  <div>
+                    <dt>Datasets &amp; contexts</dt>
+                    <dd>
+                      <ul className="protocol-context-list">
+                        {uniqueContextLines.map((line) => <li key={line}>{line}</li>)}
+                      </ul>
+                    </dd>
+                  </div>
+                ) : null}
                 <div><dt>Representation</dt><dd>{protocolValueLabel('population', protocol.population)}</dd></div>
                 <div><dt>Feature space</dt><dd>{protocolValueLabel('space', protocol.space)}</dd></div>
                 <div><dt>Centering</dt><dd>{protocol.centering && protocol.centering !== 'uncentered' ? 'Yes' : 'No'}</dd></div>
@@ -209,12 +296,100 @@ export function CellDetails({
                     </dd>
                   ) : null}
                 </div>
-                <div><dt>Target-gene policy</dt><dd>{targetPolicySummary(protocol)}</dd></div>
-                <div><dt>Feature weighting</dt><dd>{protocolValueLabel('weighting', protocol.weighting)}{protocol.weight_source ? ` · ${protocolValueLabel('weightSource', protocol.weight_source)}` : ''}</dd></div>
+                <div>
+                  <dt>Target-gene policy</dt>
+                  <dd>{targetPolicySummary(protocol)}</dd>
+                  {hasTargetPolicyNotes ? (
+                    <dd className="detail-full-row">
+                      <details className="structured-details">
+                        <summary>Target-gene policy details</summary>
+                        <div className="structured-details-body">
+                          {protocol.target_policy_exclusion_stage || protocol.target_policy_backfill ? (
+                            <p>
+                              {protocol.target_policy_exclusion_stage ? (
+                                <>
+                                  <strong>Exclusion stage.</strong>{' '}
+                                  {protocolValueLabel('targetExclusionStage', protocol.target_policy_exclusion_stage)}
+                                  {protocol.target_policy_backfill ? ' · ' : ''}
+                                </>
+                              ) : null}
+                              {protocol.target_policy_backfill ? (
+                                <>
+                                  <strong>Backfill.</strong>{' '}
+                                  {protocolValueLabel('targetPolicyBackfill', protocol.target_policy_backfill)}
+                                </>
+                              ) : null}
+                            </p>
+                          ) : null}
+                          {protocol.target_policy_details ? <p>{protocol.target_policy_details}</p> : null}
+                          {protocol.target_policy_unresolved_reason ? (
+                            <p><strong>Unresolved reason.</strong> {protocol.target_policy_unresolved_reason}</p>
+                          ) : null}
+                          {targetPolicyEvidence.length ? (
+                            <div className="component-evidence">
+                              {targetPolicyEvidence.map((item) => (
+                                <a key={item.evidence_id} href={item.permalink || item.source_url} target="_blank" rel="noreferrer">
+                                  {evidencePresentation(item.source_type).label}: {item.locator || item.file_path || item.evidence_id}
+                                </a>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      </details>
+                    </dd>
+                  ) : null}
+                </div>
+                <div>
+                  <dt>Feature weighting</dt>
+                  <dd>
+                    <span className="detail-headline">
+                      {protocolValueLabel('weighting', protocol.weighting)}
+                      {protocol.weight_source ? ` · ${protocolValueLabel('weightSource', protocol.weight_source)}` : ''}
+                    </span>
+                    {weightExtra ? <p className="detail-note">{weightExtra}</p> : null}
+                  </dd>
+                </div>
                 <div><dt>Evaluated object</dt><dd>{protocolValueLabel('metricFamily', protocol.metric_family)}</dd></div>
-                <div><dt>Evaluation scope</dt><dd>{protocolValueLabel('crossPerturbation', protocol.cross_perturbation_group)}</dd></div>
+                <div>
+                  <dt>Evaluation scope</dt>
+                  <dd>
+                    {protocolValueLabel('crossPerturbation', protocol.cross_perturbation_group)}
+                    {protocol.cross_perturbation_method ? ` · ${displayToken(protocol.cross_perturbation_method)}` : ''}
+                  </dd>
+                </div>
                 <div><dt>Code review</dt><dd>{protocolValueLabel('codeReview', protocol.code_review_outcome)}</dd></div>
               </dl>
+              {hasDiscrepancy ? (
+                <aside className="discrepancy-callout" aria-label="Paper–code discrepancy">
+                  <div className="discrepancy-header">
+                    <span className="discrepancy-title">Paper–code discrepancy</span>
+                    {discrepancyImpact ? (
+                      <span className={`discrepancy-impact-badge impact-${discrepancyImpact.replaceAll('_', '-')}`}>
+                        {protocolValueLabel('discrepancyRankingImpact', discrepancyImpact, 'expanded')}
+                      </span>
+                    ) : null}
+                  </div>
+                  {discrepancyKinds.length ? (
+                    <div className="discrepancy-badges">
+                      {discrepancyKinds.map((kind) => (
+                        <span className="discrepancy-kind-badge" key={kind}>
+                          {protocolValueLabel('discrepancyKind', kind, 'compact')}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                  {discrepancySummary ? <p className="discrepancy-summary">{discrepancySummary}</p> : null}
+                  {discrepancyEvidence.length ? (
+                    <div className="component-evidence">
+                      {discrepancyEvidence.map((item) => (
+                        <a key={item.evidence_id} href={item.permalink || item.source_url} target="_blank" rel="noreferrer">
+                          {evidencePresentation(item.source_type).label}: {item.locator || item.file_path || item.evidence_id}
+                        </a>
+                      ))}
+                    </div>
+                  ) : null}
+                </aside>
+              ) : null}
               {protocol.details ? <p>{protocol.details}</p> : null}
               {sameRepresentation ? (
                 <RepresentationPipeline
@@ -230,8 +405,15 @@ export function CellDetails({
                 </div>
               )}
               {deDefinition ? <StructuredDetails title="Evaluated DE definition" value={deDefinition} /> : null}
+              {pipelines.length ? (
+                <ReportingPipelinesDetails
+                  pipelines={pipelines}
+                  evidenceById={evidenceById}
+                  protocolEvidenceIds={protocolEvidenceIds}
+                />
+              ) : null}
               {protocol.code_review_details ? (
-                <details className="structured-details"><summary>Code review</summary><p>{protocol.code_review_details}</p></details>
+                <details className="structured-details"><summary>Code review</summary><p className="structured-details-note">{protocol.code_review_details}</p></details>
               ) : null}
               <section className="linked-evidence" aria-label={`Evidence for ${protocol.metric_reported || protocol.metric_canonical}`}>
                 <h5>Linked evidence ({evidence.length})</h5>
@@ -254,13 +436,75 @@ export function CellDetails({
   )
 }
 
+function ReportingPipelinesDetails({
+  pipelines,
+  evidenceById,
+  protocolEvidenceIds,
+}: {
+  pipelines: ReportingPipeline[]
+  evidenceById: Map<string, Evidence>
+  protocolEvidenceIds: Set<string>
+}) {
+  return (
+    <details className="structured-details reporting-pipelines-details">
+      <summary>Reporting &amp; score transformation ({pipelines.length})</summary>
+      <div className="reporting-pipelines-list">
+        {pipelines.map((pipeline) => {
+          const steps = parsedArray(pipeline.steps)
+          const extraEvidence = splitIds(pipeline.evidence_ids)
+            .filter((id) => !protocolEvidenceIds.has(id))
+            .map((id) => evidenceById.get(id))
+            .filter(Boolean) as Evidence[]
+          return (
+            <div className="reporting-pipeline-item" key={pipeline.reporting_pipeline_id}>
+              <div className="reporting-pipeline-head">
+                <strong>{pipeline.label || formatToken(pipeline.reporting_pipeline_id)}</strong>
+                {pipeline.status && pipeline.status !== 'reported' && pipeline.status !== 'encoded' ? (
+                  <span className="reporting-pipeline-status">{formatToken(pipeline.status)}</span>
+                ) : null}
+              </div>
+              {steps.length ? (
+                <ol className="reporting-pipeline-steps">
+                  {steps.map((step, index) => (
+                    <li key={`${String(step.step_type ?? step.operation ?? 'step')}-${index}`}>
+                      <strong>{displayToken(String(step.step_type ?? step.operation ?? `Step ${index + 1}`))}</strong>
+                      <div className="pipeline-fields">
+                        {Object.entries(step)
+                          .filter(([key, val]) => !['step_type', 'operation', 'evidence'].includes(key) && val !== '' && val !== null && val !== undefined)
+                          .map(([key, item]) => (
+                            <div className="pipeline-field" key={key}>
+                              <span>{displayToken(key)}</span>
+                              <span>{displayValue(item, key)}</span>
+                            </div>
+                          ))}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              ) : pipeline.step_summary ? (
+                <p>{pipeline.step_summary}</p>
+              ) : null}
+              {pipeline.details ? <p>{pipeline.details}</p> : null}
+              {extraEvidence.length ? (
+                <div className="reporting-pipeline-evidence">
+                  {extraEvidence.map((item) => <EvidenceCard evidence={item} key={item.evidence_id} />)}
+                </div>
+              ) : null}
+            </div>
+          )
+        })}
+      </div>
+    </details>
+  )
+}
+
 function StructuredDetails({ title, value }: { title: string; value: JsonObject }) {
   return (
     <details className="structured-details">
       <summary>{title}</summary>
       <dl className="compact-list">
         {Object.entries(value).map(([key, item]) => (
-          <div key={key}><dt>{formatToken(key)}</dt><dd>{displayValue(item)}</dd></div>
+          <div key={key}><dt>{formatToken(key)}</dt><dd>{displayValue(item, key)}</dd></div>
         ))}
       </dl>
     </details>
@@ -278,12 +522,17 @@ function RepresentationPipeline({
   if (!value) return null
   const output = (value.output ?? {}) as JsonObject
   const steps = Array.isArray(value.steps) ? value.steps as JsonObject[] : []
+  const completeness = typeof value.pipeline_completeness === 'string' ? value.pipeline_completeness : ''
   const linkedEvidence = (ids: unknown) => (Array.isArray(ids) ? ids : [])
-    .map((id) => evidenceById.get(`${protocol.paper}__${String(id)}`))
+    .map((id) => evidenceById.get(`${protocol.paper}__${String(id)}`) ?? evidenceById.get(String(id)))
     .filter(Boolean) as Evidence[]
+  const topEvidence = linkedEvidence(value.evidence)
   return (
     <details className="representation-pipeline">
-      <summary>{title}: {protocolValueLabel('population', String(output.population ?? 'unknown'))} · {protocolValueLabel('space', String(output.space ?? 'unknown'))}</summary>
+      <summary>
+        {title}: {protocolValueLabel('population', String(output.population ?? 'unknown'))} · {protocolValueLabel('space', String(output.space ?? 'unknown'))}
+        {completeness === 'partial' ? ' (partial)' : ''}
+      </summary>
       {steps.length ? <ol>{steps.map((step, index) => {
         const support = linkedEvidence(step.evidence)
         return (
@@ -301,10 +550,34 @@ function RepresentationPipeline({
             ))}</div> : null}
           </li>
         )
-      })}</ol> : <p>No intermediate transformation was reported.</p>}
+      })}</ol> : !value.details ? (
+        <p className="pipeline-note">
+          {completeness === 'partial'
+            ? 'Only partial transformation details were reported.'
+            : 'No intermediate transformation was reported.'}
+        </p>
+      ) : null}
       {value.details ? <p className="pipeline-note">{representationDetails(value.details)}</p> : null}
+      {topEvidence.length ? (
+        <div className="component-evidence pipeline-top-evidence">
+          {topEvidence.map((item) => (
+            <a key={item.evidence_id} href={item.permalink || item.source_url} target="_blank" rel="noreferrer">
+              {evidencePresentation(item.source_type).label}: {item.locator || item.file_path}
+            </a>
+          ))}
+        </div>
+      ) : null}
     </details>
   )
+}
+
+function evidenceHeaderTitle(evidence: Evidence): string {
+  if (evidence.source_type === 'code' && evidence.file_path && evidence.locator) {
+    return evidence.locator.includes(evidence.file_path)
+      ? evidence.locator
+      : `${evidence.file_path} · ${evidence.locator}`
+  }
+  return evidence.locator || evidence.file_path
 }
 
 function EvidenceCard({ evidence }: { evidence: Evidence }) {
@@ -312,7 +585,7 @@ function EvidenceCard({ evidence }: { evidence: Evidence }) {
   const source = evidencePresentation(evidence.source_type)
   return (
     <article className={`evidence-card evidence-${source.kind}`}>
-      <header><span>{source.label}</span><strong>{evidence.locator || evidence.file_path}</strong></header>
+      <header><span>{source.label}</span><strong>{evidenceHeaderTitle(evidence)}</strong></header>
       <blockquote>{evidence.excerpt}</blockquote>
       {evidence.interpretation ? <p><strong>Interpretation.</strong> {evidence.interpretation}</p> : null}
       {evidence.source_type === 'code' && evidence.permalink ? (
