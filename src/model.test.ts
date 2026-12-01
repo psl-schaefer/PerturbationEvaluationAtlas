@@ -91,6 +91,12 @@ describe('wide protocol model', () => {
     expect(protocolValueLabel('referencePopulation', 'none')).toBe('No reference')
     expect(protocolValueLabel('featureRanking', '')).toBe('Not applicable')
     expect(protocolValueLabel('featureSet', 'All')).toBe('All features')
+    expect(protocolValueLabel('targetExclusionStage', 'before_feature_selection')).toBe('Excluded before feature selection')
+    expect(protocolValueLabel('targetExclusionStage', 'after_feature_selection')).toBe('Excluded after feature selection')
+    expect(protocolValueLabel('targetExclusionStage', 'unknown')).toBe('Exclusion stage unknown')
+    expect(protocolValueLabel('targetPolicyBackfill', 'yes')).toBe('Backfilled to preserve K')
+    expect(protocolValueLabel('targetPolicyBackfill', 'no')).toBe('No backfill (panel shrinks)')
+    expect(protocolValueLabel('targetPolicyBackfill', 'unknown')).toBe('Backfill unknown')
   })
 
   it('registers every controlled value in the public protocol snapshot', () => {
@@ -106,6 +112,8 @@ describe('wide protocol model', () => {
       ['size', 'feature_k_bin'],
       ['featureRanking', 'feature_ranking_basis'],
       ['targetPolicy', 'target_gene_policy'],
+      ['targetExclusionStage', 'target_policy_exclusion_stage'],
+      ['targetPolicyBackfill', 'target_policy_backfill'],
       ['weighting', 'weighting'],
       ['metricFamily', 'metric_family'],
       ['crossPerturbation', 'cross_perturbation_group'],

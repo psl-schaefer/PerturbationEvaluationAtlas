@@ -26,9 +26,11 @@ THRESHOLDS = (1, 2, 3, 5)
 
 FIELDS = [
     "protocol_id", "work_id", "paper", "perturbation_modalities", "tasks",
-    "previous_feature_construction", "target_gene_policy", "target_policy_details",
-    "target_policy_evidence_ids", "target_policy_evidence_summary",
-    "target_policy_confidence", "unresolved_reason", "matrix_family_before_policy",
+    "previous_feature_construction", "target_gene_policy",
+    "target_policy_exclusion_stage", "target_policy_backfill",
+    "target_policy_details", "target_policy_evidence_ids",
+    "target_policy_evidence_summary", "target_policy_confidence",
+    "unresolved_reason", "matrix_family_before_policy",
     "matrix_family_after_policy",
 ]
 
@@ -118,6 +120,8 @@ def main() -> None:
                 "tasks": joined(tasks),
                 "previous_feature_construction": json.dumps(previous, ensure_ascii=False, sort_keys=True),
                 "target_gene_policy": policy,
+                "target_policy_exclusion_stage": tp.get("exclusion_stage", ""),
+                "target_policy_backfill": tp.get("backfill", ""),
                 "target_policy_details": tp["details"],
                 "target_policy_evidence_ids": joined(global_evidence),
                 "target_policy_evidence_summary": joined([
@@ -159,9 +163,25 @@ def main() -> None:
 
     policies = Counter(row["target_gene_policy"] for row in rows)
     policy_works: dict[str, set[str]] = defaultdict(set)
+    exclusion_stage_counts = Counter()
+    exclusion_stage_works: dict[str, set[str]] = defaultdict(set)
+    backfill_counts = Counter()
+    backfill_works: dict[str, set[str]] = defaultdict(set)
+    exclusion_combo_counts = Counter()
+    exclusion_combo_works: dict[tuple[str, str, str], set[str]] = defaultdict(set)
     unresolved_works = Counter()
     for row in rows:
         policy_works[row["target_gene_policy"]].add(row["work_id"])
+        if row["target_gene_policy"] in {"exclude_own_target", "exclude_all_panel_targets"}:
+            stage = row["target_policy_exclusion_stage"]
+            backfill = row["target_policy_backfill"]
+            exclusion_stage_counts[stage] += 1
+            exclusion_stage_works[stage].add(row["work_id"])
+            backfill_counts[backfill] += 1
+            backfill_works[backfill].add(row["work_id"])
+            combo = (row["target_gene_policy"], stage, backfill)
+            exclusion_combo_counts[combo] += 1
+            exclusion_combo_works[combo].add(row["work_id"])
         if row["target_gene_policy"] == "unspecified":
             unresolved_works[row["paper"]] += 1
 
@@ -179,6 +199,47 @@ def main() -> None:
     ]
     for policy in sorted(policies):
         report.append(f"| `{policy}` | {policies[policy]} | {len(policy_works[policy])} |")
+    report.extend([
+        "",
+        "## Exclusion timing and backfill",
+        "",
+        "For exclusion policies (`exclude_own_target` and `exclude_all_panel_targets`),",
+        "`exclusion_stage` records whether target removal occurs before or after",
+        "feature-subset selection, and `backfill` records whether fixed-size panels",
+        "replace excluded targets to preserve panel size `k`.",
+        "",
+        "### By exclusion stage",
+        "",
+        "| Exclusion stage | Protocols | Distinct works |",
+        "| --- | ---: | ---: |",
+    ])
+    for stage in sorted(exclusion_stage_counts):
+        report.append(
+            f"| `{stage}` | {exclusion_stage_counts[stage]} | {len(exclusion_stage_works[stage])} |"
+        )
+    report.extend([
+        "",
+        "### By backfill",
+        "",
+        "| Backfill | Protocols | Distinct works |",
+        "| --- | ---: | ---: |",
+    ])
+    for backfill in sorted(backfill_counts):
+        report.append(
+            f"| `{backfill}` | {backfill_counts[backfill]} | {len(backfill_works[backfill])} |"
+        )
+    report.extend([
+        "",
+        "### Combined exclusion breakdown",
+        "",
+        "| Policy | Exclusion stage | Backfill | Protocols | Distinct works |",
+        "| --- | --- | --- | ---: | ---: |",
+    ])
+    for combo in sorted(exclusion_combo_counts):
+        pol, stage, backfill = combo
+        report.append(
+            f"| `{pol}` | `{stage}` | `{backfill}` | {exclusion_combo_counts[combo]} | {len(exclusion_combo_works[combo])} |"
+        )
     report.extend([
         "",
         "## Global family replication",

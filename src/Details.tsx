@@ -91,6 +91,19 @@ function featureSetSummary(protocol: Protocol): string {
   ].filter(Boolean).join(' · ')
 }
 
+function targetPolicySummary(protocol: Protocol): string {
+  const parts = [protocolValueLabel('targetPolicy', protocol.target_gene_policy)]
+  const stage = protocol.target_policy_exclusion_stage?.trim() ?? ''
+  const backfill = protocol.target_policy_backfill?.trim() ?? ''
+  if (stage && stage !== 'not_applicable') {
+    parts.push(protocolValueLabel('targetExclusionStage', stage))
+  }
+  if (backfill && backfill !== 'not_applicable') {
+    parts.push(protocolValueLabel('targetPolicyBackfill', backfill))
+  }
+  return parts.join(' · ')
+}
+
 const CONFIDENCE_LABELS: Record<string, string> = {
   explicit: 'Evidence: explicitly reported',
   code_backed: 'Evidence: code-backed',
@@ -196,7 +209,7 @@ export function CellDetails({
                     </dd>
                   ) : null}
                 </div>
-                <div><dt>Target-gene policy</dt><dd>{protocolValueLabel('targetPolicy', protocol.target_gene_policy)}</dd></div>
+                <div><dt>Target-gene policy</dt><dd>{targetPolicySummary(protocol)}</dd></div>
                 <div><dt>Feature weighting</dt><dd>{protocolValueLabel('weighting', protocol.weighting)}{protocol.weight_source ? ` · ${protocolValueLabel('weightSource', protocol.weight_source)}` : ''}</dd></div>
                 <div><dt>Evaluated object</dt><dd>{protocolValueLabel('metricFamily', protocol.metric_family)}</dd></div>
                 <div><dt>Evaluation scope</dt><dd>{protocolValueLabel('crossPerturbation', protocol.cross_perturbation_group)}</dd></div>

@@ -58,6 +58,8 @@ export interface Protocol {
   feature_universe_ranking: string
   feature_de_definition: string
   target_gene_policy: string
+  target_policy_exclusion_stage?: string
+  target_policy_backfill?: string
   target_policy_details?: string
   target_policy_evidence_ids?: string
   target_policy_confidence?: string

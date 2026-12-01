@@ -45,6 +45,8 @@ class OntologyReferenceExportTests(unittest.TestCase):
             "feature_set": set(db_build.V3_FEATURE_SETS),
             "feature_k_bin": set(db_build.FEATURE_K_BINS),
             "target_gene_policy": set(db_build.V3_TARGET_GENE_POLICIES),
+            "target_policy_exclusion_stage": set(db_build.V3_TARGET_EXCLUSION_STAGES),
+            "target_policy_backfill": set(db_build.V3_TARGET_POLICY_BACKFILL),
             "weighting": set(db_build.V3_WEIGHTINGS),
             "metric_family": set(db_build.METRIC_FAMILIES),
             "de_evaluated_object": set(db_build.V3_DE_OBJECTS),

@@ -50,6 +50,8 @@ PUBLIC_TABLE_FIELDS: dict[str, tuple[str, ...]] = {
         "feature_universe_ranking",
         "feature_de_definition",
         "target_gene_policy",
+        "target_policy_exclusion_stage",
+        "target_policy_backfill",
         "space",
         "weighting",
         "weight_source",

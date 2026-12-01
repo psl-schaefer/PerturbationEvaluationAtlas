@@ -15,6 +15,47 @@ handling unless the source establishes that the same matrix is scored.
 | `ordinary` | 664 | 124 |
 | `unspecified` | 258 | 65 |
 
+## Exclusion timing and backfill
+
+For exclusion policies (`exclude_own_target` and `exclude_all_panel_targets`),
+`exclusion_stage` records whether target removal occurs before or after
+feature-subset selection, and `backfill` records whether fixed-size panels
+replace excluded targets to preserve panel size `k`.
+
+### By exclusion stage
+
+| Exclusion stage | Protocols | Distinct works |
+| --- | ---: | ---: |
+| `after_feature_selection` | 41 | 18 |
+| `before_feature_selection` | 48 | 5 |
+| `not_applicable` | 26 | 13 |
+| `unknown` | 2 | 1 |
+
+### By backfill
+
+| Backfill | Protocols | Distinct works |
+| --- | ---: | ---: |
+| `no` | 31 | 15 |
+| `not_applicable` | 40 | 16 |
+| `unknown` | 2 | 1 |
+| `yes` | 44 | 4 |
+
+### Combined exclusion breakdown
+
+| Policy | Exclusion stage | Backfill | Protocols | Distinct works |
+| --- | --- | --- | ---: | ---: |
+| `exclude_all_panel_targets` | `after_feature_selection` | `no` | 8 | 1 |
+| `exclude_all_panel_targets` | `after_feature_selection` | `not_applicable` | 1 | 1 |
+| `exclude_all_panel_targets` | `before_feature_selection` | `not_applicable` | 2 | 1 |
+| `exclude_all_panel_targets` | `before_feature_selection` | `yes` | 13 | 1 |
+| `exclude_all_panel_targets` | `not_applicable` | `not_applicable` | 1 | 1 |
+| `exclude_own_target` | `after_feature_selection` | `no` | 23 | 14 |
+| `exclude_own_target` | `after_feature_selection` | `not_applicable` | 9 | 3 |
+| `exclude_own_target` | `before_feature_selection` | `not_applicable` | 2 | 1 |
+| `exclude_own_target` | `before_feature_selection` | `yes` | 31 | 3 |
+| `exclude_own_target` | `not_applicable` | `not_applicable` | 25 | 13 |
+| `exclude_own_target` | `unknown` | `unknown` | 2 | 1 |
+
 ## Global family replication
 
 A family is globally replicated at threshold *n* when at least *n* distinct

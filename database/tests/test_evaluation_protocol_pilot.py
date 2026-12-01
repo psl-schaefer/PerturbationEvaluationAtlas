@@ -55,6 +55,12 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             "ordinary", "exclude_own_target", "exclude_all_panel_targets",
             "force_include_target", "not_applicable", "unspecified",
         }
+        exclusion_policies = {"exclude_own_target", "exclude_all_panel_targets"}
+        exclusion_stages = {
+            "before_feature_selection", "after_feature_selection",
+            "not_applicable", "unknown",
+        }
+        backfill_values = {"yes", "no", "not_applicable", "unknown"}
         legacy_keys = {
             "target_policy_details", "target_policy_evidence",
             "target_policy_confidence", "target_policy_unresolved_reason",
@@ -75,6 +81,14 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                     self.assertTrue(tp["unresolved_reason"])
                 else:
                     self.assertNotIn("unresolved_reason", tp, f"{path.name}:{protocol['id']}")
+                if policy in exclusion_policies:
+                    self.assertIsInstance(tp.get("exclusion_stage"), str, f"{path.name}:{protocol['id']}")
+                    self.assertIn(tp["exclusion_stage"], exclusion_stages, f"{path.name}:{protocol['id']}")
+                    self.assertIsInstance(tp.get("backfill"), str, f"{path.name}:{protocol['id']}")
+                    self.assertIn(tp["backfill"], backfill_values, f"{path.name}:{protocol['id']}")
+                else:
+                    self.assertNotIn("exclusion_stage", tp, f"{path.name}:{protocol['id']}")
+                    self.assertNotIn("backfill", tp, f"{path.name}:{protocol['id']}")
                 if policy not in {"not_applicable", "unspecified"}:
                     self.assertTrue(tp["evidence"])
 

@@ -285,6 +285,8 @@ export type ProtocolDisplayField =
   | 'featureSet'
   | 'featureRanking'
   | 'targetPolicy'
+  | 'targetExclusionStage'
+  | 'targetPolicyBackfill'
   | 'weighting'
   | 'metricFamily'
   | 'crossPerturbation'
@@ -360,6 +362,18 @@ export const PROTOCOL_DISPLAY_LABELS: Readonly<Record<ProtocolDisplayField, Fiel
     force_include_target: label('Target forced in'),
     not_applicable: label('N/A', 'No gene target applies'),
     unspecified: label('Unspecified'),
+  },
+  targetExclusionStage: {
+    before_feature_selection: label('Before feature selection', 'Excluded before feature selection'),
+    after_feature_selection: label('After feature selection', 'Excluded after feature selection'),
+    not_applicable: label('N/A', 'No subset selection applies'),
+    unknown: label('Unknown', 'Exclusion stage unknown'),
+  },
+  targetPolicyBackfill: {
+    yes: label('Backfilled', 'Backfilled to preserve K'),
+    no: label('No backfill', 'No backfill (panel shrinks)'),
+    not_applicable: label('N/A', 'No fixed-K panel'),
+    unknown: label('Unknown', 'Backfill unknown'),
   },
   weighting: {
     uniform: label('Uniform'),
@@ -440,10 +454,10 @@ export function protocolValueLabel(
   value: string,
   mode: DisplayLabelMode = 'expanded',
 ): string {
-  if (value === 'unknown') return 'Unknown'
   if (value === 'not_specified') return 'Not specified'
   const controlled = PROTOCOL_DISPLAY_LABELS[field][value]
   if (controlled) return controlled[mode]
+  if (value === 'unknown') return 'Unknown'
   return displayToken(value)
 }
 

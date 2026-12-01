@@ -271,3 +271,248 @@ class EvidenceBasisOntologyTests(unittest.TestCase):
                     metrics=metrics,
                     equivalences=equivalences,
                 )
+
+    def test_target_gene_policy_exclusion_stage_and_backfill_validation(self) -> None:
+        import csv
+        import json
+
+        metrics, equivalences = v3_load_registries()
+        base_rep = {
+            "input_state": {
+                "population": "PBULK",
+                "space": "GEX",
+                "expression_scale": "log_expression",
+            },
+            "steps": [],
+            "output": {"population": "PBULK", "space": "GEX"},
+            "pipeline_completeness": "partial",
+            "evidence": ["ev1"],
+        }
+
+        def make_protocol(features: dict) -> dict:
+            return {
+                "id": "pearson_test",
+                "contexts": ["ctx1"],
+                "observed_representation": base_rep,
+                "predicted_representation": base_rep,
+                "comparison_features": features,
+                "feature_weighting": {"weighting": "uniform"},
+                "metric_family": "centroid",
+                "metric_reported": "Pearson",
+                "metric_canonical": "pearson",
+                "ranking_equivalence_family": "pearson",
+                "reference_population": "control",
+                "code_review": {"outcome": "no_verifiable_code", "details": "No public code."},
+                "evidence": ["ev1"],
+                "confidence": "explicit",
+            }
+
+        # Valid exclusion records
+        for policy in ("exclude_own_target", "exclude_all_panel_targets"):
+            v3_validate_protocol(
+                make_protocol({
+                    "feature_set": "HVG",
+                    "k": 2000,
+                    "target_gene_policy": {
+                        "policy": policy,
+                        "exclusion_stage": "after_feature_selection",
+                        "backfill": "no",
+                        "confidence": "code_backed",
+                        "evidence": ["ev1"],
+                        "details": "Targets removed after selecting 2,000 HVGs.",
+                    },
+                }),
+                path=Path("example.yaml"),
+                context_ids={"ctx1"},
+                evidence_ids={"ev1"},
+                metrics=metrics,
+                equivalences=equivalences,
+            )
+
+        # Valid feature_set=All without k uses not_applicable
+        v3_validate_protocol(
+            make_protocol({
+                "feature_set": "All",
+                "target_gene_policy": {
+                    "policy": "exclude_own_target",
+                    "exclusion_stage": "not_applicable",
+                    "backfill": "not_applicable",
+                    "confidence": "code_backed",
+                    "evidence": ["ev1"],
+                    "details": "All genes scored except the query target.",
+                },
+            }),
+            path=Path("example.yaml"),
+            context_ids={"ctx1"},
+            evidence_ids={"ev1"},
+            metrics=metrics,
+            equivalences=equivalences,
+        )
+
+        # Missing exclusion_stage or backfill on exclusion policy
+        with self.assertRaisesRegex(ValueError, "requires exclusion_stage"):
+            v3_validate_protocol(
+                make_protocol({
+                    "feature_set": "HVG",
+                    "k": 2000,
+                    "target_gene_policy": {
+                        "policy": "exclude_own_target",
+                        "backfill": "no",
+                        "confidence": "code_backed",
+                        "evidence": ["ev1"],
+                        "details": "Missing stage.",
+                    },
+                }),
+                path=Path("example.yaml"),
+                context_ids={"ctx1"},
+                evidence_ids={"ev1"},
+                metrics=metrics,
+                equivalences=equivalences,
+            )
+        with self.assertRaisesRegex(ValueError, "requires backfill"):
+            v3_validate_protocol(
+                make_protocol({
+                    "feature_set": "HVG",
+                    "k": 2000,
+                    "target_gene_policy": {
+                        "policy": "exclude_all_panel_targets",
+                        "exclusion_stage": "before_feature_selection",
+                        "confidence": "code_backed",
+                        "evidence": ["ev1"],
+                        "details": "Missing backfill.",
+                    },
+                }),
+                path=Path("example.yaml"),
+                context_ids={"ctx1"},
+                evidence_ids={"ev1"},
+                metrics=metrics,
+                equivalences=equivalences,
+            )
+
+        # Forbidden on non-exclusion policies
+        for non_excl in ("ordinary", "force_include_target", "not_applicable", "unspecified"):
+            tp = {
+                "policy": non_excl,
+                "exclusion_stage": "not_applicable",
+                "backfill": "not_applicable",
+                "confidence": "explicit",
+                "evidence": [] if non_excl == "not_applicable" else ["ev1"],
+                "details": "Test non-exclusion.",
+            }
+            if non_excl == "unspecified":
+                tp["unresolved_reason"] = "Not documented."
+            with self.assertRaisesRegex(ValueError, "cannot set exclusion_stage or backfill"):
+                v3_validate_protocol(
+                    make_protocol({"feature_set": "All", "target_gene_policy": tp}),
+                    path=Path("example.yaml"),
+                    context_ids={"ctx1"},
+                    evidence_ids={"ev1"},
+                    metrics=metrics,
+                    equivalences=equivalences,
+                )
+
+        # Invalid enum values (including raw booleans for backfill)
+        with self.assertRaisesRegex(ValueError, "invalid target_gene_policy exclusion_stage"):
+            v3_validate_protocol(
+                make_protocol({
+                    "feature_set": "HVG",
+                    "k": 2000,
+                    "target_gene_policy": {
+                        "policy": "exclude_own_target",
+                        "exclusion_stage": "during_selection",
+                        "backfill": "no",
+                        "confidence": "code_backed",
+                        "evidence": ["ev1"],
+                        "details": "Invalid stage.",
+                    },
+                }),
+                path=Path("example.yaml"),
+                context_ids={"ctx1"},
+                evidence_ids={"ev1"},
+                metrics=metrics,
+                equivalences=equivalences,
+            )
+        for bad_backfill in (True, False, "maybe"):
+            with self.assertRaisesRegex(ValueError, "invalid target_gene_policy backfill"):
+                v3_validate_protocol(
+                    make_protocol({
+                        "feature_set": "HVG",
+                        "k": 2000,
+                        "target_gene_policy": {
+                            "policy": "exclude_own_target",
+                            "exclusion_stage": "after_feature_selection",
+                            "backfill": bad_backfill,
+                            "confidence": "code_backed",
+                            "evidence": ["ev1"],
+                            "details": "Invalid backfill.",
+                        },
+                    }),
+                    path=Path("example.yaml"),
+                    context_ids={"ctx1"},
+                    evidence_ids={"ev1"},
+                    metrics=metrics,
+                    equivalences=equivalences,
+                )
+
+        # Consistency check: feature_set=All without k rejects selection stages and yes/no backfill
+        with self.assertRaisesRegex(ValueError, "feature_set=All without k cannot have exclusion_stage"):
+            v3_validate_protocol(
+                make_protocol({
+                    "feature_set": "All",
+                    "target_gene_policy": {
+                        "policy": "exclude_own_target",
+                        "exclusion_stage": "after_feature_selection",
+                        "backfill": "not_applicable",
+                        "confidence": "code_backed",
+                        "evidence": ["ev1"],
+                        "details": "Inconsistent stage for All.",
+                    },
+                }),
+                path=Path("example.yaml"),
+                context_ids={"ctx1"},
+                evidence_ids={"ev1"},
+                metrics=metrics,
+                equivalences=equivalences,
+            )
+        with self.assertRaisesRegex(ValueError, "feature_set=All without k cannot have backfill"):
+            v3_validate_protocol(
+                make_protocol({
+                    "feature_set": "All",
+                    "target_gene_policy": {
+                        "policy": "exclude_own_target",
+                        "exclusion_stage": "not_applicable",
+                        "backfill": "no",
+                        "confidence": "code_backed",
+                        "evidence": ["ev1"],
+                        "details": "Inconsistent backfill for All.",
+                    },
+                }),
+                path=Path("example.yaml"),
+                context_ids={"ctx1"},
+                evidence_ids={"ev1"},
+                metrics=metrics,
+                equivalences=equivalences,
+            )
+
+        # CSV and public JSON export round-trip check
+        root = Path(__file__).resolve().parents[2]
+        with (root / "data" / "protocols.csv").open(newline="", encoding="utf-8") as handle:
+            csv_rows = {row["protocol_id"]: row for row in csv.DictReader(handle)}
+        public_rows = {
+            row["protocol_id"]: row
+            for row in json.loads((root / "public" / "data" / "protocols.json").read_text(encoding="utf-8"))
+        }
+        expected_roundtrip = {
+            "csendesBenchmarkingFoundationCell2025__pearson_control_top20_ttest_de_without_target": (
+                "before_feature_selection", "yes"
+            ),
+            "scouter__normalized_mse_top20_de": ("after_feature_selection", "no"),
+            "perturbQA__direction_macro_auroc": ("unknown", "unknown"),
+            "VirtualCellChallenge__pds_cosine": ("not_applicable", "not_applicable"),
+            "csendesBenchmarkingFoundationCell2025__pearson_control_top20_ttest_de": ("", ""),
+        }
+        for pid, (exp_stage, exp_backfill) in expected_roundtrip.items():
+            self.assertEqual(csv_rows[pid]["target_policy_exclusion_stage"], exp_stage, pid)
+            self.assertEqual(csv_rows[pid]["target_policy_backfill"], exp_backfill, pid)
+            self.assertEqual(public_rows[pid]["target_policy_exclusion_stage"], exp_stage, pid)
+            self.assertEqual(public_rows[pid]["target_policy_backfill"], exp_backfill, pid)

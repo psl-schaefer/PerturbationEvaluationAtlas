@@ -138,6 +138,8 @@ def _collect_vocabulary_counts(
             record("feature_k_bin", row["feature_k_bin"], paper)
 
         record("target_gene_policy", row.get("target_gene_policy", ""), paper)
+        record("target_policy_exclusion_stage", row.get("target_policy_exclusion_stage", ""), paper)
+        record("target_policy_backfill", row.get("target_policy_backfill", ""), paper)
         record("weighting", row.get("weighting", ""), paper)
         record("metric_family", row.get("metric_family", ""), paper)
         record("cross_perturbation_group", row.get("cross_perturbation_group", ""), paper)
@@ -253,6 +255,18 @@ def _canonical_enum_map() -> dict[str, list[str]]:
             "not_applicable",
             "unspecified",
         ],
+        "target_policy_exclusion_stage": [
+            "before_feature_selection",
+            "after_feature_selection",
+            "not_applicable",
+            "unknown",
+        ],
+        "target_policy_backfill": [
+            "yes",
+            "no",
+            "not_applicable",
+            "unknown",
+        ],
         "weighting": ["uniform", "continuous"],
         "metric_family": [
             "centroid",
@@ -331,6 +345,8 @@ def _authoritative_sets() -> dict[str, set[str]]:
         "feature_set": set(db_build.V3_FEATURE_SETS),
         "feature_k_bin": set(db_build.FEATURE_K_BINS),
         "target_gene_policy": set(db_build.V3_TARGET_GENE_POLICIES),
+        "target_policy_exclusion_stage": set(db_build.V3_TARGET_EXCLUSION_STAGES),
+        "target_policy_backfill": set(db_build.V3_TARGET_POLICY_BACKFILL),
         "weighting": set(db_build.V3_WEIGHTINGS),
         "metric_family": set(db_build.METRIC_FAMILIES),
         "de_evaluated_object": set(db_build.V3_DE_OBJECTS),

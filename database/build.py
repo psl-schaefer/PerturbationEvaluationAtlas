@@ -2326,6 +2326,16 @@ V3_TARGET_GENE_POLICIES = {
     "ordinary", "exclude_own_target", "exclude_all_panel_targets",
     "force_include_target", "not_applicable", "unspecified",
 }
+V3_TARGET_EXCLUSION_POLICIES = {
+    "exclude_own_target", "exclude_all_panel_targets",
+}
+V3_TARGET_EXCLUSION_STAGES = {
+    "before_feature_selection", "after_feature_selection",
+    "not_applicable", "unknown",
+}
+V3_TARGET_POLICY_BACKFILL = {
+    "yes", "no", "not_applicable", "unknown",
+}
 V3_FEATURE_RANKING_BASES = {"significance", "effect", "expression", "other"}
 V3_FEATURE_UNIVERSE_RANKINGS = {
     "control_variance", "expression_variance", "other", "unknown",
@@ -2378,9 +2388,10 @@ V3_PROTOCOL_FIELDS = [
     "reference_population", "reference_details", "feature_set",
     "feature_ranking_basis", "feature_details", "feature_k", "feature_k_bin",
     "feature_universe_set", "feature_universe_k", "feature_universe_ranking",
-    "feature_de_definition", "target_gene_policy", "target_policy_details",
-    "target_policy_evidence_ids", "target_policy_confidence",
-    "target_policy_unresolved_reason",
+    "feature_de_definition", "target_gene_policy",
+    "target_policy_exclusion_stage", "target_policy_backfill",
+    "target_policy_details", "target_policy_evidence_ids",
+    "target_policy_confidence", "target_policy_unresolved_reason",
     "weighting", "weight_source", "weight_reference", "weight_data",
     "weight_transform", "metric_family", "metric_reported", "metric_canonical",
     "ranking_equivalence_family", "wide_display_family",
@@ -2640,7 +2651,7 @@ def v3_validate_protocol(
             "must be a mapping"
         )
     target_required = {"policy", "confidence", "evidence", "details"}
-    target_allowed = target_required | {"unresolved_reason"}
+    target_allowed = target_required | {"unresolved_reason", "exclusion_stage", "backfill"}
     target_missing = target_required - target_block.keys()
     if target_missing:
         fail(
@@ -2677,6 +2688,46 @@ def v3_validate_protocol(
         fail(f"{path}: protocol {protocol['id']} unspecified target policy needs a reason")
     if target_policy != "unspecified" and has_unresolved_key:
         fail(f"{path}: protocol {protocol['id']} resolved target policy cannot have an unresolved reason")
+    has_exclusion_stage = "exclusion_stage" in target_block
+    has_backfill = "backfill" in target_block
+    if target_policy in V3_TARGET_EXCLUSION_POLICIES:
+        if not has_exclusion_stage:
+            fail(
+                f"{path}: protocol {protocol['id']} exclusion target policy requires exclusion_stage"
+            )
+        if not has_backfill:
+            fail(
+                f"{path}: protocol {protocol['id']} exclusion target policy requires backfill"
+            )
+        exclusion_stage = target_block["exclusion_stage"]
+        backfill = target_block["backfill"]
+        if not isinstance(exclusion_stage, str) or exclusion_stage not in V3_TARGET_EXCLUSION_STAGES:
+            fail(
+                f"{path}: protocol {protocol['id']} invalid target_gene_policy exclusion_stage "
+                f"{exclusion_stage!r}"
+            )
+        if not isinstance(backfill, str) or backfill not in V3_TARGET_POLICY_BACKFILL:
+            fail(
+                f"{path}: protocol {protocol['id']} invalid target_gene_policy backfill "
+                f"{backfill!r} (expected string in {sorted(V3_TARGET_POLICY_BACKFILL)})"
+            )
+        if features.get("feature_set") == "All" and features.get("k") is None:
+            if exclusion_stage in {"before_feature_selection", "after_feature_selection"}:
+                fail(
+                    f"{path}: protocol {protocol['id']} feature_set=All without k cannot have "
+                    f"exclusion_stage={exclusion_stage!r} (expected 'not_applicable')"
+                )
+            if backfill in {"yes", "no"}:
+                fail(
+                    f"{path}: protocol {protocol['id']} feature_set=All without k cannot have "
+                    f"backfill={backfill!r} (expected 'not_applicable')"
+                )
+    else:
+        if has_exclusion_stage or has_backfill:
+            fail(
+                f"{path}: protocol {protocol['id']} non-exclusion target policy {target_policy!r} "
+                "cannot set exclusion_stage or backfill"
+            )
     v3_validate_feature_universe(
         features, path=path, owner=f"protocol {protocol['id']}"
     )
@@ -3060,6 +3111,12 @@ def main() -> None:
                     separators=(",", ":")
                 ) if features.get("de_definition") else "",
                 "target_gene_policy": features["target_gene_policy"]["policy"],
+                "target_policy_exclusion_stage": joined(
+                    features["target_gene_policy"].get("exclusion_stage")
+                ),
+                "target_policy_backfill": joined(
+                    features["target_gene_policy"].get("backfill")
+                ),
                 "target_policy_details": features["target_gene_policy"]["details"],
                 "target_policy_evidence_ids": joined([
                     f"{citekey}__{item}"

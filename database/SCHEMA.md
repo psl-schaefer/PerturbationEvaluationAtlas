@@ -400,10 +400,12 @@ comparison_features:
   details: ranked by absolute observed log-fold change
   target_gene_policy:
     policy: exclude_own_target
+    exclusion_stage: before_feature_selection   # before_feature_selection | after_feature_selection | not_applicable | unknown
+    backfill: 'yes'                             # 'yes' | 'no' | not_applicable | unknown
     confidence: code_backed
     evidence:
     - target_filter_code
-    details: remove the query target from the full ranking before top-20 truncation
+    details: remove the query target from the full ranking before top-20 truncation so 20 non-target genes remain
 ```
 
 `feature_k_bin` is derived only for the readable wide table and is never source
@@ -428,14 +430,46 @@ are required (flat legacy `target_policy_*` keys on `comparison_features` are
 rejected). A substantive policy (`ordinary`, an exclusion policy, or
 `force_include_target`) requires non-empty `evidence`. `unspecified` also
 requires a non-empty `unresolved_reason`; no other policy permits an
-`unresolved_reason` key (omit it completely for resolved policies). Details
-state the scope and selection order, including whether removal happens before
-or after top-K truncation and whether a replacement fills the panel.
+`unresolved_reason` key (omit it completely for resolved policies).
+
+Exclusion policies (`exclude_own_target` and `exclude_all_panel_targets`)
+additionally require two controlled string fields—strictly forbidden on all
+other policies:
+
+- `exclusion_stage`:
+  - `before_feature_selection`: target(s) are removed from the candidate pool or
+    ranking before selecting the final subset (for example, before top-K DEG or
+    HVG truncation);
+  - `after_feature_selection`: the feature panel is selected first (for example,
+    top-K HVGs/DEGs or thresholded significant DEGs) and target(s) are
+    removed or masked afterward;
+  - `not_applicable`: there is no subset selection or truncation step (for
+    example, `feature_set: All` with no `k`, or removing targets from a full
+    assayed gene matrix); and
+  - `unknown`: reviewed evidence establishes target exclusion, but does not
+    establish whether removal occurs before or after feature selection.
+- `backfill`:
+  - `'yes'`: panel size `k` is preserved by backfilling or replacing excluded
+    target(s) with the next-ranked feature(s);
+  - `'no'`: panel size shrinks by the number of excluded targets present in the
+    selected panel (for example, 19 instead of 20 DEGs or 1,999 instead of
+    2,000 HVGs) without replacement;
+  - `not_applicable`: no fixed-size `k` panel exists (for example,
+    `feature_set: All`, threshold-only significant DEGs, or expression-threshold
+    panels with dynamic count); and
+  - `unknown`: reviewed evidence does not resolve whether excluded targets are
+    backfilled.
+
+When `feature_set: All` and `k` is unset, `exclusion_stage` and `backfill` must
+be `not_applicable` (there is no subset selection or fixed-`k` truncation).
+Details state the scope and selection order, including whether removal happens
+before or after top-K truncation and whether a replacement fills the panel.
 Model-input vocabularies do not establish evaluation-feature policy unless the
 source shows that the same feature matrix is scored.
 
 Target policy is part of semantic protocol identity. Otherwise identical
-protocols with different policies occupy different matrix families.
+protocols with different policies occupy different matrix families; wide-matrix
+identity remains keyed on `target_gene_policy.policy`.
 
 When an inner feature selection is evaluated inside a distinct outer feature
 universe, the universe is encoded separately rather than left only in prose:

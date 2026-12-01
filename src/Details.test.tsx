@@ -319,4 +319,39 @@ describe('CellDetails evidence hierarchy', () => {
     expect(html).not.toContain('Unspecified · uncertain')
     expect(html).not.toContain('Own target excluded · code_backed')
   })
+
+  it('renders human-readable target-gene exclusion timing and backfill without raw tokens', () => {
+    const beforeBackfill = protocol('protocol-a', 'Before metric', '')
+    beforeBackfill.target_gene_policy = 'exclude_own_target'
+    beforeBackfill.target_policy_exclusion_stage = 'before_feature_selection'
+    beforeBackfill.target_policy_backfill = 'yes'
+
+    const afterNoBackfill = protocol('protocol-b', 'After metric', '')
+    afterNoBackfill.target_gene_policy = 'exclude_own_target'
+    afterNoBackfill.target_policy_exclusion_stage = 'after_feature_selection'
+    afterNoBackfill.target_policy_backfill = 'no'
+
+    const allGenes = protocol('protocol-c', 'All-genes metric', '')
+    allGenes.target_gene_policy = 'exclude_own_target'
+    allGenes.target_policy_exclusion_stage = 'not_applicable'
+    allGenes.target_policy_backfill = 'not_applicable'
+
+    const html = renderToStaticMarkup(<CellDetails
+      cell={{ ...cell, protocolIds: ['protocol-a', 'protocol-b', 'protocol-c'], contextIds: ['context-a'] }}
+      protocolsById={new Map([beforeBackfill, afterNoBackfill, allGenes].map((item) => [item.protocol_id, item]))}
+      contextsById={new Map([['context-a', context('context-a', 'protocol-a')]])}
+      evidenceById={new Map()}
+    />)
+
+    expect(html).toContain(
+      '<dt>Target-gene policy</dt><dd>Own target excluded · Excluded before feature selection · Backfilled to preserve K</dd>',
+    )
+    expect(html).toContain(
+      '<dt>Target-gene policy</dt><dd>Own target excluded · Excluded after feature selection · No backfill (panel shrinks)</dd>',
+    )
+    expect(html).toContain('<dt>Target-gene policy</dt><dd>Own target excluded</dd>')
+    expect(html).not.toContain('before_feature_selection')
+    expect(html).not.toContain('after_feature_selection')
+    expect(html).not.toContain('not_applicable')
+  })
 })
