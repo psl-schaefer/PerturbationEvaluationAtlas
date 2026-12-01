@@ -403,7 +403,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                         supported_code=supported_code,
                     )
                 )
-        self.assertEqual(len(reviewed), 1591)
+        self.assertEqual(len(reviewed), 1585)
         self.assertEqual(
             [row for row in reviewed if row["semantic_review_status"] != "pass"],
             [],

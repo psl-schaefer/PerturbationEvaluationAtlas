@@ -149,6 +149,16 @@ task-specific training and adaptation data. Random cell or replicate holdouts
 from an observed exact condition are outside scope. Removed or evidence-unclear
 contexts live in `task_taxonomy_migration_ledger.yaml`, not canonical records.
 
+Active curated protocols are restricted to **transcriptomic readouts**—gene
+expression profiles or transcriptome-derived representations (such as gene
+expression embeddings, pathway or gene-program scores, differential-expression
+summaries, or transcriptome-defined cell-state compositions). Multimodal assays
+(such as CITE-seq, ECCITE-seq, CAT-ATAC, or Perturb-multiome) remain in scope
+whenever the evaluated outcome is transcriptomic, even if non-transcriptomic
+modalities serve as model inputs. Non-transcriptomic readouts (such as mass
+cytometry / CyTOF, surface-protein / ADT-only endpoints, chromatin-accessibility
+/ ATAC-only endpoints, or imaging-only endpoints) are excluded.
+
 Migration rules are normative:
 
 - create separate Evaluation Contexts only for separately reported strata;

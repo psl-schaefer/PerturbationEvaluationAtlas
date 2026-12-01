@@ -11,7 +11,7 @@ handling unless the source establishes that the same matrix is scored.
 | `exclude_all_panel_targets` | 25 | 4 |
 | `exclude_own_target` | 92 | 32 |
 | `force_include_target` | 90 | 24 |
-| `not_applicable` | 462 | 109 |
+| `not_applicable` | 456 | 106 |
 | `ordinary` | 664 | 124 |
 | `unspecified` | 258 | 65 |
 
@@ -23,7 +23,7 @@ target policy; the ‘after’ identity includes it.
 
 | Distinct-work threshold | Families before | Families after | Change |
 | ---: | ---: | ---: | ---: |
-| 1 | 597 | 837 | +240 |
+| 1 | 591 | 831 | +240 |
 | 2 | 186 | 179 | -7 |
 | 3 | 98 | 87 | -11 |
 | 5 | 52 | 37 | -15 |
