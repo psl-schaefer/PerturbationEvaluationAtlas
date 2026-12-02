@@ -16,6 +16,11 @@ contexts:
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 2
+  split_provenance: 22 of 88 GI-annotated double perturbations (20% stratified by GI class; 86 retained after gene
+    filtering) withheld completely from training while all 105 constituent single perturbations remained available.
 evidence:
 - id: heldout_results
   source_type: paper
@@ -126,6 +131,30 @@ evidence:
   excerpt: print(f"  {col:15s}  {runs_df[col].mean():.4f} ± {runs_df[col].std():.4f}")
   interpretation: Reports the arithmetic mean and Pandas sample standard deviation across the five held-out ATE
     scores.
+- id: gears_norm_code
+  source_type: code
+  source_url: https://github.com/azizilab/SHERLOCK_Reproducibility/blob/c8c7a3b05c6757a3398c29ceac8918d37afbec02/scripts/norman/1_norman_analysis.ipynb#L1878-L1942
+  repo_url: https://github.com/azizilab/SHERLOCK_Reproducibility
+  commit: c8c7a3b05c6757a3398c29ceac8918d37afbec02
+  file_path: scripts/norman/1_norman_analysis.ipynb
+  permalink: https://github.com/azizilab/SHERLOCK_Reproducibility/blob/c8c7a3b05c6757a3398c29ceac8918d37afbec02/scripts/norman/1_norman_analysis.ipynb#L1878-L1942
+  locator: GEARS Norman normalization and compute_ate call lines 1878-1942 at commit c8c7a3b
+  excerpt: _X_gears = 1e4 * _X_gears / np.sum(_X_gears, axis=1, keepdims=True); _X_gears = np.log2(_X_gears + 1);
+    already_normalized=True
+  interpretation: Pre-normalizes GEARS training counts to 1e4 followed by log2(+1) and passes already_normalized=True
+    to GEARSRun.compute_ate.
+- id: gears_ate_code
+  source_type: code
+  source_url: https://github.com/azizilab/SHERLOCK/blob/0579300fba51b2a2a6189820489a5ddb04408e5f/tools/_gears.py#L98-L146
+  repo_url: https://github.com/azizilab/SHERLOCK
+  commit: 0579300fba51b2a2a6189820489a5ddb04408e5f
+  file_path: tools/_gears.py
+  permalink: https://github.com/azizilab/SHERLOCK/blob/0579300fba51b2a2a6189820489a5ddb04408e5f/tools/_gears.py#L98-L146
+  locator: GEARSRun.compute_ate lines 98-146 at commit 0579300
+  excerpt: mean_control = np.asarray(get_mean_control(self.model.adata).values, dtype=float); control_ln = _transform(mean_control);
+    rows[combo] = _transform(np.asarray(prediction[key], dtype=float)) - control_ln
+  interpretation: GEARS skips perturbations with genes absent from its GO pert_list and subtracts the observed
+    training control mean get_mean_control (shared_observed pairing).
 protocols:
 - id: heldout_combination_ate_pearson
   contexts:
@@ -205,16 +234,19 @@ protocols:
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - counterfactual_lognorm_code
     - counterfactual_background_code
     - counterfactual_effect_code
     - norman_flatten_code
-    details: SHERLOCK decodes expected counts from every NTC background, normalizes individually to 10,000, applies
-      log2(+1), averages uniformly, and subtracts the decoded NTC mean; stays partial because the held-out combination
-      comparison also evaluates GEARS (and other baselines) operating on log-expression without SHERLOCK's NTC-abduction
-      count-decoding pipeline.
+    - gears_norm_code
+    - gears_ate_code
+    details: SHERLOCK decodes expected counts from every abducted NTC background, normalizes individually to 10,000,
+      applies log2(+1), averages uniformly, and subtracts the decoded NTC mean. The held-out combination comparison
+      also evaluates GEARS, which operates on pre-normalized log2(CP10k+1) expression (already_normalized=True in
+      scripts/norman/1_norman_analysis.ipynb#L1878-L1942 and tools/_gears.py#L98-L146) without SHERLOCK's NTC-abduction
+      count-decoding pipeline; cVAE, sVAE, contrastiveVI, and scGen have undefined held-out ATE.
   comparison_features:
     feature_set: Other
     details: 'Full 3,270-gene panel selected on the complete dataset before holdout: mean count above 0.5 UMI or
@@ -235,13 +267,31 @@ protocols:
   metric_reported: Counterfactual average treatment effect Pearson r
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_conditions_and_features
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - norman_design
+    - observed_effect_code
+    - counterfactual_effect_code
+    - norman_feature_and_holdout_code
+    - gears_norm_code
+    - gears_ate_code
+    details: All K562 non-targeting control cells are pooled without stratification (treatment_key=None). Observed
+      effects subtract the observed NTC mean; SHERLOCK subtracts its own decoded NTC mean from every abducted NTC cell
+      (separate_predicted), whereas the held-out GEARS baseline subtracts the observed training NTC mean via
+      get_mean_control(self.model.adata) (shared_observed).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - counterfactual_effect_code
     - panel_metric_code
     - norman_flatten_code
+    - gears_norm_code
+    - gears_ate_code
     discrepancy:
       kinds:
       - preprocessing_mismatch
@@ -249,6 +299,8 @@ protocols:
       evidence:
       - norman_design
       - observed_effect_code
+      - counterfactual_lognorm_code
+      - gears_norm_code
       summary: Paper states log2-CPM (1e6 library-size scaling), whereas pinned code scales cells to 1e4 before
         log2(x+1). Because log2(c*x + 1) is nonlinear in the scale factor c, expression differences and relative
         model rankings can change.
@@ -256,15 +308,18 @@ protocols:
   - heldout_results
   - norman_design
   - observed_effect_code
+  - counterfactual_lognorm_code
+  - counterfactual_background_code
   - counterfactual_effect_code
   - panel_metric_code
   - norman_feature_and_holdout_code
   - norman_flatten_code
+  - gears_norm_code
+  - gears_ate_code
   confidence: code_backed
   details: One Pearson after flattening the complete held-out-combination by 3,270-gene effect matrices. Feature
     selection is transductive because the 0.5-UMI-or-target panel is fit before removing held-out combinations.
     The paper calls effects log2-CPM while released code uses a 10,000 total.
-  cross_perturbation_group: pooled_response
   de_definition:
     method: effect_size_only
     reference_population: control

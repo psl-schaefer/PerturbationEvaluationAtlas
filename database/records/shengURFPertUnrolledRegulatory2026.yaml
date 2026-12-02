@@ -3,29 +3,56 @@ paper:
   citekey: shengURFPertUnrolledRegulatory2026
   role: model_paper
   record_type: paper
-coverage: complete_direct_response_panel_excluding_ablations_runtime_biological_interpretation_inverse_design_and_unrelated_generation
+coverage: complete_table1_five_datasets_nine_protocols_panel_including_des_and_10_seed_averaging; model_ablations_runtime_interpretation_inverse_design_and_appendix_l_minmax_bar_visualization_excluded
 contexts:
-- id: unseen_single_gene_conditions
+- id: papalexi_unseen_single
   datasets:
   - papalexi2021_thp1_eccite
-  - adamson2016
-  - tian2019_crispra
   evidence:
-  - metric_panel_overview
   - metric_common_degs
-  details: Unseen single-gene perturbation evaluation pooled across three screens.
+  - appendix_h_preprocessing
+  details: Papalexi THP-1 ECCITE-seq unseen single-gene perturbation split (70/10/20 train/val/test over perturbations,
+    top 5,000 training HVGs with mandatory target retention, capped at 2,000 cells per perturbation, 10 random seeds).
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
-  split_provenance: Perturbation conditions are partitioned 70/10/20 into training, validation, and test.
-- id: unseen_double_gene_conditions
+  split_provenance: Perturbation conditions are partitioned 70/10/20 into training, validation, and test across
+    10 random seeds.
+- id: adamson_unseen_single
+  datasets:
+  - adamson2016
+  evidence:
+  - metric_common_degs
+  - appendix_h_preprocessing
+  details: Adamson K562 unseen single-gene perturbation split (70/10/20 train/val/test over perturbations, top 5,000
+    training HVGs with mandatory target retention, capped at 2,000 cells per perturbation, 10 random seeds).
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
+  split_provenance: Perturbation conditions are partitioned 70/10/20 into training, validation, and test across
+    10 random seeds.
+- id: tian_crispra_unseen_single
+  datasets:
+  - tian2019_crispra
+  evidence:
+  - metric_common_degs
+  - appendix_h_preprocessing
+  details: TianAct CRISPRa iPSC-derived neuron unseen single-gene perturbation split (70/10/20 train/val/test over
+    perturbations, top 5,000 training HVGs with mandatory target retention, capped at 2,000 cells per perturbation,
+    10 random seeds).
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
+  split_provenance: Perturbation conditions are partitioned 70/10/20 into training, validation, and test across
+    10 random seeds.
+- id: wessels_unseen_double
   datasets:
   - wessels2023
-  - replogle2020_cholesterol_dna_repair_combinations
   evidence:
-  - metric_panel_overview
   - metric_common_degs
-  details: Unseen double-gene perturbation evaluation pooled across two screens.
+  - appendix_h_preprocessing
+  details: Wessels Cas13 combinatorial perturbation split (all single perturbations plus half of doubles in training,
+    remaining doubles split into validation and test, 10 random seeds).
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
@@ -33,7 +60,23 @@ contexts:
     available:
       genetic: 2
   split_provenance: Training contains all single perturbations and half the double perturbations; remaining doubles
-    are divided between validation and test.
+    are divided between validation and test across 10 random seeds.
+- id: replogle_comb_unseen_double
+  datasets:
+  - replogle2020_cholesterol_dna_repair_combinations
+  evidence:
+  - metric_common_degs
+  - appendix_h_preprocessing
+  details: Replogle cholesterol/DNA-repair combinatorial perturbation split (all single perturbations plus half of
+    doubles in training, remaining doubles split into validation and test, 10 random seeds).
+  intervention_compositions:
+  - genetic: 2
+  target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 2
+  split_provenance: Training contains all single perturbations and half the double perturbations; remaining doubles
+    are divided between validation and test across 10 random seeds.
 evidence:
 - id: metric_panel_overview
   source_type: paper
@@ -151,36 +194,346 @@ evidence:
     \ Y)\n    ot_prob = LinearProblem(geom)\n    ot = self.solver(ot_prob, **kwargs)\n    cost = float(ot.reg_ot_cost)"
   interpretation: In pinned pertpy==1.0.4, WassersteinDistance computes multivariate entropy-regularized OTT-JAX
     Sinkhorn optimal transport cost (reg_ot_cost) over PointCloud(X, Y).
+- id: code_urfpert_equal_labels
+  source_type: code
+  repo_url: https://github.com/Jiniretttt/URFPert
+  commit: 2599f31ca49005ebaee74007bb9f741481339120
+  file_path: eval_main.py
+  permalink: https://github.com/Jiniretttt/URFPert/blob/2599f31ca49005ebaee74007bb9f741481339120/eval_main.py#L58-L68
+  excerpt: "    expr_stim = (raw_stim.toarray() if (sparse.issparse(raw_stim) or hasattr(raw_stim, \"toarray\"))\
+    \ else raw_stim).astype(np.float32)\n    expr_pred = pred_expr.astype(np.float32)\n    stim_labels = true_expr.obs[condition_col].values.tolist()\n\
+    \    unique_stims = list(set(stim_labels))\n\n    obs_ctrl = pd.DataFrame({condition_col: [ctrl_tag]*len(expr_ctrl),\
+    \ \"Expcategory\": [\"control\"]*len(expr_ctrl)})\n    obs_stim = pd.DataFrame({condition_col: stim_labels,\
+    \ \"Expcategory\": [\"stimulated\"]*len(stim_labels)})\n    obs_pred = pd.DataFrame({condition_col: stim_labels,\
+    \ \"Expcategory\": [\"imputed\"]*len(stim_labels)})\n\n    X_all = np.vstack([expr_ctrl, expr_stim, expr_pred])\n\
+    \    obs_all = pd.concat([obs_ctrl, obs_stim, obs_pred], ignore_index=True)"
+  interpretation: Proves eval_main.evaluate assigns the exact same per-cell stim_labels list to both obs_stim and
+    obs_pred, structurally guaranteeing n_pred == n_obs for every perturbation.
+- id: code_urfpert_main_single_pred
+  source_type: code
+  repo_url: https://github.com/Jiniretttt/URFPert
+  commit: 2599f31ca49005ebaee74007bb9f741481339120
+  file_path: main_single.py
+  permalink: https://github.com/Jiniretttt/URFPert/blob/2599f31ca49005ebaee74007bb9f741481339120/main_single.py#L444-L485
+  excerpt: "        pred_mat = np.vstack(pred_list)\n        true_indices = np.concatenate(true_idx_list)\n    \
+    \    \n        save_prediction_results(pred_mat, true_indices, epoch, base_save_dir)\n        \n        true_subset\
+    \ = adata[true_indices].copy()\n        condition_col = \"perturbation\"\n        \n        ctrl_adata = adata[adata.obs[condition_col]\
+    \ == pure_ctrl].copy()\n        raw_ctrl = ctrl_adata.X\n        ctrl_expr = raw_ctrl.toarray() if sparse.issparse(raw_ctrl)\
+    \ else raw_ctrl\n\n        pert_groups = [g for g in true_subset.obs[condition_col].unique() if g != pure_ctrl]\n\
+    \        true_expr_dict = {}\n        pred_expr_dict = {}\n        \n        for pert in pert_groups:\n    \
+    \        mask = true_subset.obs[condition_col] == pert\n   \n            t_mat = true_subset[mask].X\n     \
+    \       true_expr_dict[pert] = t_mat.toarray() if sparse.issparse(t_mat) else t_mat\n            pred_expr_dict[pert]\
+    \ = pred_mat[mask.values]\n\n        des_df = eval_des(\n            true_expr_dict=true_expr_dict,\n      \
+    \      pred_expr_dict=pred_expr_dict,\n            ctrl_expr=ctrl_expr,\n            gene_names=adata.var_names.tolist(),\n\
+    \            cell_type=\"Papalexi\",\n            save_dir=f\"./Papalexi_RESULT/SEED_{SEED}/epoch_{epoch}/des_score\"\
+    \n        )\n\n        metrics_summary = evaluate(\n            pred_expr=pred_mat,\n            true_expr=true_subset,\n\
+    \            ctrl_expr=ctrl_expr,\n            gene_names=adata.var_names.tolist(),\n            condition_col=condition_col,\n\
+    \            ctrl_tag=pure_ctrl,\n            save_dir=f\"./Papalexi_RESULT/SEED_{SEED}/epoch_{epoch}/general\"\
+    ,\n            top_n=100\n        )"
+  interpretation: Proves main_single.py generates one prediction row per test cell (pred_mat aligned 1-to-1 with
+    true_subset = adata[true_indices]) and calls evaluate(..., top_n=100) with default subsample_n=2000.
+- id: code_urfpert_f_subsample_def
+  source_type: code
+  repo_url: https://github.com/Jiniretttt/URFPert
+  commit: 2599f31ca49005ebaee74007bb9f741481339120
+  file_path: eval_main.py
+  permalink: https://github.com/Jiniretttt/URFPert/blob/2599f31ca49005ebaee74007bb9f741481339120/eval_main.py#L29-L44
+  excerpt: "def f_subSample(adata, n_samples=2000, control_tag='control'):\n    def subSample(sub_adata, n):\n \
+    \       if sub_adata.shape[0] <= n: return sub_adata\n        else:\n            np.random.seed(0)\n       \
+    \     sampled_indices = np.random.choice(sub_adata.n_obs, n, replace=False)\n            return sub_adata[sampled_indices,\
+    \ :].copy()\n    c_list = []\n    for tag in [\"imputed\", \"stimulated\", \"control\"]: \n        if tag ==\
+    \ \"control\":\n            sub = adata[adata.obs['Expcategory'] == 'control']\n        else:\n            sub\
+    \ = adata[adata.obs['Expcategory'] == tag]\n            \n        if sub.shape[0] > 0: c_list.append(subSample(sub,\
+    \ n_samples))\n    return ad.concat(c_list) if c_list else adata"
+  interpretation: Proves f_subSample caps each category at n_samples=2000 without replacement (seed 0); applied
+    to equal-count imputed and stimulated groups, it yields equal size min(n_pert, 2000).
+- id: appendix_h_preprocessing
+  source_type: supplement
+  source_url: https://github.com/Jiniretttt/URFPert/blob/2599f31ca49005ebaee74007bb9f741481339120/Technical_appendix.pdf
+  locator: Technical Appendix H, Data Preprocessing
+  excerpt: For over-represented perturbations affecting more than 2,000 cells, random downsampling was performed to
+    cap the cell count at 2,000 ... the top 5,000 highly variable genes (HVGs) were identified and extracted based
+    solely on the training set, with a mandatory retention policy for all perturbation-targeted genes to ensure feature
+    completeness. ... Finally, data normalization was conducted using Scanpy, where total counts per cell were scaled
+    to 10,000 and followed by a log(1 + x) transformation
+  interpretation: Establishes complete preprocessing (10,000-UMI normalize_total + log1p), training-only 5,000 HVG
+    selection with mandatory target retention, and upstream 2,000-cell perturbation cap.
+  external_only_reason: Supplementary Technical_appendix.pdf is hosted in the pinned Jiniretttt/URFPert GitHub repository
+    and is not yet extracted into LiteratureDB.
+- id: appendix_k_cdeg_lfc_and_wdist
+  source_type: supplement
+  source_url: https://github.com/Jiniretttt/URFPert/blob/2599f31ca49005ebaee74007bb9f741481339120/Technical_appendix.pdf
+  locator: Technical Appendix K, Evaluation Metrics (W-Dist and C-DEGs)
+  excerpt: W1(Ptrue, Ppred) = inf_{gamma} E[(x,y)~gamma ||x - y||_2] ... In practice, this is often approximated using
+    the Sinkhorn algorithm or 1D projections ... Common-DEGs quantifies the Ranking Consistency of the model in
+    identifying key responsive genes by comparing the overlap between the top K genes with the largest absolute
+    Log-Fold Change (LFC) in both the ground truth and predicted data. The identification of both the predicted and
+    true most differentially expressed genes was undertaken using the Scanpy Python package with default parameters
+  interpretation: Establishes the discrepancy against eval_main.py (Appendix K specifies |LFC| ranking and Scanpy
+    default parameters [t-test], plus Euclidean W1 Eq. 10, whereas eval_main.py runs Wilcoxon with rankby_abs=False
+    and pertpy Sinkhorn PointCloud reg_ot_cost).
+  external_only_reason: Supplementary Technical_appendix.pdf is hosted in the pinned Jiniretttt/URFPert GitHub repository
+    and is not yet extracted into LiteratureDB.
+- id: appendix_k_des_def
+  source_type: supplement
+  source_url: https://github.com/Jiniretttt/URFPert/blob/2599f31ca49005ebaee74007bb9f741481339120/Technical_appendix.pdf
+  locator: Technical Appendix K, Evaluation Metrics (DES)
+  excerpt: For each perturbation, we utilize the Wilcoxon rank-sum test with Benjamini-Hochberg (BH) correction (FDR
+    0.05) to identify significant gene sets. ... DES_k = |G_{k,pred} intersect G_{k,true}| / n_{k,true} if n_{k,pred}
+    <= n_{k,true}, and |G_tilde_{k,pred} intersect G_{k,true}| / n_{k,true} if n_{k,pred} > n_{k,true} ... where
+    G_tilde_{k,pred} is the subset constructed by selecting the top n_{k,true} genes from G_{k,pred} ranked by the
+    absolute Log-Fold Change (LFC).
+  interpretation: Defines the Differential Expression Score (DES) reported in Table 1 all-gene columns and matches
+    eval_des.py.
+  external_only_reason: Supplementary Technical_appendix.pdf is hosted in the pinned Jiniretttt/URFPert GitHub repository
+    and is not yet extracted into LiteratureDB.
+- id: code_urfpert_eval_des
+  source_type: code
+  repo_url: https://github.com/Jiniretttt/URFPert
+  commit: 2599f31ca49005ebaee74007bb9f741481339120
+  file_path: eval_des.py
+  permalink: https://github.com/Jiniretttt/URFPert/blob/2599f31ca49005ebaee74007bb9f741481339120/eval_des.py#L34-L86
+  excerpt: "    sc.tl.rank_genes_groups(\n        adata_filtered,\n        groupby=group_col,\n        groups=[pert_group],\n\
+    \        reference=ctrl_group,\n        method='wilcoxon',\n        corr_method='benjamini-hochberg'\n    )\n  \
+    \  significant_degs_df = deg_results[deg_results['pvals_adj'] < fdr_threshold][['names', 'logfoldchanges']]\n \
+    \   if n_pred > n_true:\n        filtered_pred_df = pred_degs_df.sort_values(\n            by='logfoldchanges',\n\
+    \            key=lambda x: abs(x),\n            ascending=False\n        ).head(n_true)\n    des_score = overlap\
+    \ / n_true"
+  interpretation: Verifies DES calls Wilcoxon rank-sum + BH (pvals_adj < 0.05 via eval_des#L162), truncates
+    over-predicted DEGs by descending |logfoldchanges| to n_true, and shares identical ctrl_expr across true/pred.
+- id: code_urfpert_eval_des_ctrl
+  source_type: code
+  repo_url: https://github.com/Jiniretttt/URFPert
+  commit: 2599f31ca49005ebaee74007bb9f741481339120
+  file_path: eval_des.py
+  permalink: https://github.com/Jiniretttt/URFPert/blob/2599f31ca49005ebaee74007bb9f741481339120/eval_des.py#L145-L168
+  excerpt: "    expr_list.extend([ctrl_expr, ctrl_expr])\n    obs_list.extend([{\"condition\": \"ctrl\", \"expr_type\"\
+    : \"true\", \"cell_type\": cell_type} for _ in range(n_ctrl)])\n    obs_list.extend([{\"condition\": \"ctrl\",\
+    \ \"expr_type\": \"pred\", \"cell_type\": cell_type} for _ in range(n_ctrl)])\n    full_metrics = evaluate_adata_des(\n\
+    \        eval_adata, cell_type, \"ctrl\", pert_groups, fdr_threshold=0.05\n    )\n        \"total_des\": full_metrics[\"\
+    total_des\"]"
+  interpretation: Proves eval_des duplicates unstratified ctrl_expr for both true and pred (shared_observed) and passes
+    fdr_threshold=0.05 to evaluate_adata_des (and averages per_pert_des equally over perturbations).
+- id: code_urfpert_main_single_target_zero
+  source_type: code
+  repo_url: https://github.com/Jiniretttt/URFPert
+  commit: 2599f31ca49005ebaee74007bb9f741481339120
+  file_path: main_single.py
+  permalink: https://github.com/Jiniretttt/URFPert/blob/2599f31ca49005ebaee74007bb9f741481339120/main_single.py#L204-L209
+  excerpt: "                y = cell.layers[\"logNor\"].toarray().reshape(-1)\n                p_emb = gene_embedding[symbol_to_expridx[gene]].copy()\n\
+    \                gene_idx = symbol_to_expridx[gene]\n                x[gene_idx] = 0.0\n                y[gene_idx]\
+    \ = 0.0"
+  interpretation: Proves main_single.py zeroes the perturbed target gene in control input x and training target y,
+    while evaluation compares pred_mat against unzeroed true_subset and ctrl_expr.
+- id: code_urfpert_main_comb_target_zero
+  source_type: code
+  repo_url: https://github.com/Jiniretttt/URFPert
+  commit: 2599f31ca49005ebaee74007bb9f741481339120
+  file_path: main_comb.py
+  permalink: https://github.com/Jiniretttt/URFPert/blob/2599f31ca49005ebaee74007bb9f741481339120/main_comb.py#L321-L329
+  excerpt: "                y = cell.layers[\"logNor\"].toarray().reshape(-1)\n                p_emb = vocab[gene]\n\
+    \                g_list = gene.split(\"+\")\n                self.pert_name.append(index)\n                for\
+    \ g in g_list:\n                    gene_idx = symbol_to_expridx[g]\n                    x[gene_idx] = 0.0\n \
+    \                   y[gene_idx] = 0.0"
+  interpretation: Proves main_comb.py zeroes both perturbed target genes in control input x and training target y,
+    while evaluation compares pred_mat against unzeroed true_subset and ctrl_expr.
 protocols:
-- id: pearson
+- id: common_degs_top100
   contexts:
-  - unseen_single_gene_conditions
-  - unseen_double_gene_conditions
+  - papalexi_unseen_single
+  - adamson_unseen_single
+  - tian_crispra_unseen_single
+  - wessels_unseen_double
+  - replogle_comb_unseen_double
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-    - operation: subtract_reference
-      reference_population: control
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - appendix_h_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - appendix_h_preprocessing
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
     output:
-      population: PBULK
+      population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - code_urfpert_mse_pearson
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - appendix_h_preprocessing
+    - code_urfpert_deg_and_tasks
+    details: Appendix H specifies QC filtering, training-set 5,000 HVG selection with mandatory target-gene retention,
+      total-count normalization to 10,000, and log(1+x) transformation (layer logNor); eval_main.py calls Scanpy
+      Wilcoxon DE against pooled control cells.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
+    steps:
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - appendix_h_preprocessing
+    - code_urfpert_main_single_pred
+    - code_urfpert_deg_and_tasks
+    details: URFPert outputs predicted single-cell profiles directly in log1p(10,000) space (with target gene(s)
+      zeroed in training inputs/targets in main_single.py/main_comb.py); eval_main.py runs Scanpy Wilcoxon DE against
+      shared observed controls.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    k: 100
+    de_definition:
+      method: wilcoxon_mann_whitney
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: both
+      ranking_basis: test_statistic
+      top_k: 100
+      top_k_rule: fixed
+      details: Top 100 DEGs called independently on observed and predicted cells vs shared control via scanpy.tl.rank_genes_groups(...,
+        method='wilcoxon') with default rankby_abs=False (signed Wilcoxon z-score).
+    details: eval_main.py#L74-L99 intersects top-100 observed and predicted Wilcoxon DEGs on the 5,000-HVG training
+      panel.
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - appendix_h_preprocessing
+      - code_urfpert_deg_and_tasks
+      details: Appendix H mandates retaining all perturbation target genes in the 5,000-HVG panel and eval_main.py
+        does not remove target genes from DE ranking (while main_single.py/main_comb.py zero target gene entries in
+        training inputs/targets).
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: C-DEGs (top-100)
+  metric_canonical: topk_overlap
+  ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - code_urfpert_equal_labels
+    - code_urfpert_deg_and_tasks
+    - code_urfpert_main_single_pred
+    details: eval_main.py stacks a single unstratified observed control matrix expr_ctrl (Expcategory='control') and
+      compares both stimulated and imputed cells against that exact shared observed control group.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - code_urfpert_deg_and_tasks
+    - code_urfpert_equal_labels
+    - code_urfpert_main_single_pred
+    - code_urfpert_main_single_target_zero
+    - code_urfpert_main_comb_target_zero
+    details: Pinned Jiniretttt/URFPert eval_main.py#L74-L99 computes common_degs as the raw intersection count
+      len(set(top_genes_real) & set(top_genes_pred)) over top-100 signed Wilcoxon DEGs.
+    discrepancy:
+      kinds:
+      - de_method_mismatch
+      - feature_selection_mismatch
+      - target_policy_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - appendix_k_cdeg_lfc_and_wdist
+      - appendix_h_preprocessing
+      - code_urfpert_deg_and_tasks
+      - code_urfpert_main_single_target_zero
+      - code_urfpert_main_comb_target_zero
+      summary: Appendix K defines C-DEGs using top-K genes with the largest |LFC| via Scanpy default parameters (t-test),
+        whereas eval_main.py calls method='wilcoxon' with rankby_abs=False (signed Wilcoxon z-score); additionally,
+        main_single.py and main_comb.py zero target gene entries in training inputs/targets despite Appendix H retention
+        and unzeroed evaluation targets/controls.
+  evidence:
+  - metric_common_degs
+  - appendix_k_cdeg_lfc_and_wdist
+  - code_urfpert_deg_and_tasks
+  - code_urfpert_dist_and_agg
+  confidence: code_backed
+  details: Top-100 DEG intersection count (0-100, constant-scale equivalent to Overlap@100) evaluated per dataset across
+    10 random seeds.
+  de_definition:
+    method: wilcoxon_mann_whitney
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: test_statistic
+    evaluated_object: top_k_set
+    thresholds: []
+    threshold_combination: other
+    applies_to: both
+    ranking_basis: test_statistic
+    top_k: 100
+    top_k_rule: fixed
+    details: Top 100 DEGs independently called on observed and predicted cells vs shared control via scanpy.tl.rank_genes_groups(...,
+      method='wilcoxon', rankby_abs=False); scored by raw intersection count len(set(top_genes_real) & set(top_genes_pred)).
+- id: delta_pcc_top100
+  contexts:
+  - papalexi_unseen_single
+  - adamson_unseen_single
+  - tian_crispra_unseen_single
+  - wessels_unseen_double
+  - replogle_comb_unseen_double
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - appendix_h_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - appendix_h_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: subtracts pooled observed control mean np.mean(X_ctrl, axis=0)
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - appendix_h_preprocessing
+    - code_urfpert_mse_pearson
+    details: Preprocessed 10,000-UMI log1p expression on training-selected 5,000 HVGs subsetted to the top-100 observed
+      Wilcoxon DEGs, averaged per perturbation, and centered to ctrl_mean_vec.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -188,157 +541,271 @@ protocols:
       - perturbation
     - operation: subtract_reference
       reference_population: control
+      details: subtracts shared observed control mean ctrl_mean_vec
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - appendix_h_preprocessing
+    - code_urfpert_main_single_pred
     - code_urfpert_mse_pearson
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: URFPert predicts single-cell log1p(10,000) expression, averages across cells per perturbation, and subtracts
+      the shared observed ctrl_mean_vec.
   comparison_features:
-    feature_set: All
-    details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
-      by the DE object when applicable.
+    feature_set: DEG
+    feature_ranking_basis: significance
+    k: 100
+    de_definition:
+      method: wilcoxon_mann_whitney
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: test_statistic
+      top_k: 100
+      top_k_rule: fixed
+      details: Top 100 observed DEGs from scanpy.tl.rank_genes_groups(..., method='wilcoxon', rankby_abs=False) in
+        eval_main.py#L75-L105.
+    details: eval_main.py#L96,L105 slices sub_adata_raw[:, top_genes_real] using top-100 observed Wilcoxon DEGs.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
       evidence:
+      - appendix_h_preprocessing
       - code_urfpert_deg_and_tasks
       - code_urfpert_mse_pearson
-      details: eval_main.py#L102-L127 evaluates all panel genes and top-100 Wilcoxon DEGs without excluding or force-including
-        perturbed target genes.
+      details: eval_main.py retains all top-100 DEGs without excluding target genes (while main_single.py/main_comb.py
+        zero target gene entries in training inputs/targets).
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: Delta Pearson correlation
+  metric_reported: Delta PCC (top-100 DEGs)
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - code_urfpert_mse_pearson
+    - code_urfpert_equal_labels
+    details: eval_main.py#L121-L127 subtracts the exact same observed control mean vector ctrl_mean_vec = np.mean(X_ctrl,
+      axis=0) from both predicted and observed perturbation means without cell matching.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_urfpert_deg_and_tasks
     - code_urfpert_mse_pearson
     - code_urfpert_dist_and_agg
-    details: Pinned Jiniretttt/URFPert eval_main.py#L121-L127 computes control-centered delta Pearson correlation
-      pearsonr(mean(X_imp)-mean(X_ctrl), mean(X_stim)-mean(X_ctrl))[0] on both all genes and top-100 Wilcoxon DEGs
-      (NaN mapped to 0), averaged equally across perturbations (#L160-L161).
+    - code_urfpert_main_single_target_zero
+    - code_urfpert_main_comb_target_zero
+    details: Pinned Jiniretttt/URFPert eval_main.py computes control-centered Pearson r on top-100 observed Wilcoxon
+      DEGs (NaN mapped to 0).
+    discrepancy:
+      kinds:
+      - de_method_mismatch
+      - feature_selection_mismatch
+      - target_policy_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - appendix_k_cdeg_lfc_and_wdist
+      - appendix_h_preprocessing
+      - code_urfpert_deg_and_tasks
+      - code_urfpert_main_single_target_zero
+      - code_urfpert_main_comb_target_zero
+      summary: Appendix K specifies |LFC| ranking via Scanpy default parameters (t-test) for top-K DEGs, whereas
+        eval_main.py selects top_genes_real via Wilcoxon with rankby_abs=False; additionally, main_single.py/main_comb.py
+        zero target gene entries in training inputs/targets against unzeroed evaluation targets/controls.
   evidence:
   - metric_panel_overview
   - code_urfpert_deg_and_tasks
   - code_urfpert_mse_pearson
   - code_urfpert_dist_and_agg
   confidence: code_backed
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
-- id: mse
+  details: Control-centered Pearson correlation across the top-100 observed Wilcoxon DEGs per perturbation.
+- id: edist_top100
   contexts:
-  - unseen_single_gene_conditions
-  - unseen_double_gene_conditions
+  - papalexi_unseen_single
+  - adamson_unseen_single
+  - tian_crispra_unseen_single
+  - wessels_unseen_double
+  - replogle_comb_unseen_double
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - appendix_h_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - appendix_h_preprocessing
     output:
-      population: PBULK
+      population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - code_urfpert_mse_pearson
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - appendix_h_preprocessing
+    - code_urfpert_dist_and_agg
+    details: Preprocessed 10,000-UMI log1p single-cell expression subsetted to the top-100 observed Wilcoxon DEGs.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
-    steps:
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+      expression_scale: log_expression
+    steps: []
     output:
-      population: PBULK
+      population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - code_urfpert_mse_pearson
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - appendix_h_preprocessing
+    - code_urfpert_main_single_pred
+    - code_urfpert_dist_and_agg
+    details: URFPert outputs single-cell log1p(10,000) profiles directly on the training 5,000-HVG panel subsetted
+      to the top-100 observed Wilcoxon DEGs.
   comparison_features:
-    feature_set: All
-    details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
-      by the DE object when applicable.
+    feature_set: DEG
+    feature_ranking_basis: significance
+    k: 100
+    de_definition:
+      method: wilcoxon_mann_whitney
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: test_statistic
+      top_k: 100
+      top_k_rule: fixed
+      details: Top 100 observed DEGs from scanpy.tl.rank_genes_groups(..., method='wilcoxon', rankby_abs=False).
+    details: eval_main.py#L96,L105 evaluates pertpy Edistance on top-100 observed Wilcoxon DEGs.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
       evidence:
+      - appendix_h_preprocessing
       - code_urfpert_deg_and_tasks
-      - code_urfpert_mse_pearson
-      details: eval_main.py#L102-L119 computes pseudobulk MSE over all panel genes and top-100 Wilcoxon DEGs without
-        target-gene filtering.
+      - code_urfpert_dist_and_agg
+      details: eval_main.py evaluates all top-100 DEGs without excluding target genes (while main_single.py/main_comb.py
+        zero target gene entries in training inputs/targets).
   feature_weighting:
     weighting: uniform
-  metric_family: centroid
-  metric_reported: Mean squared error
-  metric_canonical: mse
-  ranking_equivalence_family: squared-error
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 2000
+    details: eval_main.evaluate enforces n_pred == n_obs via shared stim_labels, and f_subSample(..., n_samples=2000)
+      caps each group at 2,000 cells without replacement (seed 0), yielding n_obs == n_pred == min(n_pert, 2,000).
+    evidence:
+    - appendix_h_preprocessing
+    - code_urfpert_dist_and_agg
+    - code_urfpert_equal_labels
+    - code_urfpert_f_subsample_def
+    - code_urfpert_main_single_pred
+    confidence: code_backed
+  metric_family: joint_distribution
+  metric_reported: E-Dist (top-100 DEGs)
+  metric_canonical: energy_distance
+  ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_urfpert_deg_and_tasks
-    - code_urfpert_mse_pearson
     - code_urfpert_dist_and_agg
-    details: Pinned Jiniretttt/URFPert eval_main.py#L118-L119 computes pseudobulk MSE np.mean((np.mean(X_imp,0)-np.mean(X_stim,0))**2)
-      on both all genes and top-100 Wilcoxon DEGs, averaged equally across perturbations (#L160-L161).
+    - code_urfpert_pertpy_pin
+    - code_pertpy104_edistance
+    - code_urfpert_main_single_target_zero
+    - code_urfpert_main_comb_target_zero
+    details: Pinned Jiniretttt/URFPert eval_main.py evaluates pertpy==1.0.4 Edistance (2*between - within_X - within_Y
+      with Euclidean pairwise distances, subsampled to 2,000 cells) on top-100 observed Wilcoxon DEGs.
+    discrepancy:
+      kinds:
+      - de_method_mismatch
+      - feature_selection_mismatch
+      - target_policy_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - appendix_k_cdeg_lfc_and_wdist
+      - appendix_h_preprocessing
+      - code_urfpert_deg_and_tasks
+      - code_urfpert_main_single_target_zero
+      - code_urfpert_main_comb_target_zero
+      summary: Appendix K specifies |LFC| ranking via Scanpy default parameters (t-test) for top-K DEGs, whereas
+        eval_main.py selects top_genes_real via Wilcoxon with rankby_abs=False; additionally, main_single.py/main_comb.py
+        zero target gene entries in training inputs/targets against unzeroed evaluation targets.
   evidence:
   - metric_panel_overview
   - code_urfpert_deg_and_tasks
-  - code_urfpert_mse_pearson
   - code_urfpert_dist_and_agg
+  - code_urfpert_pertpy_pin
+  - code_pertpy104_edistance
   confidence: code_backed
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
-- id: wasserstein
+  details: Unbiased Euclidean energy distance (pertpy==1.0.4 Edistance) on the top-100 observed Wilcoxon DEGs.
+- id: wdist_top100
   contexts:
-  - unseen_single_gene_conditions
-  - unseen_double_gene_conditions
+  - papalexi_unseen_single
+  - adamson_unseen_single
+  - tian_crispra_unseen_single
+  - wessels_unseen_double
+  - replogle_comb_unseen_double
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - appendix_h_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - appendix_h_preprocessing
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - appendix_h_preprocessing
     - code_urfpert_dist_and_agg
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Preprocessed 10,000-UMI log1p single-cell expression subsetted to the top-100 observed Wilcoxon DEGs.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - appendix_h_preprocessing
+    - code_urfpert_main_single_pred
     - code_urfpert_dist_and_agg
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: URFPert outputs single-cell log1p(10,000) profiles directly on the training 5,000-HVG panel subsetted
+      to the top-100 observed Wilcoxon DEGs.
   comparison_features:
     feature_set: DEG
     k: 100
@@ -352,22 +819,38 @@ protocols:
       thresholds: []
       applies_to: observed
       ranking_basis: test_statistic
-      details: Top 100 observed DEGs from scanpy.tl.rank_genes_groups(..., method='wilcoxon') in eval_main.py#L75,L90,L105.
+      top_k: 100
+      top_k_rule: fixed
+      details: Top 100 observed DEGs from scanpy.tl.rank_genes_groups(..., method='wilcoxon', rankby_abs=False) in
+        eval_main.py#L75,L90,L105.
     details: eval_main.py#L82-L83,L104-L106 restricts Wasserstein evaluation exclusively to the top-100 observed
       Wilcoxon DEGs (omitted at all-gene level).
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
       evidence:
+      - appendix_h_preprocessing
       - code_urfpert_deg_and_tasks
-      details: Top-100 Wilcoxon DEGs are taken directly from rank_genes_groups without excluding or force-including
-        perturbed target genes.
+      details: Top-100 Wilcoxon DEGs are taken directly from rank_genes_groups without excluding target genes (while
+        main_single.py/main_comb.py zero target gene entries in training inputs/targets).
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    details: main_single.py and main_comb.py generate one predicted cell per observed test cell, and eval_main.evaluate
+      enforces n_pred == n_obs per perturbation via shared stim_labels; doSubSample is False for wasserstein (while
+      Appendix H caps each perturbation at <=2,000 cells upstream).
+    evidence:
+    - appendix_h_preprocessing
+    - code_urfpert_dist_and_agg
+    - code_urfpert_equal_labels
+    - code_urfpert_main_single_pred
+    confidence: code_backed
   metric_family: joint_distribution
-  metric_reported: Wasserstein distance
+  metric_reported: W-Dist (top-100 DEGs)
   metric_canonical: sinkhorn_wasserstein
   ranking_equivalence_family: sinkhorn-wasserstein
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -376,68 +859,517 @@ protocols:
     - code_urfpert_dist_and_agg
     - code_urfpert_pertpy_pin
     - code_pertpy104_wasserstein
-    details: Pinned Jiniretttt/URFPert eval_main.py#L82,L104-L106,L140-L145 evaluates pertpy==1.0.4 WassersteinDistance
-      (OTT-JAX Sinkhorn reg_ot_cost on multivariate single-cell PointCloud) exclusively on top-100 observed Wilcoxon
-      DEGs, averaged equally across perturbations.
+    - code_urfpert_main_single_target_zero
+    - code_urfpert_main_comb_target_zero
+    details: Pinned Jiniretttt/URFPert eval_main.py evaluates pertpy==1.0.4 WassersteinDistance (OTT-JAX Sinkhorn
+      reg_ot_cost on multivariate single-cell PointCloud) exclusively on top-100 observed Wilcoxon DEGs.
+    discrepancy:
+      kinds:
+      - de_method_mismatch
+      - feature_selection_mismatch
+      - formula_bug
+      - target_policy_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - appendix_k_cdeg_lfc_and_wdist
+      - appendix_h_preprocessing
+      - code_urfpert_deg_and_tasks
+      - code_pertpy104_wasserstein
+      - code_urfpert_main_single_target_zero
+      - code_urfpert_main_comb_target_zero
+      summary: Appendix K Eq. 10 defines W1 with unregularized Euclidean transport cost ||x - y||_2 (and defines top-K
+        DEGs via |LFC| / Scanpy default t-test), whereas eval_main.py computes top-100 Wilcoxon rankby_abs=False DEGs
+        and pertpy WassersteinDistance OTT-JAX PointCloud Sinkhorn reg_ot_cost (squared-Euclidean default cost with
+        entropic regularization); main_single.py/main_comb.py also zero target gene entries in training inputs/targets.
   evidence:
   - metric_panel_overview
+  - appendix_k_cdeg_lfc_and_wdist
   - code_urfpert_deg_and_tasks
   - code_urfpert_dist_and_agg
   - code_urfpert_pertpy_pin
   - code_pertpy104_wasserstein
   confidence: code_backed
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
-- id: energy
+  details: Multivariate entropy-regularized Sinkhorn optimal transport cost (pertpy WassersteinDistance) on the top-100
+    observed Wilcoxon DEGs.
+- id: mse_top100
   contexts:
-  - unseen_single_gene_conditions
-  - unseen_double_gene_conditions
+  - papalexi_unseen_single
+  - adamson_unseen_single
+  - tian_crispra_unseen_single
+  - wessels_unseen_double
+  - replogle_comb_unseen_double
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - appendix_h_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - appendix_h_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
     output:
-      population: SC
+      population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - code_urfpert_dist_and_agg
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - appendix_h_preprocessing
+    - code_urfpert_mse_pearson
+    details: Preprocessed 10,000-UMI log1p expression subsetted to top-100 observed Wilcoxon DEGs and averaged per
+      perturbation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
     output:
-      population: SC
+      population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - code_urfpert_dist_and_agg
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - appendix_h_preprocessing
+    - code_urfpert_main_single_pred
+    - code_urfpert_mse_pearson
+    details: URFPert outputs single-cell log1p(10,000) profiles subsetted to top-100 observed Wilcoxon DEGs and averaged
+      per perturbation.
   comparison_features:
-    feature_set: All
-    details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
-      by the DE object when applicable.
+    feature_set: DEG
+    feature_ranking_basis: significance
+    k: 100
+    de_definition:
+      method: wilcoxon_mann_whitney
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: test_statistic
+      top_k: 100
+      top_k_rule: fixed
+      details: Top 100 observed DEGs from scanpy.tl.rank_genes_groups(..., method='wilcoxon', rankby_abs=False).
+    details: eval_main.py#L96,L105 computes pseudobulk MSE over top-100 observed Wilcoxon DEGs.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
       evidence:
+      - appendix_h_preprocessing
       - code_urfpert_deg_and_tasks
-      - code_urfpert_dist_and_agg
-      details: eval_main.py#L104-L145 computes pertpy Edistance over all panel genes and top-100 Wilcoxon DEGs without
-        target-gene filtering.
+      - code_urfpert_mse_pearson
+      details: eval_main.py evaluates all top-100 DEGs without excluding target genes (while main_single.py/main_comb.py
+        zero target gene entries in training inputs/targets).
   feature_weighting:
     weighting: uniform
+  metric_family: centroid
+  metric_reported: MSE (top-100 DEGs)
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - code_urfpert_deg_and_tasks
+    - code_urfpert_mse_pearson
+    - code_urfpert_dist_and_agg
+    - code_urfpert_main_single_target_zero
+    - code_urfpert_main_comb_target_zero
+    details: Pinned Jiniretttt/URFPert eval_main.py#L118-L119 computes pseudobulk MSE on top-100 observed Wilcoxon
+      DEGs.
+    discrepancy:
+      kinds:
+      - de_method_mismatch
+      - feature_selection_mismatch
+      - target_policy_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - appendix_k_cdeg_lfc_and_wdist
+      - appendix_h_preprocessing
+      - code_urfpert_deg_and_tasks
+      - code_urfpert_main_single_target_zero
+      - code_urfpert_main_comb_target_zero
+      summary: Appendix K specifies |LFC| ranking via Scanpy default parameters (t-test) for top-K DEGs, whereas
+        eval_main.py selects top_genes_real via Wilcoxon with rankby_abs=False; additionally, main_single.py/main_comb.py
+        zero target gene entries in training inputs/targets against unzeroed evaluation targets.
+  evidence:
+  - metric_panel_overview
+  - code_urfpert_deg_and_tasks
+  - code_urfpert_mse_pearson
+  - code_urfpert_dist_and_agg
+  confidence: code_backed
+  details: Uncentered pseudobulk mean squared error over the top-100 observed Wilcoxon DEGs per perturbation.
+- id: des_all
+  contexts:
+  - papalexi_unseen_single
+  - adamson_unseen_single
+  - tian_crispra_unseen_single
+  - wessels_unseen_double
+  - replogle_comb_unseen_double
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - appendix_h_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - appendix_h_preprocessing
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - appendix_h_preprocessing
+    - appendix_k_des_def
+    - code_urfpert_eval_des
+    details: Preprocessed 10,000-UMI log1p expression on 5,000 training HVGs; eval_des.py runs Wilcoxon rank-sum
+      + BH FDR < 0.05 against ctrl_expr.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - appendix_h_preprocessing
+    - code_urfpert_main_single_pred
+    - code_urfpert_eval_des
+    details: URFPert outputs predicted single-cell log1p(10,000) expression; eval_des.py runs Wilcoxon rank-sum +
+      BH FDR < 0.05 against shared observed ctrl_expr.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    k: observed significant DEG count
+    de_definition:
+      method: wilcoxon_mann_whitney
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: mixed
+      evaluated_object: top_k_set
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      ranking_direction: descending
+      threshold_combination: all
+      applies_to: observed
+      ranking_basis: effect_size
+      top_k_rule: other
+      details: Both observed and predicted DEGs are called at BH-adjusted p < 0.05 (eval_des.py#L162 overrides
+        compute_single_pert_des default 0.001 with 0.05); when n_pred > n_true, predicted DEGs are truncated to n_true
+        by descending |logfoldchanges|.
+    details: Differential Expression Score (DES) over all 5,000 training HVGs, adaptive to the true significant DEG
+      count per perturbation.
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - appendix_h_preprocessing
+      - code_urfpert_eval_des
+      details: eval_des.py evaluates all 5,000 genes without excluding target genes (while main_single.py/main_comb.py
+        zero target gene entries in training inputs/targets).
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: DES (all genes)
+  metric_canonical: set_overlap_at_truth_size
+  ranking_equivalence_family: set-overlap-at-truth-size
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - code_urfpert_eval_des
+    - code_urfpert_eval_des_ctrl
+    details: eval_des.py#L145-L147 duplicates the exact same unstratified ctrl_expr matrix for both expr_type='true'
+      and expr_type='pred' (shared_observed).
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - code_urfpert_eval_des
+    - code_urfpert_eval_des_ctrl
+    - code_urfpert_main_single_pred
+    - code_urfpert_main_single_target_zero
+    - code_urfpert_main_comb_target_zero
+    details: Pinned Jiniretttt/URFPert eval_des.py#L34-L86,L145-L168 computes DES_k = |G_pred_trunc & G_true| / n_true
+      at fdr_threshold=0.05 (overriding compute_single_pert_des default 0.001).
+    discrepancy:
+      kinds:
+      - target_policy_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - appendix_h_preprocessing
+      - code_urfpert_eval_des
+      - code_urfpert_main_single_target_zero
+      - code_urfpert_main_comb_target_zero
+      summary: Appendix H mandates retaining target genes and eval_des.py evaluates unzeroed true_subset and ctrl_expr,
+        whereas main_single.py and main_comb.py zero perturbed target gene entries in control inputs and training targets
+        before computing predictions.
+  evidence:
+  - metric_panel_overview
+  - appendix_k_des_def
+  - code_urfpert_eval_des
+  - code_urfpert_eval_des_ctrl
+  confidence: code_backed
+  details: All-gene Differential Expression Score (DES) truncating over-predicted BH-FDR<0.05 DEGs by |logFC| to n_true
+    and dividing overlap by n_true.
+  de_definition:
+    method: wilcoxon_mann_whitney
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: mixed
+    evaluated_object: binary_calls
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    ranking_direction: descending
+    threshold_combination: all
+    ranking_basis: effect_size
+    applies_to: both
+    top_k_rule: other
+    ranking_details: Wilcoxon + BH FDR < 0.05; predicted list truncated to n_true by descending |logfoldchanges| when
+      n_pred > n_true
+    details: Both observed and predicted Wilcoxon BH-FDR < 0.05 DEG sets; predicted set is truncated to observed
+      significant count by |logfoldchanges| before computing |intersection| / n_true.
+- id: delta_pcc_all
+  contexts:
+  - papalexi_unseen_single
+  - adamson_unseen_single
+  - tian_crispra_unseen_single
+  - wessels_unseen_double
+  - replogle_comb_unseen_double
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - appendix_h_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - appendix_h_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: subtracts pooled observed control mean np.mean(X_ctrl, axis=0)
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - appendix_h_preprocessing
+    - code_urfpert_mse_pearson
+    details: Preprocessed 10,000-UMI log1p expression on all 5,000 training HVGs, averaged per perturbation, and centered
+      to ctrl_mean_vec.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: subtracts shared observed control mean ctrl_mean_vec
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - appendix_h_preprocessing
+    - code_urfpert_main_single_pred
+    - code_urfpert_mse_pearson
+    details: URFPert outputs single-cell log1p(10,000) profiles on 5,000 HVGs, averages per perturbation, and subtracts
+      shared observed ctrl_mean_vec.
+  comparison_features:
+    feature_set: HVG
+    k: 5000
+    details: All 5,000 training-selected HVGs with mandatory retention of target genes (Appendix H).
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - appendix_h_preprocessing
+      - code_urfpert_deg_and_tasks
+      - code_urfpert_mse_pearson
+      details: eval_main.py evaluates all 5,000 panel genes without target-gene filtering (while main_single.py/main_comb.py
+        zero target gene entries in training inputs/targets).
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Delta PCC (all genes)
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - code_urfpert_mse_pearson
+    - code_urfpert_equal_labels
+    details: eval_main.py#L121-L127 subtracts the exact same observed control mean vector ctrl_mean_vec = np.mean(X_ctrl,
+      axis=0) from both predicted and observed perturbation means without cell matching.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - code_urfpert_deg_and_tasks
+    - code_urfpert_mse_pearson
+    - code_urfpert_dist_and_agg
+    - code_urfpert_main_single_target_zero
+    - code_urfpert_main_comb_target_zero
+    details: Pinned Jiniretttt/URFPert eval_main.py#L121-L127 computes control-centered Pearson r across all 5,000
+      HVGs (NaN mapped to 0).
+    discrepancy:
+      kinds:
+      - target_policy_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - appendix_h_preprocessing
+      - code_urfpert_main_single_target_zero
+      - code_urfpert_main_comb_target_zero
+      summary: Appendix H mandates retaining target genes and eval_main.py evaluates unzeroed true_subset and ctrl_expr,
+        whereas main_single.py and main_comb.py zero perturbed target gene entries in control inputs and training targets
+        before computing predictions.
+  evidence:
+  - metric_panel_overview
+  - code_urfpert_deg_and_tasks
+  - code_urfpert_mse_pearson
+  - code_urfpert_dist_and_agg
+  confidence: code_backed
+  details: Control-centered Pearson correlation across the full 5,000-HVG panel per perturbation.
+- id: edist_all
+  contexts:
+  - papalexi_unseen_single
+  - adamson_unseen_single
+  - tian_crispra_unseen_single
+  - wessels_unseen_double
+  - replogle_comb_unseen_double
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - appendix_h_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - appendix_h_preprocessing
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - appendix_h_preprocessing
+    - code_urfpert_dist_and_agg
+    details: Preprocessed 10,000-UMI log1p single-cell expression across all 5,000 training HVGs.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - appendix_h_preprocessing
+    - code_urfpert_main_single_pred
+    - code_urfpert_dist_and_agg
+    details: URFPert outputs single-cell log1p(10,000) profiles directly on all 5,000 HVGs.
+  comparison_features:
+    feature_set: HVG
+    k: 5000
+    details: All 5,000 training-selected HVGs with mandatory retention of target genes (Appendix H).
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - appendix_h_preprocessing
+      - code_urfpert_deg_and_tasks
+      - code_urfpert_dist_and_agg
+      details: eval_main.py evaluates all 5,000 panel genes without target-gene filtering (while main_single.py/main_comb.py
+        zero target gene entries in training inputs/targets).
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 2000
+    details: eval_main.evaluate enforces n_pred == n_obs via shared stim_labels, and f_subSample(..., n_samples=2000)
+      caps each group at 2,000 cells without replacement (seed 0), yielding n_obs == n_pred == min(n_pert, 2,000).
+    evidence:
+    - appendix_h_preprocessing
+    - code_urfpert_dist_and_agg
+    - code_urfpert_equal_labels
+    - code_urfpert_f_subsample_def
+    - code_urfpert_main_single_pred
+    confidence: code_backed
   metric_family: joint_distribution
-  metric_reported: Energy distance
+  metric_reported: E-Dist (all genes)
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -446,9 +1378,21 @@ protocols:
     - code_urfpert_dist_and_agg
     - code_urfpert_pertpy_pin
     - code_pertpy104_edistance
-    details: Pinned Jiniretttt/URFPert eval_main.py#L129-L145 evaluates pertpy==1.0.4 Edistance (2*between - within_X
-      - within_Y with Euclidean pairwise cell distances, subsampled to 2,000 cells) on both all genes and top-100
-      Wilcoxon DEGs, averaged equally across perturbations.
+    - code_urfpert_main_single_target_zero
+    - code_urfpert_main_comb_target_zero
+    details: Pinned Jiniretttt/URFPert eval_main.py evaluates pertpy==1.0.4 Edistance (2*between - within_X - within_Y
+      with Euclidean pairwise distances, subsampled to 2,000 cells) across all 5,000 HVGs.
+    discrepancy:
+      kinds:
+      - target_policy_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - appendix_h_preprocessing
+      - code_urfpert_main_single_target_zero
+      - code_urfpert_main_comb_target_zero
+      summary: Appendix H mandates retaining target genes and eval_main.py evaluates unzeroed true_subset, whereas
+        main_single.py and main_comb.py zero perturbed target gene entries in control inputs and training targets before
+        computing predictions.
   evidence:
   - metric_panel_overview
   - code_urfpert_deg_and_tasks
@@ -456,101 +1400,130 @@ protocols:
   - code_urfpert_pertpy_pin
   - code_pertpy104_edistance
   confidence: code_backed
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
-- id: common_degs
+  details: Unbiased Euclidean energy distance (pertpy==1.0.4 Edistance) across all 5,000 HVGs per perturbation.
+- id: mse_all
   contexts:
-  - unseen_single_gene_conditions
-  - unseen_double_gene_conditions
+  - papalexi_unseen_single
+  - adamson_unseen_single
+  - tian_crispra_unseen_single
+  - wessels_unseen_double
+  - replogle_comb_unseen_double
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - appendix_h_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - appendix_h_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
     output:
-      population: DE
+      population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - code_urfpert_deg_and_tasks
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - appendix_h_preprocessing
+    - code_urfpert_mse_pearson
+    details: Preprocessed 10,000-UMI log1p expression across all 5,000 training HVGs, averaged per perturbation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
     output:
-      population: DE
+      population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - code_urfpert_deg_and_tasks
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    - appendix_h_preprocessing
+    - code_urfpert_main_single_pred
+    - code_urfpert_mse_pearson
+    details: URFPert outputs single-cell log1p(10,000) profiles across all 5,000 HVGs, averaged per perturbation.
   comparison_features:
-    feature_set: All
-    details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
-      by the DE object when applicable.
+    feature_set: HVG
+    k: 5000
+    details: All 5,000 training-selected HVGs with mandatory retention of target genes (Appendix H).
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
       evidence:
+      - appendix_h_preprocessing
       - code_urfpert_deg_and_tasks
-      details: eval_main.py#L74-L100 computes top-100 Wilcoxon DEGs over the full gene panel without excluding or
-        force-including target genes.
+      - code_urfpert_mse_pearson
+      details: eval_main.py evaluates all 5,000 panel genes without target-gene filtering (while main_single.py/main_comb.py
+        zero target gene entries in training inputs/targets).
   feature_weighting:
     weighting: uniform
-  metric_family: differential_expression
-  metric_reported: Common DEGs
-  metric_canonical: topk_overlap
-  ranking_equivalence_family: topk-overlap
-  reference_population: control
+  metric_family: centroid
+  metric_reported: MSE (all genes)
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
+  reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_urfpert_deg_and_tasks
+    - code_urfpert_mse_pearson
     - code_urfpert_dist_and_agg
-    details: Pinned Jiniretttt/URFPert eval_main.py#L74-L100 computes common_degs as the raw intersection count
-      between top-100 observed and predicted scanpy Wilcoxon DEGs, averaged equally across perturbations.
+    - code_urfpert_main_single_target_zero
+    - code_urfpert_main_comb_target_zero
+    details: Pinned Jiniretttt/URFPert eval_main.py#L118-L119 computes pseudobulk MSE across all 5,000 HVGs.
+    discrepancy:
+      kinds:
+      - target_policy_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - appendix_h_preprocessing
+      - code_urfpert_main_single_target_zero
+      - code_urfpert_main_comb_target_zero
+      summary: Appendix H mandates retaining target genes and eval_main.py evaluates unzeroed true_subset, whereas
+        main_single.py and main_comb.py zero perturbed target gene entries in control inputs and training targets before
+        computing predictions.
   evidence:
-  - metric_common_degs
+  - metric_panel_overview
   - code_urfpert_deg_and_tasks
+  - code_urfpert_mse_pearson
   - code_urfpert_dist_and_agg
   confidence: code_backed
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
-  de_definition:
-    method: wilcoxon_mann_whitney
-    reference_population: control
-    multiple_testing: benjamini_hochberg
-    evidence_basis: test_statistic
-    evaluated_object: top_k_set
-    thresholds: []
-    threshold_combination: other
-    applies_to: both
-    ranking_basis: test_statistic
-    details: Top 100 DEGs independently called on observed and predicted cells vs control via scanpy.tl.rank_genes_groups(...,
-      method='wilcoxon') in eval_main.py#L74-L99; scored by raw intersection count len(set(top_genes_real) & set(top_genes_pred)).
+  details: Uncentered pseudobulk mean squared error across all 5,000 HVGs per perturbation.
 reporting_pipelines:
-- id: perturbation_equal_mean
-  label: Per-perturbation unweighted mean
+- id: papalexi_table1__reported
+  label: Reported Papalexi Table 1 (10-seed perturbation mean)
   inputs:
-  - pearson
-  - mse
-  - wasserstein
-  - energy
-  - common_degs
+  - common_degs_top100
+  - delta_pcc_top100
+  - edist_top100
+  - wdist_top100
+  - mse_top100
+  - des_all
+  - delta_pcc_all
+  - edist_all
+  - mse_all
   status: encoded
   confidence: code_backed
   evidence:
+  - metric_panel_overview
   - code_urfpert_dist_and_agg
+  - code_urfpert_eval_des_ctrl
   steps:
   - operation: aggregation
     unit: perturbation
@@ -558,6 +1531,163 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - code_urfpert_dist_and_agg
+    - code_urfpert_eval_des_ctrl
     confidence: code_backed
-    details: Equal arithmetic mean across test perturbations via res_df.groupby('metric')['score'].mean() (eval_main.py#L160-L161).
-  details: Per-perturbation metric scores are averaged equally across test perturbations within each dataset split.
+    details: Arithmetic mean across test perturbations per seed in Papalexi unseen single-gene splits.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_panel_overview
+    confidence: explicit
+    details: Mean across 10 independent random split seeds reported in Table 1.
+  details: Per-perturbation mean averaged across 10 independent random seeds on Papalexi.
+- id: adamson_table1__reported
+  label: Reported Adamson Table 1 (10-seed perturbation mean)
+  inputs:
+  - common_degs_top100
+  - delta_pcc_top100
+  - edist_top100
+  - wdist_top100
+  - mse_top100
+  - des_all
+  - delta_pcc_all
+  - edist_all
+  - mse_all
+  status: encoded
+  confidence: code_backed
+  evidence:
+  - metric_panel_overview
+  - code_urfpert_dist_and_agg
+  - code_urfpert_eval_des_ctrl
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_urfpert_dist_and_agg
+    - code_urfpert_eval_des_ctrl
+    confidence: code_backed
+    details: Arithmetic mean across test perturbations per seed in Adamson unseen single-gene splits.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_panel_overview
+    confidence: explicit
+    details: Mean across 10 independent random split seeds reported in Table 1.
+  details: Per-perturbation mean averaged across 10 independent random seeds on Adamson.
+- id: tian_crispra_table1__reported
+  label: Reported TianAct CRISPRa Table 1 (10-seed perturbation mean)
+  inputs:
+  - common_degs_top100
+  - delta_pcc_top100
+  - edist_top100
+  - wdist_top100
+  - mse_top100
+  - des_all
+  - delta_pcc_all
+  - edist_all
+  - mse_all
+  status: encoded
+  confidence: code_backed
+  evidence:
+  - metric_panel_overview
+  - code_urfpert_dist_and_agg
+  - code_urfpert_eval_des_ctrl
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_urfpert_dist_and_agg
+    - code_urfpert_eval_des_ctrl
+    confidence: code_backed
+    details: Arithmetic mean across test perturbations per seed in TianAct unseen single-gene splits.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_panel_overview
+    confidence: explicit
+    details: Mean across 10 independent random split seeds reported in Table 1.
+  details: Per-perturbation mean averaged across 10 independent random seeds on TianAct.
+- id: wessels_table1__reported
+  label: Reported Wessels Table 1 (10-seed perturbation mean)
+  inputs:
+  - common_degs_top100
+  - delta_pcc_top100
+  - edist_top100
+  - wdist_top100
+  - mse_top100
+  - des_all
+  - delta_pcc_all
+  - edist_all
+  - mse_all
+  status: encoded
+  confidence: code_backed
+  evidence:
+  - metric_panel_overview
+  - code_urfpert_dist_and_agg
+  - code_urfpert_eval_des_ctrl
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_urfpert_dist_and_agg
+    - code_urfpert_eval_des_ctrl
+    confidence: code_backed
+    details: Arithmetic mean across test double-gene perturbations per seed in Wessels splits.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_panel_overview
+    confidence: explicit
+    details: Mean across 10 independent random split seeds reported in Table 1.
+  details: Per-perturbation mean averaged across 10 independent random seeds on Wessels.
+- id: replogle_comb_table1__reported
+  label: Reported Replogle Combinatorial Table 1 (10-seed perturbation mean)
+  inputs:
+  - common_degs_top100
+  - delta_pcc_top100
+  - edist_top100
+  - wdist_top100
+  - mse_top100
+  - des_all
+  - delta_pcc_all
+  - edist_all
+  - mse_all
+  status: encoded
+  confidence: code_backed
+  evidence:
+  - metric_panel_overview
+  - code_urfpert_dist_and_agg
+  - code_urfpert_eval_des_ctrl
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_urfpert_dist_and_agg
+    - code_urfpert_eval_des_ctrl
+    confidence: code_backed
+    details: Arithmetic mean across test double-gene perturbations per seed in Replogle combinatorial splits.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_panel_overview
+    confidence: explicit
+    details: Mean across 10 independent random split seeds reported in Table 1.
+  details: Per-perturbation mean averaged across 10 independent random seeds on Replogle combinatorial.

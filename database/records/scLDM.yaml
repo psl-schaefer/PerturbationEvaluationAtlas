@@ -4,8 +4,9 @@ paper:
   display_name: scLDM
   role: model_paper
   record_type: paper
-coverage: 'arXiv v2, Experiment 2: Table 3, Table 22 and Figure 16. Reconstruction, unconditioned generation, embedding
-  classification, projections for illustration and guidance ablations are excluded.'
+coverage: 'arXiv v2, Experiment 2: Table 3 (PCA30 generation), Table 19 (R^2 Mean/Var/Zeros conditional generation),
+  Table 22 (DEG-space generation), and Figure 16 (cell-eval). Autoencoding reconstruction (Table 18), unconditioned
+  generation, embedding classification, projections for illustration, and guidance ablations are excluded.'
 contexts:
 - id: parse_naive_cd4
   datasets:
@@ -23,8 +24,8 @@ contexts:
   dataset_selections:
     parse2024_pbmc_cytokines:
       subset_scope: selected
-      additional_subset_details: One donor, 27 cytokine responses withheld in naïve CD4 cells. Other responses are
-        available in this cell context.
+      subset_details: One donor, 27 cytokine responses withheld in naïve CD4 cells. Other responses are available
+        in this cell context.
 - id: hepg2_edit_holdout
   datasets:
   - nadig2025_hepg2
@@ -32,15 +33,17 @@ contexts:
   - genetic: 1
   target_context_data: perturbation_responses_available
   split_provenance: 372 HepG2 edits withheld. Other HepG2 edits and the three source cell lines are available.
-  details: 372 HepG2 edits withheld. Other HepG2 edits and the three source cell lines are available.
+  details: 372 HepG2 edits withheld. Other HepG2 edits and the three source cell lines are available. scGPT (genetic
+    configuration) was trained on 3,482 genes and evaluated on the 1,962-gene subset of the 2,000 HVGs present
+    in its vocabulary, whereas all other models were evaluated on all 2,000 HVGs.
   evidence:
   - condition_holdouts
   - dataset_subsets
   dataset_selections:
     nadig2025_hepg2:
       subset_scope: selected
-      additional_subset_details: 372 HepG2 edits withheld. Other HepG2 edits and the three source cell lines are
-        available.
+      subset_details: 372 HepG2 edits withheld. Other HepG2 edits and the three source cell lines are available
+        (scGPT genetic evaluated on 1,962 vocabulary HVGs vs 2,000 HVGs for other models).
 evidence:
 - id: condition_holdouts
   source_type: paper
@@ -237,6 +240,81 @@ evidence:
     func=de_overlap_metric,'
   interpretation: The public registry exposes several overlap variants. The figure does not give a column name or
     K.
+- id: scldm_predict_step_generation
+  source_type: code
+  repo_url: https://github.com/czi-ai/scldm
+  commit: 3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6
+  file_path: src/scldm/models.py
+  permalink: https://github.com/czi-ai/scldm/blob/3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6/src/scldm/models.py#L725-L742
+  excerpt: "            condition = {k: v for k, v in batch.items() if k not in exclude_keys}\n            size_factors\
+    \ = batch[ModelEnum.LIBRARY_SIZE.value]\n            genes = batch[ModelEnum.GENES.value]\n\n            nb_outputs,\
+    \ z_outputs = self.sample(\n                condition=condition,\n                guidance_weight=guidance_weight,\n\
+    \                batch_size=len(size_factors),\n                genes=genes,\n                timesteps=timesteps,\n\
+    \            )\n            batch_size_single = len(size_factors)\n            # first half is unconditional,\
+    \ second half is conditional\n            batch[f\"{ModelEnum.COUNTS.value}_generated_unconditional\"] = nb_outputs[:batch_size_single]\n\
+    \            batch[f\"{ModelEnum.COUNTS.value}_generated_conditional\"] = nb_outputs[batch_size_single:]\n \
+    \           batch[\"z_generated_unconditional\"] = z_outputs[:batch_size_single].flatten(start_dim=1)\n    \
+    \        batch[\"z_generated_conditional\"] = z_outputs[batch_size_single:].flatten(start_dim=1)\n         \
+    \   return tree_map(lambda x: x.cpu(), batch)"
+  interpretation: Shows predict_step generates one conditional synthetic cell per held-out test cell using batch_size=len(size_factors)
+    and that batch's observed condition labels.
+- id: scldm_predict_datamodule
+  source_type: code
+  repo_url: https://github.com/czi-ai/scldm
+  commit: 3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6
+  file_path: src/scldm/datamodule.py
+  permalink: https://github.com/czi-ai/scldm/blob/3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6/src/scldm/datamodule.py#L247-L255
+  excerpt: "        self.predict_dataset = dataset(\n            batch_keys=test_batch_keys,  # type: ignore\n \
+    \           dadc=self.test_adata,\n            shuffle=False,\n            shuffle_seed=False,\n           \
+    \ batch_size=self.test_batch_size,\n            drop_last_indices=False,\n            drop_incomplete_batch=False,\n\
+    \        )"
+  interpretation: Shows predict_dataset iterates over the full test_adata with drop_last_indices=False and drop_incomplete_batch=False,
+    producing an equal-count generated AnnData.
+- id: r2_definition
+  source_type: paper
+  source_url: https://arxiv.org/abs/2511.02986v2
+  document_sha256: 9ae1f1fba91c369f942aa7e57662b94bb9401af6b735a7f4b11bf5de6e9f4bdb
+  line_start: 948
+  line_end: 979
+  locator: Appendix I.7, Equations for R^2 Mean, R^2 Variance, and R^2 Zeros
+  excerpt: we compute three complementary $R^{2}$ metrics ... $R^{2}$ Mean $\left(R_{\mu}^{2}\right)$ ... $R^{2}$
+    Variance $\left(R_{\sigma^{2}}^{2}\right)$ ... $R^{2}$ Zeros $\left(R_{\text {zeros }}^{2}\right)$
+  interpretation: Defines gene-level R^2 Mean, R^2 Variance (1/C population variance), and R^2 Zeros (per-gene zero-count
+    sum) with true-statistics SST denominators.
+- id: table_19_r2
+  source_type: paper
+  source_url: https://arxiv.org/abs/2511.02986v2
+  document_sha256: 9ae1f1fba91c369f942aa7e57662b94bb9401af6b735a7f4b11bf5de6e9f4bdb
+  line_start: 1148
+  line_end: 1179
+  locator: Appendix K.3 and Table 19, perturbation conditional generation R^2 scores
+  excerpt: We further report gene-level $R^{2}$ scores for all perturbation datasets and models in Table 19. ... Table
+    19. Model performance on $R^{2}$ metrics across datasets. ... Parse 1M ... Replogle ... scLDM ( $\mathrm{NB},
+    \omega=1$ )
+  interpretation: Reports Table 19 R^2 Mean, R^2 Var, and R^2 Zeros across all seven Experiment 2 perturbation conditional
+    generation models (including guidance weight w=1) on Parse 1M and Replogle.
+- id: r2_validation_helper
+  source_type: code
+  repo_url: https://github.com/czi-ai/scldm
+  commit: 3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6
+  file_path: src/scldm/models.py
+  permalink: https://github.com/czi-ai/scldm/blob/3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6/src/scldm/models.py#L52-L55
+  excerpt: "R2_METRICS = {\n    \"r2_mean\": lambda preds, target: r2_score(preds.mean(0), target.mean(0)),\n    \"\
+    r2_var\": lambda preds, target: r2_score(preds.var(0), target.var(0)),\n}"
+  interpretation: Released R2_METRICS defines r2_mean and Bessel-corrected r2_var using torchmetrics r2_score(preds,
+    target) and omits r2_zeros.
+- id: r2_validation_call
+  source_type: code
+  repo_url: https://github.com/czi-ai/scldm
+  commit: 3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6
+  file_path: src/scldm/models.py
+  permalink: https://github.com/czi-ai/scldm/blob/3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6/src/scldm/models.py#L899-L928
+  excerpt: "counts_generated_scaled = torch.log1p((counts_generated / library_size) * 10_000)\ncounts_true_scaled =\
+    \ torch.log1p((counts / library_size) * 10_000)\nfor k, fn in self.r2_metric_fns.items():\n    r2 = fn(counts_true_scaled,\
+    \ counts_generated_scaled)"
+  interpretation: Validation loop (FlowMatching.on_validation_epoch_end, paired with condition=None in validation_step)
+    transforms counts to log1p(CP10k) and invokes R2_METRICS with (counts_true_scaled, counts_generated_scaled),
+    swapping preds and target relative to torchmetrics r2_score(preds, target); offline Table 19 driver is omitted.
 protocols:
 - id: wasserstein_2_pca
   contexts:
@@ -249,7 +327,12 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: embed
-      details: Project both populations onto 30 PCs fitted to observed cells.
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: 30 PCs fitted to observed cells; both observed and predicted populations are projected with the same
+        loadings.
     output:
       population: SC
       space: PCA
@@ -265,7 +348,12 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: embed
-      details: Project both populations onto 30 PCs fitted to observed cells.
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: 30 PCs fitted to observed cells; both observed and predicted populations are projected with the same
+        loadings.
     output:
       population: SC
       space: PCA
@@ -291,10 +379,32 @@ protocols:
     details: 2,000 highly variable genes before projection.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: unspecified
+    details: While released inference code generates one conditional cell per test cell (n_pred == n_obs in the
+      generated AnnData), the Table 3 and Table 22 evaluation scoring script is omitted from the repository, so
+      downstream per-condition subsampling or baseline count handling cannot be verified.
+    evidence:
+    - condition_holdouts
+    - pca_panel
+    - generation_panel
+    - wasserstein_definition
+    - transport_helper
+    - scldm_predict_step_generation
+    - scldm_predict_datamodule
+    confidence: uncertain
+    unresolved_reason: Checked czi-ai/scldm@3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 (src/scldm/evaluations.py,
+      src/scldm/mmd.py, src/scldm/models.py, src/scldm/datamodule.py, src/scldm/_utils.py, experiments/scripts/inference.py,
+      docs/notebooks/generation.ipynb) and arXiv v2 Markdown (Appendices F, G, I, K.7). Although predict_step and
+      _setup_prediction_from_test generate one conditional cell per held-out test cell, the offline scoring script
+      computing Table 3 (PCA) and Table 22 (DEG) W2, unbiased RBF MMD^2, Fréchet distance, 1-NN accuracy, and k-NN
+      precision/recall across scLDM and baselines is not in the released repository, and the paper does not state
+      whether conditions are subsampled or capped during scoring.
   metric_family: joint_distribution
   metric_reported: W2
   metric_canonical: wasserstein_2
   ranking_equivalence_family: wasserstein-2
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -321,7 +431,12 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: embed
-      details: Project both populations onto 30 PCs fitted to observed cells.
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: 30 PCs fitted to observed cells; both observed and predicted populations are projected with the same
+        loadings.
     output:
       population: SC
       space: PCA
@@ -337,7 +452,12 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: embed
-      details: Project both populations onto 30 PCs fitted to observed cells.
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: 30 PCs fitted to observed cells; both observed and predicted populations are projected with the same
+        loadings.
     output:
       population: SC
       space: PCA
@@ -363,10 +483,32 @@ protocols:
     details: 2,000 highly variable genes before projection.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: unspecified
+    details: While released inference code generates one conditional cell per test cell (n_pred == n_obs in the
+      generated AnnData), the Table 3 and Table 22 evaluation scoring script is omitted from the repository, so
+      downstream per-condition subsampling or baseline count handling cannot be verified.
+    evidence:
+    - condition_holdouts
+    - pca_panel
+    - generation_panel
+    - mmd_definition
+    - mmd_helper
+    - scldm_predict_step_generation
+    - scldm_predict_datamodule
+    confidence: uncertain
+    unresolved_reason: Checked czi-ai/scldm@3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 (src/scldm/evaluations.py,
+      src/scldm/mmd.py, src/scldm/models.py, src/scldm/datamodule.py, src/scldm/_utils.py, experiments/scripts/inference.py,
+      docs/notebooks/generation.ipynb) and arXiv v2 Markdown (Appendices F, G, I, K.7). Although predict_step and
+      _setup_prediction_from_test generate one conditional cell per held-out test cell, the offline scoring script
+      computing Table 3 (PCA) and Table 22 (DEG) W2, unbiased RBF MMD^2, Fréchet distance, 1-NN accuracy, and k-NN
+      precision/recall across scLDM and baselines is not in the released repository, and the paper does not state
+      whether conditions are subsampled or capped during scoring.
   metric_family: joint_distribution
   metric_reported: MMD² RBF
   metric_canonical: mmd_rbf_squared
   ranking_equivalence_family: scldm-mmd-estimator-unspecified
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -403,7 +545,12 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: embed
-      details: Project both populations onto 30 PCs fitted to observed cells.
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: 30 PCs fitted to observed cells; both observed and predicted populations are projected with the same
+        loadings.
     output:
       population: SC
       space: PCA
@@ -419,7 +566,12 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: embed
-      details: Project both populations onto 30 PCs fitted to observed cells.
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: 30 PCs fitted to observed cells; both observed and predicted populations are projected with the same
+        loadings.
     output:
       population: SC
       space: PCA
@@ -445,10 +597,31 @@ protocols:
     details: 2,000 highly variable genes before projection.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: unspecified
+    details: While released inference code generates one conditional cell per test cell (n_pred == n_obs in the
+      generated AnnData), the Table 3 and Table 22 evaluation scoring script is omitted from the repository, so
+      downstream per-condition subsampling or baseline count handling cannot be verified.
+    evidence:
+    - condition_holdouts
+    - pca_panel
+    - generation_panel
+    - frechet_definition
+    - scldm_predict_step_generation
+    - scldm_predict_datamodule
+    confidence: uncertain
+    unresolved_reason: Checked czi-ai/scldm@3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 (src/scldm/evaluations.py,
+      src/scldm/mmd.py, src/scldm/models.py, src/scldm/datamodule.py, src/scldm/_utils.py, experiments/scripts/inference.py,
+      docs/notebooks/generation.ipynb) and arXiv v2 Markdown (Appendices F, G, I, K.7). Although predict_step and
+      _setup_prediction_from_test generate one conditional cell per held-out test cell, the offline scoring script
+      computing Table 3 (PCA) and Table 22 (DEG) W2, unbiased RBF MMD^2, Fréchet distance, 1-NN accuracy, and k-NN
+      precision/recall across scLDM and baselines is not in the released repository, and the paper does not state
+      whether conditions are subsampled or capped during scoring.
   metric_family: joint_distribution
   metric_reported: FD
   metric_canonical: frechet_distance
   ranking_equivalence_family: frechet-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
@@ -473,7 +646,12 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: embed
-      details: Project both populations onto 30 PCs fitted to observed cells.
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: 30 PCs fitted to observed cells; both observed and predicted populations are projected with the same
+        loadings.
     output:
       population: SC
       space: PCA
@@ -489,7 +667,12 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: embed
-      details: Project both populations onto 30 PCs fitted to observed cells.
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: 30 PCs fitted to observed cells; both observed and predicted populations are projected with the same
+        loadings.
     output:
       population: SC
       space: PCA
@@ -515,10 +698,31 @@ protocols:
     details: 2,000 highly variable genes before projection.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: unspecified
+    details: While released inference code generates one conditional cell per test cell (n_pred == n_obs in the
+      generated AnnData), the Table 3 and Table 22 evaluation scoring script is omitted from the repository, so
+      downstream per-condition subsampling or baseline count handling cannot be verified.
+    evidence:
+    - condition_holdouts
+    - pca_panel
+    - generation_panel
+    - classifier_accuracy
+    - scldm_predict_step_generation
+    - scldm_predict_datamodule
+    confidence: uncertain
+    unresolved_reason: Checked czi-ai/scldm@3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 (src/scldm/evaluations.py,
+      src/scldm/mmd.py, src/scldm/models.py, src/scldm/datamodule.py, src/scldm/_utils.py, experiments/scripts/inference.py,
+      docs/notebooks/generation.ipynb) and arXiv v2 Markdown (Appendices F, G, I, K.7). Although predict_step and
+      _setup_prediction_from_test generate one conditional cell per held-out test cell, the offline scoring script
+      computing Table 3 (PCA) and Table 22 (DEG) W2, unbiased RBF MMD^2, Fréchet distance, 1-NN accuracy, and k-NN
+      precision/recall across scLDM and baselines is not in the released repository, and the paper does not state
+      whether conditions are subsampled or capped during scoring.
   metric_family: joint_distribution
   metric_reported: 1-NN
   metric_canonical: two_sample_1nn_accuracy
   ranking_equivalence_family: two-sample-1nn-accuracy
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
@@ -542,7 +746,12 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: embed
-      details: Project both populations onto 30 PCs fitted to observed cells.
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: 30 PCs fitted to observed cells; both observed and predicted populations are projected with the same
+        loadings.
     output:
       population: SC
       space: PCA
@@ -558,7 +767,12 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: embed
-      details: Project both populations onto 30 PCs fitted to observed cells.
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: 30 PCs fitted to observed cells; both observed and predicted populations are projected with the same
+        loadings.
     output:
       population: SC
       space: PCA
@@ -584,10 +798,31 @@ protocols:
     details: 2,000 highly variable genes before projection.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: unspecified
+    details: While released inference code generates one conditional cell per test cell (n_pred == n_obs in the
+      generated AnnData), the Table 3 and Table 22 evaluation scoring script is omitted from the repository, so
+      downstream per-condition subsampling or baseline count handling cannot be verified.
+    evidence:
+    - condition_holdouts
+    - pca_panel
+    - generation_panel
+    - manifold_coverage
+    - scldm_predict_step_generation
+    - scldm_predict_datamodule
+    confidence: uncertain
+    unresolved_reason: Checked czi-ai/scldm@3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 (src/scldm/evaluations.py,
+      src/scldm/mmd.py, src/scldm/models.py, src/scldm/datamodule.py, src/scldm/_utils.py, experiments/scripts/inference.py,
+      docs/notebooks/generation.ipynb) and arXiv v2 Markdown (Appendices F, G, I, K.7). Although predict_step and
+      _setup_prediction_from_test generate one conditional cell per held-out test cell, the offline scoring script
+      computing Table 3 (PCA) and Table 22 (DEG) W2, unbiased RBF MMD^2, Fréchet distance, 1-NN accuracy, and k-NN
+      precision/recall across scLDM and baselines is not in the released repository, and the paper does not state
+      whether conditions are subsampled or capped during scoring.
   metric_family: joint_distribution
   metric_reported: Precision
   metric_canonical: knn_manifold_precision
   ranking_equivalence_family: knn-manifold-precision
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
@@ -611,7 +846,12 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: embed
-      details: Project both populations onto 30 PCs fitted to observed cells.
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: 30 PCs fitted to observed cells; both observed and predicted populations are projected with the same
+        loadings.
     output:
       population: SC
       space: PCA
@@ -627,7 +867,12 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: embed
-      details: Project both populations onto 30 PCs fitted to observed cells.
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: 30 PCs fitted to observed cells; both observed and predicted populations are projected with the same
+        loadings.
     output:
       population: SC
       space: PCA
@@ -653,10 +898,31 @@ protocols:
     details: 2,000 highly variable genes before projection.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: unspecified
+    details: While released inference code generates one conditional cell per test cell (n_pred == n_obs in the
+      generated AnnData), the Table 3 and Table 22 evaluation scoring script is omitted from the repository, so
+      downstream per-condition subsampling or baseline count handling cannot be verified.
+    evidence:
+    - condition_holdouts
+    - pca_panel
+    - generation_panel
+    - manifold_coverage
+    - scldm_predict_step_generation
+    - scldm_predict_datamodule
+    confidence: uncertain
+    unresolved_reason: Checked czi-ai/scldm@3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 (src/scldm/evaluations.py,
+      src/scldm/mmd.py, src/scldm/models.py, src/scldm/datamodule.py, src/scldm/_utils.py, experiments/scripts/inference.py,
+      docs/notebooks/generation.ipynb) and arXiv v2 Markdown (Appendices F, G, I, K.7). Although predict_step and
+      _setup_prediction_from_test generate one conditional cell per held-out test cell, the offline scoring script
+      computing Table 3 (PCA) and Table 22 (DEG) W2, unbiased RBF MMD^2, Fréchet distance, 1-NN accuracy, and k-NN
+      precision/recall across scLDM and baselines is not in the released repository, and the paper does not state
+      whether conditions are subsampled or capped during scoring.
   metric_family: joint_distribution
   metric_reported: Recall
   metric_canonical: knn_manifold_recall
   ranking_equivalence_family: knn-manifold-recall
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
@@ -729,10 +995,32 @@ protocols:
     details: Per-condition Wilcoxon DEG panel; include conditions with >10 selected genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: unspecified
+    details: While released inference code generates one conditional cell per test cell (n_pred == n_obs in the
+      generated AnnData), the Table 3 and Table 22 evaluation scoring script is omitted from the repository, so
+      downstream per-condition subsampling or baseline count handling cannot be verified.
+    evidence:
+    - condition_holdouts
+    - deg_panel
+    - table_22
+    - wasserstein_definition
+    - transport_helper
+    - scldm_predict_step_generation
+    - scldm_predict_datamodule
+    confidence: uncertain
+    unresolved_reason: Checked czi-ai/scldm@3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 (src/scldm/evaluations.py,
+      src/scldm/mmd.py, src/scldm/models.py, src/scldm/datamodule.py, src/scldm/_utils.py, experiments/scripts/inference.py,
+      docs/notebooks/generation.ipynb) and arXiv v2 Markdown (Appendices F, G, I, K.7). Although predict_step and
+      _setup_prediction_from_test generate one conditional cell per held-out test cell, the offline scoring script
+      computing Table 3 (PCA) and Table 22 (DEG) W2, unbiased RBF MMD^2, Fréchet distance, 1-NN accuracy, and k-NN
+      precision/recall across scLDM and baselines is not in the released repository, and the paper does not state
+      whether conditions are subsampled or capped during scoring.
   metric_family: joint_distribution
   metric_reported: W2
   metric_canonical: wasserstein_2
   ranking_equivalence_family: wasserstein-2
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -808,10 +1096,32 @@ protocols:
     details: Per-condition Wilcoxon DEG panel; include conditions with >10 selected genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: unspecified
+    details: While released inference code generates one conditional cell per test cell (n_pred == n_obs in the
+      generated AnnData), the Table 3 and Table 22 evaluation scoring script is omitted from the repository, so
+      downstream per-condition subsampling or baseline count handling cannot be verified.
+    evidence:
+    - condition_holdouts
+    - deg_panel
+    - table_22
+    - mmd_definition
+    - mmd_helper
+    - scldm_predict_step_generation
+    - scldm_predict_datamodule
+    confidence: uncertain
+    unresolved_reason: Checked czi-ai/scldm@3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 (src/scldm/evaluations.py,
+      src/scldm/mmd.py, src/scldm/models.py, src/scldm/datamodule.py, src/scldm/_utils.py, experiments/scripts/inference.py,
+      docs/notebooks/generation.ipynb) and arXiv v2 Markdown (Appendices F, G, I, K.7). Although predict_step and
+      _setup_prediction_from_test generate one conditional cell per held-out test cell, the offline scoring script
+      computing Table 3 (PCA) and Table 22 (DEG) W2, unbiased RBF MMD^2, Fréchet distance, 1-NN accuracy, and k-NN
+      precision/recall across scLDM and baselines is not in the released repository, and the paper does not state
+      whether conditions are subsampled or capped during scoring.
   metric_family: joint_distribution
   metric_reported: MMD² RBF
   metric_canonical: mmd_rbf_squared
   ranking_equivalence_family: scldm-mmd-estimator-unspecified
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -897,10 +1207,31 @@ protocols:
     details: Per-condition Wilcoxon DEG panel; include conditions with >10 selected genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: unspecified
+    details: While released inference code generates one conditional cell per test cell (n_pred == n_obs in the
+      generated AnnData), the Table 3 and Table 22 evaluation scoring script is omitted from the repository, so
+      downstream per-condition subsampling or baseline count handling cannot be verified.
+    evidence:
+    - condition_holdouts
+    - deg_panel
+    - table_22
+    - frechet_definition
+    - scldm_predict_step_generation
+    - scldm_predict_datamodule
+    confidence: uncertain
+    unresolved_reason: Checked czi-ai/scldm@3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 (src/scldm/evaluations.py,
+      src/scldm/mmd.py, src/scldm/models.py, src/scldm/datamodule.py, src/scldm/_utils.py, experiments/scripts/inference.py,
+      docs/notebooks/generation.ipynb) and arXiv v2 Markdown (Appendices F, G, I, K.7). Although predict_step and
+      _setup_prediction_from_test generate one conditional cell per held-out test cell, the offline scoring script
+      computing Table 3 (PCA) and Table 22 (DEG) W2, unbiased RBF MMD^2, Fréchet distance, 1-NN accuracy, and k-NN
+      precision/recall across scLDM and baselines is not in the released repository, and the paper does not state
+      whether conditions are subsampled or capped during scoring.
   metric_family: joint_distribution
   metric_reported: FD
   metric_canonical: frechet_distance
   ranking_equivalence_family: frechet-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
@@ -974,10 +1305,31 @@ protocols:
     details: Per-condition Wilcoxon DEG panel; include conditions with >10 selected genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: unspecified
+    details: While released inference code generates one conditional cell per test cell (n_pred == n_obs in the
+      generated AnnData), the Table 3 and Table 22 evaluation scoring script is omitted from the repository, so
+      downstream per-condition subsampling or baseline count handling cannot be verified.
+    evidence:
+    - condition_holdouts
+    - deg_panel
+    - table_22
+    - classifier_accuracy
+    - scldm_predict_step_generation
+    - scldm_predict_datamodule
+    confidence: uncertain
+    unresolved_reason: Checked czi-ai/scldm@3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 (src/scldm/evaluations.py,
+      src/scldm/mmd.py, src/scldm/models.py, src/scldm/datamodule.py, src/scldm/_utils.py, experiments/scripts/inference.py,
+      docs/notebooks/generation.ipynb) and arXiv v2 Markdown (Appendices F, G, I, K.7). Although predict_step and
+      _setup_prediction_from_test generate one conditional cell per held-out test cell, the offline scoring script
+      computing Table 3 (PCA) and Table 22 (DEG) W2, unbiased RBF MMD^2, Fréchet distance, 1-NN accuracy, and k-NN
+      precision/recall across scLDM and baselines is not in the released repository, and the paper does not state
+      whether conditions are subsampled or capped during scoring.
   metric_family: joint_distribution
   metric_reported: 1-NN
   metric_canonical: two_sample_1nn_accuracy
   ranking_equivalence_family: two-sample-1nn-accuracy
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
@@ -1050,10 +1402,31 @@ protocols:
     details: Per-condition Wilcoxon DEG panel; include conditions with >10 selected genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: unspecified
+    details: While released inference code generates one conditional cell per test cell (n_pred == n_obs in the
+      generated AnnData), the Table 3 and Table 22 evaluation scoring script is omitted from the repository, so
+      downstream per-condition subsampling or baseline count handling cannot be verified.
+    evidence:
+    - condition_holdouts
+    - deg_panel
+    - table_22
+    - manifold_coverage
+    - scldm_predict_step_generation
+    - scldm_predict_datamodule
+    confidence: uncertain
+    unresolved_reason: Checked czi-ai/scldm@3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 (src/scldm/evaluations.py,
+      src/scldm/mmd.py, src/scldm/models.py, src/scldm/datamodule.py, src/scldm/_utils.py, experiments/scripts/inference.py,
+      docs/notebooks/generation.ipynb) and arXiv v2 Markdown (Appendices F, G, I, K.7). Although predict_step and
+      _setup_prediction_from_test generate one conditional cell per held-out test cell, the offline scoring script
+      computing Table 3 (PCA) and Table 22 (DEG) W2, unbiased RBF MMD^2, Fréchet distance, 1-NN accuracy, and k-NN
+      precision/recall across scLDM and baselines is not in the released repository, and the paper does not state
+      whether conditions are subsampled or capped during scoring.
   metric_family: joint_distribution
   metric_reported: Precision
   metric_canonical: knn_manifold_precision
   ranking_equivalence_family: knn-manifold-precision
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
@@ -1126,10 +1499,31 @@ protocols:
     details: Per-condition Wilcoxon DEG panel; include conditions with >10 selected genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: unspecified
+    details: While released inference code generates one conditional cell per test cell (n_pred == n_obs in the
+      generated AnnData), the Table 3 and Table 22 evaluation scoring script is omitted from the repository, so
+      downstream per-condition subsampling or baseline count handling cannot be verified.
+    evidence:
+    - condition_holdouts
+    - deg_panel
+    - table_22
+    - manifold_coverage
+    - scldm_predict_step_generation
+    - scldm_predict_datamodule
+    confidence: uncertain
+    unresolved_reason: Checked czi-ai/scldm@3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 (src/scldm/evaluations.py,
+      src/scldm/mmd.py, src/scldm/models.py, src/scldm/datamodule.py, src/scldm/_utils.py, experiments/scripts/inference.py,
+      docs/notebooks/generation.ipynb) and arXiv v2 Markdown (Appendices F, G, I, K.7). Although predict_step and
+      _setup_prediction_from_test generate one conditional cell per held-out test cell, the offline scoring script
+      computing Table 3 (PCA) and Table 22 (DEG) W2, unbiased RBF MMD^2, Fréchet distance, 1-NN accuracy, and k-NN
+      precision/recall across scLDM and baselines is not in the released repository, and the paper does not state
+      whether conditions are subsampled or capped during scoring.
   metric_family: joint_distribution
   metric_reported: Recall
   metric_canonical: knn_manifold_recall
   ranking_equivalence_family: knn-manifold-recall
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
@@ -1197,7 +1591,23 @@ protocols:
   metric_reported: DEG Overlap
   metric_canonical: set_overlap
   ranking_equivalence_family: scldm-deg-overlap-unspecified
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - cell_eval_scores
+    - condition_holdouts
+    - overlap_variants
+    details: Uses control cells as the reference population. While public cell-eval@1164b792 (PerturbationAnndataPair
+      / MetricsEvaluator) contrasts perturbation and control cells separately on real and predicted AnnData objects,
+      neither the Figure 16 invocation script nor the exact cell-eval release or control-cell stratification/construction
+      passed for adata_pred is documented.
+    unresolved_reason: czi-ai/scldm@3be2f3a7 omits the Figure 16 evaluation driver and does not pin cell-eval in pyproject.toml,
+      and Appendix I.8/K.6 do not state whether covariates (donor/cell type) were matched or whether generated or observed
+      controls were supplied on the predicted side.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1276,7 +1686,23 @@ protocols:
   metric_reported: Spearman on L2FC DEG
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - cell_eval_scores
+    - condition_holdouts
+    - public_lfc_rank
+    details: Uses control cells as the reference population. While public cell-eval@1164b792 (PerturbationAnndataPair
+      / MetricsEvaluator) contrasts perturbation and control cells separately on real and predicted AnnData objects,
+      neither the Figure 16 invocation script nor the exact cell-eval release or control-cell stratification/construction
+      passed for adata_pred is documented.
+    unresolved_reason: czi-ai/scldm@3be2f3a7 omits the Figure 16 evaluation driver and does not pin cell-eval in pyproject.toml,
+      and Appendix I.8/K.6 do not state whether covariates (donor/cell type) were matched or whether generated or observed
+      controls were supplied on the predicted side.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1362,6 +1788,7 @@ protocols:
   metric_reported: MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1439,9 +1866,25 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: Discrimination L1 score
-  metric_canonical: transposed_retrieval_rank_l1
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: scldm-l1-retrieval-unspecified
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - cell_eval_scores
+    - condition_holdouts
+    - public_l1_rank
+    details: Uses control cells as the reference population. While public cell-eval@1164b792 (PerturbationAnndataPair
+      / MetricsEvaluator) contrasts perturbation and control cells separately on real and predicted AnnData objects,
+      neither the Figure 16 invocation script nor the exact cell-eval release or control-cell stratification/construction
+      passed for adata_pred is documented.
+    unresolved_reason: czi-ai/scldm@3be2f3a7 omits the Figure 16 evaluation driver and does not pin cell-eval in pyproject.toml,
+      and Appendix I.8/K.6 do not state whether covariates (donor/cell type) were matched or whether generated or observed
+      controls were supplied on the predicted side.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1457,8 +1900,250 @@ protocols:
   details: Normalized rank of the matched measured response among candidates for a predicted response under L1 distance.
     The May 2026 upstream implementation uses signed effects; release 0.5.42 takes absolute effects. Figure 16 does
     not identify its revision.
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: l1
+    candidate_pool: held_out_only
+    tie_handling: index_order
+    rank_denominator: n
+- id: r2_mean_conditional_generation
+  contexts:
+  - parse_naive_cd4
+  - hepg2_edit_holdout
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: Per-gene mean across cells; Appendix I.7 describes count notation X while FlowMatching validation (models.py#L899-L900)
+      computes log1p(CP10k) and the offline Table 19 driver is omitted.
+    evidence:
+    - r2_definition
+    - table_19_r2
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: Per-gene mean across generated cells; offline Table 19 preprocessing across NB counts, Gaussian log-outputs,
+      and baselines is not released.
+    evidence:
+    - r2_definition
+    - table_19_r2
+  comparison_features:
+    feature_set: HVG
+    k: 2000
+    target_gene_policy:
+      policy: unspecified
+      confidence: uncertain
+      evidence:
+      - condition_holdouts
+      - table_19_r2
+      details: Table 19 evaluates 2,000-HVG perturbation conditional generation matrices without stating whether perturbed
+        target genes are retained, excluded, or force-included (and Appendix G notes scGPT genetic is evaluated on 1,962
+        vocabulary HVGs).
+      unresolved_reason: czi-ai/scldm at commit 3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 omits the offline Table 19 evaluation
+        driver, so final-panel target-gene handling cannot be verified.
+    details: 2,000 retained HVGs (1,962 vocabulary HVGs for scGPT genetic in Replogle per Appendix G).
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: R^2 Mean
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  comparison_axis: unresolved
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: czi-ai/scldm at 3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 was inspected; the offline Table 19 perturbation
+      conditional generation evaluation script is omitted. R2_METRICS (src/scldm/models.py#L52-L55) defines r2_mean
+      via torchmetrics r2_score(preds.mean(0), target.mean(0)), and FlowMatching.validation_step / on_validation_epoch_end
+      (models.py#L877-L928) samples unconditionally (condition=None), omits r2_zeros, and swaps (counts_true_scaled,
+      counts_generated_scaled) at L922; because that unconditional training-epoch validation hook is not proven to
+      be the offline Table 19 driver, it is recorded as a caveat rather than a verified Table 19 discrepancy.
+  evidence:
+  - condition_holdouts
+  - r2_definition
+  - table_19_r2
+  - r2_validation_helper
+  - r2_validation_call
+  confidence: uncertain
+  details: Cross-gene R^2 on per-gene mean expression in Table 19 (perturbation conditional generation). Appendix I.7
+    writes C x G cell matrices without specifying whether Table 19 pools all held-out cells or averages per-condition
+    R^2, and the offline evaluation driver is omitted (caveat that models.py#L52-L55,L877-L928 swaps r2_score
+    arguments only in the unconditional FlowMatching.on_validation_epoch_end training hook).
+- id: r2_var_conditional_generation
+  contexts:
+  - parse_naive_cd4
+  - hepg2_edit_holdout
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: compute_gene_variance
+      estimator: ml
+    output:
+      population: VAR
+      space: GEX
+    pipeline_completeness: partial
+    details: Per-gene variance across cells (1/C in Appendix I.7); offline Table 19 scaling/preprocessing is not released.
+    evidence:
+    - r2_definition
+    - table_19_r2
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: compute_gene_variance
+      estimator: ml
+    output:
+      population: VAR
+      space: GEX
+    pipeline_completeness: partial
+    details: Per-gene variance across generated cells (1/C in Appendix I.7); offline Table 19 scaling/preprocessing is
+      not released.
+    evidence:
+    - r2_definition
+    - table_19_r2
+  comparison_features:
+    feature_set: HVG
+    k: 2000
+    target_gene_policy:
+      policy: unspecified
+      confidence: uncertain
+      evidence:
+      - condition_holdouts
+      - table_19_r2
+      details: Table 19 evaluates 2,000-HVG perturbation conditional generation matrices without stating whether perturbed
+        target genes are retained, excluded, or force-included (and Appendix G notes scGPT genetic is evaluated on 1,962
+        vocabulary HVGs).
+      unresolved_reason: czi-ai/scldm at commit 3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 omits the offline Table 19 evaluation
+        driver, so final-panel target-gene handling cannot be verified.
+    details: 2,000 retained HVGs (1,962 vocabulary HVGs for scGPT genetic in Replogle per Appendix G).
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: R^2 Var
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  comparison_axis: unresolved
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: czi-ai/scldm at 3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 was inspected; the offline Table 19 perturbation
+      conditional generation evaluation script is omitted. R2_METRICS (src/scldm/models.py#L52-L55) uses PyTorch
+      default Bessel-corrected .var(0) rather than Appendix I.7's 1/C variance, and FlowMatching.validation_step /
+      on_validation_epoch_end (models.py#L877-L928) samples unconditionally (condition=None), omits r2_zeros, and
+      swaps (counts_true_scaled, counts_generated_scaled) at L922; because that unconditional training-epoch validation
+      hook is not proven to be the offline Table 19 driver, both observations are recorded as caveats rather than
+      a verified Table 19 discrepancy.
+  evidence:
+  - condition_holdouts
+  - r2_definition
+  - table_19_r2
+  - r2_validation_helper
+  - r2_validation_call
+  confidence: uncertain
+  details: Cross-gene R^2 on per-gene expression variance in Table 19 (perturbation conditional generation). Appendix I.7
+    writes C x G cell matrices without specifying whether Table 19 pools all held-out cells or averages per-condition
+    R^2, and the offline evaluation driver is omitted (caveat that models.py#L52-L55,L877-L928 uses Bessel-corrected
+    .var(0) and swaps r2_score arguments in the unconditional FlowMatching.on_validation_epoch_end training hook).
+- id: r2_zeros_conditional_generation
+  contexts:
+  - parse_naive_cd4
+  - hepg2_edit_holdout
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Counts zero-expression cells per gene across cells (z_true,g = sum_c 1[X_{c,g} = 0]).
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: Per-gene zero-count vector across cells; offline Table 19 threshold/count-space handling across models is
+      not released.
+    evidence:
+    - r2_definition
+    - table_19_r2
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Counts zero-expression cells per gene across generated cells (z_gen,g = sum_c 1[X_hat_{c,g} = 0]).
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    details: Per-gene zero-count vector across generated cells; how continuous-output baselines (Gaussian scLDM, STATE,
+      CellFlow, CPA, scGPT) produce zeros in Table 19 is unspecified without the offline script.
+    evidence:
+    - r2_definition
+    - table_19_r2
+  comparison_features:
+    feature_set: HVG
+    k: 2000
+    target_gene_policy:
+      policy: unspecified
+      confidence: uncertain
+      evidence:
+      - condition_holdouts
+      - table_19_r2
+      details: Table 19 evaluates 2,000-HVG perturbation conditional generation matrices without stating whether perturbed
+        target genes are retained, excluded, or force-included (and Appendix G notes scGPT genetic is evaluated on 1,962
+        vocabulary HVGs).
+      unresolved_reason: czi-ai/scldm at commit 3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 omits the offline Table 19 evaluation
+        driver, so final-panel target-gene handling cannot be verified.
+    details: 2,000 retained HVGs (1,962 vocabulary HVGs for scGPT genetic in Replogle per Appendix G).
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: R^2 Zeros
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  comparison_axis: unresolved
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: czi-ai/scldm at 3be2f3a7f2ad11f262b8f58cc8eecea90b46e8e6 was inspected; R2_METRICS in src/scldm/models.py#L52-L55
+      implements only r2_mean and r2_var and omits r2_zeros and the Table 19 evaluation driver.
+  evidence:
+  - condition_holdouts
+  - r2_definition
+  - table_19_r2
+  confidence: uncertain
+  details: Cross-gene R^2 on per-gene zero counts (sparsity) in Table 19 (perturbation conditional generation). Appendix
+    I.7 writes C x G cell matrices without specifying whether Table 19 pools all held-out cells or averages per-condition
+    R^2, and the offline evaluation driver is omitted.
 reporting_pipelines:
 - id: generation_seed_summary
   label: Three generation seeds
@@ -1479,6 +2164,9 @@ reporting_pipelines:
   - spearman_cell_eval
   - mae_cell_eval
   - transposed_retrieval_rank_l1_cell_eval
+  - r2_mean_conditional_generation
+  - r2_var_conditional_generation
+  - r2_zeros_conditional_generation
   status: encoded
   steps:
   - operation: aggregation
@@ -1488,6 +2176,7 @@ reporting_pipelines:
     evidence:
     - pca_panel
     - cell_eval_scores
+    - table_19_r2
     confidence: explicit
     details: Summarize the three model outputs on the same split. scLDM resamples one fitted model; baselines are
       refitted. Within-seed weighting of test conditions is not specified.
@@ -1495,4 +2184,5 @@ reporting_pipelines:
   - pca_panel
   - cell_eval_scores
   - deg_panel
+  - table_19_r2
   confidence: explicit

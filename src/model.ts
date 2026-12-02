@@ -40,7 +40,7 @@ export const POPULATION_REPRESENTATION_ORDER = [
 export const BAND_VALUE_ORDER: Partial<Record<keyof WideProtocol, readonly string[]>> = {
   population: POPULATION_REPRESENTATION_ORDER,
   space: ['GEX', 'PCA', 'NLE', 'BIO', 'OTHER', 'NR'],
-  referencePopulation: ['None', 'Control', 'Training Perturbations', 'Component Perturbations', 'Other'],
+  referencePopulation: ['None', 'Control', 'Training Perturbations', 'Additive Single Perturbations', 'Other'],
   featureSet: ['All', 'HVG', 'HEG', 'DEG', 'Curated', 'Other'],
   size: ['N/A', '1-50', '51-250', '251-1000', '>1000', 'truth-set-sized', 'variable'],
   targetPolicy: ['ordinary', 'exclude_own_target', 'exclude_all_panel_targets', 'force_include_target', 'not_applicable'],
@@ -183,6 +183,7 @@ const DISPLAY_LABELS: Record<string, string> = {
   normalized_frobenius_error: 'Normalized Frobenius error',
   'neighborhood-agreement-rbo': 'Neighborhood agreement (RBO)',
   'p-value': 'p-value',
+  perturbation_discrimination_score: 'Perturbation Discrimination Score',
   'pr-auc-trapezoidal': 'PR-AUC (trapezoidal)',
   pr_auc_trapezoidal: 'PR-AUC (trapezoidal)',
   'r2-clipped-at-zero': 'R² (clipped at 0)',
@@ -193,6 +194,8 @@ const DISPLAY_LABELS: Record<string, string> = {
   'retrieval-rank-energy': 'Identity-retrieval rank (energy distance)',
   'retrieval-rank-rmse': 'Identity-retrieval rank (RMSE)',
   'retrieval-rank-topk-recall': 'Identity-retrieval rank (Top-K overlap)',
+  retrieval_median_rank: 'Retrieval median rank',
+  retrieval_reciprocal_rank: 'Retrieval reciprocal rank (MRR)',
   'retrieval-top1-MAE': 'Top-1 identity retrieval (MAE)',
   'sampling-corrected-panel-MSE-ratio': 'Sampling-corrected panel MSE ratio',
   'set-overlap-at-truth-size': 'Set overlap at truth-set size',
@@ -219,6 +222,8 @@ const DISPLAY_LABELS: Record<string, string> = {
   'top-prefix-overlap-AUC': 'Top-prefix overlap AUC',
   'topk-overlap': 'Top-K set overlap',
   'topk-precision': 'Precision@K',
+  topk_retrieval_accuracy: 'Top-K retrieval accuracy',
+  'transposed-retrieval-median-rank-MSE': 'Prediction-query median rank (MSE)',
   'transposed-retrieval-median-rank-cosine': 'Prediction-query median rank (cosine)',
   'transposed-retrieval-rank-cosine': 'Prediction-query retrieval rank (cosine)',
   'transposed-retrieval-rank-MAE': 'Prediction-query retrieval rank (MAE)',
@@ -286,8 +291,14 @@ export type DisplayLabelMode = 'compact' | 'expanded'
 export type ProtocolDisplayField =
   | 'population'
   | 'space'
+  | 'expressionScale'
+  | 'inputReferencePopulation'
   | 'centering'
   | 'referencePopulation'
+  | 'referenceMatchingPolicy'
+  | 'referenceMatchingFactor'
+  | 'referencePairing'
+  | 'referenceSampling'
   | 'featureSet'
   | 'featureRanking'
   | 'targetPolicy'
@@ -295,7 +306,12 @@ export type ProtocolDisplayField =
   | 'targetPolicyBackfill'
   | 'weighting'
   | 'metricFamily'
+  | 'comparisonAxis'
   | 'crossPerturbation'
+  | 'discriminationDistanceMetric'
+  | 'discriminationCandidatePool'
+  | 'discriminationTieHandling'
+  | 'discriminationRankDenominator'
   | 'codeReview'
   | 'discrepancyKind'
   | 'discrepancyRankingImpact'
@@ -331,6 +347,23 @@ export const PROTOCOL_DISPLAY_LABELS: Readonly<Record<ProtocolDisplayField, Fiel
     OTHER: label('Other', 'Other feature space'),
     NR: label('N/A', 'Not applicable'),
   },
+  expressionScale: {
+    counts: label('Counts', 'Raw counts'),
+    linear_normalized_expression: label('Linear norm.', 'Linear normalized expression'),
+    log_expression: label('Log-expr.', 'Log-transformed expression'),
+    standardized_expression: label('Standardized', 'Standardized expression (z-scored)'),
+    not_applicable: label('N/A', 'Not applicable (non-expression)'),
+    other: label('Other', 'Other expression scale'),
+    unknown: label('Unknown', 'Unknown expression scale'),
+  },
+  inputReferencePopulation: {
+    none: label('Uncentered', 'Uncentered input'),
+    control: label('Control-referenced', 'Already referenced to control'),
+    training_perturbations: label('Train-pert.-referenced', 'Already referenced to training perturbations'),
+    additive_single_perturbations: label('Additive-singles-referenced', 'Already referenced to additive single perturbations'),
+    other: label('Other reference', 'Already referenced to another baseline'),
+    unknown: label('Reference unknown', 'Input reference state unknown'),
+  },
   centering: {
     uncentered: label('Uncentered'),
     'control-centered': label('Control-centered'),
@@ -344,10 +377,37 @@ export const PROTOCOL_DISPLAY_LABELS: Readonly<Record<ProtocolDisplayField, Fiel
     Control: label('Control', 'Control population'),
     training_perturbations: label('Training perturbations'),
     'Training Perturbations': label('Training perturbations'),
-    component_perturbations: label('Component perturbations'),
-    'Component Perturbations': label('Component perturbations'),
+    additive_single_perturbations: label('Additive singles', 'Additive single perturbations'),
+    'Additive Single Perturbations': label('Additive singles', 'Additive single perturbations'),
     other: label('Other', 'Other reference'),
     Other: label('Other', 'Other reference'),
+  },
+  referenceMatchingPolicy: {
+    matched: label('Matched'),
+    no_matching: label('No matching', 'Explicitly unmatched'),
+    unspecified: label('Matching unspecified'),
+  },
+  referenceMatchingFactor: {
+    batch: label('Batch'),
+    plate: label('Plate'),
+    replicate: label('Replicate'),
+    cell_line: label('Cell line'),
+    cell_type: label('Cell type'),
+    donor: label('Donor'),
+    timepoint: label('Timepoint'),
+    cell_level: label('Cell-level'),
+    other: label('Other'),
+  },
+  referencePairing: {
+    shared_observed: label('Shared observed', 'Shared observed reference'),
+    split_observed: label('Split observed', 'Disjoint split observed references'),
+    separate_predicted: label('Separate predicted', 'Separate observed and predicted references'),
+    observed_only: label('Observed only', 'Reference applied on observed side only'),
+    unspecified: label('Pairing unspecified'),
+  },
+  referenceSampling: {
+    fixed_count: label('Fixed count'),
+    sampled_unspecified: label('Subsampled (size N/R)', 'Subsampled (exact count unreported)'),
   },
   featureSet: {
     All: label('All', 'All features'),
@@ -405,6 +465,40 @@ export const PROTOCOL_DISPLAY_LABELS: Readonly<Record<ProtocolDisplayField, Fiel
     'Population abundance': label('Population abundance'),
     Other: label('Other evaluated object'),
   },
+  comparisonAxis: {
+    across_features_per_condition: label(
+      'Across features (per condition)',
+      'Per-condition · Across features per condition',
+    ),
+    across_cells_and_features_per_condition: label(
+      'Across cells & features (per condition)',
+      'Per-condition · Across cells and features per condition',
+    ),
+    across_features_per_cell: label(
+      'Across features (per cell)',
+      'Per-condition · Across features per cell',
+    ),
+    unresolved: label(
+      'Unresolved',
+      'Per-condition · Comparison axis unresolved',
+    ),
+    across_conditions: label(
+      'Across conditions',
+      'Cross-condition · Across conditions',
+    ),
+    across_conditions_per_feature: label(
+      'Across conditions (per feature)',
+      'Cross-condition · Across conditions per feature',
+    ),
+    across_conditions_and_features: label(
+      'Across conditions & features',
+      'Cross-condition · Across conditions and features',
+    ),
+    other: label(
+      'Other cross-condition axis',
+      'Cross-condition · Other comparison axis',
+    ),
+  },
   crossPerturbation: {
     '': label('Per-condition'),
     'Per condition': label('Per-condition'),
@@ -412,12 +506,53 @@ export const PROTOCOL_DISPLAY_LABELS: Readonly<Record<ProtocolDisplayField, Fiel
     'Effect Size': label('Effect-size agreement', 'Cross-condition · Effect-size agreement'),
     hit_retrieval: label('Hit retrieval', 'Cross-condition · Hit retrieval'),
     'Hit Retrieval': label('Hit retrieval', 'Cross-condition · Hit retrieval'),
-    identity_matching: label('Identity matching', 'Cross-condition · Identity matching'),
-    'Identity Matching': label('Identity matching', 'Cross-condition · Identity matching'),
-    pooled_response: label('Pooled response', 'Cross-condition · Pooled response'),
-    'Pooled Response': label('Pooled response', 'Cross-condition · Pooled response'),
+    perturbation_discrimination: label('Perturbation discrimination', 'Cross-condition · Perturbation discrimination'),
+    'Perturbation Discrimination': label('Perturbation discrimination', 'Cross-condition · Perturbation discrimination'),
     relational_structure: label('Relational structure', 'Cross-condition · Relational structure'),
     'Relational Structure': label('Relational structure', 'Cross-condition · Relational structure'),
+    across_conditions_per_feature: label('Across conditions (per feature)', 'Cross-condition · Across conditions per feature'),
+    'Across Conditions Per Feature': label('Across conditions (per feature)', 'Cross-condition · Across conditions per feature'),
+    across_conditions_and_features: label('Across conditions & features', 'Cross-condition · Across conditions and features'),
+    'Across Conditions And Features': label('Across conditions & features', 'Cross-condition · Across conditions and features'),
+    other: label('Other cross-condition', 'Cross-condition · Other comparison axis'),
+    Other: label('Other cross-condition', 'Cross-condition · Other comparison axis'),
+  },
+  discriminationDistanceMetric: {
+    l1: label('L1 (Manhattan)'),
+    euclidean: label('Euclidean (L2)'),
+    mse: label('MSE'),
+    rmse: label('RMSE'),
+    squared_euclidean: label('Squared Euclidean'),
+    cosine: label('Cosine'),
+    pearson: label('Pearson'),
+    energy: label('Energy distance'),
+    mae: label('MAE'),
+    topk_recall: label('Top-K DEG recall'),
+    unspecified: label('Unspecified'),
+  },
+  discriminationCandidatePool: {
+    held_out_only: label('Held-out only', 'Held-out test perturbations only'),
+    held_out_plus_training: label('Held-out + training', 'Held-out plus training perturbations'),
+    held_out_plus_controls: label('Held-out + controls', 'Held-out perturbations plus controls'),
+    cross_context_pooled: label('Cross-context pooled', 'Pooled across contexts'),
+    subsampled: label('Subsampled', 'Randomly subsampled candidate pool'),
+    other: label('Other'),
+    unspecified: label('Unspecified'),
+  },
+  discriminationTieHandling: {
+    strict: label('Strict (< / >)'),
+    inclusive: label('Inclusive (<= / >=)'),
+    midrank: label('Midrank (average)'),
+    index_order: label('Index order'),
+    random_shuffle: label('Random shuffle'),
+    other: label('Other'),
+    unspecified: label('Unspecified'),
+  },
+  discriminationRankDenominator: {
+    n: label('N'),
+    n_minus_1: label('N − 1'),
+    not_applicable: label('N/A', 'Not applicable'),
+    unspecified: label('Unspecified'),
   },
   codeReview: {
     code_evidence_linked: label('Code evidence linked'),
@@ -737,8 +872,20 @@ function deObject(protocol: Protocol): string {
   }
 }
 
+export const CROSS_CONDITION_AXES = new Set([
+  'across_conditions',
+  'across_conditions_per_feature',
+  'across_conditions_and_features',
+  'other',
+])
+
 export function wideProtocol(protocol: Protocol): WideProtocol {
   const featureSet = visibleFeatureSet(protocol.feature_set)
+  const crossPerturbation = protocol.cross_perturbation_group
+    ? formatToken(protocol.cross_perturbation_group)
+    : protocol.comparison_axis && CROSS_CONDITION_AXES.has(protocol.comparison_axis)
+      ? formatToken(protocol.comparison_axis)
+      : 'Per condition'
   return {
     id: visibleIdentity(protocol),
     metricFamily: metricFamily(protocol),
@@ -753,9 +900,7 @@ export function wideProtocol(protocol: Protocol): WideProtocol {
       ? 'uniform'
       : 'weighted',
     deObject: deObject(protocol),
-    crossPerturbation: protocol.cross_perturbation_group
-      ? formatToken(protocol.cross_perturbation_group)
-      : 'Per condition',
+    crossPerturbation,
     prevalence: 0,
   }
 }

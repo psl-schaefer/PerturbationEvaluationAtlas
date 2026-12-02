@@ -3,9 +3,10 @@ paper:
   citekey: yanEvaluatingLearnabilitySinglecell2026
   role: independent_benchmark
   record_type: paper
-coverage: Partial. Figure 2A, Geneformer pretraining-size ablation on held-out Adamson targets. The main caption
-  calls the error bars standard errors, while the released Geneformer reducer computes standard deviations; the
-  mean is consistent across the two sources.
+coverage: "complete_perturbation_response_prediction_panel (Fig. 2A-C and Supplementary Fig. 7: Delta Pearson
+  Correlation for Geneformer and scGPT, and DE recovery PR AUC across Adamson and Norman); cell-type annotation
+  macro F1 benchmarks and Fig. 2D/2E qualitative single-perturbation scatter visualizations (ARHGAP22+ctrl and
+  BCL2L11+BAK1 L2 distance and rho_delta) are excluded."
 contexts:
 - id: adamson_heldout_genes
   datasets:
@@ -13,16 +14,46 @@ contexts:
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
-  split_provenance: Randomly hold out 25% of Adamson genetic perturbation conditions. The other 75% supply target-context
-    perturbation responses.
-  details: Randomly hold out 25% of Adamson genetic perturbation conditions. The other 75% supply target-context
-    perturbation responses.
+  split_provenance: Five random 75/25 simulation splits of the 81 Adamson single-gene CRISPRi perturbations
+    (adamson_simulation_{seed}_0.75.pkl). No cell carrying a held-out test perturbation is used for training,
+    though Geneformer's released get_pert_result.ipynb comments out test filtering and scores all non-control
+    conditions.
+  details: Held-out single-gene CRISPRi perturbations on Adamson (81 single-gene perturbations, 75/25 train/test
+    split across seeds 1-5).
   evidence:
   - split
+  - norman_dataset
+  - geneformer_log_scale
+  - scgpt_perturb_split
   dataset_selections:
     adamson2016:
       subset_scope: selected
-      additional_subset_details: Single-gene CRISPRi test conditions of the Adamson GEARS release.
+      subset_details: Evaluates the 81 single-gene CRISPRi perturbations from the GEARS Adamson release across
+        five 75/25 train/test simulation splits (seeds 1-5; note geneformer get_pert_result.ipynb scores all
+        non-control conditions due to commented-out test filtering).
+- id: norman_unseen_perturbation_pooled
+  datasets:
+  - norman2019
+  intervention_compositions:
+  - genetic: 1
+  - genetic: 2
+  composition_reporting: pooled
+  target_context_data: perturbation_responses_available
+  split_provenance: Five random 75/25 GEARS simulation splits of the Norman dataset (norman_simulation_{seed}_0.75.pkl,
+    148 single-gene and 128 two-gene perturbations per Methods), pooling single-gene and double-gene test
+    perturbations into one combined metric per seed and model.
+  details: Pooled single- and double-gene CRISPRa perturbation evaluation on Norman across five random seeds.
+  evidence:
+  - split
+  - norman_dataset
+  - geneformer_log_scale
+  - scgpt_perturb_split
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: Evaluates the GEARS Norman release (148 single-gene and 128 two-gene perturbations per
+        Methods) under five 75/25 simulation splits pooling all held-out single and combinatorial test conditions
+        (note geneformer get_pert_result.ipynb scores all non-control conditions due to commented-out test filtering).
 evidence:
 - id: split
   source_type: paper
@@ -112,52 +143,215 @@ evidence:
   interpretation: The Geneformer perturbation notebook computes observed condition means and ridge predictions across
     all columns of adata.var["gene_name"] and writes the full matched gene vectors for evaluation without target-gene
     exclusion or force-inclusion.
+- id: norman_dataset
+  source_type: paper
+  source_url: https://doi.org/10.1186/s12864-026-12975-6
+  document_sha256: 1e53854fd4ef2ca6abe537219bef3deebc390390bb71c18a1f8d0240a42ded69
+  line_start: 200
+  line_end: 203
+  locator: Methods, Evaluation datasets - Perturbation prediction
+  excerpt: "Norman [42]: The processed Perturb-seq dataset was obtained from the official GEARS [48] GitHub repository\
+    \ and includes 148 single-gene and 128 two-gene perturbations.\nAdamson [43]: The processed dataset was retrieved\
+    \ from the official GEARS [48] GitHub repository and includes 81 single-gene perturbations.\nTo assess robustness,\
+    \ additional train-test splits were generated using random seeds 1-5."
+  interpretation: Establishes both GEARS Perturb-seq datasets (Norman single+double pooled and Adamson single-gene)
+    and five-seed replication.
+- id: de_pr_auc_method
+  source_type: paper
+  source_url: https://doi.org/10.1186/s12864-026-12975-6
+  document_sha256: 1e53854fd4ef2ca6abe537219bef3deebc390390bb71c18a1f8d0240a42ded69
+  line_start: 189
+  line_end: 189
+  locator: Methods, Evaluation metrics - PR AUC
+  excerpt: Differential expression (DE) was computed separately for the real and model-predicted perturbation profiles
+    by comparing each perturbation against the shared control cell population, producing per-gene statistics including
+    fold change and false discovery rate (FDR). For evaluation, genes were treated as truly DE if they were significant
+    in the real data at FDR < 0.05, and the model assigned each gene a confidence score based on the predicted
+    significance, defined as -log10(predicted FDR). Precision-recall area under the curve (PR AUC) was then
+    computed for each perturbation by ranking genes with this score and measuring how well highly ranked predicted
+    genes recovered the truly significant genes from the real DE analysis. ... Final model-level performance
+    was summarized as the mean PR AUC across all perturbation conditions.
+  interpretation: Defines DE recovery PR AUC using observed FDR < 0.05 labels, predicted -log10(FDR) scores,
+    shared control baseline, and per-perturbation averaging.
+- id: de_pr_auc_supp
+  source_type: supplement
+  source_url: https://doi.org/10.1186/s12864-026-12975-6
+  document_sha256: 1e53854fd4ef2ca6abe537219bef3deebc390390bb71c18a1f8d0240a42ded69
+  line_start: 222
+  line_end: 222
+  locator: Appendix 2, Supplementary Fig. 7 caption
+  excerpt: Fig. 7 Differential expression recovery performance of single-cell foundation models under controlled
+    experimental settings. Performance is measured by the precision-recall area under the curve (PR AUC) computed
+    from per-gene differential expression significance, evaluated on the Adamson and Norman Perturb-seq datasets.
+    ... Error bars show the standard error across five replicates
+  interpretation: Confirms PR AUC evaluation across both Adamson and Norman datasets for both Geneformer and
+    scGPT, while claiming standard error bars across five replicates.
+- id: geneformer_log_scale
+  source_type: code
+  repo_url: https://github.com/yuyanislearning/scfmeval
+  commit: ad7aec2579268b3fb7ec0f05032bf6e0576ef49c
+  file_path: geneformer/perturbation/geneformer_perturbation.ipynb
+  permalink: https://github.com/yuyanislearning/scfmeval/blob/ad7aec2579268b3fb7ec0f05032bf6e0576ef49c/geneformer/perturbation/geneformer_perturbation.ipynb#L92-L112
+  excerpt: "if 'norman' in dataset_name:\n    path_to_split_data = f'{path_to_perturb_data}/splits/norman_simulation_{seed}_0.75.pkl'\n\
+    if 'adamson' in dataset_name:\n    path_to_split_data = f'{path_to_perturb_data}/splits/adamson_simulation_{seed}_0.75.pkl'\n\
+    pert_data = PertData(pert_data_folder)\n# Convert adata.X[ij] = log(c / (s / 10k) + 1) to counts\ncounts\
+    \ = np.expm1(adata.X) / 1e4"
+  interpretation: Confirms GEARS PertData supplies natural-log 10k-normalized expression (log1p(c / (s / 10k)))
+    and 0.75 simulation splits for both Norman and Adamson.
+- id: geneformer_split_leakage
+  source_type: code
+  repo_url: https://github.com/yuyanislearning/scfmeval
+  commit: ad7aec2579268b3fb7ec0f05032bf6e0576ef49c
+  file_path: geneformer/perturbation/get_pert_result.ipynb
+  permalink: https://github.com/yuyanislearning/scfmeval/blob/ad7aec2579268b3fb7ec0f05032bf6e0576ef49c/geneformer/perturbation/get_pert_result.ipynb#L63-L66
+  excerpt: "# Train test condition\n# path_to_train_test_cond = f'/ocean/projects/bio240047p/dsong3/perturb_data/{dataset_name}/splits/{dataset_name}_simulation_{seed}_0.75.csv'\n\
+    # train_test_condition = pd.read_csv(path_to_train_test_cond)\n# test_conditions = train_test_condition[train_test_condition['type']\
+    \ == 'test']['condition']"
+  interpretation: Reveals that Geneformer evaluation comments out test-condition filtering and evaluates Delta
+    Pearson across all non-control conditions (including training conditions).
+- id: scgpt_perturb_split
+  source_type: code
+  repo_url: https://github.com/yuyanislearning/scfmeval
+  commit: ad7aec2579268b3fb7ec0f05032bf6e0576ef49c
+  file_path: src/perturb.py
+  permalink: https://github.com/yuyanislearning/scfmeval/blob/ad7aec2579268b3fb7ec0f05032bf6e0576ef49c/src/perturb.py#L136-L142
+  excerpt: "pert_data = PertData(data_path=f'{args.data_path}/{args.data_name}/{args.data_name}_same_size_{args.scd_method}_seed{args.splitseed}')\n\
+    with open(f'{args.perturb_split_path}/{args.data_name}/splits/{args.data_name}_simulation_{args.splitseed}_0.75.pkl',\
+    \ 'rb') as f:\n    pert_data.set2conditions = pickle.load(f)\npert_data.split = 'custom'\npert_data.get_dataloader(batch_size=batch_size,\
+    \ test_batch_size=eval_batch_size)"
+  interpretation: Confirms scGPT perturbation experiments load the same GEARS 0.75 simulation splits across seeds
+    for Adamson and Norman.
+- id: scgpt_perturb_eval
+  source_type: code
+  repo_url: https://github.com/yuyanislearning/scfmeval
+  commit: ad7aec2579268b3fb7ec0f05032bf6e0576ef49c
+  file_path: src/perturb.py
+  permalink: https://github.com/yuyanislearning/scfmeval/blob/ad7aec2579268b3fb7ec0f05032bf6e0576ef49c/src/perturb.py#L590-L600
+  excerpt: "test_loader = pert_data.dataloader[\"test_loader\"]\ntest_res = eval_perturb(test_loader, best_model,\
+    \ device)\ntest_metrics = compute_perturbation_metrics(\n    test_res, pert_data.adata[pert_data.adata.obs[\"\
+    condition\"] == \"ctrl\"]\n)\nwith open(f\"{save_dir}/test_metrics.json\", \"w\") as f:\n    json.dump(test_metrics,\
+    \ f)"
+  interpretation: Verifies scGPT evaluates strictly on test_loader using compute_perturbation_metrics with the
+    shared real control population (condition == 'ctrl') and outputs pearson_delta.
+- id: celleval_de_setup
+  source_type: code
+  repo_url: https://github.com/yuyanislearning/scfmeval
+  commit: ad7aec2579268b3fb7ec0f05032bf6e0576ef49c
+  file_path: eval_de_celleval.py
+  permalink: https://github.com/yuyanislearning/scfmeval/blob/ad7aec2579268b3fb7ec0f05032bf6e0576ef49c/eval_de_celleval.py#L206-L255
+  excerpt: "Both adata_pred and adata_real share the same control expression (from the real h5ad), because the\
+    \ model is never asked to predict control cells\nreal_X[start:end] = np.maximum(truth[start:end], 0.0)\n\
+    pred_X[start:end] = np.maximum(pred[start:end], 0.0)\nreal_X[n_pert_cells:] = ctrl_X\npred_X[n_pert_cells:]\
+    \ = ctrl_X\nadata_real = ad.AnnData(X=real_X, obs=obs.copy(), var=var.copy())\nadata_pred = ad.AnnData(X=pred_X,\
+    \ obs=obs.copy(), var=var.copy())"
+  interpretation: Confirms DE recovery evaluation clamps predicted and observed perturbed expression at zero and
+    pairs both with the exact same real control cell matrix.
+- id: celleval_de_eval
+  source_type: code
+  repo_url: https://github.com/yuyanislearning/scfmeval
+  commit: ad7aec2579268b3fb7ec0f05032bf6e0576ef49c
+  file_path: eval_de_celleval.py
+  permalink: https://github.com/yuyanislearning/scfmeval/blob/ad7aec2579268b3fb7ec0f05032bf6e0576ef49c/eval_de_celleval.py#L360-L374
+  excerpt: "evaluator = MetricsEvaluator(\n    adata_pred=adata_pred,\n    adata_real=adata_real,\n    control_pert=control_label,\n\
+    \    pert_col=\"condition\",\n    num_threads=actual_threads,\n    outdir=outdir,\n    allow_discrete=False,\n\
+    \    skip_de=False,\n)\nresults, agg_results = evaluator.compute(\n    profile=\"de\",\n    write_csv=False,\n\
+    \    break_on_error=False,\n)"
+  interpretation: Verifies DE PR AUC is computed via cell_eval MetricsEvaluator.compute(profile='de') on the
+    paired AnnData objects.
+- id: de_pr_auc_plot
+  source_type: code
+  repo_url: https://github.com/yuyanislearning/scfmeval
+  commit: ad7aec2579268b3fb7ec0f05032bf6e0576ef49c
+  file_path: plots/Figure2_pert_de.R
+  permalink: https://github.com/yuyanislearning/scfmeval/blob/ad7aec2579268b3fb7ec0f05032bf6e0576ef49c/plots/Figure2_pert_de.R#L46-L65
+  excerpt: "metrics <- \"pr_auc\"\ncol_names <- c(metrics, \"variant1\", \"seed\", \"dataset\", \"method\"\
+    )\ndplyr::group_by(dataset, variant1, method) |>\ndplyr::summarise(mean_val = mean(.data[[metrics]]), std_val\
+    \ = sd(.data[[metrics]]))\ngeom_errorbar(aes(ymin = mean_val - std_val, ymax = mean_val + std_val))"
+  interpretation: Confirms PR AUC is averaged across seeds and plotted with sample standard deviation error bars
+    despite the Supplementary Fig. 7 caption saying standard error.
+- id: de_pr_auc_inputs
+  source_type: code
+  repo_url: https://github.com/yuyanislearning/scfmeval
+  commit: ad7aec2579268b3fb7ec0f05032bf6e0576ef49c
+  file_path: plots/Figure2_pert_de.R
+  permalink: https://github.com/yuyanislearning/scfmeval/blob/ad7aec2579268b3fb7ec0f05032bf6e0576ef49c/plots/Figure2_pert_de.R#L5-L25
+  excerpt: "scgpt <- read_csv(file.path(path_to_data, \"cell_eval_summary_rerun_mean_scGPT.csv\"))\ngeneformer\
+    \ <- read_csv(file.path(path_to_data, \"results_mean_geneformer.csv\"))"
+  interpretation: Shows Supplementary Fig. 7 plotting script reads scGPT DE results from cell_eval_summary_rerun_mean_scGPT.csv
+    and Geneformer DE results from an external unshipped results_mean_geneformer.csv file.
+- id: scgpt_de_input_arrays
+  source_type: code
+  repo_url: https://github.com/yuyanislearning/scfmeval
+  commit: ad7aec2579268b3fb7ec0f05032bf6e0576ef49c
+  file_path: eval_de_celleval.py
+  permalink: https://github.com/yuyanislearning/scfmeval/blob/ad7aec2579268b3fb7ec0f05032bf6e0576ef49c/eval_de_celleval.py#L299-L303
+  excerpt: "    pred = np.load(os.path.join(pred_dir, \"test_pred.npy\"), mmap_mode=\"r\")\n    truth = np.load(os.path.join(pred_dir,\
+    \ \"test_truth.npy\"), mmap_mode=\"r\")\n    pert_names = np.load(\n        os.path.join(pred_dir, \"perturbation_names.npy\"\
+    ), allow_pickle=True\n    )"
+  interpretation: Confirms eval_de_celleval.py evaluates single-cell prediction arrays (test_pred.npy, test_truth.npy,
+    perturbation_names.npy) produced by scGPT rather than Geneformer PBULK Ridge predictions.
 protocols:
 - id: geneformer_delta_pearson
   contexts:
   - adamson_heldout_genes
+  - norman_unseen_perturbation_pooled
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - geneformer_prediction_panel
+      - geneformer_log_scale
     - operation: subtract_reference
       reference_population: control
-      details: Common measured control profile.
+      details: Global observed control condition mean (predictions_ground_truth['prediction']['ctrl']).
+      evidence:
+      - score
+      - implementation
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - score
+    - geneformer_log_scale
+    - geneformer_prediction_panel
     - implementation
-    details: Observed condition expression minus the control profile.
+    details: Observed GEARS PertData natural-log 10k-normalized condition means minus the shared observed control
+      mean across all non-control conditions.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: subtract_reference
       reference_population: control
-      details: Common measured control profile.
+      details: Global observed control condition mean (predictions_ground_truth['prediction']['ctrl']).
+      evidence:
+      - score
+      - implementation
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - split
     - score
+    - geneformer_log_scale
+    - geneformer_prediction_panel
     - implementation
-    details: The ridge head predicts a gene vector for a condition-level Geneformer embedding.
+    details: Ridge regression fit on Geneformer perturbation embeddings directly predicts post-perturbation
+      log-expression condition vectors (train['obs_mean']), from which the shared observed control mean is subtracted.
   comparison_features:
-    feature_set: Other
-    details: Gene expression vector supplied to the evaluator; the scored gene roster is not enumerated in the panel.
+    feature_set: All
+    details: Full matched gene expression vector exported in gene_names.json from GEARS PertData (adata.var['gene_name']).
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -174,32 +368,469 @@ protocols:
   metric_reported: Delta Pearson Correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - score
+    - implementation
+    - geneformer_prediction_panel
+    details: Global observed control centroid predictions_ground_truth['prediction']['ctrl'] (computed across
+      all control cells without batch/lane matching) is shared between observed and ridge-predicted condition
+      vectors.
   code_review:
     outcome: code_evidence_linked
     evidence:
+    - geneformer_log_scale
+    - geneformer_prediction_panel
     - implementation
-    details: The Geneformer evaluator uses each non-control condition, subtracts the measured control vector on
-      both sides, and computes Pearson.
+    - geneformer_split_leakage
+    - reductions
+    - plot
+    details: The Geneformer evaluator loads GEARS log-normalized expression vectors, subtracts the shared observed
+      control centroid on both sides, and computes Delta Pearson. Inspection reveals two discrepancies relative
+      to the manuscript text/captions.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: changes_rankings
+      evidence:
+      - split
+      - report
+      - geneformer_split_leakage
+      - implementation
+      - reductions
+      - plot
+      summary: (1) get_pert_result.ipynb comments out test_conditions filtering (#L63-L66) and loops over all non-control
+        conditions including training conditions, causing train+test split leakage in Geneformer Delta Pearson
+        scores compared with the 75/25 held-out split described in Methods (and unlike scGPT's test_loader evaluation);
+        (2) Figure 2A caption describes error bars as standard error across five replicates, whereas get_pert_result.ipynb
+        and Figure_2_pert.R compute and plot sample standard deviation (std).
   evidence:
+  - split
+  - norman_dataset
   - score
+  - report
+  - geneformer_log_scale
+  - geneformer_prediction_panel
   - implementation
+  - geneformer_split_leakage
+  - reductions
+  - plot
+  confidence: code_backed
+  details: Delta Pearson Correlation of predicted versus observed condition expression profiles after subtracting
+    the shared global control profile across Adamson and pooled Norman perturbations.
+- id: scgpt_delta_pearson
+  contexts:
+  - adamson_heldout_genes
+  - norman_unseen_perturbation_pooled
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scgpt_perturb_eval
+      - geneformer_log_scale
+    - operation: subtract_reference
+      reference_population: control
+      details: Shared real control mean computed from pert_data.adata[pert_data.adata.obs["condition"] == "ctrl"].
+      evidence:
+      - score
+      - scgpt_perturb_eval
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - score
+    - geneformer_log_scale
+    - scgpt_perturb_split
+    - scgpt_perturb_eval
+    details: Observed GEARS PertData natural-log 10k-normalized single-cell expression profiles averaged per held-out
+      condition and control-centered using the real control population.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - scgpt_perturb_eval
+    - operation: subtract_reference
+      reference_population: control
+      details: Shared real control mean computed from pert_data.adata[pert_data.adata.obs["condition"] == "ctrl"].
+      evidence:
+      - score
+      - scgpt_perturb_eval
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - split
+    - score
+    - scgpt_perturb_split
+    - scgpt_perturb_eval
+    details: scGPT evaluates test_loader via eval_perturb and compute_perturbation_metrics, averaging predicted
+      single-cell log-expression profiles per held-out condition and subtracting the shared real control mean.
+  comparison_features:
+    feature_set: All
+    details: Full GEARS gene universe retained in PertData across Adamson and Norman test_loader evaluations.
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - scgpt_perturb_eval
+      details: src/perturb.py passes all genes in test_loader into compute_perturbation_metrics without excluding
+        or force-including perturbed target genes.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Delta Pearson Correlation
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - score
+    - scgpt_perturb_eval
+    details: Observed control cells (pert_data.adata.obs["condition"] == "ctrl", without batch/lane matching)
+      supply the shared control mean subtracted from both observed and scGPT-predicted condition centroids inside
+      compute_perturbation_metrics.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - scgpt_perturb_split
+    - scgpt_perturb_eval
+    - plot
+    details: src/perturb.py loads the same GEARS 0.75 simulation splits across seeds 1-5 and evaluates strictly
+      on test_loader with compute_perturbation_metrics against the real ctrl population.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: rank_preserving
+      evidence:
+      - report
+      - plot
+      summary: Figure 2A caption calls error bars standard error across five replicates, whereas Figure_2_pert.R
+        plots sample standard deviation (mean +/- std). Unlike Geneformer get_pert_result.ipynb, scGPT evaluates
+        strictly on held-out test_loader conditions.
+  evidence:
+  - split
+  - norman_dataset
+  - score
+  - report
+  - geneformer_log_scale
+  - scgpt_perturb_split
+  - scgpt_perturb_eval
+  - plot
+  confidence: code_backed
+  details: Delta Pearson Correlation of scGPT predicted versus observed post-perturbation condition centroids
+    relative to the shared control centroid across held-out Adamson and pooled Norman test conditions.
+- id: scgpt_de_recovery_pr_auc
+  contexts:
+  - adamson_heldout_genes
+  - norman_unseen_perturbation_pooled
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: other
+      details: Clamps observed perturbed single-cell log-expression values to non-negative values via np.maximum(truth[start:end],
+        0.0) in eval_de_celleval.py#L244 prior to appending real control cells.
+      evidence:
+      - celleval_de_setup
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - de_pr_auc_method
+      - celleval_de_setup
+      - celleval_de_eval
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - de_pr_auc_method
+    - celleval_de_setup
+    - celleval_de_eval
+    - scgpt_de_input_arrays
+    details: Real GEARS log-expression perturbed cells (non-negative clamped via np.maximum(..., 0.0)) paired
+      with real control cells and passed to cell_eval MetricsEvaluator.compute(profile="de") to compute per-gene
+      FDR < 0.05 ground-truth labels.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: other
+      details: Clamps scGPT-predicted single-cell log-expression values (test_pred.npy) to non-negative values
+        via np.maximum(pred[start:end], 0.0) in eval_de_celleval.py#L245 prior to appending real control cells.
+      evidence:
+      - celleval_de_setup
+      - scgpt_de_input_arrays
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - de_pr_auc_method
+      - celleval_de_setup
+      - celleval_de_eval
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - de_pr_auc_method
+    - celleval_de_setup
+    - celleval_de_eval
+    - scgpt_de_input_arrays
+    details: scGPT-predicted single-cell log-expression profiles (test_pred.npy, clamped non-negative via np.maximum(...,
+      0.0)) paired with the identical real control cell matrix ctrl_X and passed to cell_eval MetricsEvaluator.compute(profile="de")
+      to obtain predicted -log10(FDR) scores.
+  comparison_features:
+    feature_set: All
+    details: All genes present in the paired AnnData var index (gene_names) from the GEARS Adamson and Norman
+      datasets.
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - celleval_de_setup
+      - celleval_de_eval
+      details: eval_de_celleval.py supplies all genes in gene_names to cell_eval MetricsEvaluator without excluding
+        or force-including perturbed target genes.
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: PR AUC
+  metric_canonical: average_precision
+  ranking_equivalence_family: average-precision
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - de_pr_auc_method
+    - celleval_de_setup
+    - celleval_de_eval
+    details: Real control cells (ctrl_X) are explicitly appended identically to both adata_real and adata_pred
+      in eval_de_celleval.py#L246-L247 (optionally subsampled with fixed seed 42 when n_ctrl is set, without
+      per-condition stratification).
+  de_definition:
+    method: wilcoxon_mann_whitney
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: adjusted_p_value
+    evaluated_object: continuous_evidence
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    threshold_combination: all
+    ranking_basis: adjusted_p_value
+    ranking_direction: ascending
+    applies_to: both
+    details: Methods (1e53854f:L189) specify only "fold change and false discovery rate (FDR)" without naming
+      the statistical test or FDR adjustment method; eval_de_celleval.py#L360-L374 invokes external cell_eval
+      MetricsEvaluator(..., allow_discrete=False, skip_de=False).compute(profile="de"), so wilcoxon_mann_whitney
+      and benjamini_hochberg reflect external cell_eval (pdex) defaults rather than explicit strings inside yuyanislearning/scfmeval.
+      Observed genes with FDR < 0.05 define binary positives, and predicted genes are ranked by -log10(predicted
+      FDR) to compute average precision per perturbation.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - scgpt_de_input_arrays
+    - celleval_de_setup
+    - celleval_de_eval
+    - de_pr_auc_inputs
+    - de_pr_auc_plot
+    details: eval_de_celleval.py#L299-L303,L422 reads scGPT single-cell test_pred.npy/test_truth.npy arrays,
+      clamps both at 0.0 (#L244-L245), appends shared ctrl_X (#L246-L247), and invokes external cell_eval MetricsEvaluator.compute(profile="de")
+      (#L360-L374). Figure2_pert_de.R#L5 loads cell_eval_summary_rerun_mean_scGPT.csv and aggregates pr_auc across
+      seeds with mean and sd.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: rank_preserving
+      evidence:
+      - de_pr_auc_supp
+      - de_pr_auc_plot
+      summary: Supplementary Fig. 7 caption states error bars represent standard error across five replicates,
+        whereas plots/Figure2_pert_de.R computes and plots sample standard deviation (std_val = sd(pr_auc)).
+  evidence:
+  - split
+  - norman_dataset
+  - de_pr_auc_method
+  - de_pr_auc_supp
+  - scgpt_de_input_arrays
+  - celleval_de_setup
+  - celleval_de_eval
+  - de_pr_auc_inputs
+  - de_pr_auc_plot
+  confidence: code_backed
+  details: Precision-recall area under the curve (average precision) measuring scGPT recovery of observed DE genes
+    (FDR < 0.05) using predicted -log10(FDR) scores across held-out Adamson and Norman perturbations.
+- id: geneformer_de_recovery_pr_auc
+  contexts:
+  - adamson_heldout_genes
+  - norman_unseen_perturbation_pooled
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - de_pr_auc_method
+      - geneformer_log_scale
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - de_pr_auc_method
+    - geneformer_log_scale
+    - de_pr_auc_inputs
+    details: Observed GEARS PertData natural-log 10k-normalized single-cell expression compared against shared
+      control cells at FDR < 0.05 (1e53854f:L189); exact Geneformer DE testing script generating results_mean_geneformer.csv
+      is absent from pinned yuyanislearning/scfmeval.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      details: Methods (1e53854f:L189) describe comparing predicted perturbation profiles against shared control
+        cells to compute FDR and -log10(predicted FDR), whereas geneformer_perturbation.ipynb#L537-L542 outputs
+        only PBULK Ridge condition vectors and no Geneformer DE script exists in yuyanislearning/scfmeval (Figure2_pert_de.R#L25
+        loads external results_mean_geneformer.csv).
+      evidence:
+      - de_pr_auc_method
+      - geneformer_prediction_panel
+      - de_pr_auc_inputs
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - de_pr_auc_method
+    - geneformer_prediction_panel
+    - de_pr_auc_inputs
+    details: geneformer_perturbation.ipynb#L537-L542 fits Ridge(fit_intercept=True) to output one PBULK log-expression
+      condition vector per perturbation (all_pred_vals) rather than single-cell profiles; no Geneformer DE evaluation
+      script exists in pinned yuyanislearning/scfmeval, and plots/Figure2_pert_de.R#L25 reads an external results_mean_geneformer.csv
+      file.
+  comparison_features:
+    feature_set: All
+    details: Full matched gene expression vector exported in gene_names.json from GEARS PertData (adata.var['gene_name'])
+      for Adamson and Norman perturbations.
+    target_gene_policy:
+      policy: ordinary
+      confidence: explicit
+      evidence:
+      - de_pr_auc_method
+      - geneformer_prediction_panel
+      details: geneformer_perturbation.ipynb#L537-L569 exports predictions across all genes in adata.var["gene_name"]
+        and Methods (1e53854f:L189) describe ranking all tested genes by -log10(predicted FDR) without excluding
+        or force-including perturbed target genes.
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: PR AUC
+  metric_canonical: average_precision
+  ranking_equivalence_family: average-precision
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: explicit
+    evidence:
+    - de_pr_auc_method
+    details: Methods (1e53854f:L189) specify comparing each perturbation against the shared control cell population
+      without batch or lane stratification; exact implementation details for Geneformer reside outside pinned
+      yuyanislearning/scfmeval.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: adjusted_p_value
+    evaluated_object: continuous_evidence
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    threshold_combination: all
+    ranking_basis: adjusted_p_value
+    ranking_direction: ascending
+    applies_to: both
+    details: Methods (1e53854f:L189) state that DE compares each perturbation against the shared control cell
+      population to produce fold change and FDR (observed FDR < 0.05 positives, predicted -log10(FDR) ranking),
+      without naming the statistical test or FDR adjustment method; no Geneformer DE script is shipped in pinned
+      yuyanislearning/scfmeval (Figure2_pert_de.R#L25 reads external results_mean_geneformer.csv).
+  code_review:
+    outcome: no_verifiable_code
+    details: "Inspected pinned yuyanislearning/scfmeval@ad7aec2579268b3fb7ec0f05032bf6e0576ef49c; eval_de_celleval.py#L299-L303,L422
+      evaluates only single-cell test_pred.npy arrays (scGPT), while geneformer/perturbation/geneformer_perturbation.ipynb#L537-L542
+      outputs PBULK Ridge condition vectors and no Geneformer DE computation script is present in the repository.
+      plots/Figure2_pert_de.R#L25 loads an external unshipped results_mean_geneformer.csv file and #L52-L65 plots
+      std_val = sd(pr_auc) despite Supplementary Fig. 7 caption stating standard error."
+  evidence:
+  - split
+  - norman_dataset
+  - de_pr_auc_method
+  - de_pr_auc_supp
+  - geneformer_log_scale
+  - geneformer_prediction_panel
+  - de_pr_auc_inputs
+  - de_pr_auc_plot
   confidence: explicit
-  details: The scored direction is response change relative to the common control.
+  details: Precision-recall area under the curve (average precision) measuring Geneformer recovery of observed
+    DE genes (FDR < 0.05) across Adamson and pooled Norman perturbations (loaded in Figure2_pert_de.R#L25 from
+    external results_mean_geneformer.csv).
 reporting_pipelines:
 - id: geneformer_delta_pearson_reporting
   inputs:
   - geneformer_delta_pearson
-  label: Figure 2A Geneformer mean across held-out conditions, then seeds.
+  label: Figure 2A Geneformer mean across evaluated conditions, then seeds.
   steps:
   - operation: aggregation
     unit: perturbation
     function: mean
     weight_source: uniform
     evidence:
+    - implementation
     - reductions
-    confidence: explicit
-    details: Mean across held-out non-control conditions within seed.
+    - geneformer_split_leakage
+    confidence: code_backed
+    details: Mean across all non-control conditions (including training conditions due to commented-out test
+      filtering in get_pert_result.ipynb) within each seed.
   - operation: aggregation
     unit: seed
     function: mean
@@ -207,12 +838,116 @@ reporting_pipelines:
     evidence:
     - report
     - reductions
-    confidence: explicit
-    details: Mean of the five seed-level means for each pretraining configuration.
+    - plot
+    confidence: code_backed
+    details: Mean of the five seed-level means for each pretraining configuration; Figure_2_pert.R plots sample
+      standard deviation (std) while the Figure 2A caption labels bars as standard error.
   status: encoded
   evidence:
   - report
+  - implementation
+  - geneformer_split_leakage
   - reductions
   - plot
+  confidence: code_backed
+  details: Figure 2A Geneformer mean across evaluated non-control conditions, then five seeds.
+- id: scgpt_delta_pearson__reported
+  inputs:
+  - scgpt_delta_pearson
+  label: Figure 2A scGPT mean across held-out test conditions, then seeds.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - scgpt_perturb_eval
+    confidence: code_backed
+    details: Mean pearson_delta across held-out test_loader perturbation conditions within each seed via compute_perturbation_metrics.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - report
+    - plot
+    confidence: code_backed
+    details: Mean across the five random seeds (1-5); Figure_2_pert.R plots sample standard deviation (std) while
+      the Figure 2A caption labels bars as standard error.
+  status: encoded
+  evidence:
+  - report
+  - scgpt_perturb_eval
+  - plot
+  confidence: code_backed
+  details: Figure 2A scGPT mean across held-out test conditions, then five seeds.
+- id: scgpt_de_recovery_pr_auc__reported
+  inputs:
+  - scgpt_de_recovery_pr_auc
+  label: Supplementary Fig. 7 scGPT mean DE recovery PR AUC across perturbations, then seeds.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - de_pr_auc_method
+    - celleval_de_eval
+    confidence: code_backed
+    details: Mean PR AUC (average precision) across evaluated perturbation conditions within each seed, scGPT
+      variant, and dataset in eval_de_celleval.py.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - de_pr_auc_supp
+    - de_pr_auc_inputs
+    - de_pr_auc_plot
+    confidence: code_backed
+    details: Mean across five random seeds in plots/Figure2_pert_de.R#L48-L51 reading cell_eval_summary_rerun_mean_scGPT.csv
+      (plots std_val = sd(pr_auc) while Supplementary Fig. 7 caption calls error bars standard error).
+  status: encoded
+  evidence:
+  - de_pr_auc_method
+  - de_pr_auc_supp
+  - celleval_de_eval
+  - de_pr_auc_inputs
+  - de_pr_auc_plot
+  confidence: code_backed
+  details: Supplementary Fig. 7 scGPT DE recovery PR AUC mean across evaluated perturbations, then five seeds.
+- id: geneformer_de_recovery_pr_auc__reported
+  inputs:
+  - geneformer_de_recovery_pr_auc
+  label: Supplementary Fig. 7 Geneformer mean DE recovery PR AUC across perturbations, then seeds.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - de_pr_auc_method
+    - de_pr_auc_inputs
+    confidence: explicit
+    details: Methods (1e53854f:L189) specify mean PR AUC across all perturbation conditions per seed; computed
+      externally before loading results_mean_geneformer.csv in plots/Figure2_pert_de.R#L25.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - de_pr_auc_supp
+    - de_pr_auc_inputs
+    - de_pr_auc_plot
+    confidence: code_backed
+    details: Mean across five random seeds in plots/Figure2_pert_de.R#L52-L55 reading external results_mean_geneformer.csv
+      (plots std_val = sd(pr_auc) while Supplementary Fig. 7 caption calls error bars standard error).
+  status: encoded
+  evidence:
+  - de_pr_auc_method
+  - de_pr_auc_supp
+  - de_pr_auc_inputs
+  - de_pr_auc_plot
   confidence: explicit
-  details: Figure 2A Geneformer mean across held-out conditions, then seeds.
+  details: Supplementary Fig. 7 Geneformer DE recovery PR AUC mean across evaluated perturbations (from external
+    results_mean_geneformer.csv), then five seeds (plotting sd rather than caption SE).

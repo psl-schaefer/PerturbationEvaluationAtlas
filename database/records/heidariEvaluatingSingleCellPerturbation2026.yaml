@@ -4,12 +4,19 @@ paper:
   display_name: CrossSplit
   role: independent_benchmark
   record_type: paper
-coverage: 'Selected forward evaluation: Kang B-cell IFN-β holdout, Figure 2A Pearson delta. Other metrics, contexts,
-  partial-exposure experiments, and simulation panels have not been encoded here.'
+coverage: 'Selected forward evaluation: Kang B-cell IFN-β holdout, Figure 2A Pearson delta. Other metrics (local E-distance,
+  mixing index, DEG recall, Type-I-controlled DEG recall, uncentered Pearson/R2/Spearman, MSE, cosine similarity, Wasserstein,
+  logFC correlation, DEG-F1, per-gene Spearman), other Kang cell types, partial-exposure (PID) experiments, Datlinger 2021
+  (GSE168620), Sciplex3, and simulation panels are outside this record.'
 contexts:
 - id: kang_b_ifnb
   datasets:
   - kang2018_pbmc_ifnb
+  dataset_selections:
+    kang2018_pbmc_ifnb:
+      subset_scope: selected
+      subset_details: Preprocessed Kang PBMC dataset (5,000 HVGs adopted from Lotfollahi et al.) restricted to the B-cell
+        IFN-β out-of-distribution holdout across 10 random 50/50 reference/evaluation splits.
   intervention_compositions:
   - biological: 1
   target_context_data: controls_only
@@ -112,6 +119,52 @@ evidence:
     \ test_adata))"
   interpretation: Sample as many predicted cells as measured test cells in each stored split, then compare the two
     populations.
+- id: preprocessing_code
+  source_type: code
+  repo_url: https://github.com/scPerturbationStudies/scPerturb-eval
+  commit: e988216513c62d3b0648e744e74884ceb8acc795
+  file_path: sc_proj/utils/common.py
+  permalink: https://github.com/scPerturbationStudies/scPerturb-eval/blob/e988216513c62d3b0648e744e74884ceb8acc795/sc_proj/utils/common.py#L13-L40
+  excerpt: "def calculate_cpm(adata, total_count=1e4, do_sparse=False):\n    \n    if \"counts\" not in adata.layers:\n\
+    \        raise ValueError(\"adata.layers['counts'] must contain raw counts\")\n\n    counts = adata.layers['counts']\n\
+    \n    if issparse(counts):\n        total_reads = np.array(counts.sum(axis=1)).flatten()\n        total_reads[total_reads\
+    \ == 0] = 1  # avoid divide by zero\n        # Scale rows to CPM\n        scaling_factors = total_count /\
+    \ total_reads\n        cpm = counts.multiply(scaling_factors[:, None])  # stays sparse\n    else:\n        total_reads\
+    \ = np.sum(counts, axis=1)    \n        cpm = (counts / total_reads[:, np.newaxis]) * total_count\n\n    adata.X\
+    \ = cpm\n    sc.pp.log1p(adata)\n    \n    return adata"
+  interpretation: Normalizes raw counts from adata.layers['counts'] to total_count=1e4 per cell and applies natural
+    log1p transformation.
+- id: pipeline_norm_code
+  source_type: code
+  repo_url: https://github.com/scPerturbationStudies/scPerturb-eval
+  commit: e988216513c62d3b0648e744e74884ceb8acc795
+  file_path: sc_proj/run_pipeline.py
+  permalink: https://github.com/scPerturbationStudies/scPerturb-eval/blob/e988216513c62d3b0648e744e74884ceb8acc795/sc_proj/run_pipeline.py#L201-L204
+  excerpt: "if not issparse(adata.X):\n                adata = calculate_cpm(adata, do_sparse=False)\n            else:\n\
+    \                adata = calculate_cpm(adata, do_sparse=True)"
+  interpretation: Invokes calculate_cpm on the evaluation AnnData object prior to HVG subsetting and control subtraction.
+- id: kang_config_code
+  source_type: code
+  repo_url: https://github.com/scPerturbationStudies/scPerturb-eval
+  commit: e988216513c62d3b0648e744e74884ceb8acc795
+  file_path: sc_proj/configs/data/kang.ini
+  permalink: https://github.com/scPerturbationStudies/scPerturb-eval/blob/e988216513c62d3b0648e744e74884ceb8acc795/sc_proj/configs/data/kang.ini#L8-L12
+  excerpt: "primary_variable = cell_type\nmodality_variable = condition\nood_primaries = B, CD14 Mono, CD16 Mono, CD4\
+    \ T, CD8 T, DC, NK, T\nood_modality = stimulated\ncontrol_key = ctrl"
+  interpretation: Defines cell_type as the stratification variable (including B cells) and ctrl as the control condition
+    key.
+- id: ctrl_slice_code
+  source_type: code
+  repo_url: https://github.com/scPerturbationStudies/scPerturb-eval
+  commit: e988216513c62d3b0648e744e74884ceb8acc795
+  file_path: sc_proj/run_pipeline.py
+  permalink: https://github.com/scPerturbationStudies/scPerturb-eval/blob/e988216513c62d3b0648e744e74884ceb8acc795/sc_proj/run_pipeline.py#L281-L285
+  excerpt: "true_adata =  ood_modality_adata[(ood_modality_adata.obs[data_params['primary_variable']] == ood_primary)\
+    \ & \n                                                (ood_modality_adata.obs[data_params['modality_variable']]\
+    \ == ood_modality)].copy()\n                    ctrl_adata =  ood_modality_adata[(ood_modality_adata.obs[data_params['primary_variable']]\
+    \ == ood_primary) & \n                                                (ood_modality_adata.obs[data_params['modality_variable']]\
+    \ == data_params['control_key'])].copy()"
+  interpretation: Filters ctrl_adata to unperturbed control cells matching the target cell type (ood_primary).
 protocols:
 - id: kang_b_pearson_delta
   contexts:
@@ -120,42 +173,69 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_code
+      - pipeline_norm_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_code
+      - pipeline_norm_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - score_code
     - operation: subtract_reference
       reference_population: control
+      evidence:
+      - equation
+      - centering_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Average the B-cell population and subtract the shared mean of unperturbed B cells. In the implementation,
-      the same control centroid is subtracted per cell before averaging; this is algebraically equivalent.
+    pipeline_completeness: complete
+    details: Scale raw counts from adata.layers['counts'] to 10,000 per cell, apply natural log1p, average the B-cell
+      population, and subtract the shared mean of unperturbed B cells (in code, the control centroid is subtracted per
+      cell before averaging, which is algebraically equivalent).
     evidence:
     - equation
+    - preprocessing_code
+    - pipeline_norm_code
     - centering_code
     - score_code
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - score_code
     - operation: subtract_reference
       reference_population: control
+      evidence:
+      - equation
+      - centering_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Average the B-cell population and subtract the shared mean of unperturbed B cells. In the implementation,
-      the same control centroid is subtracted per cell before averaging; this is algebraically equivalent.
+    pipeline_completeness: complete
+    details: Predicted single-cell profiles are loaded in log1p(cp10k) space, averaged across cells after fold-matched
+      resampling, and centered by the shared observed mean of unperturbed B cells (subtracted per cell before averaging).
     evidence:
     - equation
     - centering_code
@@ -172,24 +252,58 @@ protocols:
       details: There is no perturbed gene for this intervention.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    confidence: code_backed
+    evidence:
+    - resampling_code
+    details: In each of 10 CrossSplit folds, test_adata holds 50% of stimulated B cells (n_test) and pred_dict[model]
+      is resampled to n_test cells via adata_sample before averaging and scoring (assessment.py#L1824-L1841).
   metric_family: centroid
   metric_reported: Pearson delta
   metric_canonical: pearson_correlation
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - withholding
+    - figure_2a
+    - equation
+    - kang_config_code
+    - ctrl_slice_code
+    - centering_code
+    - score_code
+    details: Control cells are filtered to primary_variable == ood_primary (cell_type == 'B') and modality_variable
+      == 'ctrl' (kang.ini#L8-L12; run_pipeline.py#L281-L284). Their gene-wise mean c = np.mean(X, axis=0) is subtracted
+      identically from both true_copy.X and every pred_dict_copy[p].X (run_pipeline.py#L1110-L1130).
   code_review:
     outcome: code_evidence_linked
     evidence:
+    - preprocessing_code
+    - pipeline_norm_code
+    - kang_config_code
+    - ctrl_slice_code
     - centering_code
     - score_code
     - resampling_code
-    details: The published CrossSplit repository implements the rigorous Pearson-delta path, split-specific equalized
-      cell counts, and across-gene scoring; exact Figure 2 configuration is supplied by the manuscript.
+    details: The published CrossSplit repository implements full-library CP10K + log1p normalization, cell-type-matched
+      control slicing, shared observed control centering, split-specific equalized cell resampling, and across-gene
+      Pearson scoring; exact Figure 2 configuration is supplied by the manuscript.
   evidence:
   - withholding
   - figure_2a
   - panel
   - equation
+  - preprocessing_code
+  - pipeline_norm_code
+  - kang_config_code
+  - ctrl_slice_code
   - centering_code
   - score_code
   - resampling_code

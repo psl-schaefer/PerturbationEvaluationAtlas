@@ -9,12 +9,37 @@ contexts:
   datasets:
   - adamson2016
   - dixit2016
+  - norman2019
   - replogle2022_k562_essential
   - replogle2022_rpe1_essential
+  dataset_selections:
+    adamson2016:
+      subset_scope: selected
+      subset_details: 89 single-gene perturbations; top 5,000 HVGs plus forced retention of perturbed target genes,
+        perturbations with >=30 cells, cells with >=200 genes.
+    dixit2016:
+      subset_scope: selected
+      subset_details: 23 single-gene perturbations; top 5,000 HVGs plus forced retention of perturbed target genes,
+        perturbations with >=30 cells, cells with >=200 genes.
+    norman2019:
+      subset_scope: selected
+      subset_details: 100 single-gene perturbations from Norman et al. 2019; top 5,000 HVGs plus forced retention
+        of perturbed target genes, perturbations with >=30 cells, cells with >=200 genes.
+    replogle2022_k562_essential:
+      subset_scope: selected
+      subset_details: 1,751 single-gene perturbations in K562 cells; top 5,000 HVGs plus forced retention of perturbed
+        target genes, perturbations with >=30 cells, cells with >=200 genes.
+    replogle2022_rpe1_essential:
+      subset_scope: selected
+      subset_details: 1,756 single-gene perturbations in RPE1 cells; top 5,000 HVGs plus forced retention of perturbed
+        target genes, perturbations with >=30 cells, cells with >=200 genes.
   evidence:
   - metric_pearson
   - evaluation_metrics
-  details: Pooled unseen single-gene evaluation.
+  - norman_single_and_schmidt_three_gene
+  - code_scrgp_preprocess
+  details: Unseen single-gene evaluation reported separately across five datasets (Adamson, Dixit, Norman single-gene,
+    Replogle_RPE1, and Replogle_K562).
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -22,6 +47,11 @@ contexts:
 - id: norman_heldout_double_conditions__support_0_of_2
   datasets:
   - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: 131 double-gene perturbations in Norman et al. 2019 (0-of-2 constituent singletons seen in training);
+        top 5,000 HVGs plus perturbed genes.
   evidence:
   - metric_pearson
   - evaluation_metrics
@@ -37,6 +67,11 @@ contexts:
 - id: norman_heldout_double_conditions__support_1_of_2
   datasets:
   - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: 131 double-gene perturbations in Norman et al. 2019 (1-of-2 constituent singletons seen in training);
+        top 5,000 HVGs plus perturbed genes.
   evidence:
   - metric_pearson
   - evaluation_metrics
@@ -51,6 +86,11 @@ contexts:
 - id: norman_heldout_double_conditions__support_2_of_2
   datasets:
   - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: 131 double-gene perturbations in Norman et al. 2019 (2-of-2 constituent singletons seen in training);
+        top 5,000 HVGs plus perturbed genes.
   evidence:
   - metric_pearson
   - evaluation_metrics
@@ -67,6 +107,13 @@ contexts:
   datasets:
   - replogle2022_k562_essential
   - replogle2022_rpe1_essential
+  dataset_selections:
+    replogle2022_k562_essential:
+      subset_scope: selected
+      subset_details: 1,448 overlapping perturbation genes and 3,757 shared genes between Replogle K562 and RPE1.
+    replogle2022_rpe1_essential:
+      subset_scope: selected
+      subset_details: 1,448 overlapping perturbation genes and 3,757 shared genes between Replogle K562 and RPE1.
   evidence:
   - metric_pearson
   - evaluation_metrics
@@ -75,6 +122,23 @@ contexts:
   - genetic: 1
   target_context_data: controls_only
   split_provenance: Train on one cell line and evaluate response prediction in the other from its control context.
+- id: schmidt_three_gene
+  datasets:
+  - schmidt2021_primary_tcell_crispra
+  dataset_selections:
+    schmidt2021_primary_tcell_crispra:
+      subset_scope: selected
+      subset_details: Three-gene perturbation subset evaluated in Fig. 3g-i; cells with >=2 perturbations retained
+        and top 5,000 HVGs plus perturbed genes selected (Supplementary Table 1 unavailable in LiteratureDB).
+  evidence:
+  - norman_single_and_schmidt_three_gene
+  details: Held-out three-gene perturbation response prediction on the Schmidt primary T-cell CRISPRa dataset (Fig. 3g-i).
+  intervention_compositions:
+  - genetic: 3
+  target_context_data: perturbation_responses_available
+  split_provenance: Single partition without distinguishing whether test-set genes appeared in training (Fig. 3g,
+    L56); Supplementary Table 1 is unavailable in LiteratureDB to verify how 3-gene combinations were constructed
+    on Schmidt 2021.
 evidence:
 - id: metric_pearson
   source_type: paper
@@ -157,8 +221,9 @@ evidence:
     \ if de else [-1] * k\n          for k in [20, 50, 100, 200]}\nX, y = rankdata(X, method='dense'), rankdata(y,\
     \ method='dense')"
   interpretation: Confirms per-cell dense-rank expression encoding (rankdata(..., method='dense')) and that top-20/50/100/200
-    DEG indices are sliced directly from precomputed adata.uns['rank_genes_groups_cov_all'] without evaluation-time
-    target masking; the upstream DE-ranking script is not in the pinned repository.
+    DEG indices are sliced directly from precomputed adata.uns['rank_genes_groups_cov_all'] generated by dataProcess/pre_process_data.py
+    (Scanpy rank_genes_groups with default method='t-test', corr_method='benjamini-hochberg', rankby_abs=True) without
+    evaluation-time target masking.
 - id: acc_sign_equation
   source_type: paper
   source_url: https://doi.org/10.1101/2025.09.30.679477
@@ -169,6 +234,46 @@ evidence:
   excerpt: 'ACC is calculated using the following equation: ... sign(x) > 0, x = 1; sign(x) <= 0, x = 0'
   interpretation: Defines strict-positive binarization for direction accuracy (values <= 0 map to 0), contrasting
     with the pinned code's >= 0 threshold that maps zero deltas to 1.
+- id: code_scrgp_preprocess
+  source_type: code
+  repo_url: https://github.com/yuf-Liu/scRGP
+  commit: 1469113d1f9db6badeb090fe1f69ae045cbfd35f
+  file_path: dataProcess/pre_process_data.py
+  permalink: https://github.com/yuf-Liu/scRGP/blob/1469113d1f9db6badeb090fe1f69ae045cbfd35f/dataProcess/pre_process_data.py#L11-L146
+  locator: rank_genes_groups_by_cov, get_DE_genes, extre_hvg, data_norm lines 11-146 at commit 1469113
+  excerpt: "sc.tl.rank_genes_groups(adata_cov, groupby=groupby, reference=ctrl_group_cov, rankby_abs=rankby_abs,\
+    \ n_genes=n_genes, use_raw=False)\nsc.pp.highly_variable_genes(adata, n_top_genes=5000, flavor=\"seurat_v3\"\
+    )\nadata.var[\"highly_variable\"] |= adata.var[\"gene_name\"].isin(missing_pert_genes)\nsc.pp.normalize_total(adata,\
+    \ target_sum=1e4)\nsc.pp.log1p(adata)"
+  interpretation: Selects top 5,000 Seurat v3 HVGs while forcibly retaining perturbed target genes, normalizes counts
+    to 1e4 followed by log1p, and ranks all retained genes per condition against control via Scanpy rank_genes_groups
+    (default t-test and Benjamini-Hochberg, rankby_abs=True) into rank_genes_groups_cov_all.
+- id: code_scrgp_ctrl_pairing
+  source_type: code
+  repo_url: https://github.com/yuf-Liu/scRGP
+  commit: 1469113d1f9db6badeb090fe1f69ae045cbfd35f
+  file_path: scRGP/PertDataProcess.py
+  permalink: https://github.com/yuf-Liu/scRGP/blob/1469113d1f9db6badeb090fe1f69ae045cbfd35f/scRGP/PertDataProcess.py#L142-L154
+  locator: control cell pairing lines 142-154 at commit 1469113
+  excerpt: "for cell_z in adata_.X:\n    for c in self.ctrl_adata[np.random.randint(0, len(self.ctrl_adata),\
+    \ 1), :].X:\n        Xs.append(c)\n        ys.append(cell_z)"
+  interpretation: Pairs each perturbed cell with one randomly sampled observed control cell (batch.x), supplying
+    the exact shared control vector passed to acc(truth, pred, ctrl).
+- id: norman_single_and_schmidt_three_gene
+  source_type: paper
+  source_url: https://doi.org/10.1101/2025.09.30.679477
+  document_sha256: ff1499cba296f0ba6f7d3d31c74c6257dc16fd0ef18d4350d3b5261173af0f1e
+  line_start: 35
+  line_end: 61
+  locator: Results, single-gene and three-gene perturbation tasks
+  excerpt: "Five genetic perturbation datasets from independent screening studies were utilized: 89 perturbations\
+    \ from Adamson et al.[26], 23 from Dixit et al.[1], 231 from Norman et al. (including 100 single-gene and\
+    \ 131 double-gene perturbations)[27], and 1,756 (RPE1 cells) plus 1,751 (K562 cells) perturbations from Replogle\
+    \ et al.[4] ... three-gene combination perturbation predictions ... Figure 3 ... h. Pearson correlation coefficient\
+    \ of scRGP on the Schmit dataset; i. Accuracy comparison for predicting top 20, 50, 100, and 200 DEGs in Schmit's\
+    \ perturbation datasets."
+  interpretation: Establishes inclusion of the 100 single-gene Norman perturbations in the single-gene evaluation
+    and reports PCC and DEG ACC for three-gene perturbation prediction on the Schmidt dataset (Fig. 3g-i).
 protocols:
 - id: pearson
   contexts:
@@ -177,23 +282,38 @@ protocols:
   - norman_heldout_double_conditions__support_1_of_2
   - norman_heldout_double_conditions__support_2_of_2
   - replogle_k562_rpe1_cross_cell_line
+  - schmidt_three_gene
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: other
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - code_scrgp_preprocess
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - code_scrgp_preprocess
+    - operation: other
+      details: Per-cell dense ranking across retained genes via scipy.stats.rankdata(..., method='dense') in scRGP/PertDataProcess.py#L159.
+      evidence:
+      - code_scrgp_de_idx
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - metric_pearson
-    - evaluation_metrics
-    - code_scrgp_compute_metrics
+    - code_scrgp_preprocess
     - code_scrgp_de_idx
-    details: Per-cell dense-ranked expression vectors (rankdata(..., method='dense') in scRGP/PertDataProcess.py#L159)
-      evaluated directly on paired single-cell vectors (SC) without pseudobulk averaging (scRGP/inference.py#L99-L107).
+    details: Counts are normalized to 10,000 per cell, log1p-transformed (dataProcess/pre_process_data.py#L143-L146),
+      and converted to per-cell dense ranks (scRGP/PertDataProcess.py#L159) before paired SC evaluation.
   predicted_representation:
     input_state:
       population: SC
@@ -203,36 +323,44 @@ protocols:
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - metric_pearson
-    - evaluation_metrics
     - code_scrgp_compute_metrics
     - code_scrgp_de_idx
-    details: Predicted post-perturbation rank-based expression vectors evaluated directly on paired single-cell
-      vectors (SC) without pseudobulk averaging (scRGP/inference.py#L99-L107).
+    details: PerturbationNet directly predicts post-perturbation dense-rank expression vectors evaluated directly
+      on paired single-cell vectors (SC) without pseudobulk averaging (scRGP/inference.py#L99-L107).
   comparison_features:
     feature_set: All
-    details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
-      by the DE object when applicable.
+    details: Top 5,000 Seurat v3 HVGs with perturbed target genes forcibly retained (dataProcess/pre_process_data.py#L115-L140).
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
       evidence:
+      - code_scrgp_preprocess
       - code_scrgp_compute_metrics
-      details: scRGP/inference.py#L94-L125 evaluates all genes and top-20/50/100/200 DEGs without excluding or force-including
-        perturbed target genes.
+      details: dataProcess/pre_process_data.py#L132-L136 forcibly retains perturbed target genes in the 5,000-HVG
+        gene list, and scRGP/inference.py#L94-L125 evaluates all genes without excluding or reweighting targets.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: not_applicable
+    confidence: code_backed
+    evidence:
+    - metric_pearson
+    - code_scrgp_compute_metrics
+    details: Paired 1-to-1 cell-level Pearson correlation (pred[idx] vs truth[idx]); unpaired two-sample cell-count
+      matching does not apply.
   metric_family: joint_distribution
   metric_reported: Pearson correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_cell
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_scrgp_compute_metrics
+    - code_scrgp_preprocess
     details: Pinned yuf-Liu/scRGP scRGP/inference.py#L82-L132 computes Pearson correlation on individual paired
       single-cell profiles (pred[idx] vs truth[idx]), averages across cells per perturbation, and then averages
       equally across perturbations. (An unreported GEARS-template MSE field is also computed in compute_metrics
@@ -242,6 +370,7 @@ protocols:
   - evaluation_metrics
   - code_scrgp_compute_metrics
   - code_scrgp_de_idx
+  - code_scrgp_preprocess
   confidence: code_backed
   details: Per-cell-pair Pearson correlation across all retained genes on dense-ranked expression profiles, averaged
     across cell pairs within each perturbation and equally across perturbations.
@@ -252,23 +381,38 @@ protocols:
   - norman_heldout_double_conditions__support_1_of_2
   - norman_heldout_double_conditions__support_2_of_2
   - replogle_k562_rpe1_cross_cell_line
+  - schmidt_three_gene
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: other
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - code_scrgp_preprocess
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - code_scrgp_preprocess
+    - operation: other
+      details: Per-cell dense ranking across retained genes via scipy.stats.rankdata(..., method='dense') in scRGP/PertDataProcess.py#L159.
+      evidence:
+      - code_scrgp_de_idx
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - metric_pearson
-    - evaluation_metrics
-    - code_scrgp_compute_metrics
+    - code_scrgp_preprocess
     - code_scrgp_de_idx
-    details: Per-cell dense-ranked expression vectors (rankdata(..., method='dense') in scRGP/PertDataProcess.py#L159)
-      evaluated directly on paired single-cell vectors (SC) without pseudobulk averaging (scRGP/inference.py#L110-L120).
+    details: Counts are normalized to 10,000 per cell, log1p-transformed (dataProcess/pre_process_data.py#L143-L146),
+      and converted to per-cell dense ranks (scRGP/PertDataProcess.py#L159) before paired SC evaluation on top-k DEGs.
   predicted_representation:
     input_state:
       population: SC
@@ -278,53 +422,63 @@ protocols:
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - metric_pearson
-    - evaluation_metrics
     - code_scrgp_compute_metrics
     - code_scrgp_de_idx
-    details: Predicted post-perturbation rank-based expression vectors evaluated directly on paired single-cell
-      vectors (SC) without pseudobulk averaging (scRGP/inference.py#L110-L120).
+    details: PerturbationNet directly predicts post-perturbation dense-rank expression vectors evaluated directly
+      on paired single-cell vectors (SC) without pseudobulk averaging (scRGP/inference.py#L110-L120).
   comparison_features:
     feature_set: DEG
+    feature_ranking_basis: significance
     k: 20, 50, 100, 200
-    details: Top 20, 50, 100, and 200 DEGs sliced from precomputed adata.uns['rank_genes_groups_cov_all'] in scRGP/PertDataProcess.py#L128-L140.
+    details: Top 20, 50, 100, and 200 DEGs generated by dataProcess/pre_process_data.py#L30-L57 and sliced from
+      adata.uns['rank_genes_groups_cov_all'] in scRGP/PertDataProcess.py#L128-L140.
     de_definition:
-      method: unknown
+      method: t_test
       reference_population: control
-      multiple_testing: unknown
-      evidence_basis: unknown
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
+      ranking_basis: significance
       top_k_rule: fixed
-      details: Slices precomputed adata.uns['rank_genes_groups_cov_all'][:k] for k in {20, 50, 100, 200} in scRGP/PertDataProcess.py#L128-L140;
-        the upstream DE-ranking script is omitted from the pinned repository.
+      details: Computed by dataProcess/pre_process_data.py#L30-L57 via sc.tl.rank_genes_groups(..., groupby='condition_name',
+        reference=ctrl_group_cov, rankby_abs=True, n_genes=len(adata.var), use_raw=False) (Scanpy defaults method='t-test',
+        corr_method='benjamini-hochberg') and sliced [:k] in scRGP/PertDataProcess.py#L139.
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
+      - code_scrgp_preprocess
       - code_scrgp_de_idx
       - code_scrgp_compute_metrics
-      details: scRGP/PertDataProcess.py#L128-L140 and scRGP/inference.py#L110-L120 slice precomputed adata.uns['rank_genes_groups_cov_all'][:k]
-        without evaluation-time target masking, but the upstream script generating rank_genes_groups_cov_all is
-        absent from the pinned repository.
-      unresolved_reason: Pinned yuf-Liu/scRGP at commit 1469113d1f9db6badeb090fe1f69ae045cbfd35f consumes precomputed
-        adata.uns['rank_genes_groups_cov_all'] without evaluation-time target filtering, so upstream target-gene
-        inclusion or exclusion during DEG list generation cannot be verified from pinned code.
+      details: dataProcess/pre_process_data.py#L132-L136 forcibly retains perturbed target genes in the 5,000-HVG
+        gene list, rank_genes_groups_by_cov ranks all len(adata.var) genes without target exclusion, and scRGP/PertDataProcess.py#L139
+        and scRGP/inference.py#L110-L120 evaluate top-k DEGs without excluding target genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: not_applicable
+    confidence: code_backed
+    evidence:
+    - metric_pearson
+    - code_scrgp_compute_metrics
+    details: Paired 1-to-1 cell-level DEG Pearson correlation (pred[idx] vs truth[idx]); unpaired two-sample cell-count
+      matching does not apply.
   metric_family: joint_distribution
   metric_reported: Pearson correlation coefficient on top 20, 50, 100, and 200 DEGs (PCC_DEGs)
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_cell
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_scrgp_compute_metrics
     - code_scrgp_de_idx
+    - code_scrgp_preprocess
     details: Pinned yuf-Liu/scRGP scRGP/inference.py#L110-L131 computes Pearson correlation on individual paired
       single-cell DEG vectors (k in {20, 50, 100, 200}), averages across cells per perturbation, and then averages
       equally across perturbations.
@@ -333,6 +487,7 @@ protocols:
   - evaluation_metrics
   - code_scrgp_compute_metrics
   - code_scrgp_de_idx
+  - code_scrgp_preprocess
   confidence: code_backed
   details: Per-cell-pair Pearson correlation restricted to precomputed top 20, 50, 100, and 200 DEGs on dense-ranked
     expression profiles, averaged across cell pairs within each perturbation and equally across perturbations.
@@ -343,28 +498,48 @@ protocols:
   - norman_heldout_double_conditions__support_1_of_2
   - norman_heldout_double_conditions__support_2_of_2
   - replogle_k562_rpe1_cross_cell_line
+  - schmidt_three_gene
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: other
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - code_scrgp_preprocess
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - code_scrgp_preprocess
+    - operation: other
+      details: Per-cell dense ranking across retained genes via scipy.stats.rankdata(..., method='dense') in scRGP/PertDataProcess.py#L159.
+      evidence:
+      - code_scrgp_de_idx
     - operation: subtract_reference
       reference_population: control
       evidence:
       - evaluation_metrics
+      - code_scrgp_ctrl_pairing
       - code_scrgp_compute_acc
       details: Subtract paired pre-perturbation control cell expression (truth - ctrl) in scRGP/inference.py#L64.
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - evaluation_metrics
-    - code_scrgp_compute_acc
+    - code_scrgp_preprocess
     - code_scrgp_de_idx
-    details: Per-cell dense-ranked post-perturbation expression minus randomly matched pre-perturbation control
-      cell expression (truth - ctrl) on top-k DEG coordinates.
+    - code_scrgp_ctrl_pairing
+    - code_scrgp_compute_acc
+    details: Counts are normalized to 10,000, log1p-transformed, dense-ranked per cell, and paired with one randomly
+      sampled observed control cell (truth - ctrl) on top-k DEG coordinates.
   predicted_representation:
     input_state:
       population: SC
@@ -375,58 +550,84 @@ protocols:
       reference_population: control
       evidence:
       - evaluation_metrics
+      - code_scrgp_ctrl_pairing
       - code_scrgp_compute_acc
       details: Subtract paired pre-perturbation control cell expression (pred - ctrl) in scRGP/inference.py#L65.
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - evaluation_metrics
+    - code_scrgp_ctrl_pairing
     - code_scrgp_compute_acc
-    - code_scrgp_de_idx
-    details: Predicted per-cell rank-based expression minus the same paired pre-perturbation control cell expression
-      (pred - ctrl) on top-k DEG coordinates.
+    details: Predicted per-cell dense-rank expression minus the same paired observed control cell expression (pred
+      - ctrl) on top-k DEG coordinates.
   comparison_features:
     feature_set: DEG
+    feature_ranking_basis: significance
     k: 20, 50, 100, 200
-    details: Top 20, 50, 100, and 200 DEGs sliced from precomputed adata.uns['rank_genes_groups_cov_all'] in scRGP/PertDataProcess.py#L128-L140.
+    details: Top 20, 50, 100, and 200 DEGs generated by dataProcess/pre_process_data.py#L30-L57 and sliced from
+      adata.uns['rank_genes_groups_cov_all'] in scRGP/PertDataProcess.py#L128-L140.
     de_definition:
-      method: unknown
+      method: t_test
       reference_population: control
-      multiple_testing: unknown
-      evidence_basis: unknown
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
+      ranking_basis: significance
       top_k_rule: fixed
-      details: Slices precomputed adata.uns['rank_genes_groups_cov_all'][:k] for k in {20, 50, 100, 200} in scRGP/PertDataProcess.py#L128-L140;
-        the upstream DE-ranking script is omitted from the pinned repository.
+      details: Computed by dataProcess/pre_process_data.py#L30-L57 via sc.tl.rank_genes_groups(..., groupby='condition_name',
+        reference=ctrl_group_cov, rankby_abs=True, n_genes=len(adata.var), use_raw=False) (Scanpy defaults method='t-test',
+        corr_method='benjamini-hochberg') and sliced [:k] in scRGP/PertDataProcess.py#L139.
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
+      - code_scrgp_preprocess
       - code_scrgp_de_idx
       - code_scrgp_compute_acc
-      details: scRGP/PertDataProcess.py#L128-L140 and scRGP/inference.py#L69-L79 slice precomputed adata.uns['rank_genes_groups_cov_all'][:k]
-        without evaluation-time target masking, but the upstream script generating rank_genes_groups_cov_all is
-        absent from the pinned repository.
-      unresolved_reason: Pinned yuf-Liu/scRGP at commit 1469113d1f9db6badeb090fe1f69ae045cbfd35f consumes precomputed
-        adata.uns['rank_genes_groups_cov_all'] without evaluation-time target filtering, so upstream target-gene
-        inclusion or exclusion during DEG list generation cannot be verified from pinned code.
+      details: dataProcess/pre_process_data.py#L132-L136 forcibly retains perturbed target genes in the 5,000-HVG
+        gene list, rank_genes_groups_by_cov ranks all len(adata.var) genes without target exclusion, and scRGP/PertDataProcess.py#L139
+        and scRGP/inference.py#L69-L79 evaluate top-k DEGs without excluding target genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: not_applicable
+    confidence: code_backed
+    evidence:
+    - evaluation_metrics
+    - code_scrgp_compute_acc
+    details: Paired 1-to-1 cell-level directional accuracy against matched control; unpaired two-sample cell-count
+      matching does not apply.
   metric_family: joint_distribution
   metric_reported: Directional accuracy of gene expression changes (ACC)
   metric_canonical: direction_accuracy
   ranking_equivalence_family: direction-agreement
-  cross_perturbation_group: pooled_response
+  comparison_axis: across_conditions_and_features
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_level
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - evaluation_metrics
+    - code_scrgp_ctrl_pairing
+    - code_scrgp_compute_acc
+    details: scRGP/PertDataProcess.py#L142-L154 pairs each perturbed cell with a single randomly sampled observed
+      control cell (batch.x), and scRGP/inference.py#L60-L79 subtracts that exact same ctrl vector from both truth
+      and pred.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_scrgp_compute_acc
     - code_scrgp_de_idx
+    - code_scrgp_preprocess
+    - code_scrgp_ctrl_pairing
     details: Pinned yuf-Liu/scRGP scRGP/inference.py#L60-L79 computes directional accuracy by thresholding (truth
       - ctrl) >= 0 and (pred - ctrl) >= 0 across all cell-by-DEG entries pooled across evaluated perturbations via
       np.concatenate for k in {20, 50, 100, 200}.
@@ -444,6 +645,8 @@ protocols:
   - evaluation_metrics
   - code_scrgp_compute_acc
   - code_scrgp_de_idx
+  - code_scrgp_preprocess
+  - code_scrgp_ctrl_pairing
   confidence: code_backed
   details: Fraction of cell-by-DEG entries whose predicted direction of change relative to paired control matches
     the observed direction across top 20, 50, 100, and 200 DEGs. In pinned scRGP/inference.py, entries are pooled
@@ -458,6 +661,7 @@ reporting_pipelines:
   status: encoded
   confidence: code_backed
   evidence:
+  - metric_pearson
   - evaluation_metrics
   - code_scrgp_compute_metrics
   steps:
@@ -471,4 +675,6 @@ reporting_pipelines:
     details: Averages per-cell-pair scores within each perturbation, then computes equal arithmetic mean across
       perturbations (scRGP/inference.py#L106-L131).
   details: Single-cell pair Pearson correlations (all genes and top 20/50/100/200 DEGs) are averaged within each
-    perturbation and then equally averaged across perturbations.
+    perturbation and then equally averaged across perturbations. Note paper–code aggregation divergence — Methods
+    (lines 37, 175) write an unweighted mean across all n cell pairs, whereas scRGP/inference.py#L106-L131 averages
+    cell pairs within each perturbation first and then averages equally across perturbations.

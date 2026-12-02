@@ -11,12 +11,8 @@ contexts:
   dataset_selections:
     srivatsan20:
       subset_scope: selected
-      subset_ids:
-      - a549
-      - k562
-      - mcf7
-      additional_subset_details: For each of K562, A549, and MCF-7, 30% of the 188 highest-dose compounds are assigned
-        to validation/test only in that cell line while remaining observed in the other cell lines.
+      subset_details: For each of K562, A549, and MCF-7, 30% of the 188 highest-dose compounds are assigned to validation/test
+        only in that cell line while remaining observed in the other cell lines.
   evidence:
   - perturbench_design
   details: For each of K562, A549, and MCF-7, 30% of the 188 highest-dose compounds are assigned to validation/test
@@ -38,19 +34,26 @@ contexts:
   - norman19
   evidence:
   - perturbench_design
+  - pf_combo_split_code
   details: Combination prediction over the Norman CRISPRa screen, which contains 131 dual perturbations among 287
-    conditions.
+    conditions (with single-gene constituents retained in training via split_combinations).
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 2
 - id: vcc_h1_heldout_genes
   datasets:
   - arc2025_virtual_cell_challenge_h1
   evidence:
   - vcc_design
-  details: One hundred private gene perturbations have no measured H1 response in the 150-perturbation H1 training
-    set. PRiMeFlow-250pts nevertheless uses responses for those exact genes in external contexts, so this is an
-    unseen H1 response rather than a globally unseen perturbation identity.
+  - pf_vcc_public_test_results
+  - pf_vcc_synthetic_controls_code
+  details: Covers both the 100 private held-out gene perturbations in H1 hESCs (Table 4, PRiMeFlow-250pts using external-context
+    responses for those genes) and the 50 public held-out H1 test perturbations across all seven ARC VCC metrics
+    (Appendix C Table 5, PRiMeFlow-200pts and pretrained). PRiMeFlow supplies 200 synthetic non-targeting control cells
+    and zeroes predicted target-gene expression at inference.
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -241,6 +244,26 @@ evidence:
     \            n_comps=n_comps,\n            pca_model=pca_model,\n            **kwargs,\n        )"
   interpretation: The executable signature defines 100 PCs and passes it to PCA aggregation, while the same function's
     stale docstring says 30 PCs.
+- id: pb_eval_aggregate_logfc_call_code
+  source_type: code
+  source_url: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/analysis/benchmarks/evaluation.py#L128-L176
+  repo_url: https://github.com/altoslabs/perturbench
+  commit: c84038bc1ea409aa54f3832cfa6f34f5059adf0c
+  file_path: src/perturbench/analysis/benchmarks/evaluation.py
+  permalink: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/analysis/benchmarks/evaluation.py#L128-L176
+  locator: PerturBench Evaluation.aggregate pseudocount=0.1 call
+  excerpt: "    def aggregate(\n        self,\n        aggr_method: str = \"average\",\n        delim: str = \"_\",\n\
+    \        pseudocount: float = 0.1,\n        adjust_var: bool = True,\n        de_method: str = \"t-test_overestim_var\",\n\
+    \        use_control_variance: bool = False,\n        n_comps: int = 100,\n        pca_model=None,\n        **kwargs,\n\
+    \    ):\n        for model_name in self.adatas:\n            agg_adatas[model_name] = aggregate_adata(\n \
+    \               self.adatas[model_name],\n                aggr_method=aggr_method,\n                pert_col=self.pert_col,\n\
+    \                cov_cols=self.cov_cols,\n                ctrl=self.ctrl,\n                pseudocount=pseudocount,\n\
+    \                delim=delim,\n                adjust_var=adjust_var,\n                de_method=de_method,\n\
+    \                use_control_variance=use_control_variance_model,\n                ref_adata=ref_adata,\n\
+    \                n_comps=n_comps,\n                pca_model=pca_model,\n                **kwargs,\n\
+    \            )"
+  interpretation: Establishes that Evaluation.aggregate defaults pseudocount=0.1 and forwards it directly to aggregate_adata
+    (which invokes _logfc_helper with exp=False on already log1p-normalized means).
 - id: pca_call_without_override
   source_type: code
   source_url: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/modelcore/models/base.py#L495-L512
@@ -476,6 +499,177 @@ evidence:
     MMD is robustly computed using 30 PCs.
   interpretation: Explicitly claims 30 principal components for the PerturBench PCA distributional metric, whereas
     the invoked PerturBench evaluator defaults to 100 PCs without override.
+- id: pf_pb_ctrl_sample_code
+  source_type: code
+  repo_url: https://github.com/altoslabs/perturbench
+  commit: c84038bc1ea409aa54f3832cfa6f34f5059adf0c
+  file_path: src/perturbench/data/datasets/population.py
+  permalink: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/data/datasets/population.py#L511-L519
+  excerpt: "        ## map covariates to fixed set of control cells\n        # in 4.1 population aggregation of\
+    \ the paper (not discussed in full)\n        random.seed(seed)\n        sampled_control_indexes = FrozenDictKeyMap()\n\
+    \        for covs in control_indexes:\n            sampled_control_indexes[covs] = random.sample(\n        \
+    \        list(control_indexes[covs]),\n                k=min(max_control_cells_per_covariate, len(control_indexes[covs])),\n\
+    \            )"
+  interpretation: Samples min(max_control_cells_per_covariate, len(control_indexes[covs])) control cells per covariate
+    to define the predicted batch size while CounterfactualWithReference retains all observed perturbed test cells.
+- id: pf_pb_mmd_eval_config_code
+  source_type: code
+  source_url: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/configs/data/evaluation/mmd.yaml#L1-L41
+  repo_url: https://github.com/altoslabs/perturbench
+  commit: c84038bc1ea409aa54f3832cfa6f34f5059adf0c
+  file_path: src/perturbench/configs/data/evaluation/mmd.yaml
+  permalink: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/configs/data/evaluation/mmd.yaml#L1-L41
+  locator: PerturBench mmd evaluation config, lines 1-41
+  excerpt: "max_control_cells_per_covariate: 1000\nevaluation_pipelines:\n  - aggregation: average\n    metric: rmse\n    rank: True\n  - aggregation: logfc\n    metric: cosine\n    rank: True\n  - aggregation: scores\n    metric: top_k_recall\n    rank: True\n  - aggregation: pca\n    metric: mmd\n    rank: True\n  - aggregation: none\n    metric: mmd\n    rank: True\nuse_synthetic_controls: False"
+  interpretation: Exact PerturBench evaluation config used to reproduce the 5 direct + 5 rank manuscript metrics
+    with use_synthetic_controls False and max_control_cells_per_covariate 1000.
+- id: pf_pb_sc_aggregation_code
+  source_type: code
+  repo_url: https://github.com/altoslabs/perturbench
+  commit: c84038bc1ea409aa54f3832cfa6f34f5059adf0c
+  file_path: src/perturbench/analysis/benchmarks/aggregation.py
+  permalink: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/analysis/benchmarks/aggregation.py#L245-L263
+  excerpt: "            if aggr_method in ['pca', 'pca_average', 'none']:\n                if aggr_method in ['pca',\
+    \ 'pca_average']:\n                    cov_pca_adata = pca_adata[covs == cov,:]\n                    for pert_name\
+    \ in cov_pca_adata.obs[pert_col].unique():\n                        if pert_name != ctrl:\n                \
+    \            pert_pca_adata = cov_pca_adata[cov_pca_adata.obs[pert_col] == pert_name,:]\n                  \
+    \          if aggr_method == 'pca_average':\n                                result_dict[cov][pert_name] = pert_pca_adata.X.toarray().mean(0)\n\
+    \                            elif aggr_method == 'pca':\n                                result_dict[cov][pert_name]\
+    \ = pert_pca_adata.X.toarray()\n\n                elif aggr_method == 'none':\n                    cov_adata\
+    \ = adata[covs == cov,:]\n                    for pert_name in cov_adata.obs[pert_col].unique():\n         \
+    \               if pert_name != ctrl:\n                            pert_adata = cov_adata[cov_adata.obs[pert_col]\
+    \ == pert_name,:]\n                            result_dict[cov][pert_name] = pert_adata.X\n            \n  \
+    \          ## Reductions that result in an aggregate vector per perturbation"
+  interpretation: Extracts all predicted and all observed single cells per (covariate, perturbation) under aggr_method='pca'
+    and 'none' without subsampling or count-matching.
+- id: pf_predict_gaussian_shape_code
+  source_type: code
+  repo_url: https://github.com/altoslabs/primeflow
+  commit: 443295258e364e394b60de27a861d8d1cf3b1fa6
+  file_path: src/primeflow/modelcore/models/flow_matching.py
+  permalink: https://github.com/altoslabs/primeflow/blob/443295258e364e394b60de27a861d8d1cf3b1fa6/src/primeflow/modelcore/models/flow_matching.py#L481-L495
+  excerpt: "    def predict(self, batch: FMBatch):\n\n        perturbation = batch.perturbations\n        covariates\
+    \ = batch.covariates\n\n        if self.standard_gaussian_source:\n            if self.flow_matching_util.operate_on_embeddings:\n\
+    \                x = torch.cat([torch.randn_like(batch.gene_expression).to(batch.gene_expression),\n       \
+    \                        torch.randn_like(batch.embeddings).to(batch.embeddings)], dim=-1)\n            else:\n\
+    \                x = torch.randn_like(batch.gene_expression).to(batch.gene_expression)\n        elif self.flow_matching_util.operate_on_embeddings:\n\
+    \            x = torch.cat([batch.gene_expression, batch.embeddings], dim=-1)\n        else:\n            x\
+    \ = batch.gene_expression"
+  interpretation: Draws standard Gaussian source samples matching batch.gene_expression's row count from PerturBench's
+    CounterfactualWithReference batch.
+- id: pf_paper_1000_cells
+  source_type: paper
+  source_url: https://arxiv.org/abs/2604.13986
+  locator: Section 4, experimental setup
+  document_sha256: 2b54b75402884114991ae62e9ccf4867886ad479af38da51a60124bcbda2559a
+  line_start: 152
+  line_end: 152
+  excerpt: To compute the evaluation metrics, we sampled 1,000 single-cell gene expression profiles from each model.
+    For inference in the four flow matching based methods, we used 100 Euler integration steps and explored CFG
+    settings from 1 to 5. All results are reported on the test split.
+  interpretation: Explicitly reports sampling 1,000 single-cell gene expression profiles from each model to compute
+    evaluation metrics.
+- id: pf_flow_matching_no_counts_code
+  source_type: code
+  source_url: https://github.com/altoslabs/primeflow/blob/443295258e364e394b60de27a861d8d1cf3b1fa6/src/primeflow/modelcore/models/flow_matching.py#L82-L95
+  repo_url: https://github.com/altoslabs/primeflow
+  commit: 443295258e364e394b60de27a861d8d1cf3b1fa6
+  file_path: src/primeflow/modelcore/models/flow_matching.py
+  permalink: https://github.com/altoslabs/primeflow/blob/443295258e364e394b60de27a861d8d1cf3b1fa6/src/primeflow/modelcore/models/flow_matching.py#L82-L95
+  locator: FlowMatching.__init__, lines 82-95
+  excerpt: "super(FlowMatching, self).__init__(\n    n_genes=n_genes,\n    n_perts=n_perts,\n    transform=transform,\n    context=context,\n    evaluation=evaluation,\n    embedding_width=embedding_width,\n    perturbation_embedding_width=perturbation_embedding_width,\n    lr=lr,\n    wd=wd,\n    lr_scheduler=lr_scheduler,\n    count_based_input_expression=False,  # assuming normalized gene expression input"
+  interpretation: Confirms PRiMeFlow passes count_based_input_expression=False and operates directly on log1p-normalized
+    expression.
+- id: pb_eval_no_counts_and_controls_code
+  source_type: code
+  source_url: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/modelcore/models/base.py#L467-L491
+  repo_url: https://github.com/altoslabs/perturbench
+  commit: c84038bc1ea409aa54f3832cfa6f34f5059adf0c
+  file_path: src/perturbench/modelcore/models/base.py
+  permalink: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/modelcore/models/base.py#L467-L491
+  locator: PerturBench evaluate_model, lines 467-491
+  excerpt: "reference_adata = self.trainer.datamodule.test_iterator.reference_adata\nif self.count_based_input_expression:\n    sc.pp.normalize_total(reference_adata, inplace=True, target_sum=1e4)\n    sc.pp.log1p(reference_adata)\n    sc.pp.normalize_total(predicted_adata, inplace=True, target_sum=1e4)\n    sc.pp.log1p(predicted_adata)\nif not self.evaluation_config.use_synthetic_controls:\n    control_adata = reference_adata[reference_adata.obs[train_context['perturbation_key']] == train_context['perturbation_control_value']]\n    predicted_adata = ad.concat([predicted_adata, control_adata])"
+  interpretation: Proves predicted_adata remains on log_expression scale without normalization/log1p when count_based_input_expression=False,
+    and when use_synthetic_controls is False, observed control_adata from reference_adata is concatenated onto
+    predicted_adata (shared_observed).
+- id: pf_readme_eval_code
+  source_type: code
+  source_url: https://github.com/altoslabs/primeflow/blob/443295258e364e394b60de27a861d8d1cf3b1fa6/README.md#L50-L64
+  repo_url: https://github.com/altoslabs/primeflow
+  commit: 443295258e364e394b60de27a861d8d1cf3b1fa6
+  file_path: README.md
+  permalink: https://github.com/altoslabs/primeflow/blob/443295258e364e394b60de27a861d8d1cf3b1fa6/README.md#L50-L64
+  locator: README PerturBench evaluation instructions, lines 50-64
+  excerpt: "data/evaluation=mmd data.evaluation.split_value_to_evaluate=test\n[data/evaluation=mmd] overrides the evaluation metrics to the ones reported in our manuscript.\ndata.evaluation.use_synthetic_controls ... Default: false\ndata.evaluation.test_data_iter_factory.max_control_cells_per_covariate ... Default: 1000"
+  interpretation: Confirms PRiMeFlow evaluates PerturBench test splits using data/evaluation=mmd, use_synthetic_controls=false,
+    and max_control_cells_per_covariate=1000.
+- id: pb_logfc_bug_code
+  source_type: code
+  source_url: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/analysis/benchmarks/aggregation.py#L92-L129
+  repo_url: https://github.com/altoslabs/perturbench
+  commit: c84038bc1ea409aa54f3832cfa6f34f5059adf0c
+  file_path: src/perturbench/analysis/benchmarks/aggregation.py
+  permalink: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/analysis/benchmarks/aggregation.py#L92-L129
+  locator: _logfc_helper, lines 92-129
+  excerpt: "def _logfc_helper(adata, pert_col, delim, pseudocount, ctrl=None, exp=False):\n    if exp:\n        adata_exp.X.data = np.expm1(adata_exp.X.data)\n    else:\n        adata_exp = adata\n    avg_p = np.log2(avg_p + pseudocount)\n    avg_ctrl = np.log2(avg_ctrl + pseudocount)\n    logfc.iloc[i] = avg_p - avg_ctrl"
+  interpretation: With exp=False default, computes np.log2(avg_p + 0.1) - np.log2(avg_ctrl + 0.1) directly on
+    already log1p-normalized means (double-log bug).
+- id: pb_cov_matching_code
+  source_type: code
+  source_url: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/analysis/benchmarks/aggregation.py#L282-L322
+  repo_url: https://github.com/altoslabs/perturbench
+  commit: c84038bc1ea409aa54f3832cfa6f34f5059adf0c
+  file_path: src/perturbench/analysis/benchmarks/aggregation.py
+  permalink: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/analysis/benchmarks/aggregation.py#L282-L322
+  locator: aggregate_adata covariate control matching, lines 282-322
+  excerpt: "elif aggr_method == 'logfc':\n    categorical_cov = cov_to_categorical[cov]\n    perturbed_mask = (covs == cov) & (adata.obs[pert_col] != ctrl)\n    control_mask = (categorical_covs == categorical_cov) & (adata.obs[pert_col] == ctrl)\n    subset_adata = adata[perturbed_mask | control_mask, :]\nelif aggr_method in ['scores', 'pvals', 'logp']:\n    _differential_expression_helper("
+  interpretation: Matches perturbed cells in each covariate state against control cells sharing the categorical
+    covariate_keys (cell_type for Srivatsan20/Norman19; cell_type + treatment for Jiang24) for both logfc and scores
+    DE.
+- id: pb_average_agg_code
+  source_type: code
+  source_url: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/analysis/benchmarks/aggregation.py#L265-L272
+  repo_url: https://github.com/altoslabs/perturbench
+  commit: c84038bc1ea409aa54f3832cfa6f34f5059adf0c
+  file_path: src/perturbench/analysis/benchmarks/aggregation.py
+  permalink: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/analysis/benchmarks/aggregation.py#L265-L272
+  locator: aggregate_adata average branch, lines 265-272
+  excerpt: "if aggr_method == 'average':\n    aggr_cov = _average_adata(\n        adata[covs == cov,:],\n        cols=[pert_col],\n        delim=delim,\n        return_h5=False,\n        **kwargs,\n    )"
+  interpretation: Computes arithmetic mean expression per perturbation within each covariate combination.
+- id: pf_vcc_synthetic_controls_code
+  source_type: code
+  source_url: https://github.com/altoslabs/primeflow/blob/443295258e364e394b60de27a861d8d1cf3b1fa6/notebooks/vcc/prep_with_synthetic_controls_final_test.ipynb#L132-L178
+  repo_url: https://github.com/altoslabs/primeflow
+  commit: 443295258e364e394b60de27a861d8d1cf3b1fa6
+  file_path: notebooks/vcc/prep_with_synthetic_controls_final_test.ipynb
+  permalink: https://github.com/altoslabs/primeflow/blob/443295258e364e394b60de27a861d8d1cf3b1fa6/notebooks/vcc/prep_with_synthetic_controls_final_test.ipynb#L132-L178
+  locator: prep_with_synthetic_controls_final_test.ipynb, lines 132-178
+  excerpt: "vcc_postprocessed[:, vcc_postprocessed.var_names == target_gene] = 0.\nsynthetic_control_cells_prediction = synthetic_control_cells_prediction[synthetic_control_cells_prediction.obs['condition'] == 'control']\ntarget_gene: np.array(['non-targeting'] * num_control_cells)"
+  interpretation: Zeroes predicted target-gene expression and appends 200 synthetic non-targeting control cells
+    to PRiMeFlow's adata_pred submission.
+- id: pf_combo_split_code
+  source_type: code
+  source_url: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/data/datasplitter.py#L564-L629
+  repo_url: https://github.com/altoslabs/perturbench
+  commit: c84038bc1ea409aa54f3832cfa6f34f5059adf0c
+  file_path: src/perturbench/data/datasplitter.py
+  permalink: https://github.com/altoslabs/perturbench/blob/c84038bc1ea409aa54f3832cfa6f34f5059adf0c/src/perturbench/data/datasplitter.py#L564-L629
+  locator: split_combinations, lines 564-629
+  excerpt: "def split_combinations(\n    max_heldout_fraction_per_covariate: float = 0.3,\n    combo_perturbations = [x for x in cov_perturbations if self.perturbation_combination_delimiter in x]\n    heldout_combo_perturbations = random.sample(combo_perturbations, num_heldout_cov)"
+  interpretation: Holds out dual-gene combinations (overridden to 0.7 in norman19_no_controls.yaml) while retaining
+    all single-gene constituents in training (genetic 2).
+- id: pf_vcc_public_test_results
+  source_type: paper
+  source_url: https://arxiv.org/abs/2604.13986
+  document_sha256: 2b54b75402884114991ae62e9ccf4867886ad479af38da51a60124bcbda2559a
+  line_start: 408
+  line_end: 436
+  locator: Appendix B.3 and C, Table 5
+  excerpt: "maintaining a fixed number of 200 synthetic control cells. ... Finally, we manually set the target gene\
+    \ expression values in the predicted perturbed expression profiles to 0s. Table 5: PRiMeFlow performance on H1\
+    \ hESCs public test set using all seven ARC VCC metrics. ... 50 held-out public test"
+  interpretation: Establishes 200 synthetic controls, zero-forcing of target genes at inference, and Table 5 evaluation
+    on the 50 public test perturbations across all 7 VCC metrics.
 protocols:
 - id: pb_cosine_logfc
   contexts:
@@ -504,12 +698,15 @@ protocols:
       - context
       - perturbation
       evidence:
-      - pca_discrepancy
+      - pb_cov_matching_code
+      - pb_logfc_bug_code
     - operation: subtract_reference
       reference_population: control
-      details: matched controls
+      details: matched categorical-covariate controls (cell_type for Srivatsan20/Norman19; cell_type and treatment
+        for Jiang24) with double-log _logfc_helper(..., exp=False, pseudocount=0.1) on already log1p-normalized means
       evidence:
-      - pca_discrepancy
+      - pb_cov_matching_code
+      - pb_logfc_bug_code
     output:
       population: PBULK
       space: GEX
@@ -517,44 +714,49 @@ protocols:
     evidence:
     - perturbench_design
     - pb_preprocessing_code
-    - pca_discrepancy
+    - pb_cov_matching_code
+    - pb_logfc_bug_code
     details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
-      and log1p-transformed before aggregation or embedding.
+      and log1p-transformed; _logfc_helper(..., exp=False, pseudocount=0.1) then computes np.log2(avg_p + 0.1) -
+      np.log2(avg_ctrl + 0.1) on the log1p means.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - perturbench_design
-      - vcc_design
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - pf_flow_matching_no_counts_code
+      - pb_eval_no_counts_and_controls_code
+      - pb_cov_matching_code
+      - pb_logfc_bug_code
     - operation: subtract_reference
       reference_population: control
-      details: matched controls
+      details: shared observed controls concatenated via use_synthetic_controls=False and matched on categorical
+        covariates before _logfc_helper(..., exp=False, pseudocount=0.1)
+      evidence:
+      - pb_eval_no_counts_and_controls_code
+      - pf_pb_mmd_eval_config_code
+      - pb_cov_matching_code
+      - pb_logfc_bug_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - perturbench_design
-    - vcc_design
-    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
-      in PerturBench log1p median-normalized space.
+    - pf_flow_matching_no_counts_code
+    - pb_eval_no_counts_and_controls_code
+    - pf_pb_mmd_eval_config_code
+    - pf_readme_eval_code
+    - pb_cov_matching_code
+    - pb_logfc_bug_code
+    details: FlowMatching (count_based_input_expression=False) and all evaluated PerturBench models output directly
+      in log1p-normalized space without evaluation-time count normalization; use_synthetic_controls=False concatenates
+      shared observed controls before _logfc_helper(..., exp=False, pseudocount=0.1).
   comparison_features:
     feature_set: Other
     details: union of 4000 HVGs, per-condition top-25 DE genes, and perturbed genes
@@ -575,18 +777,57 @@ protocols:
   metric_reported: cosine LogFC
   metric_canonical: cosine_similarity
   ranking_equivalence_family: cosine
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    - other
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - pb_eval_no_counts_and_controls_code
+    - pf_pb_mmd_eval_config_code
+    - pb_cov_matching_code
+    - pf_readme_eval_code
+    details: PerturBench mmd evaluation sets use_synthetic_controls=False so base.py concatenates observed control_adata
+      from reference_adata onto predicted_adata (shared_observed), and aggregation.py matches perturbed cells to
+      controls sharing categorical covariate_keys (cell_type in Srivatsan20/Norman19; cell_type + treatment in Jiang24).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - pb_atomic_metric_code
     - pb_protocol_aggregation_code
+    - pb_logfc_bug_code
+    - pb_eval_aggregate_logfc_call_code
+    - pb_eval_no_counts_and_controls_code
+    discrepancy:
+      kinds:
+      - formula_bug
+      ranking_impact: changes_rankings
+      evidence:
+      - perturbench_design
+      - perturbench_results
+      - pb_logfc_bug_code
+      - pb_eval_aggregate_logfc_call_code
+      summary: Paper states cosine similarity of log fold-change (LogFC), whereas pinned PerturBench evaluation.py#L132
+        and aggregation.py#L92-L129 call _logfc_helper(..., exp=False, pseudocount=0.1) on already log1p-normalized
+        means, computing np.log2(avg_p + 0.1) - np.log2(avg_ctrl + 0.1) (double-log formula bug) and altering model
+        rankings.
   evidence:
   - perturbench_design
   - perturbench_results
   - pb_atomic_metric_code
   - pb_protocol_aggregation_code
   - pb_preprocessing_code
+  - pb_logfc_bug_code
+  - pb_eval_aggregate_logfc_call_code
+  - pb_cov_matching_code
+  - pf_flow_matching_no_counts_code
+  - pb_eval_no_counts_and_controls_code
+  - pf_pb_mmd_eval_config_code
+  - pf_readme_eval_code
   confidence: code_backed
 - id: pb_rmse_mean
   contexts:
@@ -615,7 +856,7 @@ protocols:
       - context
       - perturbation
       evidence:
-      - pca_discrepancy
+      - pb_average_agg_code
     output:
       population: PBULK
       space: GEX
@@ -623,41 +864,35 @@ protocols:
     evidence:
     - perturbench_design
     - pb_preprocessing_code
-    - pca_discrepancy
+    - pb_average_agg_code
     details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
-      and log1p-transformed before aggregation or embedding.
+      and log1p-transformed before per-perturbation arithmetic mean aggregation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - perturbench_design
-      - vcc_design
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - pf_flow_matching_no_counts_code
+      - pb_eval_no_counts_and_controls_code
+      - pb_average_agg_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - perturbench_design
-    - vcc_design
-    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
-      in PerturBench log1p median-normalized space.
+    - pf_flow_matching_no_counts_code
+    - pb_eval_no_counts_and_controls_code
+    - pf_pb_mmd_eval_config_code
+    - pf_readme_eval_code
+    - pb_average_agg_code
+    details: FlowMatching (count_based_input_expression=False) and all evaluated PerturBench models output directly
+      in log1p-normalized space without evaluation-time count normalization before per-perturbation mean aggregation.
   comparison_features:
     feature_set: Other
     details: union of 4000 HVGs, per-condition top-25 DE genes, and perturbed genes
@@ -678,18 +913,26 @@ protocols:
   metric_reported: RMSE mean
   metric_canonical: rmse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - pb_atomic_metric_code
     - pb_protocol_aggregation_code
+    - pb_average_agg_code
+    - pb_eval_no_counts_and_controls_code
   evidence:
   - perturbench_design
   - perturbench_results
   - pb_atomic_metric_code
   - pb_protocol_aggregation_code
   - pb_preprocessing_code
+  - pb_average_agg_code
+  - pf_flow_matching_no_counts_code
+  - pb_eval_no_counts_and_controls_code
+  - pf_pb_mmd_eval_config_code
+  - pf_readme_eval_code
   confidence: code_backed
 - id: pb_energy_gex
   contexts:
@@ -720,37 +963,27 @@ protocols:
     evidence:
     - perturbench_design
     - pb_preprocessing_code
-    - pca_discrepancy
+    - pf_pb_sc_aggregation_code
     details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
-      and log1p-transformed before aggregation or embedding.
+      and log1p-transformed before single-cell energy-distance comparison.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - perturbench_design
-      - vcc_design
+      expression_scale: log_expression
+    steps: []
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - perturbench_design
-    - vcc_design
-    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
-      in PerturBench log1p median-normalized space.
+    - pf_flow_matching_no_counts_code
+    - pb_eval_no_counts_and_controls_code
+    - pf_pb_mmd_eval_config_code
+    - pf_readme_eval_code
+    - pf_pb_sc_aggregation_code
+    details: FlowMatching (count_based_input_expression=False) and all evaluated PerturBench models output directly
+      in log1p-normalized space without evaluation-time count normalization before aggr_method='none' extraction.
   comparison_features:
     feature_set: Other
     details: union of 4000 HVGs, per-condition top-25 DE genes, and perturbed genes
@@ -767,22 +1000,44 @@ protocols:
         target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: fixed_predicted
+    n_cells: 1000
+    details: Generates up to 1,000 predicted cells per covariate via PerturBench CounterfactualWithReference (max_control_cells_per_covariate=1000,
+      giving min(1000, n_ctrl) predicted cells, reported as 1,000 sampled profiles in the manuscript) and compares
+      them against all observed perturbed test cells via GeomLoss energy distance without subsampling or count-matching.
+    evidence:
+    - pb_atomic_metric_code
+    - pf_pb_ctrl_sample_code
+    - pf_pb_mmd_eval_config_code
+    - pf_readme_eval_code
+    - pf_pb_sc_aggregation_code
+    - pf_predict_gaussian_shape_code
+    - pf_paper_1000_cells
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: MMD GEX
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - pb_atomic_metric_code
     - pb_protocol_aggregation_code
+    - pf_pb_mmd_eval_config_code
+    - pb_eval_no_counts_and_controls_code
   evidence:
   - perturbench_design
   - perturbench_results
   - pb_atomic_metric_code
   - pb_protocol_aggregation_code
   - pb_preprocessing_code
+  - pf_pb_mmd_eval_config_code
+  - pf_readme_eval_code
+  - pf_flow_matching_no_counts_code
+  - pb_eval_no_counts_and_controls_code
   confidence: code_backed
   details: Despite the MMD label, the pinned implementation is GeomLoss energy distance with p=2.
 - id: pb_energy_pca
@@ -809,8 +1064,11 @@ protocols:
       - pb_preprocessing_code
     - operation: embed
       target_space: PCA
-      method: reference-test-cell PCA with 100 PCs, following the released pinned evaluator; manuscript reports
-        30 PCs
+      method: pca
+      dimensions: 100
+      fit_scope: observed_data
+      details: Reference-test-cell PCA with 100 PCs following the released pinned evaluator (manuscript reports
+        30 PCs).
       evidence:
       - pca_discrepancy
       - pca_call_without_override
@@ -828,34 +1086,32 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - perturbench_design
-      - vcc_design
     - operation: embed
       target_space: PCA
-      method: reference-test-cell PCA with 100 PCs, following the released pinned evaluator; manuscript reports
-        30 PCs
+      method: pca
+      dimensions: 100
+      fit_scope: observed_data
+      details: Reference-test-cell PCA with 100 PCs following the released pinned evaluator (manuscript reports
+        30 PCs).
+      evidence:
+      - pca_discrepancy
+      - pca_call_without_override
     output:
       population: SC
       space: PCA
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - perturbench_design
-    - vcc_design
-    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
-      in PerturBench log1p median-normalized space.
+    - pf_flow_matching_no_counts_code
+    - pb_eval_no_counts_and_controls_code
+    - pf_pb_mmd_eval_config_code
+    - pf_readme_eval_code
+    - pca_discrepancy
+    - pca_call_without_override
+    details: FlowMatching (count_based_input_expression=False) and all evaluated PerturBench models output directly
+      in log1p-normalized space without evaluation-time count normalization before reference-test-cell 100-PC PCA
+      projection.
   comparison_features:
     feature_set: Other
     details: union of 4000 HVGs, per-condition top-25 DE genes, and perturbed genes
@@ -872,10 +1128,26 @@ protocols:
         target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: fixed_predicted
+    n_cells: 1000
+    details: Generates up to 1,000 predicted cells per covariate via PerturBench CounterfactualWithReference (max_control_cells_per_covariate=1000,
+      giving min(1000, n_ctrl) predicted cells, reported as 1,000 sampled profiles in the manuscript) and compares
+      them against all observed perturbed test cells via GeomLoss energy distance without subsampling or count-matching.
+    evidence:
+    - pb_atomic_metric_code
+    - pf_pb_ctrl_sample_code
+    - pf_pb_mmd_eval_config_code
+    - pf_readme_eval_code
+    - pf_pb_sc_aggregation_code
+    - pf_predict_gaussian_shape_code
+    - pf_paper_1000_cells
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: MMD PCA
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -884,6 +1156,7 @@ protocols:
     - pb_protocol_aggregation_code
     - pca_call_without_override
     - pca_discrepancy
+    - pb_eval_no_counts_and_controls_code
     discrepancy:
       kinds:
       - preprocessing_mismatch
@@ -903,6 +1176,10 @@ protocols:
   - pca_discrepancy
   - pca_call_without_override
   - pb_preprocessing_code
+  - pf_flow_matching_no_counts_code
+  - pb_eval_no_counts_and_controls_code
+  - pf_pb_mmd_eval_config_code
+  - pf_readme_eval_code
   confidence: code_backed
   details: The released pinned evaluator receives no PCA override and therefore uses 100 PCs. This code-backed setting
     is used by the Atlas; the manuscript's conflicting 30-PC statement is retained as a paper/code discrepancy.
@@ -931,7 +1208,8 @@ protocols:
     - operation: compute_differential_expression
       definition: protocol_de_definition
       evidence:
-      - pca_discrepancy
+      - pb_cov_matching_code
+      - pb_deg_aggregation_code
     output:
       population: DE
       space: GEX
@@ -939,39 +1217,37 @@ protocols:
     evidence:
     - perturbench_design
     - pb_preprocessing_code
-    - pca_discrepancy
+    - pb_cov_matching_code
+    - pb_deg_aggregation_code
     details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
-      and log1p-transformed before aggregation or embedding.
+      and log1p-transformed before covariate-matched DE computation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - perturbench_design
-      - vcc_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - pf_flow_matching_no_counts_code
+      - pb_eval_no_counts_and_controls_code
+      - pb_cov_matching_code
+      - pb_deg_aggregation_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - perturbench_design
-    - vcc_design
-    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
-      in PerturBench log1p median-normalized space.
+    - pf_flow_matching_no_counts_code
+    - pb_eval_no_counts_and_controls_code
+    - pf_pb_mmd_eval_config_code
+    - pf_readme_eval_code
+    - pb_cov_matching_code
+    - pb_deg_aggregation_code
+    details: FlowMatching (count_based_input_expression=False) and all evaluated PerturBench models output directly
+      in log1p-normalized space without evaluation-time count normalization; use_synthetic_controls=False concatenates
+      shared observed controls before Scanpy DE ranking.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -984,13 +1260,13 @@ protocols:
       evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
-      applies_to: observed
-      ranking_basis: significance
+      applies_to: both
+      ranking_basis: test_statistic
       top_k: 50
       top_k_rule: fixed
       details: PerturBench invokes Scanpy sc.tl.rank_genes_groups(..., method='t-test_overestim_var') with Scanpy
-        default corr_method='benjamini-hochberg'; top-50 genes selected by absolute t-statistic (scores) without
-        thresholding pvals_adj.
+        default corr_method='benjamini-hochberg' on both observed and predicted profiles; top-50 genes selected
+        by absolute t-statistic (scores) without thresholding pvals_adj.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -1004,18 +1280,41 @@ protocols:
   metric_reported: DEG recall
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    - other
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - pb_eval_no_counts_and_controls_code
+    - pf_pb_mmd_eval_config_code
+    - pb_cov_matching_code
+    - pb_deg_aggregation_code
+    details: PerturBench mmd evaluation sets use_synthetic_controls=False so base.py concatenates observed control_adata
+      from reference_adata onto predicted_adata (shared_observed), and aggregation.py matches perturbed cells to
+      controls sharing categorical covariate_keys (cell_type in Srivatsan20/Norman19; cell_type + treatment in Jiang24).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - pb_atomic_metric_code
     - pb_protocol_aggregation_code
+    - pb_deg_aggregation_code
+    - pb_eval_no_counts_and_controls_code
   evidence:
   - perturbench_results
   - pb_atomic_metric_code
   - pb_protocol_aggregation_code
   - pb_deg_aggregation_code
   - pb_preprocessing_code
+  - pb_cov_matching_code
+  - pf_flow_matching_no_counts_code
+  - pb_eval_no_counts_and_controls_code
+  - pf_pb_mmd_eval_config_code
+  - pf_readme_eval_code
   confidence: code_backed
   details: Intersection fraction of separately ranked observed and predicted absolute top-50 response-gene sets.
   de_definition:
@@ -1023,11 +1322,12 @@ protocols:
     reference_population: control
     multiple_testing: benjamini_hochberg
     evidence_basis: test_statistic
-    evaluated_object: binary_calls
+    evaluated_object: top_k_set
     thresholds: []
     applies_to: both
     top_k: 50
     top_k_rule: fixed
+    ranking_basis: test_statistic
     ranking_details: independently ranked observed and predicted differential-expression scores
     details: PerturBench invokes Scanpy sc.tl.rank_genes_groups(..., method='t-test_overestim_var') with Scanpy
       default corr_method='benjamini-hochberg'; intersection fraction of separately ranked observed and predicted
@@ -1059,12 +1359,15 @@ protocols:
       - context
       - perturbation
       evidence:
-      - pca_discrepancy
+      - pb_cov_matching_code
+      - pb_logfc_bug_code
     - operation: subtract_reference
       reference_population: control
-      details: matched controls
+      details: matched categorical-covariate controls (cell_type for Srivatsan20/Norman19; cell_type and treatment
+        for Jiang24) with double-log _logfc_helper(..., exp=False, pseudocount=0.1) on already log1p-normalized means
       evidence:
-      - pca_discrepancy
+      - pb_cov_matching_code
+      - pb_logfc_bug_code
     output:
       population: PBULK
       space: GEX
@@ -1072,44 +1375,49 @@ protocols:
     evidence:
     - perturbench_design
     - pb_preprocessing_code
-    - pca_discrepancy
+    - pb_cov_matching_code
+    - pb_logfc_bug_code
     details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
-      and log1p-transformed before aggregation or embedding.
+      and log1p-transformed; _logfc_helper(..., exp=False, pseudocount=0.1) then computes np.log2(avg_p + 0.1) -
+      np.log2(avg_ctrl + 0.1) on the log1p means.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - perturbench_design
-      - vcc_design
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - pf_flow_matching_no_counts_code
+      - pb_eval_no_counts_and_controls_code
+      - pb_cov_matching_code
+      - pb_logfc_bug_code
     - operation: subtract_reference
       reference_population: control
-      details: matched controls
+      details: shared observed controls concatenated via use_synthetic_controls=False and matched on categorical
+        covariates before _logfc_helper(..., exp=False, pseudocount=0.1)
+      evidence:
+      - pb_eval_no_counts_and_controls_code
+      - pf_pb_mmd_eval_config_code
+      - pb_cov_matching_code
+      - pb_logfc_bug_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - perturbench_design
-    - vcc_design
-    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
-      in PerturBench log1p median-normalized space.
+    - pf_flow_matching_no_counts_code
+    - pb_eval_no_counts_and_controls_code
+    - pf_pb_mmd_eval_config_code
+    - pf_readme_eval_code
+    - pb_cov_matching_code
+    - pb_logfc_bug_code
+    details: FlowMatching (count_based_input_expression=False) and all evaluated PerturBench models output directly
+      in log1p-normalized space without evaluation-time count normalization; use_synthetic_controls=False concatenates
+      shared observed controls before _logfc_helper(..., exp=False, pseudocount=0.1).
   comparison_features:
     feature_set: Other
     details: union of 4000 HVGs, per-condition top-25 DE genes, and perturbed genes
@@ -1128,9 +1436,25 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: cosine LogFC rank
-  metric_canonical: retrieval_rank_cosine
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: retrieval-rank-cosine
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    - other
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - pb_eval_no_counts_and_controls_code
+    - pf_pb_mmd_eval_config_code
+    - pb_cov_matching_code
+    - pf_readme_eval_code
+    details: PerturBench mmd evaluation sets use_synthetic_controls=False so base.py concatenates observed control_adata
+      from reference_adata onto predicted_adata (shared_observed), and aggregation.py matches perturbed cells to
+      controls sharing categorical covariate_keys (cell_type in Srivatsan20/Norman19; cell_type + treatment in Jiang24).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1140,7 +1464,24 @@ protocols:
     - pb_protocol_aggregation_code
     - pb_rank_evaluation_code
     - pb_rank_helper_code
+    - pb_logfc_bug_code
+    - pb_eval_aggregate_logfc_call_code
+    - pb_eval_no_counts_and_controls_code
+    discrepancy:
+      kinds:
+      - formula_bug
+      ranking_impact: changes_rankings
+      evidence:
+      - perturbench_design
+      - perturbench_results
+      - pb_logfc_bug_code
+      - pb_eval_aggregate_logfc_call_code
+      summary: Paper states cosine similarity of log fold-change (LogFC), whereas pinned PerturBench evaluation.py#L132
+        and aggregation.py#L92-L129 call _logfc_helper(..., exp=False, pseudocount=0.1) on already log1p-normalized
+        means, computing np.log2(avg_p + 0.1) - np.log2(avg_ctrl + 0.1) (double-log formula bug) and altering model
+        rankings.
   evidence:
+  - perturbench_design
   - perturbench_results
   - pb_atomic_metric_code
   - pb_pairwise_matrix_helper_code
@@ -1149,9 +1490,21 @@ protocols:
   - pb_rank_evaluation_code
   - pb_protocol_aggregation_code
   - pb_preprocessing_code
+  - pb_logfc_bug_code
+  - pb_eval_aggregate_logfc_call_code
+  - pb_cov_matching_code
+  - pf_flow_matching_no_counts_code
+  - pb_eval_no_counts_and_controls_code
+  - pf_pb_mmd_eval_config_code
+  - pf_readme_eval_code
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: observed_query_rank
+  perturbation_discrimination:
+    distance_metric: cosine
+    candidate_pool: held_out_only
+    tie_handling: random_shuffle
+    rank_denominator: n_minus_1
 - id: pb_rank_rmse_mean
   contexts:
   - srivatsan20_covariate_transfer
@@ -1179,7 +1532,7 @@ protocols:
       - context
       - perturbation
       evidence:
-      - pca_discrepancy
+      - pb_average_agg_code
     output:
       population: PBULK
       space: GEX
@@ -1187,41 +1540,35 @@ protocols:
     evidence:
     - perturbench_design
     - pb_preprocessing_code
-    - pca_discrepancy
+    - pb_average_agg_code
     details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
-      and log1p-transformed before aggregation or embedding.
+      and log1p-transformed before per-perturbation arithmetic mean aggregation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - perturbench_design
-      - vcc_design
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - pf_flow_matching_no_counts_code
+      - pb_eval_no_counts_and_controls_code
+      - pb_average_agg_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - perturbench_design
-    - vcc_design
-    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
-      in PerturBench log1p median-normalized space.
+    - pf_flow_matching_no_counts_code
+    - pb_eval_no_counts_and_controls_code
+    - pf_pb_mmd_eval_config_code
+    - pf_readme_eval_code
+    - pb_average_agg_code
+    details: FlowMatching (count_based_input_expression=False) and all evaluated PerturBench models output directly
+      in log1p-normalized space without evaluation-time count normalization before per-perturbation mean aggregation.
   comparison_features:
     feature_set: Other
     details: union of 4000 HVGs, per-condition top-25 DE genes, and perturbed genes
@@ -1240,8 +1587,9 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: RMSE mean rank
-  metric_canonical: retrieval_rank_rmse
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: retrieval-rank-rmse
+  comparison_axis: across_conditions
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1252,6 +1600,8 @@ protocols:
     - pb_protocol_aggregation_code
     - pb_rank_evaluation_code
     - pb_rank_helper_code
+    - pb_average_agg_code
+    - pb_eval_no_counts_and_controls_code
   evidence:
   - perturbench_results
   - pb_atomic_metric_code
@@ -1261,9 +1611,19 @@ protocols:
   - pb_rank_evaluation_code
   - pb_protocol_aggregation_code
   - pb_preprocessing_code
+  - pb_average_agg_code
+  - pf_flow_matching_no_counts_code
+  - pb_eval_no_counts_and_controls_code
+  - pf_pb_mmd_eval_config_code
+  - pf_readme_eval_code
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: observed_query_rank
+  perturbation_discrimination:
+    distance_metric: rmse
+    candidate_pool: held_out_only
+    tie_handling: random_shuffle
+    rank_denominator: n_minus_1
 - id: pb_rank_energy_gex
   contexts:
   - srivatsan20_covariate_transfer
@@ -1293,37 +1653,27 @@ protocols:
     evidence:
     - perturbench_design
     - pb_preprocessing_code
-    - pca_discrepancy
+    - pf_pb_sc_aggregation_code
     details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
-      and log1p-transformed before aggregation or embedding.
+      and log1p-transformed before single-cell energy-distance comparison.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - perturbench_design
-      - vcc_design
+      expression_scale: log_expression
+    steps: []
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - perturbench_design
-    - vcc_design
-    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
-      in PerturBench log1p median-normalized space.
+    - pf_flow_matching_no_counts_code
+    - pb_eval_no_counts_and_controls_code
+    - pf_pb_mmd_eval_config_code
+    - pf_readme_eval_code
+    - pf_pb_sc_aggregation_code
+    details: FlowMatching (count_based_input_expression=False) and all evaluated PerturBench models output directly
+      in log1p-normalized space without evaluation-time count normalization before aggr_method='none' extraction.
   comparison_features:
     feature_set: Other
     details: union of 4000 HVGs, per-condition top-25 DE genes, and perturbed genes
@@ -1340,10 +1690,26 @@ protocols:
         target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: fixed_predicted
+    n_cells: 1000
+    details: Generates up to 1,000 predicted cells per covariate via PerturBench CounterfactualWithReference (max_control_cells_per_covariate=1000,
+      giving min(1000, n_ctrl) predicted cells, reported as 1,000 sampled profiles in the manuscript) and compares
+      them against all observed perturbed test cells via GeomLoss energy distance without subsampling or count-matching.
+    evidence:
+    - pb_atomic_metric_code
+    - pf_pb_ctrl_sample_code
+    - pf_pb_mmd_eval_config_code
+    - pf_readme_eval_code
+    - pf_pb_sc_aggregation_code
+    - pf_predict_gaussian_shape_code
+    - pf_paper_1000_cells
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: MMD GEX rank
-  metric_canonical: retrieval_rank_energy
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: retrieval-rank-energy
+  comparison_axis: across_conditions
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1354,6 +1720,8 @@ protocols:
     - pb_protocol_aggregation_code
     - pb_rank_evaluation_code
     - pb_rank_helper_code
+    - pf_pb_mmd_eval_config_code
+    - pb_eval_no_counts_and_controls_code
   evidence:
   - perturbench_results
   - pb_atomic_metric_code
@@ -1363,9 +1731,18 @@ protocols:
   - pb_rank_evaluation_code
   - pb_protocol_aggregation_code
   - pb_preprocessing_code
+  - pf_pb_mmd_eval_config_code
+  - pf_readme_eval_code
+  - pf_flow_matching_no_counts_code
+  - pb_eval_no_counts_and_controls_code
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: observed_query_rank
+  perturbation_discrimination:
+    distance_metric: energy
+    candidate_pool: held_out_only
+    tie_handling: random_shuffle
+    rank_denominator: n_minus_1
   details: Observed-query retrieval rank using energy distance between single-cell populations.
 - id: pb_rank_energy_pca
   contexts:
@@ -1391,8 +1768,11 @@ protocols:
       - pb_preprocessing_code
     - operation: embed
       target_space: PCA
-      method: reference-test-cell PCA with 100 PCs, following the released pinned evaluator; manuscript reports
-        30 PCs
+      method: pca
+      dimensions: 100
+      fit_scope: observed_data
+      details: Reference-test-cell PCA with 100 PCs following the released pinned evaluator (manuscript reports
+        30 PCs).
       evidence:
       - pca_discrepancy
       - pca_call_without_override
@@ -1410,34 +1790,32 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - perturbench_design
-      - vcc_design
     - operation: embed
       target_space: PCA
-      method: reference-test-cell PCA with 100 PCs, following the released pinned evaluator; manuscript reports
-        30 PCs
+      method: pca
+      dimensions: 100
+      fit_scope: observed_data
+      details: Reference-test-cell PCA with 100 PCs following the released pinned evaluator (manuscript reports
+        30 PCs).
+      evidence:
+      - pca_discrepancy
+      - pca_call_without_override
     output:
       population: SC
       space: PCA
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - perturbench_design
-    - vcc_design
-    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
-      in PerturBench log1p median-normalized space.
+    - pf_flow_matching_no_counts_code
+    - pb_eval_no_counts_and_controls_code
+    - pf_pb_mmd_eval_config_code
+    - pf_readme_eval_code
+    - pca_discrepancy
+    - pca_call_without_override
+    details: FlowMatching (count_based_input_expression=False) and all evaluated PerturBench models output directly
+      in log1p-normalized space without evaluation-time count normalization before reference-test-cell 100-PC PCA
+      projection.
   comparison_features:
     feature_set: Other
     details: union of 4000 HVGs, per-condition top-25 DE genes, and perturbed genes
@@ -1454,10 +1832,26 @@ protocols:
         target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: fixed_predicted
+    n_cells: 1000
+    details: Generates up to 1,000 predicted cells per covariate via PerturBench CounterfactualWithReference (max_control_cells_per_covariate=1000,
+      giving min(1000, n_ctrl) predicted cells, reported as 1,000 sampled profiles in the manuscript) and compares
+      them against all observed perturbed test cells via GeomLoss energy distance without subsampling or count-matching.
+    evidence:
+    - pb_atomic_metric_code
+    - pf_pb_ctrl_sample_code
+    - pf_pb_mmd_eval_config_code
+    - pf_readme_eval_code
+    - pf_pb_sc_aggregation_code
+    - pf_predict_gaussian_shape_code
+    - pf_paper_1000_cells
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: MMD PCA rank
-  metric_canonical: retrieval_rank_energy
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: retrieval-rank-energy
+  comparison_axis: across_conditions
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1470,6 +1864,7 @@ protocols:
     - pb_rank_helper_code
     - pca_call_without_override
     - pca_discrepancy
+    - pb_eval_no_counts_and_controls_code
     discrepancy:
       kinds:
       - preprocessing_mismatch
@@ -1492,9 +1887,18 @@ protocols:
   - pca_discrepancy
   - pca_call_without_override
   - pb_preprocessing_code
+  - pf_flow_matching_no_counts_code
+  - pb_eval_no_counts_and_controls_code
+  - pf_pb_mmd_eval_config_code
+  - pf_readme_eval_code
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: observed_query_rank
+  perturbation_discrimination:
+    distance_metric: energy
+    candidate_pool: held_out_only
+    tie_handling: random_shuffle
+    rank_denominator: n_minus_1
   details: Observed-query retrieval rank in 100-PC space following the released pinned evaluator; the manuscript's
     conflicting 30-PC statement is retained as a paper/code discrepancy.
 - id: pb_rank_deg_recall_top50
@@ -1522,7 +1926,8 @@ protocols:
     - operation: compute_differential_expression
       definition: protocol_de_definition
       evidence:
-      - pca_discrepancy
+      - pb_cov_matching_code
+      - pb_deg_aggregation_code
     output:
       population: DE
       space: GEX
@@ -1530,39 +1935,37 @@ protocols:
     evidence:
     - perturbench_design
     - pb_preprocessing_code
-    - pca_discrepancy
+    - pb_cov_matching_code
+    - pb_deg_aggregation_code
     details: PerturBench raw counts are total-count normalized to median input total (sc.pp.normalize_total default)
-      and log1p-transformed before aggregation or embedding.
+      and log1p-transformed before covariate-matched DE computation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - perturbench_design
-      - vcc_design
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - perturbench_design
-      - vcc_design
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - pf_flow_matching_no_counts_code
+      - pb_eval_no_counts_and_controls_code
+      - pb_cov_matching_code
+      - pb_deg_aggregation_code
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - perturbench_design
-    - vcc_design
-    details: Compares heterogeneous models (PRiMeFlow, CPA, SAMS-VAE, Biolord, linear/latent baselines) evaluated
-      in PerturBench log1p median-normalized space.
+    - pf_flow_matching_no_counts_code
+    - pb_eval_no_counts_and_controls_code
+    - pf_pb_mmd_eval_config_code
+    - pf_readme_eval_code
+    - pb_cov_matching_code
+    - pb_deg_aggregation_code
+    details: FlowMatching (count_based_input_expression=False) and all evaluated PerturBench models output directly
+      in log1p-normalized space without evaluation-time count normalization; use_synthetic_controls=False concatenates
+      shared observed controls before Scanpy DE ranking.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1575,13 +1978,13 @@ protocols:
       evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
-      applies_to: observed
-      ranking_basis: significance
+      applies_to: both
+      ranking_basis: test_statistic
       top_k: 50
       top_k_rule: fixed
       details: PerturBench invokes Scanpy sc.tl.rank_genes_groups(..., method='t-test_overestim_var') with Scanpy
-        default corr_method='benjamini-hochberg'; top-50 genes selected by absolute t-statistic (scores) without
-        thresholding pvals_adj.
+        default corr_method='benjamini-hochberg' on both observed and predicted profiles; top-50 genes selected
+        by absolute t-statistic (scores) without thresholding pvals_adj.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -1593,9 +1996,25 @@ protocols:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: DEG recall rank
-  metric_canonical: retrieval_rank_topk_recall
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: retrieval-rank-topk-recall
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    - other
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - pb_eval_no_counts_and_controls_code
+    - pf_pb_mmd_eval_config_code
+    - pb_cov_matching_code
+    - pb_deg_aggregation_code
+    details: PerturBench mmd evaluation sets use_synthetic_controls=False so base.py concatenates observed control_adata
+      from reference_adata onto predicted_adata (shared_observed), and aggregation.py matches perturbed cells to
+      controls sharing categorical covariate_keys (cell_type in Srivatsan20/Norman19; cell_type + treatment in Jiang24).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1605,6 +2024,8 @@ protocols:
     - pb_protocol_aggregation_code
     - pb_rank_evaluation_code
     - pb_rank_helper_code
+    - pb_deg_aggregation_code
+    - pb_eval_no_counts_and_controls_code
   evidence:
   - perturbench_results
   - pb_atomic_metric_code
@@ -1615,19 +2036,30 @@ protocols:
   - pb_protocol_aggregation_code
   - pb_deg_aggregation_code
   - pb_preprocessing_code
+  - pb_cov_matching_code
+  - pf_flow_matching_no_counts_code
+  - pb_eval_no_counts_and_controls_code
+  - pf_pb_mmd_eval_config_code
+  - pf_readme_eval_code
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: observed_query_rank
+  perturbation_discrimination:
+    distance_metric: topk_recall
+    candidate_pool: held_out_only
+    tie_handling: random_shuffle
+    rank_denominator: n_minus_1
   de_definition:
     method: t_test_overestim_var
     reference_population: control
     multiple_testing: benjamini_hochberg
     evidence_basis: test_statistic
-    evaluated_object: binary_calls
+    evaluated_object: top_k_set
     thresholds: []
     applies_to: both
     top_k: 50
     top_k_rule: fixed
+    ranking_basis: test_statistic
     ranking_details: independently ranked observed and predicted differential-expression scores
     details: PerturBench invokes Scanpy sc.tl.rank_genes_groups(..., method='t-test_overestim_var') with Scanpy
       default corr_method='benjamini-hochberg'; intersection fraction of separately ranked observed and predicted
@@ -1648,8 +2080,9 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
-    - perturbench_design
     - vcc_design
+    - vcc_metrics
+    - vcc_notebook
     details: ARC Virtual Cell Challenge H1 ground truth (adata_Test.h5ad) is loaded pre-processed in cell_eval_final_test.ipynb
       without documenting upstream count normalization target in PRiMeFlow.
   predicted_representation:
@@ -1665,8 +2098,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
-    - perturbench_design
     - vcc_design
+    - vcc_metrics
+    - vcc_notebook
+    - pf_vcc_public_test_results
+    - pf_vcc_synthetic_controls_code
     details: ARC Virtual Cell Challenge leaderboard compares heterogeneous submissions evaluated via cell-eval without
       uniformly documented upstream count normalization.
   comparison_features:
@@ -1680,12 +2116,16 @@ protocols:
       multiple_testing: benjamini_hochberg
       evidence_basis: mixed
       evaluated_object: binary_calls
-      thresholds: []
-      applies_to: observed
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      threshold_combination: all
+      applies_to: both
       ranking_basis: significance
-      details: observed and predicted FDR-significant genes, with oversized predicted sets capped by absolute LFC
-        to the observed set size Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational proxy (PRiMeFlow did not pin
-        the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg FDR.
+      details: observed and predicted FDR-significant genes (fdr < 0.05), with oversized predicted sets capped by
+        absolute LFC to the observed set size Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational proxy (PRiMeFlow
+        did not pin the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg FDR.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -1700,7 +2140,26 @@ protocols:
   metric_reported: DES
   metric_canonical: set_overlap_at_truth_size
   ranking_equivalence_family: set-overlap-at-truth-size
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: inferred
+    evidence:
+    - vcc_design
+    - vcc_metrics
+    - vcc_notebook
+    - cell_eval_v070_version
+    - cell_eval_v070_overlap_code
+    - cell_eval_v070_pdex_call_code
+    - pdex_v020_mwu_fdr_code
+    - pf_vcc_synthetic_controls_code
+    - pf_vcc_public_test_results
+    details: Unstratified H1 non-targeting control pool (no_matching). PRiMeFlow generates 200 synthetic non-targeting
+      control cells in adata_pred compared against observed non-targeting controls in adata_Test.h5ad (separate_predicted);
+      external leaderboard submissions supply their own non-targeting controls. Operational reconstruction with
+      Cell-Eval v0.7.0 dated proxy.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1708,6 +2167,7 @@ protocols:
     - cell_eval_v070_overlap_code
     - cell_eval_v070_version
     - vcc_notebook
+    - pf_vcc_synthetic_controls_code
   evidence:
   - vcc_design
   - vcc_metrics
@@ -1716,6 +2176,8 @@ protocols:
   - cell_eval_v070_overlap_code
   - cell_eval_v070_pdex_call_code
   - pdex_v020_mwu_fdr_code
+  - pf_vcc_synthetic_controls_code
+  - pf_vcc_public_test_results
   confidence: inferred
   de_definition:
     method: wilcoxon_mann_whitney
@@ -1723,13 +2185,17 @@ protocols:
     multiple_testing: benjamini_hochberg
     evidence_basis: mixed
     evaluated_object: binary_calls
-    thresholds: []
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    threshold_combination: all
     applies_to: both
     ranking_details: observed and predicted FDR-significant genes, with oversized predicted sets capped by absolute
       LFC to the observed set size
-    details: observed and predicted FDR-significant genes, with oversized predicted sets capped by absolute LFC
-      to the observed set size Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational proxy (PRiMeFlow did not pin
-      the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg FDR.
+    details: observed and predicted FDR-significant genes (fdr < 0.05), with oversized predicted sets capped by
+      absolute LFC to the observed set size Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational proxy (PRiMeFlow
+      did not pin the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg FDR.
 - id: vcc_pds_l1
   contexts:
   - vcc_h1_heldout_genes
@@ -1751,8 +2217,9 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
-    - perturbench_design
     - vcc_design
+    - vcc_metrics
+    - vcc_notebook
     details: ARC Virtual Cell Challenge H1 ground truth (adata_Test.h5ad) is loaded pre-processed in cell_eval_final_test.ipynb
       without documenting upstream count normalization target in PRiMeFlow.
   predicted_representation:
@@ -1773,8 +2240,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
-    - perturbench_design
     - vcc_design
+    - vcc_metrics
+    - vcc_notebook
+    - pf_vcc_public_test_results
+    - pf_vcc_synthetic_controls_code
     details: ARC Virtual Cell Challenge leaderboard compares heterogeneous submissions evaluated via cell-eval without
       uniformly documented upstream count normalization.
   comparison_features:
@@ -1782,7 +2252,7 @@ protocols:
     target_gene_policy:
       policy: exclude_own_target
       exclusion_stage: not_applicable
-      backfill: not_applicable
+      backfill: 'not_applicable'
       confidence: code_backed
       evidence:
       - vcc_notebook
@@ -1793,9 +2263,25 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: PDS
-  metric_canonical: transposed_retrieval_rank_l1
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: transposed-retrieval-rank-MAE
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: inferred
+    evidence:
+    - vcc_metrics
+    - vcc_notebook
+    - cell_eval_v070_version
+    - cell_eval_v070_pds_code
+    - pf_vcc_synthetic_controls_code
+    - pf_vcc_public_test_results
+    details: Unstratified H1 non-targeting control pool (no_matching). PRiMeFlow generates 200 synthetic non-targeting
+      control cells in adata_pred compared against observed non-targeting controls in adata_Test.h5ad (separate_predicted);
+      external leaderboard submissions supply their own non-targeting controls. Operational reconstruction with
+      Cell-Eval v0.7.0 dated proxy.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1803,14 +2289,22 @@ protocols:
     - cell_eval_v070_pds_code
     - cell_eval_v070_version
     - vcc_notebook
+    - pf_vcc_synthetic_controls_code
   evidence:
   - vcc_metrics
   - vcc_notebook
   - cell_eval_v070_version
   - cell_eval_v070_pds_code
+  - pf_vcc_synthetic_controls_code
+  - pf_vcc_public_test_results
   confidence: inferred
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: l1
+    candidate_pool: held_out_only
+    tie_handling: index_order
+    rank_denominator: n
 - id: vcc_mae
   contexts:
   - vcc_h1_heldout_genes
@@ -1829,8 +2323,9 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
-    - perturbench_design
     - vcc_design
+    - vcc_metrics
+    - vcc_notebook
     details: ARC Virtual Cell Challenge H1 ground truth (adata_Test.h5ad) is loaded pre-processed in cell_eval_final_test.ipynb
       without documenting upstream count normalization target in PRiMeFlow.
   predicted_representation:
@@ -1848,8 +2343,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
-    - perturbench_design
     - vcc_design
+    - vcc_metrics
+    - vcc_notebook
+    - pf_vcc_public_test_results
+    - pf_vcc_synthetic_controls_code
     details: ARC Virtual Cell Challenge leaderboard compares heterogeneous submissions evaluated via cell-eval without
       uniformly documented upstream count normalization.
   comparison_features:
@@ -1868,6 +2366,7 @@ protocols:
   metric_reported: MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1905,8 +2404,9 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
-    - perturbench_design
     - vcc_design
+    - vcc_metrics
+    - vcc_notebook
     details: ARC Virtual Cell Challenge H1 ground truth (adata_Test.h5ad) is loaded pre-processed in cell_eval_final_test.ipynb
       without documenting upstream count normalization target in PRiMeFlow.
   predicted_representation:
@@ -1927,8 +2427,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
-    - perturbench_design
     - vcc_design
+    - vcc_metrics
+    - vcc_notebook
+    - pf_vcc_public_test_results
+    - pf_vcc_synthetic_controls_code
     details: ARC Virtual Cell Challenge leaderboard compares heterogeneous submissions evaluated via cell-eval without
       uniformly documented upstream count normalization.
   comparison_features:
@@ -1947,7 +2450,23 @@ protocols:
   metric_reported: Pearson Delta Correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: inferred
+    evidence:
+    - vcc_metrics
+    - vcc_notebook
+    - cell_eval_v070_version
+    - cell_eval_v070_expression_code
+    - pf_vcc_synthetic_controls_code
+    - pf_vcc_public_test_results
+    details: Unstratified H1 non-targeting control pool (no_matching). PRiMeFlow generates 200 synthetic non-targeting
+      control cells in adata_pred compared against observed non-targeting controls in adata_Test.h5ad (separate_predicted);
+      external leaderboard submissions supply their own non-targeting controls. Operational reconstruction with
+      Cell-Eval v0.7.0 dated proxy.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1955,11 +2474,14 @@ protocols:
     - cell_eval_v070_expression_code
     - cell_eval_v070_version
     - vcc_notebook
+    - pf_vcc_synthetic_controls_code
   evidence:
   - vcc_metrics
   - vcc_notebook
   - cell_eval_v070_version
   - cell_eval_v070_expression_code
+  - pf_vcc_synthetic_controls_code
+  - pf_vcc_public_test_results
   confidence: inferred
   details: Operational reconstruction with the dated Cell-Eval v0.7.0 proxy; PRiMeFlow did not pin the executed
     revision.
@@ -1979,8 +2501,9 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
-    - perturbench_design
     - vcc_design
+    - vcc_metrics
+    - vcc_notebook
     details: ARC Virtual Cell Challenge H1 ground truth (adata_Test.h5ad) is loaded pre-processed in cell_eval_final_test.ipynb
       without documenting upstream count normalization target in PRiMeFlow.
   predicted_representation:
@@ -1996,8 +2519,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
-    - perturbench_design
     - vcc_design
+    - vcc_metrics
+    - vcc_notebook
+    - pf_vcc_public_test_results
+    - pf_vcc_synthetic_controls_code
     details: ARC Virtual Cell Challenge leaderboard compares heterogeneous submissions evaluated via cell-eval without
       uniformly documented upstream count normalization.
   comparison_features:
@@ -2010,11 +2536,16 @@ protocols:
       multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: binary_calls
-      thresholds: []
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      threshold_combination: all
       applies_to: observed
       ranking_basis: significance
-      details: observed FDR-significant genes Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational proxy (PRiMeFlow
-        did not pin the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg FDR.
+      details: observed FDR-significant genes (fdr < 0.05) Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational
+        proxy (PRiMeFlow did not pin the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg
+        FDR.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -2029,7 +2560,25 @@ protocols:
   metric_reported: Spearman Correlation of Log-Fold Change
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: inferred
+    evidence:
+    - vcc_metrics
+    - vcc_notebook
+    - cell_eval_v070_version
+    - cell_eval_v070_de_code
+    - cell_eval_v070_pdex_call_code
+    - pdex_v020_mwu_fdr_code
+    - pf_vcc_synthetic_controls_code
+    - pf_vcc_public_test_results
+    details: Unstratified H1 non-targeting control pool (no_matching). PRiMeFlow generates 200 synthetic non-targeting
+      control cells in adata_pred compared against observed non-targeting controls in adata_Test.h5ad (separate_predicted);
+      external leaderboard submissions supply their own non-targeting controls. Operational reconstruction with
+      Cell-Eval v0.7.0 dated proxy.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -2037,6 +2586,7 @@ protocols:
     - cell_eval_v070_de_code
     - cell_eval_v070_version
     - vcc_notebook
+    - pf_vcc_synthetic_controls_code
   evidence:
   - vcc_metrics
   - vcc_notebook
@@ -2044,6 +2594,8 @@ protocols:
   - cell_eval_v070_de_code
   - cell_eval_v070_pdex_call_code
   - pdex_v020_mwu_fdr_code
+  - pf_vcc_synthetic_controls_code
+  - pf_vcc_public_test_results
   confidence: inferred
   details: Operational reconstruction with the dated Cell-Eval v0.7.0 proxy; PRiMeFlow did not pin the executed
     revision.
@@ -2053,12 +2605,17 @@ protocols:
     multiple_testing: benjamini_hochberg
     evidence_basis: effect_size
     evaluated_object: continuous_evidence
-    thresholds: []
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    threshold_combination: all
     applies_to: both
     ranking_details: observed FDR-significant genes
-    details: observed FDR-significant genes Operational reconstruction with the dated Cell-Eval v0.7.0 proxy; PRiMeFlow
-      did not pin the executed revision. Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational proxy (PRiMeFlow did
-      not pin the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg FDR.
+    details: observed FDR-significant genes (fdr < 0.05) Operational reconstruction with the dated Cell-Eval v0.7.0
+      proxy; PRiMeFlow did not pin the executed revision. Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational
+      proxy (PRiMeFlow did not pin the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg
+      FDR.
 - id: vcc_auprc
   contexts:
   - vcc_h1_heldout_genes
@@ -2075,8 +2632,9 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
-    - perturbench_design
     - vcc_design
+    - vcc_metrics
+    - vcc_notebook
     details: ARC Virtual Cell Challenge H1 ground truth (adata_Test.h5ad) is loaded pre-processed in cell_eval_final_test.ipynb
       without documenting upstream count normalization target in PRiMeFlow.
   predicted_representation:
@@ -2092,8 +2650,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
-    - perturbench_design
     - vcc_design
+    - vcc_metrics
+    - vcc_notebook
+    - pf_vcc_public_test_results
+    - pf_vcc_synthetic_controls_code
     details: ARC Virtual Cell Challenge leaderboard compares heterogeneous submissions evaluated via cell-eval without
       uniformly documented upstream count normalization.
   comparison_features:
@@ -2112,7 +2673,25 @@ protocols:
   metric_reported: AUPRC
   metric_canonical: average_precision
   ranking_equivalence_family: average-precision
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: inferred
+    evidence:
+    - vcc_metrics
+    - vcc_notebook
+    - cell_eval_v070_version
+    - cell_eval_v070_auprc_code
+    - cell_eval_v070_pdex_call_code
+    - pdex_v020_mwu_fdr_code
+    - pf_vcc_synthetic_controls_code
+    - pf_vcc_public_test_results
+    details: Unstratified H1 non-targeting control pool (no_matching). PRiMeFlow generates 200 synthetic non-targeting
+      control cells in adata_pred compared against observed non-targeting controls in adata_Test.h5ad (separate_predicted);
+      external leaderboard submissions supply their own non-targeting controls. Operational reconstruction with
+      Cell-Eval v0.7.0 dated proxy.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -2120,6 +2699,7 @@ protocols:
     - cell_eval_v070_auprc_code
     - cell_eval_v070_version
     - vcc_notebook
+    - pf_vcc_synthetic_controls_code
   evidence:
   - vcc_metrics
   - vcc_notebook
@@ -2127,6 +2707,8 @@ protocols:
   - cell_eval_v070_auprc_code
   - cell_eval_v070_pdex_call_code
   - pdex_v020_mwu_fdr_code
+  - pf_vcc_synthetic_controls_code
+  - pf_vcc_public_test_results
   confidence: inferred
   details: Operational reconstruction with Cell-Eval v0.7.0 resolves pr_auc to sklearn average precision. PRiMeFlow
     did not pin the executed revision, so this exact implementation remains a documented dated-proxy assumption.
@@ -2135,13 +2717,18 @@ protocols:
     reference_population: control
     multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
-    evaluated_object: ranked_genes
-    thresholds: []
+    evaluated_object: continuous_evidence
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    threshold_combination: all
     applies_to: both
-    details: Operational reconstruction with Cell-Eval v0.7.0 resolves pr_auc to sklearn average precision. PRiMeFlow
-      did not pin the executed revision, so this exact implementation remains a documented dated-proxy assumption.
-      Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational proxy (PRiMeFlow did not pin the executed Cell-Eval revision),
-      DE uses pdex Mann-Whitney U with Benjamini-Hochberg FDR.
+    details: Operational reconstruction with Cell-Eval v0.7.0 resolves pr_auc to sklearn average precision using
+      observed fdr < 0.05 labels and negative log10 predicted FDR scores. PRiMeFlow did not pin the executed revision,
+      so this exact implementation remains a documented dated-proxy assumption. Under the Cell-Eval v0.7.0 / pdex
+      v0.2.0 operational proxy (PRiMeFlow did not pin the executed Cell-Eval revision), DE uses pdex Mann-Whitney
+      U with Benjamini-Hochberg FDR.
 - id: vcc_spearman_effect_size
   contexts:
   - vcc_h1_heldout_genes
@@ -2158,8 +2745,9 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
-    - perturbench_design
     - vcc_design
+    - vcc_metrics
+    - vcc_notebook
     details: ARC Virtual Cell Challenge H1 ground truth (adata_Test.h5ad) is loaded pre-processed in cell_eval_final_test.ipynb
       without documenting upstream count normalization target in PRiMeFlow.
   predicted_representation:
@@ -2175,8 +2763,11 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     evidence:
-    - perturbench_design
     - vcc_design
+    - vcc_metrics
+    - vcc_notebook
+    - pf_vcc_public_test_results
+    - pf_vcc_synthetic_controls_code
     details: ARC Virtual Cell Challenge leaderboard compares heterogeneous submissions evaluated via cell-eval without
       uniformly documented upstream count normalization.
   comparison_features:
@@ -2189,12 +2780,16 @@ protocols:
       multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: binary_calls
-      thresholds: []
-      applies_to: observed
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      threshold_combination: all
+      applies_to: both
       ranking_basis: significance
-      details: observed and predicted FDR-significant gene counts Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational
-        proxy (PRiMeFlow did not pin the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg
-        FDR.
+      details: observed and predicted FDR-significant gene counts (fdr < 0.05) Under the Cell-Eval v0.7.0 / pdex
+        v0.2.0 operational proxy (PRiMeFlow did not pin the executed Cell-Eval revision), DE uses pdex Mann-Whitney
+        U with Benjamini-Hochberg FDR.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -2209,13 +2804,32 @@ protocols:
   metric_reported: Spearman Correlation of Effect Size
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: inferred
+    evidence:
+    - vcc_metrics
+    - vcc_notebook
+    - cell_eval_v070_version
+    - cell_eval_v070_de_code
+    - cell_eval_v070_pdex_call_code
+    - pdex_v020_mwu_fdr_code
+    - pf_vcc_synthetic_controls_code
+    - pf_vcc_public_test_results
+    details: Unstratified H1 non-targeting control pool (no_matching). PRiMeFlow generates 200 synthetic non-targeting
+      control cells in adata_pred compared against observed non-targeting controls in adata_Test.h5ad (separate_predicted);
+      external leaderboard submissions supply their own non-targeting controls. Operational reconstruction with
+      Cell-Eval v0.7.0 dated proxy.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - cell_eval_v070_de_code
     - cell_eval_v070_version
     - vcc_notebook
+    - pf_vcc_synthetic_controls_code
   evidence:
   - vcc_metrics
   - vcc_notebook
@@ -2223,6 +2837,8 @@ protocols:
   - cell_eval_v070_de_code
   - cell_eval_v070_pdex_call_code
   - pdex_v020_mwu_fdr_code
+  - pf_vcc_synthetic_controls_code
+  - pf_vcc_public_test_results
   confidence: inferred
   cross_perturbation_group: effect_size
   cross_perturbation_method: cross_perturbation_effect_size_agreement
@@ -2234,13 +2850,17 @@ protocols:
     multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
     evaluated_object: continuous_evidence
-    thresholds: []
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    threshold_combination: all
     applies_to: both
     ranking_details: observed and predicted FDR-significant gene counts
-    details: observed and predicted FDR-significant gene counts One cross-perturbation Spearman correlation compares
-      observed and predicted FDR-significant-DEG counts. The exact construction follows the dated Cell-Eval v0.7.0
-      proxy; PRiMeFlow did not pin the executed revision. Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational proxy
-      (PRiMeFlow did not pin the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg
+    details: observed and predicted FDR-significant gene counts (fdr < 0.05) One cross-perturbation Spearman correlation
+      compares observed and predicted FDR-significant-DEG counts. The exact construction follows the dated Cell-Eval
+      v0.7.0 proxy; PRiMeFlow did not pin the executed revision. Under the Cell-Eval v0.7.0 / pdex v0.2.0 operational
+      proxy (PRiMeFlow did not pin the executed Cell-Eval revision), DE uses pdex Mann-Whitney U with Benjamini-Hochberg
       FDR.
 reporting_pipelines:
 - id: pb_cosine_logfc__reported

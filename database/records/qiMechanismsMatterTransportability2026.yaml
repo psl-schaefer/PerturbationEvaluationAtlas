@@ -11,6 +11,14 @@ contexts:
 - id: zhu_donor_activation
   datasets:
   - zhu2025_cd4_crispri
+  dataset_selections:
+    zhu2025_cd4_crispri:
+      subset_scope: selected
+      subset_details: Zhu25 primary CD4+ T-cell CRISPRi screen filtered to 3,463 genes (union of top-2,000 Seurat
+        v3 HVGs per timepoint), knockdown-filtered perturbations (<0.5 ratio at guide and cell levels in >=2 donors
+        across all 3 timepoints; >=256 cells/perturbation default in cd4+/process_data.py vs >=64 printed in Table
+        7; 91 perturbations with target inside the 3,463-gene HVG union), evaluated across 6 held-out donor-timepoint
+        contexts (D2/D3 x Rest/Stim8hr/Stim48hr) holding out 50% of non-control perturbations and 30% test controls.
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -21,6 +29,9 @@ contexts:
   evidence:
   - split
   - panel
+  - cd4_hvg_panel_code
+  - cd4_contexts_code
+  - control_split_code
 evidence:
 - id: split
   source_type: paper
@@ -46,12 +57,24 @@ evidence:
   source_type: paper
   source_url: https://www.biorxiv.org/content/10.64898/2026.05.08.723625v3
   document_sha256: 942c9a98af898b404a3ad602b98e28d6360d1502adfd10a71785f542ff3fe9ef
-  line_start: 719
+  line_start: 717
   line_end: 732
   locator: Appendix D, Pearson delta and DEG restriction
-  excerpt: We report the median over perturbations.
+  excerpt: For each perturbation q, we compute gene-level effects delta_q and delta_hat_q from the observed and predicted
+    mean profiles ... restricted to differentially expressed genes (DEGs) identified by a Welch t-test with Benjamini-Hochberg
+    correction ... at significance level alpha_FDR = 0.05. We report the median over perturbations.
   interpretation: Pearson is computed on observed and predicted control-relative mean effects, restricting genes
-    by a Welch t-test with Benjamini–Hochberg FDR 0.05.
+    by a Welch t-test with Benjamini-Hochberg FDR 0.05 and summarizing via the median across perturbations.
+- id: cd4_preprocess_paper
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.05.08.723625v3
+  document_sha256: 942c9a98af898b404a3ad602b98e28d6360d1502adfd10a71785f542ff3fe9ef
+  line_start: 670
+  line_end: 670
+  locator: Appendix C.1, Table 7 footnote
+  excerpt: Final matrices were normalized to 10^4 counts per cell and log1p-transformed.
+  interpretation: Establishes the 10,000-count library-size normalization and natural-log log1p expression scale
+    for Zhu25 CD4+ Perturb-seq.
 - id: pearson_mask
   source_type: code
   repo_url: https://github.com/microsoft/mechanisms_matter
@@ -72,10 +95,11 @@ evidence:
   file_path: transportability/src/perturbations/data/cd4+/process_data.py
   permalink: https://github.com/microsoft/mechanisms_matter/blob/ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13/transportability/src/perturbations/data/cd4+/process_data.py#L922-L956
   excerpt: "hvg_union = set().union(*hvg_sets.values())\nfinal_gene_idx = canonical_index.get_indexer(pd.Index(list(hvg_union)))\n\
-    final_gene_idx = np.sort(np.unique(final_gene_idx))\nfinal_gene_ids = set(canonical_gene_ids[final_gene_idx].astype(str).tolist())\n\
-    metrics_df = metrics_df.loc[\n    metrics_df[\"perturbed_gene_id\"].astype(str).isin(final_gene_ids)\n].copy()"
-  interpretation: Constructs the CD4+ gene panel as the union of per-timepoint top-2,000 HVGs without force-including
-    non-HVG targets, instead filtering perturbations to those whose target gene is already present in hvg_union.
+    ...\nfinal_gene_idx = np.sort(np.unique(final_gene_idx))\n...\nfinal_gene_ids = set(canonical_gene_ids[final_gene_idx].astype(str).tolist())\n\
+    ...\nmetrics_df = metrics_df.loc[\n    metrics_df[\"perturbed_gene_id\"].astype(str).isin(final_gene_ids)\n].copy()"
+  interpretation: Constructs the CD4+ gene panel as the union of per-timepoint top-2,000 HVGs (3,463 genes) without
+    force-including non-HVG targets, instead filtering perturbations to those whose target gene is already present
+    in hvg_union.
 - id: deg_mask_construction_code
   source_type: code
   repo_url: https://github.com/microsoft/mechanisms_matter
@@ -88,6 +112,83 @@ evidence:
     feature\").to_list()\n]\nmask[np.asarray(feature_indices, dtype=int)] = True\ndeg_masks.append(mask)"
   interpretation: Converts per-perturbation DE table rows passing fdr < 0.05 directly into boolean gene masks aligned
     to gene_names without excluding or force-including the perturbed target gene.
+- id: scanpy_de_code
+  source_type: code
+  repo_url: https://github.com/microsoft/mechanisms_matter
+  commit: ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13
+  file_path: transportability/src/perturbations/metrics/gene_selection/differential_expression_score.py
+  permalink: https://github.com/microsoft/mechanisms_matter/blob/ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13/transportability/src/perturbations/metrics/gene_selection/differential_expression_score.py#L15-L55
+  excerpt: "def scanpy_de_table(\n...\nsc.tl.rank_genes_groups(\n    adata,\n    groupby=pert_col,\n    groups=groups,\n\
+    \    reference=cast(str, control_pert),\n    method=\"wilcoxon\",\n    corr_method=\"benjamini-hochberg\",\n\
+    \    n_genes=adata.n_vars,\n    key_added=key_added,\n    layer=layer,\n)"
+  interpretation: Proves that scanpy_de_table executes Wilcoxon rank-sum testing (method='wilcoxon') with Benjamini-Hochberg
+    FDR correction, contradicting Appendix D's Welch t-test specification.
+- id: cd4_preprocess_code
+  source_type: code
+  repo_url: https://github.com/microsoft/mechanisms_matter
+  commit: ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13
+  file_path: transportability/src/perturbations/data/cd4+/process_data.py
+  permalink: https://github.com/microsoft/mechanisms_matter/blob/ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13/transportability/src/perturbations/data/cd4+/process_data.py#L772-L775
+  excerpt: "chunk_adata = ad.AnnData(X=x, obs=obs_chunk, var=var_final.copy())\nchunk_adata.layers[\"counts\"] = chunk_adata.X.copy()\n\
+    sc.pp.normalize_total(chunk_adata, target_sum=normalize_target_sum)\nsc.pp.log1p(chunk_adata)"
+  interpretation: Code-backs raw count storage in layers['counts'] followed by total-count normalization (default
+    normalize_target_sum=1e4) and natural log1p transformation.
+- id: cd4_contexts_code
+  source_type: code
+  repo_url: https://github.com/microsoft/mechanisms_matter
+  commit: ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13
+  file_path: transportability/src/perturbations/analyses/context.py
+  permalink: https://github.com/microsoft/mechanisms_matter/blob/ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13/transportability/src/perturbations/analyses/context.py#L23-L35
+  excerpt: "\"CD4+\": {\n    \"context_axis\": \"donor_timepoint\",\n    \"heldout_values\": [\n        \"D2_Rest\",\n\
+    \        \"D2_Stim8hr\",\n        \"D2_Stim48hr\",\n        \"D3_Rest\",\n        \"D3_Stim8hr\",\n        \"D3_Stim48hr\",\n\
+    \    ],\n},\nIN_CONTEXT_FRACTIONS = np.asarray([0.5, 0.2, 0.3], dtype=np.float64)"
+  interpretation: Code-backs the six held-out donor-timepoint contexts and 50/20/30% train/validation/test partition
+    fractions on Zhu25 CD4+ Perturb-seq.
+- id: control_split_code
+  source_type: code
+  repo_url: https://github.com/microsoft/mechanisms_matter
+  commit: ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13
+  file_path: transportability/src/perturbations/analyses/context.py
+  permalink: https://github.com/microsoft/mechanisms_matter/blob/ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13/transportability/src/perturbations/analyses/context.py#L390-L416
+  excerpt: "for context_value in self.test_context_values:\n    control_idx = np.flatnonzero((context_arr == context_value)\
+    \ & control_mask)\n...\nn_train, n_val, _ = self._rounded_partition_counts(shuffled.size, IN_CONTEXT_FRACTIONS)\n\
+    cross_train.extend(shuffled[:n_train].tolist())\ncross_val.extend(shuffled[n_train : n_train + n_val].tolist())\n\
+    cross_test.extend(shuffled[n_train + n_val :].tolist())"
+  interpretation: Proves that control cells are partitioned 50/20/30% separately within each donor-timepoint context,
+    supplying held-out test controls matched by donor and timepoint.
+- id: run_eval_control_code
+  source_type: code
+  repo_url: https://github.com/microsoft/mechanisms_matter
+  commit: ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13
+  file_path: transportability/src/perturbations/analyses/real_experiments/run.py
+  permalink: https://github.com/microsoft/mechanisms_matter/blob/ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13/transportability/src/perturbations/analyses/real_experiments/run.py#L420-L485
+  excerpt: "bucket_mu_obs = compute_means_by_perturbation(\n    adata_view=bucket_obs_eval,\n...\nbucket_mu_control\
+    \ = compute_means_by_perturbation(\n    adata_view=bucket_obs_eval,\n    perturbation_ids=control_id,\n...\n\
+    bucket_de_table = scanpy_de_table(\n    adata=bucket_obs_eval.copy(),\n    pert_col=\"perturbation\",\n    control_pert=\"\
+    control\",\n    key_added=\"test_de\",\n    layer=obs_layer,\n)\nbucket_degs = de_table_to_deg_masks("
+  interpretation: Proves that each donor-timepoint evaluation bucket computes bucket_mu_obs and bucket_mu_control
+    from its held-out test cells and computes DE masks via scanpy_de_table on bucket_obs_eval.
+- id: sc_pred_pseudobulk_code
+  source_type: code
+  repo_url: https://github.com/microsoft/mechanisms_matter
+  commit: ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13
+  file_path: transportability/src/perturbations/analyses/evaluator.py
+  permalink: https://github.com/microsoft/mechanisms_matter/blob/ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13/transportability/src/perturbations/analyses/evaluator.py#L90-L114
+  excerpt: "def _build_mu_pred_from_prediction(\n...\npred_matrix = get_matrix(pred, layer_key=layer_name)\nfor\
+    \ idx, pert_id in enumerate(perturbation_ids):\n    pert_mask = pred_labels == pert_id\n    mu_pred[idx, :]\
+    \ = _to_vector(pred_matrix[pert_mask, :].mean(axis=0))"
+  interpretation: Code-backs averaging single-cell model predictions per perturbation on normalized_log1p scale before
+    evaluation.
+- id: evaluator_pearson_code
+  source_type: code
+  repo_url: https://github.com/microsoft/mechanisms_matter
+  commit: ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13
+  file_path: transportability/src/perturbations/analyses/evaluator.py
+  permalink: https://github.com/microsoft/mechanisms_matter/blob/ee88c86c0adae037dabbe4c2ae75d8b42f4e8e13/transportability/src/perturbations/analyses/evaluator.py#L345-L355
+  excerpt: "mu_pred_ptb = mu_pred[idx].astype(np.float32, copy=False)\n...\npearson_pert(mu_obs_ptb, mu_pred_ptb,\
+    \ reference=mu_control_obs, DEGs=obs_degs)"
+  interpretation: Proves that evaluator.py passes the identical held-out bucket control mean mu_control_obs as reference=
+    to pearson_pert for both observed and predicted pseudobulk deltas.
 protocols:
 - id: zhu_pearson_delta_de
   contexts:
@@ -96,52 +197,95 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - cd4_preprocess_paper
+      - cd4_preprocess_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - cd4_preprocess_paper
+      - cd4_preprocess_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric
+      - run_eval_control_code
     - operation: subtract_reference
       reference_population: control
+      details: Held-out 30% test controls matched by donor and timepoint (bucket_mu_control).
+      evidence:
+      - metric
+      - pearson_mask
+      - run_eval_control_code
+      - evaluator_pearson_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Condition mean expression, minus the corresponding control mean, before correlating across the selected
-      response genes.
+    pipeline_completeness: complete
+    details: Raw CD4+ Perturb-seq counts in layers['counts'] are normalized to 10,000 counts per cell and log1p-transformed
+      (process_data.py#L772-L775, Appendix C.1 Table 7), averaged per perturbation within each donor-timepoint bucket
+      (run.py#L420-L425), and centered by subtracting the matched held-out test control mean (run.py#L426-L431,
+      pearson.py#L36).
     evidence:
     - metric
+    - cd4_preprocess_paper
+    - cd4_preprocess_code
+    - run_eval_control_code
+    - evaluator_pearson_code
     - pearson_mask
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - sc_pred_pseudobulk_code
     - operation: subtract_reference
       reference_population: control
+      details: Held-out 30% test controls matched by donor and timepoint (mu_control_obs).
+      evidence:
+      - metric
+      - pearson_mask
+      - evaluator_pearson_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: Condition mean expression, minus the corresponding control mean, before correlating across the selected
-      response genes.
+    details: All compared models operate on the normalized_log1p (10,000-count + log1p) scale; single-cell generative
+      models (scVI, GEARS, CPA, STATE, scLDM) emit SC predictions averaged per perturbation via _build_mu_pred_from_prediction
+      (evaluator.py#L90-L114), whereas pseudobulk baselines (Control, Average, Context-Average, linearPCA, Context-linearPCA)
+      emit PBULK predictions directly before pearson_pert subtracts mu_control_obs.
     evidence:
     - metric
     - pearson_mask
+    - sc_pred_pseudobulk_code
+    - evaluator_pearson_code
   comparison_features:
     feature_set: DEG
-    details: Per-perturbation BH-adjusted Welch t-test on observed treatment versus control cells. No fixed panel
-      size.
+    details: Per-perturbation BH-adjusted DEGs inside the 3,463-gene HVG union (no fixed K).
     feature_ranking_basis: significance
+    feature_universe_set: HVG
+    feature_universe_k: 3463
+    feature_universe_ranking: other
     de_definition:
       method: t_test
       reference_population: control
+      covariates: []
       multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: binary_calls
@@ -149,7 +293,12 @@ protocols:
       - quantity: adjusted_p_value
         operator: lt
         value: 0.05
+      threshold_combination: all
       applies_to: observed
+      ranking_basis: significance
+      details: Canonical author-intended definition in Appendix D.2/D.3 specifies a Welch t-test with Benjamini-Hochberg
+        FDR < 0.05 inside the 3,463-gene HVG union (union of per-timepoint top-2,000 Seurat v3 HVGs); see code_review.discrepancy
+        for the executed Wilcoxon implementation.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -167,22 +316,72 @@ protocols:
   metric_reported: DEG-restricted Pearson delta
   metric_canonical: pearson_correlation
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - donor
+    - timepoint
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - split
+    - panel
+    - metric
+    - cd4_contexts_code
+    - control_split_code
+    - run_eval_control_code
+    - evaluator_pearson_code
+    - pearson_mask
+    details: context.py#L23-L35,L390-L416 partitions control cells 50/20/30 within each donor_timepoint context
+      (D2/D3 x Rest/Stim8hr/Stim48hr); run.py#L426-L431,L621 computes bucket_mu_control from the 30% held-out test
+      controls of that donor-timepoint bucket, and evaluator.py#L345-L355 passes that exact same mu_control_obs as
+      reference= to pearson_pert for both observed and predicted deltas.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - pearson_mask
     - cd4_hvg_panel_code
     - deg_mask_construction_code
-    details: The released function establishes the DEG restriction and arithmetic-reference path; the manuscript
-      identifies the panel shown.
+    - scanpy_de_code
+    - cd4_preprocess_code
+    - cd4_contexts_code
+    - control_split_code
+    - run_eval_control_code
+    - sc_pred_pseudobulk_code
+    - evaluator_pearson_code
+    details: Pinned microsoft/mechanisms_matter@ee88c86c0a verifies preprocessing, 3,463-HVG union, per-(donor, timepoint)
+      50/20/30 control splitting, shared bucket_mu_control subtraction, and DEG-masked Pearson delta, while revealing
+      a Wilcoxon-vs-Welch-t-test DE contradiction documented in discrepancy.
+    discrepancy:
+      kinds:
+      - de_method_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - metric
+      - scanpy_de_code
+      - run_eval_control_code
+      summary: Paper Appendix D.2/D.3 (942c9a98...:L732,L762) states that DEGs are identified by a Welch t-test
+        with Benjamini-Hochberg correction at alpha_FDR = 0.05, whereas pinned run.py#L473-L485 calls scanpy_de_table
+        (differential_expression_score.py#L15-L55, lines 27-37) which executes sc.tl.rank_genes_groups(..., method="wilcoxon",
+        corr_method="benjamini-hochberg"), yielding different per-perturbation DEG masks and potentially changing
+        model rankings.
   evidence:
   - split
   - panel
   - metric
+  - cd4_preprocess_paper
   - pearson_mask
   - cd4_hvg_panel_code
   - deg_mask_construction_code
+  - scanpy_de_code
+  - cd4_preprocess_code
+  - cd4_contexts_code
+  - control_split_code
+  - run_eval_control_code
+  - sc_pred_pseudobulk_code
+  - evaluator_pearson_code
   confidence: code_backed
   details: Compute a Pearson correlation across selected response genes for each withheld perturbation in each test
     donor/activation context.

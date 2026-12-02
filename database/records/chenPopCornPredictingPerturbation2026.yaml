@@ -3,13 +3,20 @@ paper:
   citekey: chenPopCornPredictingPerturbation2026
   role: model_paper
   record_type: paper
-coverage: Nonspatial Schmidt T-cell benchmark, Figure 1g–h. Scores on the directly predicted Pop-Corn composition
-  and on expression-predicting baselines after fold-matched label transfer. Figure 1g illustrates one condition;
-  Figure 1h summarizes the five target-held-out folds.
+coverage: "Nonspatial Schmidt T-cell benchmark (Figure 1g–h, Supplementary Figs. S4–S8, Methods): direct Pop-Corn
+  and baseline label-transfer (wKNN and CellTypist) composition predictions across PCC, RMSE, JSD, R2, MSE, Spearman,
+  delta metrics, and retrospective virtual screening. Spatial Perturb-Multimodal mouse liver niche composition
+  (Figure 2, Supplementary Figs. S10–S11) is deferred per spatial readout prioritization."
 contexts:
 - id: schmidt_unseen_targets
   datasets:
   - schmidt2021_primary_tcell_crispra
+  dataset_selections:
+    schmidt2021_primary_tcell_crispra:
+      subset_scope: selected
+      subset_details: Five perturbation-disjoint cross-validation folds (20% held-out targets per fold, seed 42)
+        over 57,835 annotated primary human T cells spanning 31 cell-state subclusters (cells >= 500 detected genes,
+        TP10k + log1p normalization, top 5,000 HVGs).
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -157,6 +164,75 @@ evidence:
     \ [r[key] for r in rows if not (isinstance(r[key], float) and np.isnan(r[key]))]\n            aggregate_metrics[key]\
     \ = float(np.mean(vals)) if vals else float(\"nan\")"
   interpretation: Within a direct-model fold the runner averages finite per-condition PCC values.
+- id: supp_r2
+  source_type: supplement
+  source_url: https://pmc-oa-opendata.s3.amazonaws.com/PMC13622295.1/media-1.pdf
+  external_only_reason: The returned LiteratureDB document contains the main manuscript only. The separate author
+    supplement was verified against the PMC archive.
+  locator: Supplementary Note 4, Eq. S12, and Supplementary Figure S4b
+  excerpt: R2 = 1 - sum (u_k - v_k)^2 / sum (u_k - mean(u))^2; Supplementary Fig. S4b wKNN R2 0.657 Pop-Corn
+  interpretation: Defines coordinate-wise R2 (Eq. S12) and reports 5-fold wKNN R2 in Supplementary Fig. S4b (0.657
+    Pop-Corn, 0.426 CellFlow, 0.455 GEARS, -9.813 CPA, -0.174 scGPT) alongside CellTypist R2 in S4a.
+- id: virtual_screening
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.09.25.754560v1
+  document_sha256: 7a4fb8693e8285ce22bc39577a22cd5e7fe68b52a206be5574ce45f3e5299c33
+  line_start: 234
+  line_end: 234
+  locator: Methods, Retrospective virtual screening
+  excerpt: Within each fold, we counted the overlap between predicted and observed top-k sets, using k=15 for perturbation-to-state
+    screening and k=5 for state-to-perturbation screening. We then aggregated results across all folds, reporting
+    recovery as the total overlap divided by the total number of observed top-ranked entries.
+  interpretation: Defines perturbation-to-state top-15 overlap (ranked by absolute log2 fold-change from control)
+    and state-to-perturbation top-5 recall (ranked separately for increases and decreases by signed log2 fold-change),
+    aggregated as total overlap / total observed top-ranked entries across folds.
+- id: virtual_screening_results
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.09.25.754560v1
+  document_sha256: 7a4fb8693e8285ce22bc39577a22cd5e7fe68b52a206be5574ce45f3e5299c33
+  line_start: 38
+  line_end: 42
+  locator: Results, CellTypist and retrospective virtual screening
+  excerpt: Pop-Corn also outperformed the expression-based baselines under cell-type annotation using CellTypist
+    [22] (Supplementary Fig. S4). ... predicted top-five perturbations recovered 70 of 310 observed top-five hits
+    (22.6%; Supplementary Fig. S8). A complementary analysis ranked the cell states most affected by each perturbation
+    (Supplementary Fig. S7).
+  interpretation: Reports CellTypist baseline sensitivity analysis (Supplementary Fig. S4a) and retrospective virtual
+    screening results (Supplementary Figs. S7–S8).
+- id: code_r2
+  source_type: code
+  repo_url: https://github.com/GabbyKoki/popcorn-mixed
+  commit: f3259657d09af30708137a91b4796065c3467c35
+  file_path: train.py
+  permalink: https://github.com/GabbyKoki/popcorn-mixed/blob/f3259657d09af30708137a91b4796065c3467c35/train.py#L89-L96
+  excerpt: "def _safe_r2(pred_vals, target_vals):\n    pred = np.asarray(pred_vals, dtype=float)\n    target = np.asarray(target_vals,\
+    \ dtype=float)\n    denom = np.sum((target - target.mean()) ** 2)\n    if denom == 0.0:\n        return float(\"\
+    nan\")\n    return float(1.0 - (np.sum((target - pred) ** 2) / denom))"
+  interpretation: Implements coordinate-wise R2 across cell-state proportions matching Supplementary Note 4 Eq. S12.
+- id: code_spearman
+  source_type: code
+  repo_url: https://github.com/GabbyKoki/popcorn-mixed
+  commit: f3259657d09af30708137a91b4796065c3467c35
+  file_path: train.py
+  permalink: https://github.com/GabbyKoki/popcorn-mixed/blob/f3259657d09af30708137a91b4796065c3467c35/train.py#L71-L78
+  excerpt: "def _safe_spearman(pred_vals, target_vals):\n    pred = np.asarray(pred_vals, dtype=float)\n    target\
+    \ = np.asarray(target_vals, dtype=float)\n    if np.std(pred) == 0.0 or np.std(target) == 0.0:\n        return\
+    \ float(\"nan\")\n    pred_rank = np.argsort(np.argsort(pred))\n    target_rank = np.argsort(np.argsort(target))\n\
+    \    return float(np.corrcoef(pred_rank, target_rank)[0, 1])"
+  interpretation: Implements Spearman correlation via double np.argsort rather than average midranks, breaking ties
+    (e.g., zero proportions) arbitrarily by state index order.
+- id: code_delta_metrics
+  source_type: code
+  repo_url: https://github.com/GabbyKoki/popcorn-mixed
+  commit: f3259657d09af30708137a91b4796065c3467c35
+  file_path: train.py
+  permalink: https://github.com/GabbyKoki/popcorn-mixed/blob/f3259657d09af30708137a91b4796065c3467c35/train.py#L468-L485
+  excerpt: "abs_metrics = _metric_dict(pred_avg, gt_prop)\ndelta_metrics = _metric_dict(pred_avg - ctrl_prop, gt_prop\
+    \ - ctrl_prop)\n\"abs_mse\": abs_metrics[\"mse\"], \"abs_pcc\": abs_metrics[\"pcc\"],\n\"abs_r2\": abs_metrics[\"\
+    r2\"], \"abs_spearman\": abs_metrics[\"spearman\"],\n\"delta_mse\": delta_metrics[\"mse\"], \"delta_pcc\": delta_metrics[\"\
+    pcc\"],\n\"delta_r2\": delta_metrics[\"r2\"], \"delta_spearman\": delta_metrics[\"spearman\"],"
+  interpretation: Evaluates MSE, PCC, R2, and Spearman on both absolute compositions and control-relative composition
+    deltas (subtracting shared ctrl_type_prop).
 protocols:
 - id: direct_pearson
   contexts:
@@ -165,13 +241,16 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: compute_cell_state_composition
       group_by:
       - perturbation
-      details: Use original measured state annotations. Normalize counts of each reference state by the total annotated
-        cell count for the perturbed condition.
+      details: Use original measured state annotations (from TP10k + log1p normalized scRNA-seq). Normalize counts
+        of each reference state by the total annotated cell count for the perturbed condition.
+      evidence:
+      - screen
+      - truth
     output:
       population: COMP
       space: NR
@@ -184,7 +263,7 @@ protocols:
     input_state:
       population: COMP
       space: NR
-      expression_scale: other
+      expression_scale: not_applicable
     steps:
     - operation: other
       details: Average the 20 bootstrapped direct composition predictions for the same held-out target.
@@ -211,6 +290,7 @@ protocols:
   metric_reported: PCC (Pop-Corn)
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -242,13 +322,16 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: compute_cell_state_composition
       group_by:
       - perturbation
-      details: Use original measured state annotations. Normalize counts of each reference state by the total annotated
-        cell count for the perturbed condition.
+      details: Use original measured state annotations (from TP10k + log1p normalized scRNA-seq). Normalize counts
+        of each reference state by the total annotated cell count for the perturbed condition.
+      evidence:
+      - screen
+      - truth
     output:
       population: COMP
       space: NR
@@ -261,7 +344,7 @@ protocols:
     input_state:
       population: COMP
       space: NR
-      expression_scale: other
+      expression_scale: not_applicable
     steps:
     - operation: other
       details: Average the 20 bootstrapped direct composition predictions for the same held-out target.
@@ -288,6 +371,7 @@ protocols:
   metric_reported: RMSE (Pop-Corn)
   metric_canonical: rmse
   ranking_equivalence_family: mean-per-perturbation-rmse
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -296,9 +380,8 @@ protocols:
     - direct_mean
     - macro
     - mse
-    details: Reviewed the author’s public GabbyKoki/popcorn-mixed release. Observed population construction is source-code
-      backed. The published paper and figure document the plotted score; the retrieved runner does not reproduce
-      this entire branch.
+    details: Inspected pinned GabbyKoki/popcorn-mixed (GabbyKoki/pop returns 404). train.py implements observed/predicted
+      composition vectors and abs_mse; Supplementary Note 4 Eq. S11 and Figure 1h take sqrt(MSE) for RMSE.
   evidence:
   - screen
   - split
@@ -320,13 +403,16 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: compute_cell_state_composition
       group_by:
       - perturbation
-      details: Use original measured state annotations. Normalize counts of each reference state by the total annotated
-        cell count for the perturbed condition.
+      details: Use original measured state annotations (from TP10k + log1p normalized scRNA-seq). Normalize counts
+        of each reference state by the total annotated cell count for the perturbed condition.
+      evidence:
+      - screen
+      - truth
     output:
       population: COMP
       space: NR
@@ -339,7 +425,7 @@ protocols:
     input_state:
       population: COMP
       space: NR
-      expression_scale: other
+      expression_scale: not_applicable
     steps:
     - operation: other
       details: Average the 20 bootstrapped direct composition predictions for the same held-out target.
@@ -366,6 +452,7 @@ protocols:
   metric_reported: JSD (Pop-Corn)
   metric_canonical: jensen_shannon_divergence
   ranking_equivalence_family: jensen-shannon-divergence
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -373,9 +460,9 @@ protocols:
     - truth
     - direct_mean
     - macro
-    details: Reviewed the author’s public GabbyKoki/popcorn-mixed release. Observed population construction is source-code
-      backed. The published paper and figure document the plotted score; the retrieved runner does not reproduce
-      this entire branch.
+    details: Inspected pinned GabbyKoki/popcorn-mixed (GabbyKoki/pop returns 404). Observed ground-truth and bootstrap-mean
+      composition vectors are code-backed in train.py, while the JSD calculation itself is absent from popcorn-mixed
+      and verified from Supplementary Note 4 Eq. S13.
   evidence:
   - screen
   - split
@@ -398,13 +485,16 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: compute_cell_state_composition
       group_by:
       - perturbation
-      details: Use original measured state annotations. Normalize counts of each reference state by the total annotated
-        cell count for the perturbed condition.
+      details: Use original measured state annotations (from TP10k + log1p normalized scRNA-seq). Normalize counts
+        of each reference state by the total annotated cell count for the perturbed condition.
+      evidence:
+      - screen
+      - truth
     output:
       population: COMP
       space: NR
@@ -417,11 +507,13 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: embed
       target_space: PCA
-      method: Align predicted gene order and project predicted cells onto a PCA reference fitted on non-held-out
+      method: pca
+      fit_scope: training_split
+      details: Align predicted gene order and project predicted cells onto a PCA reference fitted on non-held-out
         labeled cells within the fold.
     - operation: compute_cell_state_composition
       group_by:
@@ -433,9 +525,11 @@ protocols:
       space: NR
     pipeline_completeness: partial
     evidence:
+    - screen
     - transfer
     - fig1
-    details: Expression-predicting baselines use the same fold-specific label transfer before composition evaluation.
+    details: Expression-predicting baselines use the same fold-specific label transfer on log-normalized expression
+      before composition evaluation; baseline transfer scripts are not released.
   comparison_features:
     feature_set: Curated
     k: 31
@@ -451,14 +545,13 @@ protocols:
   metric_reported: PCC (RNA baselines)
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - truth
-    details: Reviewed the author’s public GabbyKoki/popcorn-mixed release. Observed population construction is source-code
-      backed. The published paper and figure document the plotted score; the retrieved runner does not reproduce
-      this entire branch.
+    outcome: no_verifiable_code
+    details: Inspected pinned GabbyKoki/popcorn-mixed; GabbyKoki/pop returns 404. Although observed ground-truth
+      construction is in train.py, baseline wKNN label-transfer and transfer evaluation scripts are not released
+      in popcorn-mixed.
   evidence:
   - screen
   - split
@@ -477,13 +570,16 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: compute_cell_state_composition
       group_by:
       - perturbation
-      details: Use original measured state annotations. Normalize counts of each reference state by the total annotated
-        cell count for the perturbed condition.
+      details: Use original measured state annotations (from TP10k + log1p normalized scRNA-seq). Normalize counts
+        of each reference state by the total annotated cell count for the perturbed condition.
+      evidence:
+      - screen
+      - truth
     output:
       population: COMP
       space: NR
@@ -496,11 +592,13 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: embed
       target_space: PCA
-      method: Align predicted gene order and project predicted cells onto a PCA reference fitted on non-held-out
+      method: pca
+      fit_scope: training_split
+      details: Align predicted gene order and project predicted cells onto a PCA reference fitted on non-held-out
         labeled cells within the fold.
     - operation: compute_cell_state_composition
       group_by:
@@ -512,9 +610,11 @@ protocols:
       space: NR
     pipeline_completeness: partial
     evidence:
+    - screen
     - transfer
     - fig1
-    details: Expression-predicting baselines use the same fold-specific label transfer before composition evaluation.
+    details: Expression-predicting baselines use the same fold-specific label transfer on log-normalized expression
+      before composition evaluation; baseline transfer scripts are not released.
   comparison_features:
     feature_set: Curated
     k: 31
@@ -530,14 +630,13 @@ protocols:
   metric_reported: RMSE (RNA baselines)
   metric_canonical: rmse
   ranking_equivalence_family: mean-per-perturbation-rmse
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - truth
-    details: Reviewed the author’s public GabbyKoki/popcorn-mixed release. Observed population construction is source-code
-      backed. The published paper and figure document the plotted score; the retrieved runner does not reproduce
-      this entire branch.
+    outcome: no_verifiable_code
+    details: Inspected pinned GabbyKoki/popcorn-mixed; GabbyKoki/pop returns 404. Although observed ground-truth
+      construction is in train.py, baseline wKNN label-transfer and transfer evaluation scripts are not released
+      in popcorn-mixed.
   evidence:
   - screen
   - split
@@ -556,13 +655,16 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: compute_cell_state_composition
       group_by:
       - perturbation
-      details: Use original measured state annotations. Normalize counts of each reference state by the total annotated
-        cell count for the perturbed condition.
+      details: Use original measured state annotations (from TP10k + log1p normalized scRNA-seq). Normalize counts
+        of each reference state by the total annotated cell count for the perturbed condition.
+      evidence:
+      - screen
+      - truth
     output:
       population: COMP
       space: NR
@@ -575,11 +677,13 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: embed
       target_space: PCA
-      method: Align predicted gene order and project predicted cells onto a PCA reference fitted on non-held-out
+      method: pca
+      fit_scope: training_split
+      details: Align predicted gene order and project predicted cells onto a PCA reference fitted on non-held-out
         labeled cells within the fold.
     - operation: compute_cell_state_composition
       group_by:
@@ -591,9 +695,11 @@ protocols:
       space: NR
     pipeline_completeness: partial
     evidence:
+    - screen
     - transfer
     - fig1
-    details: Expression-predicting baselines use the same fold-specific label transfer before composition evaluation.
+    details: Expression-predicting baselines use the same fold-specific label transfer on log-normalized expression
+      before composition evaluation; baseline transfer scripts are not released.
   comparison_features:
     feature_set: Curated
     k: 31
@@ -609,14 +715,13 @@ protocols:
   metric_reported: JSD (RNA baselines)
   metric_canonical: jensen_shannon_divergence
   ranking_equivalence_family: jensen-shannon-divergence
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - truth
-    details: Reviewed the author’s public GabbyKoki/popcorn-mixed release. Observed population construction is source-code
-      backed. The published paper and figure document the plotted score; the retrieved runner does not reproduce
-      this entire branch.
+    outcome: no_verifiable_code
+    details: Inspected pinned GabbyKoki/popcorn-mixed; GabbyKoki/pop returns 404. Although observed ground-truth
+      construction is in train.py, baseline wKNN label-transfer and transfer evaluation scripts are not released
+      in popcorn-mixed.
   evidence:
   - screen
   - split
@@ -630,6 +735,1290 @@ protocols:
   details: Per-target distributional dissimilarity on absolute 31-state compositions, named Jensen–Shannon divergence
     in the manuscript. Supplementary Note 4, Eq. S13 specifies the mean of the two KL divergences to the midpoint,
     with natural logarithms and no square root. Add 1e−8 to each entry and renormalize; the range is [0, ln 2].
+- id: direct_r2
+  contexts:
+  - schmidt_unseen_targets
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Use original measured state annotations (from TP10k + log1p normalized scRNA-seq). Normalize counts
+        of each reference state by the total annotated cell count for the perturbed condition.
+      evidence:
+      - screen
+      - truth
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - screen
+    - truth
+    details: One empirical 31-state proportion vector per target.
+  predicted_representation:
+    input_state:
+      population: COMP
+      space: NR
+      expression_scale: not_applicable
+    steps:
+    - operation: other
+      details: Average the 20 bootstrapped direct composition predictions for the same held-out target.
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - direct
+    - direct_mean
+    details: Start with one direct model prediction per sampled control bag.
+  comparison_features:
+    feature_set: Curated
+    k: 31
+    details: All 31 reference cell-state proportions in the Schmidt T-cell screen.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Coordinates are cell states. The perturbed gene indexes a held-out condition.
+  feature_weighting:
+    weighting: uniform
+  metric_family: composition
+  metric_reported: R2 (Pop-Corn)
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - truth
+    - direct_mean
+    - macro
+    - mse
+    - code_r2
+    details: Inspected pinned GabbyKoki/popcorn-mixed; train.py#_safe_r2 implements coordinate-wise R2 matching Supplementary
+      Note 4 Eq. S12 and Supplementary Fig. S4b.
+  evidence:
+  - screen
+  - split
+  - direct
+  - metrics
+  - supp_r2
+  - truth
+  - direct_mean
+  - macro
+  - mse
+  - code_r2
+  confidence: code_backed
+  details: Coordinate-wise coefficient of determination (R2) across the 31 absolute cell-state proportions per held-out
+    target (Supplementary Fig. S4b, Eq. S12).
+- id: transfer_r2
+  contexts:
+  - schmidt_unseen_targets
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Use original measured state annotations (from TP10k + log1p normalized scRNA-seq). Normalize counts
+        of each reference state by the total annotated cell count for the perturbed condition.
+      evidence:
+      - screen
+      - truth
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - screen
+    - truth
+    details: One empirical 31-state proportion vector per target.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: embed
+      target_space: PCA
+      method: pca
+      fit_scope: training_split
+      details: Align predicted gene order and project predicted cells onto a PCA reference fitted on non-held-out
+        labeled cells within the fold.
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Assign each predicted cell its state by weighted nearest neighbors in the reference and normalize
+        its condition-level state counts.
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: partial
+    evidence:
+    - screen
+    - transfer
+    - supp_r2
+    details: Expression-predicting baselines use fold-specific wKNN label transfer on log-normalized expression before
+      composition evaluation; baseline transfer scripts are not released.
+  comparison_features:
+    feature_set: Curated
+    k: 31
+    details: All 31 reference cell-state proportions in the Schmidt T-cell screen.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Coordinates are cell states. The perturbed gene indexes a held-out condition.
+  feature_weighting:
+    weighting: uniform
+  metric_family: composition
+  metric_reported: R2 (RNA baselines, wKNN)
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: Inspected pinned GabbyKoki/popcorn-mixed; GabbyKoki/pop returns 404. Although _safe_r2 and observed
+      truth construction are in train.py, baseline wKNN label-transfer evaluation scripts are not released.
+  evidence:
+  - screen
+  - split
+  - transfer
+  - metrics
+  - supp_r2
+  - truth
+  confidence: explicit
+  details: Coordinate-wise R2 across 31 absolute cell-state proportions for wKNN-transferred expression baselines
+    (Supplementary Fig. S4b).
+- id: transfer_celltypist_pearson
+  contexts:
+  - schmidt_unseen_targets
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Use original measured state annotations (from TP10k + log1p normalized scRNA-seq). Normalize counts
+        of each reference state by the total annotated cell count for the perturbed condition.
+      evidence:
+      - screen
+      - truth
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - screen
+    - truth
+    details: One empirical 31-state proportion vector per target.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Assign cell states to predicted log-normalized expression profiles directly via CellTypist logistic
+        regression trained on labeled training perturbations (without PCA projection), then normalize state counts.
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: partial
+    evidence:
+    - screen
+    - transfer
+    - virtual_screening_results
+    details: Supplementary CellTypist sensitivity pipeline (Methods line 217, Supplementary Fig. S4a); baseline
+      CellTypist evaluation scripts are not released.
+  comparison_features:
+    feature_set: Curated
+    k: 31
+    details: All 31 reference cell-state proportions in the Schmidt T-cell screen.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Coordinates are cell states. The perturbed gene indexes a held-out condition.
+  feature_weighting:
+    weighting: uniform
+  metric_family: composition
+  metric_reported: PCC (RNA baselines, CellTypist)
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: Inspected pinned GabbyKoki/popcorn-mixed; GabbyKoki/pop returns 404. CellTypist baseline label-transfer
+      evaluation scripts are not released.
+  evidence:
+  - screen
+  - split
+  - transfer
+  - metrics
+  - virtual_screening_results
+  - truth
+  confidence: explicit
+  details: Across-state Pearson on absolute proportions under CellTypist cell-type annotation (Supplementary Fig.
+    S4a).
+- id: transfer_celltypist_rmse
+  contexts:
+  - schmidt_unseen_targets
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Use original measured state annotations (from TP10k + log1p normalized scRNA-seq). Normalize counts
+        of each reference state by the total annotated cell count for the perturbed condition.
+      evidence:
+      - screen
+      - truth
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - screen
+    - truth
+    details: One empirical 31-state proportion vector per target.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Assign cell states to predicted log-normalized expression profiles directly via CellTypist logistic
+        regression trained on labeled training perturbations (without PCA projection), then normalize state counts.
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: partial
+    evidence:
+    - screen
+    - transfer
+    - virtual_screening_results
+    details: Supplementary CellTypist sensitivity pipeline (Methods line 217, Supplementary Fig. S4a); baseline
+      CellTypist evaluation scripts are not released.
+  comparison_features:
+    feature_set: Curated
+    k: 31
+    details: All 31 reference cell-state proportions in the Schmidt T-cell screen.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Coordinates are cell states. The perturbed gene indexes a held-out condition.
+  feature_weighting:
+    weighting: uniform
+  metric_family: composition
+  metric_reported: RMSE (RNA baselines, CellTypist)
+  metric_canonical: rmse
+  ranking_equivalence_family: mean-per-perturbation-rmse
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: Inspected pinned GabbyKoki/popcorn-mixed; GabbyKoki/pop returns 404. CellTypist baseline label-transfer
+      evaluation scripts are not released.
+  evidence:
+  - screen
+  - split
+  - transfer
+  - metrics
+  - virtual_screening_results
+  - supp_metrics
+  - truth
+  confidence: explicit
+  details: Root of mean squared error across 31 state proportions under CellTypist annotation (Supplementary Fig.
+    S4a).
+- id: transfer_celltypist_jensen_shannon_divergence
+  contexts:
+  - schmidt_unseen_targets
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Use original measured state annotations (from TP10k + log1p normalized scRNA-seq). Normalize counts
+        of each reference state by the total annotated cell count for the perturbed condition.
+      evidence:
+      - screen
+      - truth
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - screen
+    - truth
+    details: One empirical 31-state proportion vector per target.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Assign cell states to predicted log-normalized expression profiles directly via CellTypist logistic
+        regression trained on labeled training perturbations (without PCA projection), then normalize state counts.
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: partial
+    evidence:
+    - screen
+    - transfer
+    - virtual_screening_results
+    details: Supplementary CellTypist sensitivity pipeline (Methods line 217, Supplementary Fig. S4a); baseline
+      CellTypist evaluation scripts are not released.
+  comparison_features:
+    feature_set: Curated
+    k: 31
+    details: All 31 reference cell-state proportions in the Schmidt T-cell screen.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Coordinates are cell states. The perturbed gene indexes a held-out condition.
+  feature_weighting:
+    weighting: uniform
+  metric_family: composition
+  metric_reported: JSD (RNA baselines, CellTypist)
+  metric_canonical: jensen_shannon_divergence
+  ranking_equivalence_family: jensen-shannon-divergence
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: Inspected pinned GabbyKoki/popcorn-mixed; GabbyKoki/pop returns 404. CellTypist baseline label-transfer
+      and JSD evaluation scripts are not released.
+  evidence:
+  - screen
+  - split
+  - transfer
+  - metrics
+  - virtual_screening_results
+  - supp_metrics
+  - truth
+  confidence: explicit
+  details: Jensen-Shannon divergence (Supplementary Note 4 Eq. S13) on absolute 31-state compositions under CellTypist
+    annotation (Supplementary Fig. S4a).
+- id: transfer_celltypist_r2
+  contexts:
+  - schmidt_unseen_targets
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Use original measured state annotations (from TP10k + log1p normalized scRNA-seq). Normalize counts
+        of each reference state by the total annotated cell count for the perturbed condition.
+      evidence:
+      - screen
+      - truth
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - screen
+    - truth
+    details: One empirical 31-state proportion vector per target.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Assign cell states to predicted log-normalized expression profiles directly via CellTypist logistic
+        regression trained on labeled training perturbations (without PCA projection), then normalize state counts.
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: partial
+    evidence:
+    - screen
+    - transfer
+    - virtual_screening_results
+    details: Supplementary CellTypist sensitivity pipeline (Methods line 217, Supplementary Fig. S4a); baseline
+      CellTypist evaluation scripts are not released.
+  comparison_features:
+    feature_set: Curated
+    k: 31
+    details: All 31 reference cell-state proportions in the Schmidt T-cell screen.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Coordinates are cell states. The perturbed gene indexes a held-out condition.
+  feature_weighting:
+    weighting: uniform
+  metric_family: composition
+  metric_reported: R2 (RNA baselines, CellTypist)
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: Inspected pinned GabbyKoki/popcorn-mixed; GabbyKoki/pop returns 404. CellTypist baseline label-transfer
+      evaluation scripts are not released.
+  evidence:
+  - screen
+  - split
+  - transfer
+  - metrics
+  - virtual_screening_results
+  - supp_r2
+  - truth
+  confidence: explicit
+  details: Coordinate-wise R2 across 31 absolute cell-state proportions under CellTypist annotation (Supplementary
+    Fig. S4a).
+- id: direct_mse
+  contexts:
+  - schmidt_unseen_targets
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Use original measured state annotations (from TP10k + log1p normalized scRNA-seq). Normalize counts
+        of each reference state by the total annotated cell count for the perturbed condition.
+      evidence:
+      - screen
+      - truth
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - screen
+    - truth
+    details: One empirical 31-state proportion vector per target.
+  predicted_representation:
+    input_state:
+      population: COMP
+      space: NR
+      expression_scale: not_applicable
+    steps:
+    - operation: other
+      details: Average the 20 bootstrapped direct composition predictions for the same held-out target.
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - direct
+    - direct_mean
+    details: Start with one direct model prediction per sampled control bag.
+  comparison_features:
+    feature_set: Curated
+    k: 31
+    details: All 31 reference cell-state proportions in the Schmidt T-cell screen.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Coordinates are cell states. The perturbed gene indexes a held-out condition.
+  feature_weighting:
+    weighting: uniform
+  metric_family: composition
+  metric_reported: MSE (Pop-Corn)
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - truth
+    - direct_mean
+    - mse
+    - macro
+    details: Inspected pinned GabbyKoki/popcorn-mixed; train.py#_metric_dict computes abs_mse matching Supplementary
+      Fig. S5 and Methods line 224.
+  evidence:
+  - screen
+  - split
+  - direct
+  - metrics
+  - supp_metrics
+  - truth
+  - direct_mean
+  - mse
+  - macro
+  confidence: code_backed
+  details: Mean squared error across the 31 absolute cell-state proportions per target (Methods line 224, Supplementary
+    Figs. S5–S6).
+- id: direct_spearman
+  contexts:
+  - schmidt_unseen_targets
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Use original measured state annotations (from TP10k + log1p normalized scRNA-seq). Normalize counts
+        of each reference state by the total annotated cell count for the perturbed condition.
+      evidence:
+      - screen
+      - truth
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - screen
+    - truth
+    details: One empirical 31-state proportion vector per target.
+  predicted_representation:
+    input_state:
+      population: COMP
+      space: NR
+      expression_scale: not_applicable
+    steps:
+    - operation: other
+      details: Average the 20 bootstrapped direct composition predictions for the same held-out target.
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - direct
+    - direct_mean
+    details: Start with one direct model prediction per sampled control bag.
+  comparison_features:
+    feature_set: Curated
+    k: 31
+    details: All 31 reference cell-state proportions in the Schmidt T-cell screen.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Coordinates are cell states. The perturbed gene indexes a held-out condition.
+  feature_weighting:
+    weighting: uniform
+  metric_family: composition
+  metric_reported: SCC (Pop-Corn)
+  metric_canonical: spearman
+  ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - truth
+    - direct_mean
+    - mse
+    - code_spearman
+    - macro
+    details: Inspected pinned GabbyKoki/popcorn-mixed; train.py#_safe_spearman implements abs_spearman via np.argsort(np.argsort(...))
+      instead of midranks.
+    discrepancy:
+      kinds:
+      - formula_bug
+      ranking_impact: changes_rankings
+      evidence:
+      - supp_metrics
+      - code_spearman
+      summary: Supplementary Note 4 defines Spearman correlation (SCC) as Pearson correlation between within-vector
+        ranks, whereas train.py#L71-L78 (_safe_spearman) computes np.argsort(np.argsort(...)) instead of average
+        midranks, assigning arbitrary state-index ranks to tied zero cell-state proportions and potentially changing
+        model rankings.
+  evidence:
+  - screen
+  - split
+  - direct
+  - metrics
+  - supp_metrics
+  - truth
+  - direct_mean
+  - mse
+  - code_spearman
+  - macro
+  confidence: code_backed
+  details: Across-state Spearman rank correlation on absolute 31-state proportions (Methods line 224, Supplementary
+    Fig. S5).
+- id: direct_delta_pearson
+  contexts:
+  - schmidt_unseen_targets
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Normalize annotated state counts by total cells per perturbed condition.
+      evidence:
+      - screen
+      - truth
+    - operation: subtract_reference
+      reference_population: control
+      details: Subtract empirical control composition (ctrl_type_prop).
+      evidence:
+      - metrics
+      - truth
+      - code_delta_metrics
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - screen
+    - truth
+    - code_delta_metrics
+    details: Empirical 31-state control-relative composition shift per target.
+  predicted_representation:
+    input_state:
+      population: COMP
+      space: NR
+      expression_scale: not_applicable
+    steps:
+    - operation: other
+      details: Average 20 bootstrapped direct composition predictions per held-out target.
+    - operation: subtract_reference
+      reference_population: control
+      details: Subtract identical empirical control composition (ctrl_type_prop).
+      evidence:
+      - direct
+      - direct_mean
+      - code_delta_metrics
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - direct
+    - direct_mean
+    - code_delta_metrics
+    details: Control-relative predicted composition shift.
+  comparison_features:
+    feature_set: Curated
+    k: 31
+    details: All 31 reference cell-state composition shifts in the Schmidt T-cell screen.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Coordinates are cell states. The perturbed gene indexes a held-out condition.
+  feature_weighting:
+    weighting: uniform
+  metric_family: composition
+  metric_reported: Delta PCC (Pop-Corn)
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - metrics
+    - truth
+    - direct_mean
+    - code_delta_metrics
+    details: Both predicted and observed compositions subtract the identical unstratified empirical control composition
+      (ctrl_type_prop) in train.py#L183-L188 and #L469.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - truth
+    - direct_mean
+    - pcc
+    - code_delta_metrics
+    - macro
+    details: Inspected pinned GabbyKoki/popcorn-mixed; train.py#L469,483 computes delta_pcc against shared ctrl_type_prop.
+  evidence:
+  - screen
+  - split
+  - direct
+  - metrics
+  - truth
+  - direct_mean
+  - pcc
+  - code_delta_metrics
+  - macro
+  confidence: code_backed
+  details: Across-state Pearson on control-relative composition shifts (Methods line 179 and line 224, Supplementary
+    Fig. S6).
+- id: direct_delta_mse
+  contexts:
+  - schmidt_unseen_targets
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Normalize annotated state counts by total cells per perturbed condition.
+      evidence:
+      - screen
+      - truth
+    - operation: subtract_reference
+      reference_population: control
+      details: Subtract empirical control composition (ctrl_type_prop).
+      evidence:
+      - metrics
+      - truth
+      - code_delta_metrics
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - screen
+    - truth
+    - code_delta_metrics
+    details: Empirical 31-state control-relative composition shift per target.
+  predicted_representation:
+    input_state:
+      population: COMP
+      space: NR
+      expression_scale: not_applicable
+    steps:
+    - operation: other
+      details: Average 20 bootstrapped direct composition predictions per held-out target.
+    - operation: subtract_reference
+      reference_population: control
+      details: Subtract identical empirical control composition (ctrl_type_prop).
+      evidence:
+      - direct
+      - direct_mean
+      - code_delta_metrics
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - direct
+    - direct_mean
+    - code_delta_metrics
+    details: Control-relative predicted composition shift.
+  comparison_features:
+    feature_set: Curated
+    k: 31
+    details: All 31 reference cell-state composition shifts in the Schmidt T-cell screen.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Coordinates are cell states. The perturbed gene indexes a held-out condition.
+  feature_weighting:
+    weighting: uniform
+  metric_family: composition
+  metric_reported: Delta MSE (Pop-Corn)
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - metrics
+    - truth
+    - direct_mean
+    - code_delta_metrics
+    details: Both predicted and observed compositions subtract the identical unstratified empirical control composition
+      (ctrl_type_prop) in train.py#L183-L188 and #L469.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - truth
+    - direct_mean
+    - mse
+    - code_delta_metrics
+    - macro
+    details: Inspected pinned GabbyKoki/popcorn-mixed; train.py#L469,483 computes delta_mse against shared ctrl_type_prop.
+  evidence:
+  - screen
+  - split
+  - direct
+  - metrics
+  - supp_metrics
+  - truth
+  - direct_mean
+  - mse
+  - code_delta_metrics
+  - macro
+  confidence: code_backed
+  details: Mean squared error across 31 control-relative cell-state composition shifts (Methods line 179 and line
+    224, Supplementary Fig. S6).
+- id: direct_delta_spearman
+  contexts:
+  - schmidt_unseen_targets
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Normalize annotated state counts by total cells per perturbed condition.
+      evidence:
+      - screen
+      - truth
+    - operation: subtract_reference
+      reference_population: control
+      details: Subtract empirical control composition (ctrl_type_prop).
+      evidence:
+      - metrics
+      - truth
+      - code_delta_metrics
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - screen
+    - truth
+    - code_delta_metrics
+    details: Empirical 31-state control-relative composition shift per target.
+  predicted_representation:
+    input_state:
+      population: COMP
+      space: NR
+      expression_scale: not_applicable
+    steps:
+    - operation: other
+      details: Average 20 bootstrapped direct composition predictions per held-out target.
+    - operation: subtract_reference
+      reference_population: control
+      details: Subtract identical empirical control composition (ctrl_type_prop).
+      evidence:
+      - direct
+      - direct_mean
+      - code_delta_metrics
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - direct
+    - direct_mean
+    - code_delta_metrics
+    details: Control-relative predicted composition shift.
+  comparison_features:
+    feature_set: Curated
+    k: 31
+    details: All 31 reference cell-state composition shifts in the Schmidt T-cell screen.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Coordinates are cell states. The perturbed gene indexes a held-out condition.
+  feature_weighting:
+    weighting: uniform
+  metric_family: composition
+  metric_reported: Delta SCC (Pop-Corn)
+  metric_canonical: spearman
+  ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - metrics
+    - truth
+    - direct_mean
+    - code_delta_metrics
+    details: Both predicted and observed compositions subtract the identical unstratified empirical control composition
+      (ctrl_type_prop) in train.py#L183-L188 and #L469.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - truth
+    - direct_mean
+    - code_spearman
+    - code_delta_metrics
+    - macro
+    details: Inspected pinned GabbyKoki/popcorn-mixed; train.py#L469,484 computes delta_spearman via _safe_spearman
+      using np.argsort(np.argsort(...)).
+    discrepancy:
+      kinds:
+      - formula_bug
+      ranking_impact: changes_rankings
+      evidence:
+      - supp_metrics
+      - code_spearman
+      - code_delta_metrics
+      summary: Supplementary Note 4 defines Spearman correlation (SCC) as Pearson correlation between within-vector
+        ranks, whereas train.py#L71-L78 (_safe_spearman) computes np.argsort(np.argsort(...)) instead of average
+        midranks, assigning arbitrary state-index ranks to ties and potentially changing model rankings.
+  evidence:
+  - screen
+  - split
+  - direct
+  - metrics
+  - supp_metrics
+  - truth
+  - direct_mean
+  - code_spearman
+  - code_delta_metrics
+  - macro
+  confidence: code_backed
+  details: Across-state Spearman rank correlation on control-relative composition shifts (Methods line 179 and line
+    224, Supplementary Fig. S6).
+- id: direct_delta_r2
+  contexts:
+  - schmidt_unseen_targets
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Normalize annotated state counts by total cells per perturbed condition.
+      evidence:
+      - screen
+      - truth
+    - operation: subtract_reference
+      reference_population: control
+      details: Subtract empirical control composition (ctrl_type_prop).
+      evidence:
+      - metrics
+      - truth
+      - code_delta_metrics
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - screen
+    - truth
+    - code_delta_metrics
+    details: Empirical 31-state control-relative composition shift per target.
+  predicted_representation:
+    input_state:
+      population: COMP
+      space: NR
+      expression_scale: not_applicable
+    steps:
+    - operation: other
+      details: Average 20 bootstrapped direct composition predictions per held-out target.
+    - operation: subtract_reference
+      reference_population: control
+      details: Subtract identical empirical control composition (ctrl_type_prop).
+      evidence:
+      - direct
+      - direct_mean
+      - code_delta_metrics
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - direct
+    - direct_mean
+    - code_delta_metrics
+    details: Control-relative predicted composition shift.
+  comparison_features:
+    feature_set: Curated
+    k: 31
+    details: All 31 reference cell-state composition shifts in the Schmidt T-cell screen.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Coordinates are cell states. The perturbed gene indexes a held-out condition.
+  feature_weighting:
+    weighting: uniform
+  metric_family: composition
+  metric_reported: Delta R2 (Pop-Corn)
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - metrics
+    - truth
+    - direct_mean
+    - code_delta_metrics
+    details: Both predicted and observed compositions subtract the identical unstratified empirical control composition
+      (ctrl_type_prop) in train.py#L183-L188 and #L469.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - truth
+    - direct_mean
+    - code_r2
+    - code_delta_metrics
+    - macro
+    details: Inspected pinned GabbyKoki/popcorn-mixed; train.py#L469,484 computes delta_r2 via _safe_r2 against shared
+      ctrl_type_prop.
+  evidence:
+  - screen
+  - split
+  - direct
+  - metrics
+  - supp_r2
+  - truth
+  - direct_mean
+  - code_r2
+  - code_delta_metrics
+  - macro
+  confidence: code_backed
+  details: Coordinate-wise R2 on control-relative 31-state composition shifts (Methods line 179 and line 224, Supplementary
+    Fig. S6).
+- id: perturbation_to_state_top15_overlap
+  contexts:
+  - schmidt_unseen_targets
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Normalize annotated state counts by total cells per perturbed condition.
+      evidence:
+      - screen
+      - truth
+    - operation: subtract_reference
+      reference_population: control
+      details: Compute absolute log2 fold-change in relative cell-state abundance from empirical control composition.
+      evidence:
+      - virtual_screening
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: partial
+    evidence:
+    - screen
+    - virtual_screening
+    details: Log2 fold-change pseudocount/zero-handling is not specified in Methods line 234 and the virtual screening
+      script is unreleased.
+  predicted_representation:
+    input_state:
+      population: COMP
+      space: NR
+      expression_scale: not_applicable
+    steps:
+    - operation: other
+      details: Average 20 bootstrapped direct composition predictions per held-out target.
+    - operation: subtract_reference
+      reference_population: control
+      details: Compute absolute log2 fold-change in relative cell-state abundance from empirical control composition.
+      evidence:
+      - virtual_screening
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: partial
+    evidence:
+    - direct
+    - virtual_screening
+    details: Log2 fold-change pseudocount/zero-handling is not specified in Methods line 234 and the virtual screening
+      script is unreleased.
+  comparison_features:
+    feature_set: Curated
+    k: 15
+    details: Top 15 of 31 reference cell states per held-out perturbation ranked by absolute log2 fold-change in
+      relative abundance from control (Methods line 234, Supplementary Fig. S7).
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Coordinates are the 31 reference cell states; top-15 states are selected per perturbation.
+  feature_weighting:
+    weighting: uniform
+  metric_family: composition
+  metric_reported: Perturbation-to-state top-15 overlap
+  metric_canonical: topk_overlap
+  ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: explicit
+    evidence:
+    - metrics
+    - virtual_screening
+    details: Both predicted and observed cell-state compositions compute log2 fold-changes relative to the identical
+      unstratified empirical control composition.
+  code_review:
+    outcome: no_verifiable_code
+    details: Inspected pinned GabbyKoki/popcorn-mixed; GabbyKoki/pop returns 404. Retrospective virtual screening
+      scripts (Supplementary Figs. S7–S8) are not released in popcorn-mixed.
+  evidence:
+  - screen
+  - split
+  - direct
+  - virtual_screening
+  - virtual_screening_results
+  confidence: explicit
+  details: Within each fold, counts overlap between the top 15 predicted and observed cell states ranked by absolute
+    log2 fold-change from control per held-out perturbation (530 of 1,035 across 5 folds, Supplementary Fig. S7).
+- id: state_to_perturbation_top5_recall
+  contexts:
+  - schmidt_unseen_targets
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - perturbation
+      details: Normalize annotated state counts by total cells per perturbed condition.
+      evidence:
+      - screen
+      - truth
+    - operation: subtract_reference
+      reference_population: control
+      details: Compute signed log2 fold-change in relative cell-state abundance from empirical control composition.
+      evidence:
+      - virtual_screening
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: partial
+    evidence:
+    - screen
+    - virtual_screening
+    details: Log2 fold-change pseudocount/zero-handling is not specified in Methods line 234 and the virtual screening
+      script is unreleased.
+  predicted_representation:
+    input_state:
+      population: COMP
+      space: NR
+      expression_scale: not_applicable
+    steps:
+    - operation: other
+      details: Average 20 bootstrapped direct composition predictions per held-out target.
+    - operation: subtract_reference
+      reference_population: control
+      details: Compute signed log2 fold-change in relative cell-state abundance from empirical control composition.
+      evidence:
+      - virtual_screening
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: partial
+    evidence:
+    - direct
+    - virtual_screening
+    details: Log2 fold-change pseudocount/zero-handling is not specified in Methods line 234 and the virtual screening
+      script is unreleased.
+  comparison_features:
+    feature_set: Curated
+    k: 31
+    details: All 31 reference cell states, evaluated separately for abundance increases and decreases across held-out
+      perturbations per fold (Methods line 234, Supplementary Fig. S8).
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Ranking is across held-out perturbations per cell state and direction.
+  feature_weighting:
+    weighting: uniform
+  metric_family: composition
+  metric_reported: State-to-perturbation top-5 recall
+  metric_canonical: recall_at_k
+  ranking_equivalence_family: recall-at-k
+  comparison_axis: across_conditions_per_feature
+  cross_perturbation_group: hit_retrieval
+  cross_perturbation_method: perturbation_hit_retrieval
+  hit_target: other
+  hit_truth_source: observed_test_data
+  hit_truth_score_method: direct_measurement
+  hit_truth_resource: Schmidt et al. (2022) 31 T-cell state abundance changes
+  hit_truth_rule: top_k
+  hit_truth_threshold: top 5 held-out perturbations per cell state and direction (increase or decrease) by signed
+    log2 fold-change from control
+  hit_truth_multiple_testing: not_applicable
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: explicit
+    evidence:
+    - metrics
+    - virtual_screening
+    details: Both predicted and observed cell-state compositions compute signed log2 fold-changes relative to the
+      identical unstratified empirical control composition.
+  code_review:
+    outcome: no_verifiable_code
+    details: Inspected pinned GabbyKoki/popcorn-mixed; GabbyKoki/pop returns 404. Retrospective virtual screening
+      scripts (Supplementary Figs. S7–S8) are not released in popcorn-mixed.
+  evidence:
+  - screen
+  - split
+  - direct
+  - virtual_screening
+  - virtual_screening_results
+  confidence: explicit
+  details: Within each fold, ranks held-out perturbations separately for increases and decreases per cell state
+    using signed log2 fold-changes from control and recovers predicted top-5 vs observed top-5 perturbations (70
+    of 310 = 22.6% across 5 folds, Results line 42, Supplementary Fig. S8).
 reporting_pipelines:
 - id: direct_pearson_mean
   label: PCC (Pop-Corn) summary
@@ -798,4 +2187,375 @@ reporting_pipelines:
   evidence:
   - metrics
   - fig1
+  confidence: explicit
+- id: direct_r2_mean
+  label: R2 (Pop-Corn) summary
+  inputs:
+  - direct_r2
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    - macro
+    confidence: code_backed
+    details: Mean across test conditions within a fold.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    - supp_r2
+    confidence: explicit
+    details: Supplementary Fig. S4b summarizes the five fold scores by their mean.
+  evidence:
+  - metrics
+  - supp_r2
+  - macro
+  confidence: code_backed
+- id: transfer_r2_mean
+  label: R2 (RNA baselines, wKNN) summary
+  inputs:
+  - transfer_r2
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    confidence: explicit
+    details: Mean across test conditions within a fold.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    - supp_r2
+    confidence: explicit
+    details: Supplementary Fig. S4b summarizes the five fold scores by their mean.
+  evidence:
+  - metrics
+  - supp_r2
+  confidence: explicit
+- id: transfer_celltypist_pearson_mean
+  label: PCC (RNA baselines, CellTypist) summary
+  inputs:
+  - transfer_celltypist_pearson
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    confidence: explicit
+    details: Mean across test conditions within a fold.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    - virtual_screening_results
+    confidence: explicit
+    details: Supplementary Fig. S4a compares the five fold scores and their mean.
+  evidence:
+  - metrics
+  - virtual_screening_results
+  confidence: explicit
+- id: transfer_celltypist_rmse_mean
+  label: RMSE (RNA baselines, CellTypist) summary
+  inputs:
+  - transfer_celltypist_rmse
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    confidence: explicit
+    details: Mean across test conditions within a fold.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    - virtual_screening_results
+    confidence: explicit
+    details: Supplementary Fig. S4a compares the five fold scores and their mean.
+  evidence:
+  - metrics
+  - virtual_screening_results
+  confidence: explicit
+- id: transfer_celltypist_jensen_shannon_divergence_mean
+  label: JSD (RNA baselines, CellTypist) summary
+  inputs:
+  - transfer_celltypist_jensen_shannon_divergence
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    confidence: explicit
+    details: Mean across test conditions within a fold.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    - virtual_screening_results
+    confidence: explicit
+    details: Supplementary Fig. S4a compares the five fold scores and their mean.
+  evidence:
+  - metrics
+  - virtual_screening_results
+  confidence: explicit
+- id: transfer_celltypist_r2_mean
+  label: R2 (RNA baselines, CellTypist) summary
+  inputs:
+  - transfer_celltypist_r2
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    confidence: explicit
+    details: Mean across test conditions within a fold.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    - supp_r2
+    - virtual_screening_results
+    confidence: explicit
+    details: Supplementary Fig. S4a compares the five fold scores and their mean.
+  evidence:
+  - metrics
+  - supp_r2
+  - virtual_screening_results
+  confidence: explicit
+- id: direct_mse_mean
+  label: MSE (Pop-Corn) summary
+  inputs:
+  - direct_mse
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    - macro
+    confidence: code_backed
+    details: Mean across test conditions within a fold.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    confidence: explicit
+    details: Supplementary Fig. S5 summarizes across the five folds.
+  evidence:
+  - metrics
+  - macro
+  confidence: code_backed
+- id: direct_spearman_mean
+  label: SCC (Pop-Corn) summary
+  inputs:
+  - direct_spearman
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    - macro
+    confidence: code_backed
+    details: Mean across test conditions within a fold.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    confidence: explicit
+    details: Supplementary Fig. S5 summarizes across the five folds.
+  evidence:
+  - metrics
+  - macro
+  confidence: code_backed
+- id: direct_delta_pearson_mean
+  label: Delta PCC (Pop-Corn) summary
+  inputs:
+  - direct_delta_pearson
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    - macro
+    confidence: code_backed
+    details: Mean across test conditions within a fold.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    confidence: explicit
+    details: Supplementary Fig. S6 summarizes across the five folds.
+  evidence:
+  - metrics
+  - macro
+  confidence: code_backed
+- id: direct_delta_mse_mean
+  label: Delta MSE (Pop-Corn) summary
+  inputs:
+  - direct_delta_mse
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    - macro
+    confidence: code_backed
+    details: Mean across test conditions within a fold.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    confidence: explicit
+    details: Supplementary Fig. S6 summarizes across the five folds.
+  evidence:
+  - metrics
+  - macro
+  confidence: code_backed
+- id: direct_delta_spearman_mean
+  label: Delta SCC (Pop-Corn) summary
+  inputs:
+  - direct_delta_spearman
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    - macro
+    confidence: code_backed
+    details: Mean across test conditions within a fold.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    confidence: explicit
+    details: Supplementary Fig. S6 summarizes across the five folds.
+  evidence:
+  - metrics
+  - macro
+  confidence: code_backed
+- id: direct_delta_r2_mean
+  label: Delta R2 (Pop-Corn) summary
+  inputs:
+  - direct_delta_r2
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    - macro
+    confidence: code_backed
+    details: Mean across test conditions within a fold.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    - supp_r2
+    confidence: explicit
+    details: Supplementary Fig. S6 summarizes across the five folds.
+  evidence:
+  - metrics
+  - supp_r2
+  - macro
+  confidence: code_backed
+- id: perturbation_to_state_top15_overlap__reported
+  label: Perturbation-to-state top-15 recovery
+  inputs:
+  - perturbation_to_state_top15_overlap
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: fold
+    function: weighted_mean
+    weight_source: other
+    evidence:
+    - virtual_screening
+    - virtual_screening_results
+    confidence: explicit
+    details: Pooled across all five folds as total top-15 overlap divided by total observed top-ranked entries
+      (530/1,035; Methods line 234, Supplementary Fig. S7).
+  evidence:
+  - virtual_screening
+  - virtual_screening_results
+  confidence: explicit
+- id: state_to_perturbation_top5_recall__reported
+  label: State-to-perturbation top-5 recovery
+  inputs:
+  - state_to_perturbation_top5_recall
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: fold
+    function: weighted_mean
+    weight_source: other
+    evidence:
+    - virtual_screening
+    - virtual_screening_results
+    confidence: explicit
+    details: Pooled across all five folds and both increase/decrease screens as total top-5 overlap divided by
+      total observed top-ranked entries (70/310 = 22.6%; Results line 42, Methods line 234, Supplementary Fig.
+      S8).
+  evidence:
+  - virtual_screening
+  - virtual_screening_results
   confidence: explicit

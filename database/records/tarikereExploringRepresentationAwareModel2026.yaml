@@ -3,9 +3,10 @@ paper:
   citekey: tarikereExploringRepresentationAwareModel2026
   role: independent_benchmark
   record_type: paper
-coverage: Partial. Table 1, Best Fixed row for the Adamson experiment. This row summarizes the retrospectively best
-  single model among four candidates. The paper reports neither its identity nor all four individual means. Adaptive
-  and oracle selectors use additional information and are outside this record.
+coverage: Partial. Encodes Table 1 (Best Fixed candidate across four MLP/fusion selectors on the 21-perturbation
+  Adamson OOD split) and the auxiliary §3.5 / Table 2 three-seed GEARS robustness benchmark on the separate 17-perturbation
+  Adamson OOD split (MAE, RMSE, R², PCC, Precision@20/50/100). Adaptive and oracle selectors in Table 1 use retrospective
+  per-perturbation model selection rather than a single fixed predictor and remain outside this record.
 contexts:
 - id: adamson_ood_21
   datasets:
@@ -22,8 +23,27 @@ contexts:
   dataset_selections:
     adamson2016:
       subset_scope: selected
-      additional_subset_details: 21-target subset of 82 processed perturbation conditions, including the 21 genes
+      subset_details: 21-target subset of 82 processed perturbation conditions, including the 21 genes
         listed in §3.3.
+- id: adamson_gears_ood_17
+  datasets:
+  - adamson2016
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
+  split_provenance: Custom OOD partition holding out 17 single-gene perturbations (AARS+ctrl through TMEM167A+ctrl)
+    and 6 validation conditions, disjoint from training conditions.
+  details: Auxiliary three-seed (42, 123, 2026) GEARS robustness benchmark on a custom 17-perturbation Adamson OOD
+    split, separate from the 21-perturbation model-selection analysis.
+  evidence:
+  - split
+  - gears_benchmark
+  dataset_selections:
+    adamson2016:
+      subset_scope: selected
+      subset_details: Custom 17-perturbation OOD test set (AARS+ctrl, BHLHE40+ctrl, COPZ1+ctrl, DAD1+ctrl, DHDDS+ctrl,
+        EIF2B4+ctrl, GNPNAT1+ctrl, HSD17B12+ctrl, HSPA5+ctrl, HYOU1+ctrl, IDH3A+ctrl, PDIA6+ctrl, QARS+ctrl,
+        SYVN1+ctrl, TARS+ctrl, TIMM44+ctrl, TMEM167A+ctrl) with 6 validation conditions.
 evidence:
 - id: split
   source_type: paper
@@ -32,9 +52,12 @@ evidence:
   line_start: 63
   line_end: 77
   locator: §§3.1–3.3, Adamson and OOD partition
-  excerpt: 21 OOD perturbations
-  interpretation: The training and evaluated target sets are disjoint. The authors enumerate the 21 held-out targets
-    and describe library-size-normalized, log-transformed expression.
+  excerpt: The processed Adamson dataset contains 65,899 cells and 5,060 measured genes ... 82 perturbation conditions.
+    ... The underlying prediction pipeline applies quality-control processing, library-size normalization, and logarithmic
+    transformation before model evaluation. ... The 21 OOD perturbations are ARHGAP22, BHLHE40, ... TTI2.
+  interpretation: The training and evaluated target sets are disjoint. The processed Adamson matrix has 5,060 measured
+    genes and undergoes QC, library-size normalization, and log transformation, and the authors enumerate the 21
+    held-out targets.
 - id: score
   source_type: paper
   source_url: https://www.researchsquare.com/article/rs-11768707/v1
@@ -64,6 +87,33 @@ evidence:
   locator: Table 1, corrected aggregate results
   excerpt: Best Fixed
   interpretation: The Best Fixed mean R² is 0.399650. Adaptive and oracle scores refer to different selection rules.
+- id: gears_benchmark
+  source_type: paper
+  source_url: https://www.researchsquare.com/article/rs-11768707/v1
+  document_sha256: ac697c30d87dc1372fb6ba80c5c5a11ba6b3adf4fc6330cb61465daa383f3062
+  line_start: 90
+  line_end: 95
+  locator: §3.5, Separate GEARS Robustness Benchmark
+  excerpt: GEARS was evaluated separately on the Adamson dataset using a custom OOD split containing 17 unseen
+    perturbation conditions ... with six additional perturbation conditions reserved for validation. ... Three random
+    seeds (42, 123, and 2026) were evaluated under the same 17-perturbation test set. The benchmark records absolute
+    expression metrics and Top-K responsive-gene identification using the perturbation effect relative to control
+    expression.
+  interpretation: Defines the separate 17-perturbation Adamson OOD split, 3-seed GEARS evaluation, and distinction
+    between absolute expression metrics and control-relative Top-K responsive-gene identification.
+- id: gears_results
+  source_type: paper
+  source_url: https://www.researchsquare.com/article/rs-11768707/v1
+  document_sha256: ac697c30d87dc1372fb6ba80c5c5a11ba6b3adf4fc6330cb61465daa383f3062
+  line_start: 172
+  line_end: 190
+  locator: §4.3 & Table 2, GEARS robustness benchmark
+  excerpt: Table 2 Verified GEARS performance across the three recorded random seeds on the custom 17-perturbation
+    OOD setting. Seed MAE RMSE R2 PCC ... Mean ± SD 0.2246 ± 0.0023 0.4392 ± 0.0006 0.5074 ± 0.0013 0.7430 ±
+    0.0002 ... Across the three seeds, Precision@20 ranged from 0.4265 to 0.4941, Precision@50 from 0.5212 to 0.5600,
+    and Precision@100 from 0.5529 to 0.5935.
+  interpretation: Reports 3-seed mean and SD for MAE, RMSE, R², and PCC (Pearson correlation), and 3-seed min-max
+    ranges for Precision@20, Precision@50, and Precision@100.
 protocols:
 - id: fixed_predictive_r2
   contexts:
@@ -81,8 +131,9 @@ protocols:
     evidence:
     - split
     - score
-    details: One measured or predicted expression vector per perturbation. The paper describes log normalization
-      but does not specify the full cell-to-vector calculation.
+    details: One measured or predicted expression vector per perturbation across 5,060 genes. The paper describes
+      QC, library-size normalization, and log transformation without specifying target sum, log base, or aggregation
+      order.
   predicted_representation:
     input_state:
       population: PBULK
@@ -96,12 +147,14 @@ protocols:
     evidence:
     - split
     - score
-    details: One measured or predicted expression vector per perturbation. The paper describes log normalization
-      but does not specify the full cell-to-vector calculation.
+    details: One measured or predicted expression vector per perturbation across 5,060 genes. The paper describes
+      QC, library-size normalization, and log transformation without specifying target sum, log base, or aggregation
+      order.
   comparison_features:
     feature_set: Other
-    details: The processed matrix has 5,060 genes; the equation sums over g and does not provide a distinct scoring
-      mask.
+    k: 5060
+    details: The processed matrix has 5,060 measured genes; the equation sums over g and does not provide a distinct
+      scoring mask.
     target_gene_policy:
       policy: unspecified
       confidence: uncertain
@@ -115,6 +168,7 @@ protocols:
   metric_reported: Coefficient of determination (R²)
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
@@ -127,6 +181,590 @@ protocols:
   confidence: explicit
   details: Predictive R² on endpoint expression. For each perturbation the denominator is the sum of squared deviations
     of the measured gene values from their mean.
+- id: gears_mae
+  contexts:
+  - adamson_gears_ood_17
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - split
+    - gears_benchmark
+    details: Measured post-perturbation expression in the processed 5,060-gene Adamson matrix; normalization target,
+      log base, and cell-to-pseudobulk aggregation order are not specified.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - split
+    - gears_benchmark
+    details: GEARS predicted post-perturbation expression across the 5,060-gene Adamson panel; exact output aggregation
+      details are not specified.
+  comparison_features:
+    feature_set: Other
+    k: 5060
+    details: Processed Adamson matrix of 5,060 measured genes; no separate feature-masking rule is stated.
+    target_gene_policy:
+      policy: unspecified
+      confidence: uncertain
+      evidence:
+      - gears_benchmark
+      details: Sources do not state whether perturbed target genes are retained or excluded in MAE scoring.
+      unresolved_reason: No code or explicit prose states whether target genes enter MAE ordinarily or are excluded.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: MAE
+  metric_canonical: mae
+  ranking_equivalence_family: absolute-error
+  comparison_axis: unresolved
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: Data and Code Availability describes only a planned future release; no public code or notebook is linked.
+  evidence:
+  - gears_benchmark
+  - gears_results
+  confidence: uncertain
+  details: Mean absolute error on absolute post-perturbation expression for the auxiliary 17-perturbation GEARS OOD
+    split; comparison axis is unresolved because the paper does not state whether MAE is averaged per perturbation
+    or pooled over perturbation-gene entries.
+- id: gears_rmse
+  contexts:
+  - adamson_gears_ood_17
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - split
+    - gears_benchmark
+    details: Measured post-perturbation expression in the processed 5,060-gene Adamson matrix; normalization target,
+      log base, and cell-to-pseudobulk aggregation order are not specified.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - split
+    - gears_benchmark
+    details: GEARS predicted post-perturbation expression across the 5,060-gene Adamson panel; exact output aggregation
+      details are not specified.
+  comparison_features:
+    feature_set: Other
+    k: 5060
+    details: Processed Adamson matrix of 5,060 measured genes; no separate feature-masking rule is stated.
+    target_gene_policy:
+      policy: unspecified
+      confidence: uncertain
+      evidence:
+      - gears_benchmark
+      details: Sources do not state whether perturbed target genes are retained or excluded in RMSE scoring.
+      unresolved_reason: No code or explicit prose states whether target genes enter RMSE ordinarily or are excluded.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: RMSE
+  metric_canonical: rmse
+  ranking_equivalence_family: squared-error
+  comparison_axis: unresolved
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: Data and Code Availability describes only a planned future release; no public code or notebook is linked.
+  evidence:
+  - gears_benchmark
+  - gears_results
+  confidence: uncertain
+  details: Root mean squared error on absolute post-perturbation expression for the auxiliary 17-perturbation GEARS
+    OOD split; comparison axis is unresolved because the paper does not state whether RMSE is computed per perturbation
+    or pooled over perturbation-gene entries.
+- id: gears_r2
+  contexts:
+  - adamson_gears_ood_17
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - split
+    - gears_benchmark
+    details: Measured post-perturbation expression in the processed 5,060-gene Adamson matrix; normalization target,
+      log base, and cell-to-pseudobulk aggregation order are not specified.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - split
+    - gears_benchmark
+    details: GEARS predicted post-perturbation expression across the 5,060-gene Adamson panel; exact output aggregation
+      details are not specified.
+  comparison_features:
+    feature_set: Other
+    k: 5060
+    details: Processed Adamson matrix of 5,060 measured genes; no separate feature-masking rule is stated.
+    target_gene_policy:
+      policy: unspecified
+      confidence: uncertain
+      evidence:
+      - gears_benchmark
+      details: Sources do not state whether perturbed target genes are retained or excluded in R² scoring.
+      unresolved_reason: No code or explicit prose states whether target genes enter R² ordinarily or are excluded.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: R2
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  comparison_axis: unresolved
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: Data and Code Availability describes only a planned future release; no public code or notebook is linked.
+  evidence:
+  - gears_benchmark
+  - gears_results
+  confidence: uncertain
+  details: Coefficient of determination (R²) on absolute post-perturbation expression for the auxiliary 17-perturbation
+    GEARS OOD split; comparison axis is unresolved because Table 2 does not confirm whether GEARS uses the per-perturbation
+    R² of §3.6 or a pooled R².
+- id: gears_pearson
+  contexts:
+  - adamson_gears_ood_17
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - split
+    - gears_benchmark
+    details: Measured post-perturbation expression in the processed 5,060-gene Adamson matrix; normalization target,
+      log base, and cell-to-pseudobulk aggregation order are not specified.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - split
+    - gears_benchmark
+    details: GEARS predicted post-perturbation expression across the 5,060-gene Adamson panel; exact output aggregation
+      details are not specified.
+  comparison_features:
+    feature_set: Other
+    k: 5060
+    details: Processed Adamson matrix of 5,060 measured genes; no separate feature-masking rule is stated.
+    target_gene_policy:
+      policy: unspecified
+      confidence: uncertain
+      evidence:
+      - gears_benchmark
+      details: Sources do not state whether perturbed target genes are retained or excluded in PCC scoring.
+      unresolved_reason: No code or explicit prose states whether target genes enter PCC ordinarily or are excluded.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: PCC
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: unresolved
+  reference_population: none
+  code_review:
+    outcome: no_verifiable_code
+    details: Data and Code Availability describes only a planned future release; no public code or notebook is linked.
+  evidence:
+  - gears_benchmark
+  - gears_results
+  confidence: uncertain
+  details: Pearson correlation coefficient (PCC) on absolute post-perturbation expression for the auxiliary 17-perturbation
+    GEARS OOD split; comparison axis is unresolved because the paper does not state whether PCC is averaged per
+    perturbation or pooled over perturbation-gene entries.
+- id: gears_precision_at_20
+  contexts:
+  - adamson_gears_ood_17
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: perturbation effect relative to control expression
+      evidence:
+      - gears_benchmark
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - split
+    - gears_benchmark
+    details: Top-20 responsive genes selected from the perturbation effect relative to control expression; exact
+      normalization and control-matching steps are not specified.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: perturbation effect relative to control expression
+      evidence:
+      - gears_benchmark
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - split
+    - gears_benchmark
+    details: GEARS predicted Top-20 responsive genes using the perturbation effect relative to control expression;
+      control pairing is not specified.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    k: 20
+    details: Top-20 responsive genes ranked by perturbation effect relative to control expression.
+    de_definition:
+      method: effect_size_only
+      reference_population: control
+      multiple_testing: not_applicable
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      ranking_basis: effect_size
+      ranking_direction: descending
+      top_k: 20
+      top_k_rule: fixed
+      applies_to: both
+      details: Top-20 responsive genes relative to control expression.
+    target_gene_policy:
+      policy: unspecified
+      confidence: uncertain
+      evidence:
+      - gears_benchmark
+      details: Sources do not state whether perturbed target genes are retained or excluded in Precision@20.
+      unresolved_reason: No code or explicit prose establishes target-gene handling in Precision@20.
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Precision@20
+  metric_canonical: topk_precision
+  ranking_equivalence_family: topk-precision
+  comparison_axis: unresolved
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - gears_benchmark
+    - gears_results
+    details: Perturbation effect relative to control expression.
+    unresolved_reason: Manuscript does not specify control-cell matching factors or observed-versus-predicted control
+      pairing for the auxiliary GEARS Top-K evaluation.
+  code_review:
+    outcome: no_verifiable_code
+    details: Data and Code Availability describes only a planned future release; no public code or notebook is linked.
+  evidence:
+  - gears_benchmark
+  - gears_results
+  confidence: uncertain
+  details: Precision@20 for Top-K responsive-gene identification using perturbation effect relative to control; comparison
+    axis is unresolved because per-perturbation vs pooled aggregation is unstated.
+  de_definition:
+    method: effect_size_only
+    reference_population: control
+    multiple_testing: not_applicable
+    evidence_basis: effect_size
+    evaluated_object: top_k_set
+    thresholds: []
+    ranking_basis: effect_size
+    ranking_direction: descending
+    top_k: 20
+    top_k_rule: fixed
+    applies_to: both
+    details: Top-20 responsive genes ranked by perturbation effect relative to control expression.
+- id: gears_precision_at_50
+  contexts:
+  - adamson_gears_ood_17
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: perturbation effect relative to control expression
+      evidence:
+      - gears_benchmark
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - split
+    - gears_benchmark
+    details: Top-50 responsive genes selected from the perturbation effect relative to control expression; exact
+      normalization and control-matching steps are not specified.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: perturbation effect relative to control expression
+      evidence:
+      - gears_benchmark
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - split
+    - gears_benchmark
+    details: GEARS predicted Top-50 responsive genes using the perturbation effect relative to control expression;
+      control pairing is not specified.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    k: 50
+    details: Top-50 responsive genes ranked by perturbation effect relative to control expression.
+    de_definition:
+      method: effect_size_only
+      reference_population: control
+      multiple_testing: not_applicable
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      ranking_basis: effect_size
+      ranking_direction: descending
+      top_k: 50
+      top_k_rule: fixed
+      applies_to: both
+      details: Top-50 responsive genes relative to control expression.
+    target_gene_policy:
+      policy: unspecified
+      confidence: uncertain
+      evidence:
+      - gears_benchmark
+      details: Sources do not state whether perturbed target genes are retained or excluded in Precision@50.
+      unresolved_reason: No code or explicit prose establishes target-gene handling in Precision@50.
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Precision@50
+  metric_canonical: topk_precision
+  ranking_equivalence_family: topk-precision
+  comparison_axis: unresolved
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - gears_benchmark
+    - gears_results
+    details: Perturbation effect relative to control expression.
+    unresolved_reason: Manuscript does not specify control-cell matching factors or observed-versus-predicted control
+      pairing for the auxiliary GEARS Top-K evaluation.
+  code_review:
+    outcome: no_verifiable_code
+    details: Data and Code Availability describes only a planned future release; no public code or notebook is linked.
+  evidence:
+  - gears_benchmark
+  - gears_results
+  confidence: uncertain
+  details: Precision@50 for Top-K responsive-gene identification using perturbation effect relative to control; comparison
+    axis is unresolved because per-perturbation vs pooled aggregation is unstated.
+  de_definition:
+    method: effect_size_only
+    reference_population: control
+    multiple_testing: not_applicable
+    evidence_basis: effect_size
+    evaluated_object: top_k_set
+    thresholds: []
+    ranking_basis: effect_size
+    ranking_direction: descending
+    top_k: 50
+    top_k_rule: fixed
+    applies_to: both
+    details: Top-50 responsive genes ranked by perturbation effect relative to control expression.
+- id: gears_precision_at_100
+  contexts:
+  - adamson_gears_ood_17
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: perturbation effect relative to control expression
+      evidence:
+      - gears_benchmark
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - split
+    - gears_benchmark
+    details: Top-100 responsive genes selected from the perturbation effect relative to control expression; exact
+      normalization and control-matching steps are not specified.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: perturbation effect relative to control expression
+      evidence:
+      - gears_benchmark
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - split
+    - gears_benchmark
+    details: GEARS predicted Top-100 responsive genes using the perturbation effect relative to control expression;
+      control pairing is not specified.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    k: 100
+    details: Top-100 responsive genes ranked by perturbation effect relative to control expression.
+    de_definition:
+      method: effect_size_only
+      reference_population: control
+      multiple_testing: not_applicable
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      ranking_basis: effect_size
+      ranking_direction: descending
+      top_k: 100
+      top_k_rule: fixed
+      applies_to: both
+      details: Top-100 responsive genes relative to control expression.
+    target_gene_policy:
+      policy: unspecified
+      confidence: uncertain
+      evidence:
+      - gears_benchmark
+      details: Sources do not state whether perturbed target genes are retained or excluded in Precision@100.
+      unresolved_reason: No code or explicit prose establishes target-gene handling in Precision@100.
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Precision@100
+  metric_canonical: topk_precision
+  ranking_equivalence_family: topk-precision
+  comparison_axis: unresolved
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - gears_benchmark
+    - gears_results
+    details: Perturbation effect relative to control expression.
+    unresolved_reason: Manuscript does not specify control-cell matching factors or observed-versus-predicted control
+      pairing for the auxiliary GEARS Top-K evaluation.
+  code_review:
+    outcome: no_verifiable_code
+    details: Data and Code Availability describes only a planned future release; no public code or notebook is linked.
+  evidence:
+  - gears_benchmark
+  - gears_results
+  confidence: uncertain
+  details: Precision@100 for Top-K responsive-gene identification using perturbation effect relative to control; comparison
+    axis is unresolved because per-perturbation vs pooled aggregation is unstated.
+  de_definition:
+    method: effect_size_only
+    reference_population: control
+    multiple_testing: not_applicable
+    evidence_basis: effect_size
+    evaluated_object: top_k_set
+    thresholds: []
+    ranking_basis: effect_size
+    ranking_direction: descending
+    top_k: 100
+    top_k_rule: fixed
+    applies_to: both
+    details: Top-100 responsive genes ranked by perturbation effect relative to control expression.
 reporting_pipelines:
 - id: fixed_predictive_r2_reporting
   inputs:
@@ -148,3 +786,91 @@ reporting_pipelines:
   - table
   confidence: explicit
   details: Table 1 mean R² of the retrospectively best fixed candidate.
+- id: gears_mae_reporting
+  inputs:
+  - gears_mae
+  status: unresolved
+  label: Table 2 three-seed mean GEARS MAE on the 17-perturbation OOD split.
+  steps: []
+  evidence:
+  - gears_benchmark
+  - gears_results
+  confidence: uncertain
+  details: Table 2 reports the equal-weight mean ± SD (0.2246 ± 0.0023) across three random seeds (42, 123, 2026)
+    on the 17-perturbation OOD split, but the complete ordered reduction is unresolved because within-seed perturbation
+    reduction across the 17 OOD conditions (per-perturbation mean vs pooled over 17 × 5,060 entries) is unspecified.
+- id: gears_rmse_reporting
+  inputs:
+  - gears_rmse
+  status: unresolved
+  label: Table 2 three-seed mean GEARS RMSE on the 17-perturbation OOD split.
+  steps: []
+  evidence:
+  - gears_benchmark
+  - gears_results
+  confidence: uncertain
+  details: Table 2 reports the equal-weight mean ± SD (0.4392 ± 0.0006) across three random seeds (42, 123, 2026)
+    on the 17-perturbation OOD split, but the complete ordered reduction is unresolved because within-seed perturbation
+    reduction across the 17 OOD conditions (per-perturbation mean vs pooled over 17 × 5,060 entries) is unspecified.
+- id: gears_r2_reporting
+  inputs:
+  - gears_r2
+  status: unresolved
+  label: Table 2 three-seed mean GEARS R² on the 17-perturbation OOD split.
+  steps: []
+  evidence:
+  - gears_benchmark
+  - gears_results
+  confidence: uncertain
+  details: Table 2 reports the equal-weight mean ± SD (0.5074 ± 0.0013) across three random seeds (42, 123, 2026)
+    on the 17-perturbation OOD split, but the complete ordered reduction is unresolved because within-seed perturbation
+    reduction across the 17 OOD conditions (per-perturbation mean vs pooled over 17 × 5,060 entries) is unspecified.
+- id: gears_pearson_reporting
+  inputs:
+  - gears_pearson
+  status: unresolved
+  label: Table 2 three-seed mean GEARS PCC on the 17-perturbation OOD split.
+  steps: []
+  evidence:
+  - gears_benchmark
+  - gears_results
+  confidence: uncertain
+  details: Table 2 reports the equal-weight mean ± SD (0.7430 ± 0.0002) across three random seeds (42, 123, 2026)
+    on the 17-perturbation OOD split, but the complete ordered reduction is unresolved because within-seed perturbation
+    reduction across the 17 OOD conditions (per-perturbation mean vs pooled over 17 × 5,060 entries) is unspecified.
+- id: gears_precision_at_20_reporting
+  inputs:
+  - gears_precision_at_20
+  status: unresolved
+  label: Section 4.3 three-seed GEARS Precision@20 range on the 17-perturbation OOD split.
+  steps: []
+  evidence:
+  - gears_benchmark
+  - gears_results
+  confidence: uncertain
+  details: Section 4.3 reports only the min-max range across three seeds (42, 123, 2026) without a cross-seed
+    mean or explicit statement of within-seed perturbation aggregation.
+- id: gears_precision_at_50_reporting
+  inputs:
+  - gears_precision_at_50
+  status: unresolved
+  label: Section 4.3 three-seed GEARS Precision@50 range on the 17-perturbation OOD split.
+  steps: []
+  evidence:
+  - gears_benchmark
+  - gears_results
+  confidence: uncertain
+  details: Section 4.3 reports only the min-max range across three seeds (42, 123, 2026) without a cross-seed
+    mean or explicit statement of within-seed perturbation aggregation.
+- id: gears_precision_at_100_reporting
+  inputs:
+  - gears_precision_at_100
+  status: unresolved
+  label: Section 4.3 three-seed GEARS Precision@100 range on the 17-perturbation OOD split.
+  steps: []
+  evidence:
+  - gears_benchmark
+  - gears_results
+  confidence: uncertain
+  details: Section 4.3 reports only the min-max range across three seeds (42, 123, 2026) without a cross-seed
+    mean or explicit statement of within-seed perturbation aggregation.

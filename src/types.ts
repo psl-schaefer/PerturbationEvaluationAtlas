@@ -47,7 +47,15 @@ export interface Protocol {
   observed_representation: string
   predicted_representation: string
   reference_population: string
+  reference_matching_policy?: string
+  reference_matching_factors?: string
+  reference_pairing?: string
+  reference_sampling?: string
+  reference_sample_size?: string
   reference_details: string
+  reference_construction_confidence?: string
+  reference_construction_evidence_ids?: string
+  reference_construction_unresolved_reason?: string
   feature_set: string
   feature_ranking_basis: string
   feature_details: string
@@ -80,8 +88,14 @@ export interface Protocol {
   confidence: string
   evidence_ids: string
   evaluation_sampling?: string
+  comparison_axis?: string
   cross_perturbation_group: string
   cross_perturbation_method?: string
+  discrimination_distance_metric?: string
+  discrimination_candidate_pool?: string
+  discrimination_tie_handling?: string
+  discrimination_rank_denominator?: string
+  discrimination_details?: string
   de_definition: string
   code_review_outcome: string
   code_review_evidence_ids?: string
@@ -107,9 +121,10 @@ export interface ProtocolContext {
   dataset_identity_relation?: string
   dataset_identity_details?: string
   subset_scope?: string
-  subset_ids?: string
-  additional_subset_details?: string
+  subset_details?: string
   intervention_compositions: string
+  intervention_mechanisms?: string
+  intervention_mechanism_compositions?: string
   target_context_data: string
   target_context_combination_component_support?: string
   dose_generalization?: string
@@ -171,22 +186,12 @@ export interface Dataset {
   status: 'canonical' | 'provisional'
   source_year: number | null
   organism_taxonomy_ids: number[]
-  perturbation_modalities: string[]
+  intervention_mechanisms: string[]
   cell_system: string
-  collection_id: string
   constituent_dataset_ids: string[]
   constituent_scope: '' | 'complete' | 'partial'
   collection_details: string
   source_urls: string[]
-  named_subsets: NamedSubset[]
-}
-
-export interface NamedSubset {
-  subset_id: string
-  label: string
-  details: string
-  evidence_urls: string[]
-  broader_subset_ids: string[]
 }
 
 export interface Manifest {

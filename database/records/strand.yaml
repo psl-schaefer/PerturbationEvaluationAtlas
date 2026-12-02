@@ -143,6 +143,41 @@ evidence:
     \ float(2.0 * d_xy - d_xx - d_yy)\n    in a 50-component PCA fitted on control expression."
   interpretation: Corroborates STRAND's exact unbiased unsquared energy distance implementation and 50-PC evaluation
     space.
+- id: strand_benchmark_gears_256_code
+  source_type: code
+  repo_url: https://github.com/mims-harvard/STRAND
+  commit: a74da40eb6197c24fe7ff9f002e0472273348540
+  file_path: benchmark/GEARS/run_gears.py
+  permalink: https://github.com/mims-harvard/STRAND/blob/a74da40eb6197c24fe7ff9f002e0472273348540/benchmark/GEARS/run_gears.py#L308-L340
+  excerpt: "        # Get ground truth\n        gt_mask = (test_pert_vals == pert_name)\n        gt_indices = np.where(gt_mask)[0]\n\
+    \        if len(gt_indices) == 0:\n            continue\n        \n        # Use test control cells for cell-specific\
+    \ predictions\n        try:\n            pert_preds = predict_with_test_controls(\n                model, \n\
+    \                test_ctrl_adata, \n                genes, \n                n_samples=n_control_samples\n \
+    \           )\n            \n            if pert_preds is None:\n                continue\n                \n\
+    \            # pert_preds shape: (n_control_samples, num_genes) - DIFFERENT predictions!\n            all_predictions.append(pert_preds)\n\
+    \            pred_labels.extend([pert_name] * len(pert_preds))\n            successful_predictions += 1\n  \
+    \          \n        except Exception as e:\n            print(f\"  Error predicting {pert_name}: {e}\")\n \
+    \           continue\n        \n        # Ground truth\n        gt_expr = test_adata.X[gt_indices]\n       \
+    \ gt_expr = gt_expr.toarray() if sp.issparse(gt_expr) else np.asarray(gt_expr)\n        all_ground_truths.append(gt_expr)\n\
+    \        truth_labels.extend([pert_name] * len(gt_indices))\n    "
+  interpretation: Generates n_control_samples (=256) predicted cells per test perturbation while retaining all ground-truth
+    perturbed cells.
+- id: strand_benchmark_biolord_256_code
+  source_type: code
+  repo_url: https://github.com/mims-harvard/STRAND
+  commit: a74da40eb6197c24fe7ff9f002e0472273348540
+  file_path: benchmark/Biolord/run_biolord_standard.py
+  permalink: https://github.com/mims-harvard/STRAND/blob/a74da40eb6197c24fe7ff9f002e0472273348540/benchmark/Biolord/run_biolord_standard.py#L801-L821
+  excerpt: "    total_predictions = len(unique_perts) * n_control_samples\n    total_ground_truths = sum(len(pert_cells_by_type[pert])\
+    \ for pert in unique_perts)\n    gene_dim = test_adata.n_vars\n    \n    all_predictions = np.zeros((total_predictions,\
+    \ gene_dim), dtype=np.float32)\n    all_ground_truths = np.zeros((total_ground_truths, gene_dim), dtype=np.float32)\n\
+    \    \n    pred_idx = 0\n    gt_idx = 0\n    all_pert_labels = []\n    pred_labels_list = []\n    \n    for\
+    \ pert_name in tqdm(unique_perts, desc=\"Processing perturbations\"):\n        # Sample control cells for this\
+    \ perturbation type\n        control_indices = sample_random_control_cells(\n            test_adata,\n     \
+    \       n_samples=n_control_samples,\n            control_label=control_label,\n            return_all=False,\n\
+    \            perturbation_col=perturbation_col\n        )"
+  interpretation: Allocates n_control_samples (=256) predicted cells per perturbation while preserving all observed
+    ground-truth cells per perturbation.
 protocols:
 - id: mse
   contexts:
@@ -226,6 +261,7 @@ protocols:
   metric_reported: MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
@@ -273,7 +309,7 @@ protocols:
       - preprocessing
       - metric_definitions
     - operation: subtract_reference
-      reference_population: other
+      reference_population: control
       details: held-out test controls from the corresponding cell line
       evidence:
       - metric_definitions
@@ -301,7 +337,7 @@ protocols:
       - preprocessing
       - metric_definitions
     - operation: subtract_reference
-      reference_population: other
+      reference_population: control
       details: held-out test controls from the corresponding cell line
       evidence:
       - metric_definitions
@@ -335,7 +371,19 @@ protocols:
   metric_reported: Delta Pearson
   metric_canonical: pearson
   ranking_equivalence_family: pearson
-  reference_population: other
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - metric_definitions
+    details: held-out test controls from the corresponding cell line
+    unresolved_reason: Migrated protocol record does not yet explicitly establish observed-versus-predicted reference
+      pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: no_verifiable_code
     details: 'mims-harvard/STRAND (commit a74da40eb6197c24fe7ff9f002e0472273348540) was inspected: scripts/05_evaluate/evaluate.py
@@ -348,7 +396,6 @@ protocols:
   - primary_reporting
   - preprocessing
   confidence: explicit
-  reference_details: held-out test controls from the corresponding cell line
   response_transform: absolute
   details: Pearson correlation across genes between absolute observed and predicted pseudobulk changes |perturbed-control|.
     Unlike signed control centering, this discards effect direction before correlation; the exact absolute-delta
@@ -446,7 +493,22 @@ protocols:
   metric_reported: Direction Match
   metric_canonical: direction_accuracy
   ranking_equivalence_family: direction-agreement
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - experimental_setup
+    - metric_definitions
+    - primary_reporting
+    - preprocessing
+    details: held-out test controls from the corresponding cell line
+    unresolved_reason: Migrated protocol record does not yet explicitly establish observed-versus-predicted reference
+      pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: no_verifiable_code
     details: 'mims-harvard/STRAND (commit a74da40eb6197c24fe7ff9f002e0472273348540) was inspected: scripts/05_evaluate/evaluate.py
@@ -459,7 +521,6 @@ protocols:
   - primary_reporting
   - preprocessing
   confidence: explicit
-  reference_details: held-out test controls from the corresponding cell line
   details: Fraction of genes in the intersection of separately significant observed and predicted DEG sets whose
     log-fold-change signs agree. The public paper does not specify the DE test or multiple-testing implementation.
   de_definition:
@@ -567,7 +628,22 @@ protocols:
   metric_reported: Precision@N
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - experimental_setup
+    - metric_definitions
+    - primary_reporting
+    - preprocessing
+    details: held-out test controls from the corresponding cell line
+    unresolved_reason: Migrated protocol record does not yet explicitly establish observed-versus-predicted reference
+      pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: no_verifiable_code
     details: 'mims-harvard/STRAND (commit a74da40eb6197c24fe7ff9f002e0472273348540) was inspected: scripts/05_evaluate/evaluate.py
@@ -580,7 +656,6 @@ protocols:
   - primary_reporting
   - preprocessing
   confidence: uncertain
-  reference_details: held-out test controls from the corresponding cell line
   details: The printed formula is |topN_true intersection topN_pred|/|topN_pred|. Because both sets have size N,
     it is algebraically identical to the paper's Overlap@N formula. The value of N is not specified publicly, so
     feature_k remains unset.
@@ -685,7 +760,22 @@ protocols:
   metric_reported: Overlap@N
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - experimental_setup
+    - metric_definitions
+    - primary_reporting
+    - preprocessing
+    details: held-out test controls from the corresponding cell line
+    unresolved_reason: Migrated protocol record does not yet explicitly establish observed-versus-predicted reference
+      pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: no_verifiable_code
     details: 'mims-harvard/STRAND (commit a74da40eb6197c24fe7ff9f002e0472273348540) was inspected: scripts/05_evaluate/evaluate.py
@@ -698,7 +788,6 @@ protocols:
   - primary_reporting
   - preprocessing
   confidence: uncertain
-  reference_details: held-out test controls from the corresponding cell line
   details: The printed formula is |topN_true intersection topN_pred|/N, algebraically identical to the paper's Precision@N
     formula because the predicted set also has size N. The source nevertheless reports both columns. N is not specified
     publicly, so feature_k remains unset.
@@ -805,9 +894,21 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: Discrimination Score (Cosine)
-  metric_canonical: transposed_retrieval_rank_cosine
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: transposed-retrieval-rank-cosine
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - metric_definitions
+    details: held-out test controls from the corresponding cell line
+    unresolved_reason: Migrated protocol record does not yet explicitly establish observed-versus-predicted reference
+      pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: no_verifiable_code
     details: 'mims-harvard/STRAND (commit a74da40eb6197c24fe7ff9f002e0472273348540) was inspected: scripts/05_evaluate/evaluate.py
@@ -820,9 +921,13 @@ protocols:
   - primary_reporting
   - preprocessing
   confidence: explicit
-  reference_details: held-out test controls from the corresponding cell line
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: cosine
+    candidate_pool: held_out_only
+    tie_handling: unspecified
+    rank_denominator: unspecified
   details: For every prediction, rank its matching observed control-delta response among all observed perturbations
     by cosine distance; report 1 minus the equal mean normalized rank. This is the predicted-to-observed (transposed)
     direction designed to expose mode collapse.
@@ -850,7 +955,10 @@ protocols:
       - preprocessing
     - operation: embed
       target_space: PCA
-      method: 50-component PCA fitted on the training split of each dataset
+      method: pca
+      dimensions: 50
+      fit_scope: training_split
+      details: 50-component PCA fitted on the training split of each dataset.
       evidence:
       - metric_definitions
       - strand_edist_pca50_code
@@ -873,7 +981,10 @@ protocols:
     steps:
     - operation: embed
       target_space: PCA
-      method: 50-component PCA fitted on the training split of each dataset
+      method: pca
+      dimensions: 50
+      fit_scope: training_split
+      details: 50-component PCA fitted on the training split of each dataset.
       evidence:
       - metric_definitions
       - strand_edist_pca50_code
@@ -905,10 +1016,22 @@ protocols:
         and evaluation script is omitted, target-gene handling in the gene matrix entering PCA cannot be verified.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: fixed_predicted
+    n_cells: 256
+    details: Samples n_control_samples=256 random control cells per test perturbation to generate 256 predicted
+      cells, compared against all observed perturbed cells in 50-PC space via unbiased unsquared energy distance.
+    evidence:
+    - experimental_setup
+    - strand_edist_eval_code
+    - strand_benchmark_gears_256_code
+    - strand_benchmark_biolord_256_code
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: E-Distance
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1007,6 +1130,7 @@ protocols:
   metric_reported: Pseudo-bulk mean R2
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code

@@ -8,16 +8,32 @@ contexts:
 - id: norman_unseen_combinations
   datasets:
   - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: Evaluates combinatorial double perturbations from Norman et al. (2019) whose both constituent
+        genes appear among single-gene perturbations (128 of 131 double perturbations eligible; three random
+        seeds each hold out 20% = 25 eligible pairs, yielding 75 pair-seed evaluations; data_utils.py lines 48-67).
   evidence:
   - datasets_and_splits
+  - norman_gears_prep_code
   details: Eligible double perturbations have both singleton components observed; three seeds each hold out 20%
     of eligible pairs, yielding 75 pair-seed evaluations.
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 2
 - id: joung_zhang_unseen_combinations
   datasets:
   - joung2023_tf_atlas
+  dataset_selections:
+    joung2023_tf_atlas:
+      subset_scope: selected
+      subset_details: Evaluates the 44 eligible TF double perturbations in the Joung-Zhang combinatorial dataset
+        whose both constituent genes have corresponding single-gene perturbations, using leave-one-pair-out cross-validation
+        (Appendix B.1-B.2; run_joungzhang.py).
   evidence:
   - datasets_and_splits
   details: Each of 44 eligible double perturbations is held out once while both corresponding singleton perturbations
@@ -25,6 +41,9 @@ contexts:
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 2
 evidence:
 - id: datasets_and_splits
   source_type: supplement
@@ -149,6 +168,50 @@ evidence:
 
     add_errs = [r["error_additive"] for r in valid]'
   interpretation: Confirms equal averaging of the Joung-Zhang fold MAE and Top20 MAE records for Table 1.
+- id: norman_gears_prep_code
+  source_type: code
+  repo_url: https://github.com/zygao930/OOD
+  commit: 8c9963d65a58ab3905c3927e75d2a8636d9630d4
+  file_path: data_utils.py
+  permalink: https://github.com/zygao930/OOD/blob/8c9963d65a58ab3905c3927e75d2a8636d9630d4/data_utils.py#L48-L67
+  excerpt: "pert_data = PertData(data_dir)\npert_data.load(data_name=\"norman\")\nadata = pert_data.adata\ncomp_eligible\
+    \ = [\n    p for p in pair_perts\n    if all(g in single_gene_names for g in pair_genes(p))\n]"
+  interpretation: Confirms Norman expression comes from GEARS PertData (log-normalized HVG expression) and selects
+    double perturbations whose two constituent single genes are observed.
+- id: norman_gears_subtract_code
+  source_type: code
+  repo_url: https://github.com/zygao930/OOD
+  commit: 8c9963d65a58ab3905c3927e75d2a8636d9630d4
+  file_path: run_norman_baselines.py
+  permalink: https://github.com/zygao930/OOD/blob/8c9963d65a58ab3905c3927e75d2a8636d9630d4/run_norman_baselines.py#L210-L216
+  excerpt: "def predict_gears(pname):\n    genes = pair_genes(pname)\n    res = gears_model.predict([genes])\n\
+    \    pred = np.asarray(next(iter(res.values()))).reshape(-1)\n    return pred - ctrl_mean"
+  interpretation: Shows that on Norman, GEARS (and similarly GEARS+scGPT) outputs post-perturbation expression
+    and subtracts the global observed ctrl_mean post hoc, whereas direct-delta baselines predict effect vectors
+    directly.
+- id: joung_ctrl_fallback_code
+  source_type: code
+  repo_url: https://github.com/zygao930/OOD
+  commit: 8c9963d65a58ab3905c3927e75d2a8636d9630d4
+  file_path: run_joungzhang.py
+  permalink: https://github.com/zygao930/OOD/blob/8c9963d65a58ab3905c3927e75d2a8636d9630d4/run_joungzhang.py#L120-L132
+  excerpt: "else:\n    ctrl_cells = np.zeros(n_genes)\n    n_ctrl = 0\n    for gene, cond in single_cond_by_gene.items():\n\
+    \        mask = adata.obs[cond_key] == cond\n        if mask.sum() > 0:\n            X = adata[mask].X\n \
+    \           ctrl_cells += np.array(\n                X.toarray().mean(0) if hasattr(X, \"toarray\") else\
+    \ X.mean(0)\n            ).flatten() * mask.sum()\n            n_ctrl += mask.sum()\n    ctrl_mean = ctrl_cells\
+    \ / max(n_ctrl, 1)\n    print(f\"Control: mean of {n_ctrl} GFP+GENE single-perturbation cells\")"
+  interpretation: Documents the fallback pseudo-control reference on Joung-Zhang when no pure control label exists,
+    pooling a cell-weighted mean across GFP+GENE single-perturbation cells.
+- id: joung_gears_subtract_code
+  source_type: code
+  repo_url: https://github.com/zygao930/OOD
+  commit: 8c9963d65a58ab3905c3927e75d2a8636d9630d4
+  file_path: run_joungzhang.py
+  permalink: https://github.com/zygao930/OOD/blob/8c9963d65a58ab3905c3927e75d2a8636d9630d4/run_joungzhang.py#L845-L847
+  excerpt: "res = gears_obj.predict([list(ho_genes)])\ngp = np.asarray(next(iter(res.values()))).reshape(-1)\
+    \ - ctrl_mean"
+  interpretation: Shows that on Joung-Zhang, GEARS (and GEARS+scGPT) predicts post-perturbation expression and
+    subtracts ctrl_mean post hoc prior to MAE scoring.
 protocols:
 - id: mae_all_genes
   contexts:
@@ -156,38 +219,57 @@ protocols:
   - joung_zhang_unseen_combinations
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
+    - operation: mean_expression_across_cells
+      details: Averages single-cell log-expression vectors per condition (adata[mask].X.mean(0)) for both perturbed
+        conditions and the global control reference.
+      evidence:
+      - norman_effect_code
+      - joung_effect_code
+      - joung_ctrl_fallback_code
     - operation: subtract_reference
       reference_population: control
-      details: matched control expression in the GEARS-processed effect vectors
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: &id001
-    - datasets_and_representation
-    details: GEARS-processed expression; condition-level mean effect vectors are compared in the same expression
-      space
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: unknown
-    steps:
-    - operation: subtract_reference
-      reference_population: control
-      details: matched control expression in the GEARS-processed effect vectors
+      details: Subtracts global observed ctrl_mean from each perturbed condition centroid (m - ctrl_mean).
+      evidence:
+      - datasets_and_representation
+      - norman_effect_code
+      - joung_effect_code
+      - joung_ctrl_fallback_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_representation
-    details: GEARS-processed expression; condition-level mean effect vectors are compared in the same expression
-      space
+    - norman_gears_prep_code
+    - norman_effect_code
+    - joung_effect_code
+    - joung_ctrl_fallback_code
+    details: Norman loads GEARS PertData log-normalized expression, whereas Joung-Zhang loads an external pre-processed
+      JoungZhang2023_combinatorial.h5ad file whose upstream count-to-log preprocessing script is absent from zygao930/OOD;
+      both compute condition centroids and subtract global ctrl_mean.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_representation
+    - norman_gears_subtract_code
+    - joung_gears_subtract_code
+    details: Condition-level delta predictors (Additive, Ridge, MLP, Transformer, CPA, scGPT) directly output
+      control-referenced log-expression effect vectors without evaluation-time subtraction, whereas GEARS and
+      GEARS+scGPT predict post-perturbation expression levels and subtract ctrl_mean post hoc (run_norman_baselines.py,
+      run_joungzhang.py).
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -207,14 +289,34 @@ protocols:
   metric_reported: MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - datasets_and_representation
+    - norman_effect_code
+    - joung_effect_code
+    - joung_ctrl_fallback_code
+    - norman_gears_subtract_code
+    - joung_gears_subtract_code
+    details: Global observed ctrl_mean computed across all unperturbed control cells in Norman (and in Joung-Zhang
+      when pure control is present, otherwise as the cell-weighted mean of GFP+GENE single-perturbation cells
+      per run_joungzhang.py lines 120-132) without batch or lane matching; shared between observed targets and
+      post-hoc subtracted GEARS/GEARS+scGPT predictions.
   code_review:
     outcome: code_evidence_linked
     evidence:
+    - norman_gears_prep_code
     - norman_effect_code
+    - norman_gears_subtract_code
     - norman_metric_code
     - norman_reporting_code
     - joung_effect_code
+    - joung_ctrl_fallback_code
+    - joung_gears_subtract_code
     - joung_metric_code
     - joung_reporting_code
     details: The paper-linked zygao930/OOD repository implements control-relative observed effects, full-vector
@@ -224,12 +326,15 @@ protocols:
   - datasets_and_representation
   - prediction_metrics
   - code_availability
+  - norman_gears_prep_code
   - norman_effect_code
+  - norman_gears_subtract_code
   - norman_metric_code
   - joung_effect_code
+  - joung_ctrl_fallback_code
+  - joung_gears_subtract_code
   - joung_metric_code
-  confidence: explicit
-  reference_details: matched control expression in the GEARS-processed effect vectors
+  confidence: code_backed
   details: Mean absolute error across the complete processed transcriptomic effect vector for each held-out combination.
 - id: mae_top20_observed_effect
   contexts:
@@ -237,37 +342,57 @@ protocols:
   - joung_zhang_unseen_combinations
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
+    - operation: mean_expression_across_cells
+      details: Averages single-cell log-expression vectors per condition (adata[mask].X.mean(0)) for both perturbed
+        conditions and the global control reference.
+      evidence:
+      - norman_effect_code
+      - joung_effect_code
+      - joung_ctrl_fallback_code
     - operation: subtract_reference
       reference_population: control
-      details: matched control expression in the GEARS-processed effect vectors
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: GEARS-processed expression; condition-level mean effect vectors are compared in the same expression
-      space
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: unknown
-    steps:
-    - operation: subtract_reference
-      reference_population: control
-      details: matched control expression in the GEARS-processed effect vectors
+      details: Subtracts global observed ctrl_mean from each perturbed condition centroid (m - ctrl_mean).
+      evidence:
+      - datasets_and_representation
+      - norman_effect_code
+      - joung_effect_code
+      - joung_ctrl_fallback_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_representation
-    details: GEARS-processed expression; condition-level mean effect vectors are compared in the same expression
-      space
+    - norman_gears_prep_code
+    - norman_effect_code
+    - joung_effect_code
+    - joung_ctrl_fallback_code
+    details: Norman loads GEARS PertData log-normalized expression, whereas Joung-Zhang loads an external pre-processed
+      JoungZhang2023_combinatorial.h5ad file whose upstream count-to-log preprocessing script is absent from zygao930/OOD;
+      both compute condition centroids and subtract global ctrl_mean.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_representation
+    - norman_gears_subtract_code
+    - joung_gears_subtract_code
+    details: Condition-level delta predictors (Additive, Ridge, MLP, Transformer, CPA, scGPT) directly output
+      control-referenced log-expression effect vectors without evaluation-time subtraction, whereas GEARS and
+      GEARS+scGPT predict post-perturbation expression levels and subtract ctrl_mean post hoc (run_norman_baselines.py,
+      run_joungzhang.py).
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -303,29 +428,53 @@ protocols:
   metric_reported: Top20 MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - datasets_and_representation
+    - norman_effect_code
+    - joung_effect_code
+    - joung_ctrl_fallback_code
+    - norman_gears_subtract_code
+    - joung_gears_subtract_code
+    details: Global observed ctrl_mean computed across all unperturbed control cells in Norman (and in Joung-Zhang
+      when pure control is present, otherwise as the cell-weighted mean of GFP+GENE single-perturbation cells
+      per run_joungzhang.py lines 120-132) without batch or lane matching; shared between observed targets and
+      post-hoc subtracted GEARS/GEARS+scGPT predictions.
   code_review:
     outcome: code_evidence_linked
     evidence:
+    - norman_gears_prep_code
     - norman_effect_code
+    - norman_gears_subtract_code
     - norman_metric_code
     - norman_reporting_code
     - joung_effect_code
+    - joung_ctrl_fallback_code
+    - joung_gears_subtract_code
     - joung_metric_code
     - joung_reporting_code
     details: The paper-linked zygao930/OOD repository implements truth-derived absolute-effect Top20 selection,
       restricted absolute error, and the final equal means for both Norman and Joung-Zhang at immutable paper-era
       commit 8c9963d65a58ab3905c3927e75d2a8636d9630d4.
   evidence:
+  - datasets_and_splits
   - datasets_and_representation
   - prediction_metrics
   - code_availability
+  - norman_gears_prep_code
   - norman_effect_code
+  - norman_gears_subtract_code
   - norman_metric_code
   - joung_effect_code
+  - joung_ctrl_fallback_code
+  - joung_gears_subtract_code
   - joung_metric_code
-  confidence: explicit
-  reference_details: matched control expression in the GEARS-processed effect vectors
+  confidence: code_backed
   details: MAE restricted to the truth-derived top-20 absolute response genes; no significance test is implied.
 reporting_pipelines:
 - id: mae_all_genes__reported

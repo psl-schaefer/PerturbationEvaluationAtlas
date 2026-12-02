@@ -1,6 +1,6 @@
 import {
-  displayToken, formatToken, itemTypeLabel, paperLabel, protocolValueLabel, ROLE_LABELS,
-  splitIds, targetContextDataLabel, wideProtocolTitle,
+  CROSS_CONDITION_AXES, displayToken, formatToken, itemTypeLabel, paperLabel, protocolValueLabel,
+  ROLE_LABELS, splitIds, targetContextDataLabel, wideProtocolTitle,
 } from './model'
 import type { Evidence, MatrixCell, Paper, Protocol, ProtocolContext, ReportingPipeline } from './types'
 import type { Hover } from './ui-types'
@@ -58,11 +58,19 @@ function representationFieldValue(key: string, value: unknown): string {
     if (target.strategy === 'fixed' && typeof target.value === 'number') {
       return `Fixed at ${target.value.toLocaleString('en-US')} counts per cell`
     }
-    if (target.strategy === 'median') {
+    if (target.strategy === 'median' || target.strategy === 'median_input_total') {
       return 'Median total counts per cell'
     }
+    if (target.strategy === 'not_applicable') {
+      return 'Not applicable (method-specific scaling)'
+    }
+    if (target.strategy === 'unknown') {
+      return 'Unknown target total'
+    }
     if (target.strategy === 'other') {
-      return target.value ? String(target.value) : 'Other / unspecified target'
+      if (target.value !== null && target.value !== undefined) return String(target.value)
+      if (target.details) return String(target.details)
+      return 'Other target total'
     }
   }
   if (key === 'base' && value === 'e') return 'Natural logarithm (e)'
@@ -135,6 +143,34 @@ function targetPolicySummary(protocol: Protocol): string {
   return parts.join(' · ')
 }
 
+function referenceConstructionSummary(protocol: Protocol): string {
+  const parts: string[] = [
+    protocolValueLabel('referencePopulation', protocol.reference_population || 'none'),
+  ]
+  const matchingPolicy = (protocol.reference_matching_policy ?? '').trim()
+  const factors = splitIds(protocol.reference_matching_factors ?? '')
+  if (matchingPolicy === 'matched' && factors.length) {
+    const factorLabels = factors
+      .map((item) => protocolValueLabel('referenceMatchingFactor', item, 'compact').toLowerCase())
+      .join(', ')
+    parts.push(`Matched (${factorLabels})`)
+  } else if (matchingPolicy) {
+    parts.push(protocolValueLabel('referenceMatchingPolicy', matchingPolicy, 'compact'))
+  }
+  const pairing = (protocol.reference_pairing ?? '').trim()
+  if (pairing) {
+    parts.push(protocolValueLabel('referencePairing', pairing, 'compact'))
+  }
+  const sampling = (protocol.reference_sampling ?? '').trim()
+  const sampleSize = (protocol.reference_sample_size ?? '').trim()
+  if (sampling === 'fixed_count' && sampleSize) {
+    parts.push(`${formatFeatureCount(sampleSize)} sampled cells`)
+  } else if (sampling) {
+    parts.push(protocolValueLabel('referenceSampling', sampling, 'compact'))
+  }
+  return parts.join(' · ')
+}
+
 const CONFIDENCE_LABELS: Record<string, string> = {
   explicit: 'Evidence: explicitly reported',
   code_backed: 'Evidence: code-backed',
@@ -193,20 +229,41 @@ function weightingNote(protocol: Protocol): string {
   return parts.join(' · ')
 }
 
+const INTERVENTION_MECHANISM_LABELS: Record<string, string> = {
+  crispri: 'CRISPRi',
+  crispra: 'CRISPRa',
+  crispr_ko: 'CRISPR-KO',
+  rna_knockdown: 'RNA knockdown',
+  orf_overexpression: 'ORF overexpression',
+  engineered_or_coding_variant: 'Coding / engineered variant',
+  small_molecule: 'Small molecule',
+  cytokine_or_ligand: 'Cytokine / ligand',
+  antibody: 'Antibody',
+  infection_or_microbial_stimulus: 'Infection / microbial',
+  differentiation_or_disease_state: 'Differentiation / disease state',
+  unperturbed_reference: 'Unperturbed reference',
+  unspecified: 'Unspecified',
+}
+
+function formatMechanismLabel(value: string): string {
+  return INTERVENTION_MECHANISM_LABELS[value] ?? formatToken(value)
+}
+
 function contextLine(
   ctx: ProtocolContext,
   datasetNamesById?: Map<string, string>,
 ): string {
   const dataset = datasetNamesById?.get(ctx.dataset) || ctx.dataset_reported || formatToken(ctx.dataset)
   const extras: string[] = []
+  if (ctx.intervention_mechanisms) {
+    extras.push(splitIds(ctx.intervention_mechanisms).map(formatMechanismLabel).join(', '))
+  }
   if (ctx.target_context_data) extras.push(targetContextDataLabel(ctx.target_context_data))
   if (ctx.target_context_combination_component_support) {
     extras.push(`component support: ${formatToken(ctx.target_context_combination_component_support)}`)
   }
-  if (ctx.additional_subset_details) {
-    extras.push(ctx.additional_subset_details)
-  } else if (ctx.subset_ids) {
-    extras.push(`subsets: ${splitIds(ctx.subset_ids).map(formatToken).join(', ')}`)
+  if (ctx.subset_details) {
+    extras.push(ctx.subset_details)
   }
   return extras.length ? `${dataset} (${extras.join(' · ')})` : dataset
 }
@@ -257,6 +314,13 @@ export function CellDetails({
           const hasTargetPolicyNotes = Boolean(
             protocol.target_policy_details || protocol.target_policy_unresolved_reason,
           )
+          const referenceEvidence = splitIds(protocol.reference_construction_evidence_ids ?? '')
+            .map((id) => evidenceById.get(id)).filter(Boolean) as Evidence[]
+          const hasReferenceDetailsBlock = Boolean(
+            protocol.reference_construction_unresolved_reason
+            || referenceEvidence.length
+            || (protocol.reference_details && (protocol.reference_matching_policy || protocol.reference_pairing)),
+          )
           const hasDiscrepancy = protocol.code_review_has_discrepancy === 'true'
           const discrepancyKinds = splitIds(protocol.code_review_discrepancy_kinds ?? '')
           const discrepancyImpact = (protocol.code_review_discrepancy_ranking_impact ?? '').trim()
@@ -282,8 +346,35 @@ export function CellDetails({
                 <div><dt>Representation</dt><dd>{protocolValueLabel('population', protocol.population)}</dd></div>
                 <div><dt>Feature space</dt><dd>{protocolValueLabel('space', protocol.space)}</dd></div>
                 <div><dt>Centering</dt><dd>{protocol.centering && protocol.centering !== 'uncentered' ? 'Yes' : 'No'}</dd></div>
-                <div><dt>Reference population</dt><dd>{protocolValueLabel('referencePopulation', protocol.reference_population || 'none')}</dd></div>
-                {protocol.reference_details ? <div><dt>Reference details</dt><dd>{protocol.reference_details}</dd></div> : null}
+                <div>
+                  <dt>Reference population</dt>
+                  <dd>{referenceConstructionSummary(protocol)}</dd>
+                  {hasReferenceDetailsBlock ? (
+                    <dd className="detail-full-row">
+                      <details className="structured-details">
+                        <summary>Reference construction details</summary>
+                        <div className="structured-details-body">
+                          {protocol.reference_details ? <p>{protocol.reference_details}</p> : null}
+                          {protocol.reference_construction_unresolved_reason ? (
+                            <p><strong>Unresolved reason.</strong> {protocol.reference_construction_unresolved_reason}</p>
+                          ) : null}
+                          {referenceEvidence.length ? (
+                            <div className="component-evidence">
+                              {referenceEvidence.map((item) => (
+                                <a key={item.evidence_id} href={item.permalink || item.source_url} target="_blank" rel="noreferrer">
+                                  {evidencePresentation(item.source_type).label}: {item.locator || item.file_path || item.evidence_id}
+                                </a>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      </details>
+                    </dd>
+                  ) : null}
+                </div>
+                {!hasReferenceDetailsBlock && protocol.reference_details ? (
+                  <div><dt>Reference details</dt><dd>{protocol.reference_details}</dd></div>
+                ) : null}
                 <div>
                   <dt>Feature set</dt>
                   <dd>
@@ -350,13 +441,45 @@ export function CellDetails({
                   </dd>
                 </div>
                 <div><dt>Evaluated object</dt><dd>{protocolValueLabel('metricFamily', protocol.metric_family)}</dd></div>
+                {protocol.comparison_axis ? (
+                  <div>
+                    <dt>Comparison axis</dt>
+                    <dd>{protocolValueLabel('comparisonAxis', protocol.comparison_axis, 'compact')}</dd>
+                  </div>
+                ) : null}
                 <div>
                   <dt>Evaluation scope</dt>
                   <dd>
-                    {protocolValueLabel('crossPerturbation', protocol.cross_perturbation_group)}
+                    {protocol.cross_perturbation_group
+                      ? protocolValueLabel('crossPerturbation', protocol.cross_perturbation_group)
+                      : protocol.comparison_axis && CROSS_CONDITION_AXES.has(protocol.comparison_axis)
+                        ? protocolValueLabel('crossPerturbation', protocol.comparison_axis)
+                        : protocolValueLabel('crossPerturbation', '')}
                     {protocol.cross_perturbation_method ? ` · ${displayToken(protocol.cross_perturbation_method)}` : ''}
                   </dd>
                 </div>
+                {protocol.discrimination_distance_metric ? (
+                  <div>
+                    <dt>Discrimination setup</dt>
+                    <dd>
+                      <span className="detail-headline">
+                        {[
+                          `Distance: ${protocolValueLabel('discriminationDistanceMetric', protocol.discrimination_distance_metric, 'compact')}`,
+                          protocol.discrimination_candidate_pool
+                            ? `Pool: ${protocolValueLabel('discriminationCandidatePool', protocol.discrimination_candidate_pool, 'compact')}`
+                            : '',
+                          protocol.discrimination_tie_handling
+                            ? `Ties: ${protocolValueLabel('discriminationTieHandling', protocol.discrimination_tie_handling, 'compact')}`
+                            : '',
+                          protocol.discrimination_rank_denominator && protocol.discrimination_rank_denominator !== 'not_applicable'
+                            ? `Denominator: ${protocolValueLabel('discriminationRankDenominator', protocol.discrimination_rank_denominator, 'compact')}`
+                            : '',
+                        ].filter(Boolean).join(' · ')}
+                      </span>
+                      {protocol.discrimination_details ? <p className="detail-note">{protocol.discrimination_details}</p> : null}
+                    </dd>
+                  </div>
+                ) : null}
                 <div><dt>Code review</dt><dd>{protocolValueLabel('codeReview', protocol.code_review_outcome)}</dd></div>
               </dl>
               {hasDiscrepancy ? (
@@ -399,10 +522,13 @@ export function CellDetails({
                   evidenceById={evidenceById}
                 />
               ) : (
-                <div className="representation-pair">
-                  <RepresentationPipeline title="Observed representation" value={observed} protocol={protocol} evidenceById={evidenceById} />
-                  <RepresentationPipeline title="Predicted representation" value={predicted} protocol={protocol} evidenceById={evidenceById} />
-                </div>
+                <>
+                  <RepresentationAsymmetryNote observed={observed} predicted={predicted} />
+                  <div className="representation-pair">
+                    <RepresentationPipeline title="Observed representation" value={observed} protocol={protocol} evidenceById={evidenceById} />
+                    <RepresentationPipeline title="Predicted representation" value={predicted} protocol={protocol} evidenceById={evidenceById} />
+                  </div>
+                </>
               )}
               {deDefinition ? <StructuredDetails title="Evaluated DE definition" value={deDefinition} /> : null}
               {pipelines.length ? (
@@ -511,6 +637,45 @@ function StructuredDetails({ title, value }: { title: string; value: JsonObject 
   )
 }
 
+function inputStateReference(value: JsonObject | null): string {
+  const inputState = (value?.input_state ?? {}) as JsonObject
+  const raw = typeof inputState.reference_population === 'string' ? inputState.reference_population.trim() : ''
+  return raw || 'none'
+}
+
+function inputStateScale(value: JsonObject | null): string {
+  const inputState = (value?.input_state ?? {}) as JsonObject
+  return typeof inputState.expression_scale === 'string' ? inputState.expression_scale.trim() : ''
+}
+
+function RepresentationAsymmetryNote({
+  observed,
+  predicted,
+}: {
+  observed: JsonObject | null
+  predicted: JsonObject | null
+}) {
+  if (!observed || !predicted) return null
+  const obsRef = inputStateReference(observed)
+  const predRef = inputStateReference(predicted)
+  if (obsRef === predRef) return null
+  const obsScale = inputStateScale(observed)
+  const predScale = inputStateScale(predicted)
+  const obsDesc = [
+    protocolValueLabel('inputReferencePopulation', obsRef, 'expanded').toLowerCase(),
+    obsScale ? protocolValueLabel('expressionScale', obsScale, 'expanded').toLowerCase() : '',
+  ].filter(Boolean).join(', ')
+  const predDesc = [
+    protocolValueLabel('inputReferencePopulation', predRef, 'expanded').toLowerCase(),
+    predScale ? protocolValueLabel('expressionScale', predScale, 'expanded').toLowerCase() : '',
+  ].filter(Boolean).join(', ')
+  return (
+    <p className="representation-asymmetry-note">
+      <strong>Input-reference asymmetry:</strong> observed starts as {obsDesc}; predicted enters {predDesc}.
+    </p>
+  )
+}
+
 function RepresentationPipeline({
   title, value, protocol, evidenceById,
 }: {
@@ -520,6 +685,16 @@ function RepresentationPipeline({
   evidenceById: Map<string, Evidence>
 }) {
   if (!value) return null
+  const inputState = (value.input_state ?? {}) as JsonObject
+  const inputPop = typeof inputState.population === 'string' ? inputState.population.trim() : ''
+  const inputSpace = typeof inputState.space === 'string' ? inputState.space.trim() : ''
+  const inputScale = inputStateScale(value)
+  const inputRef = inputStateReference(value)
+  const inputParts = [
+    inputPop ? protocolValueLabel('population', inputPop, 'compact') : '',
+    inputSpace && inputSpace !== 'NR' ? protocolValueLabel('space', inputSpace, 'compact') : '',
+    inputScale ? protocolValueLabel('expressionScale', inputScale, 'expanded') : '',
+  ].filter(Boolean)
   const output = (value.output ?? {}) as JsonObject
   const steps = Array.isArray(value.steps) ? value.steps as JsonObject[] : []
   const completeness = typeof value.pipeline_completeness === 'string' ? value.pipeline_completeness : ''
@@ -533,6 +708,17 @@ function RepresentationPipeline({
         {title}: {protocolValueLabel('population', String(output.population ?? 'unknown'))} · {protocolValueLabel('space', String(output.space ?? 'unknown'))}
         {completeness === 'partial' ? ' (partial)' : ''}
       </summary>
+      {inputParts.length || inputRef !== 'none' ? (
+        <div className="pipeline-input-state">
+          <span className="pipeline-input-label">Starting input</span>
+          <span>{inputParts.join(' · ')}</span>
+          {inputRef !== 'none' ? (
+            <span className="pipeline-input-ref-badge">
+              {protocolValueLabel('inputReferencePopulation', inputRef, 'expanded')}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {steps.length ? <ol>{steps.map((step, index) => {
         const support = linkedEvidence(step.evidence)
         return (

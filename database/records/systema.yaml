@@ -3,7 +3,9 @@ paper:
   citekey: systema
   role: independent_benchmark
   record_type: paper
-coverage: Complete reported core benchmark evaluation metrics
+coverage: Complete reported core benchmark evaluation metrics (excludes code-only unreported Top-20 DEG Jaccard
+  overlap and Fig 5e/Supp Fig 37 downstream perturbation-class binary ROC-AUC over CIN/ribosomal/mRNA-processing
+  annotations)
 contexts:
 - id: single_gene_ood_suite
   datasets:
@@ -16,22 +18,57 @@ contexts:
   - xu2024
   - frangieh2020_melanoma_perturb_citeseq
   dataset_selections:
+    adamson2016:
+      subset_scope: selected
+      subset_details: Top 5,000 highly variable genes plus perturbed non-HVGs; perturbations absent from the gene
+        panel discarded.
+    norman2019:
+      subset_scope: selected
+      subset_details: Top 5,000 highly variable genes plus perturbed non-HVGs; single-gene perturbation test split
+        across three random seeds.
+    replogle2022_k562_gwps:
+      subset_scope: selected
+      subset_details: Restricted to 1,973 strong-phenotype perturbations (Cui et al. 2024), subsampled to 100 cells
+        per perturbation and 2,500 control cells; top 5,000 HVGs plus perturbed non-HVGs.
+    replogle_rpe1:
+      subset_scope: selected
+      subset_details: Restricted to 1,973 strong-phenotype perturbations (Cui et al. 2024), subsampled to 100 cells
+        per perturbation and 2,500 control cells; top 5,000 HVGs plus perturbed non-HVGs.
+    tian2019_crispra:
+      subset_scope: selected
+      subset_details: Single-cell perturbation PPP4R3A (SMEK1) discarded; top 5,000 HVGs plus perturbed non-HVGs.
+    tian2019_crispri:
+      subset_scope: selected
+      subset_details: Single-cell perturbation ATP5PD (ATP5H) discarded; top 5,000 HVGs plus perturbed non-HVGs.
+    xu2024:
+      subset_scope: selected
+      subset_details: Top 5,000 highly variable genes plus perturbed non-HVGs; perturbations absent from the gene
+        panel discarded.
     frangieh2020_melanoma_perturb_citeseq:
       subset_scope: selected
-      subset_ids:
-      - control
-      - ifng
-      - coculture
+      subset_details: Control, IFN-gamma, and T-cell co-culture arms processed as three separate datasets; cells
+        >=500 expressed genes, genes >=500 cells, single-gene guides only, top 5,000 HVGs plus perturbed non-HVGs.
+  split_provenance: Three independent GEARS-style random splits holding out 25% of single-gene perturbations per
+    run (Methods L176-177).
   evidence:
   - standard_metrics
+  - preprocessing
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
 - id: norman_combination_ood
   datasets:
   - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: Two-gene combinations evaluated across 0/2, 1/2, and 2/2 unseen component strata; top 5,000
+        HVGs plus perturbed non-HVGs.
+  split_provenance: Three independent GEARS-style splits holding out 25% of perturbations and stratified by 0/2,
+    1/2, or 2/2 unseen combination components across three random seeds (Methods L176-177).
   evidence:
   - standard_metrics
+  - preprocessing
   details: Performance is stratified by whether 0/2, 1/2, or 2/2 genes in a held-out combination were individually
     unseen; the Atlas records these as strata of one task rather than separate task categories.
   intervention_compositions:
@@ -181,6 +218,55 @@ evidence:
     sc.pp.highly_variable_genes(adata_downsampled_, n_top_genes=5000, subset=False)\n\","
   interpretation: Code-backs Scanpy total-count normalization to median input total (default target_sum=None) and
     natural-log log1p transformation before 5,000-HVG selection (matching all released processing notebooks).
+- id: benchmark_reference_setup_code
+  source_type: code
+  repo_url: https://github.com/mlbio-epfl/systema
+  commit: aaf5b5353993b48b78543f2f93b3e18ca65df515
+  file_path: evaluation/benchmark_all.ipynb
+  permalink: https://github.com/mlbio-epfl/systema/blob/aaf5b5353993b48b78543f2f93b3e18ca65df515/evaluation/benchmark_all.ipynb#L103-L115
+  excerpt: |2-
+            train_adata = adata[adata.obs['split'] == 'train']
+            control_adata = train_adata[train_adata.obs['control'] == 1]
+            pert_adata = train_adata[train_adata.obs['control'] == 0]
+    ...
+            if 'Frangieh' in dataset:
+                control_mean = np.array(adata[adata.obs['sgRNAs'].str.contains('_SITE_')].X.mean(axis=0))[0]
+            else:
+                control_mean = np.array(control_adata.X.mean(axis=0))[0]
+            if avg_pert_centroids == 'centroids':
+                pert_mean = average_of_perturbation_centroids(pert_adata)
+  interpretation: Establishes unstratified dataset-wide control_mean (all train control cells, or all _SITE_ non-targeting
+    and intergenic controls across the dataset for each Frangieh arm) and unweighted pert_mean across training
+    perturbation centroids.
+- id: benchmark_aggregation_code
+  source_type: code
+  repo_url: https://github.com/mlbio-epfl/systema
+  commit: aaf5b5353993b48b78543f2f93b3e18ca65df515
+  file_path: evaluation/benchmark_all.ipynb
+  permalink: https://github.com/mlbio-epfl/systema/blob/aaf5b5353993b48b78543f2f93b3e18ca65df515/evaluation/benchmark_all.ipynb#L1008-L1012
+  excerpt: |2-
+    results_df_ = results_df[results_df['one gene'] == '1-gene']
+    ...
+    df = results_df_[['dataset', 'method'] + list(metric_names.keys())].groupby(['dataset', 'method']).mean()
+  interpretation: Confirms uniform arithmetic mean aggregation across pooled held-out perturbation-seed rows per
+    dataset and method for all Pearson and RMSE summary tables.
+- id: centroid_accuracy_notebook_code
+  source_type: code
+  repo_url: https://github.com/mlbio-epfl/systema
+  commit: aaf5b5353993b48b78543f2f93b3e18ca65df515
+  file_path: evaluation/centroid_accuracy.ipynb
+  permalink: https://github.com/mlbio-epfl/systema/blob/aaf5b5353993b48b78543f2f93b3e18ca65df515/evaluation/centroid_accuracy.ipynb#L1466-L1506
+  excerpt: |2-
+        unique_conds = list(set(adata.obs['condition'].unique()) - set(['ctrl']))
+        double_perts = set([p for p in unique_conds if len(p.split('+')) < 2 or (p.split('+')[0] != 'ctrl' and p.split('+')[1] != 'ctrl')])
+        unique_conds = list(set(unique_conds) - set(double_perts))
+    ...
+        agg_post_pred_df = post_pred_df.reset_index().groupby(['condition', 'method'])[genes].mean()
+    ...
+        scores_df = calculate_centroid_accuracies(agg_post_pred_df[genes], post_gt_all_df[genes])
+  interpretation: Proves centroid accuracy excludes two-gene combinations, builds the candidate pool from all single-gene
+    perturbations (train plus test), and averages predicted centroids across the three split seeds per (condition,
+    method) before calling calculate_centroid_accuracies.
 protocols:
 - id: pearson_control_all
   contexts:
@@ -260,12 +346,24 @@ protocols:
   metric_reported: Pearson Delta
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - code_systema_all_gene_metrics
+    - benchmark_reference_setup_code
+    details: Both observed and predicted condition centroids subtract the exact same unstratified dataset-wide
+      training-split control mean (train_adata[control == 1], or all _SITE_ non-targeting and intergenic controls
+      across the dataset for each separate Frangieh culture-arm dataset).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_systema_all_gene_metrics
-    details: Pinned mlbio-epfl/systema evaluation/benchmark_all.ipynb#L133-L188 computes all-gene control-centered
+    - benchmark_reference_setup_code
+    details: Pinned mlbio-epfl/systema evaluation/benchmark_all.ipynb#L103-L188 computes all-gene control-centered
       Pearson correlation (corr_all) and all-gene RMSE (sqrt(mse_all)) over all panel genes without target-gene
       exclusion.
   evidence:
@@ -273,6 +371,7 @@ protocols:
   - reference_metrics
   - preprocessing
   - code_systema_all_gene_metrics
+  - benchmark_reference_setup_code
   - preprocessing_norm_paper
   - processing_norm_code
   confidence: code_backed
@@ -370,15 +469,29 @@ protocols:
   metric_reported: Pearson Delta20
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - code_systema_all_gene_metrics
+    - benchmark_reference_setup_code
+    - top20_metric_code
+    details: Both observed and predicted top-20 DEG vectors subtract the exact same unstratified dataset-wide
+      training-split control mean (train_adata[control == 1], or all _SITE_ controls across the dataset for each
+      separate Frangieh culture-arm dataset).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - top20_metric_code
+    - benchmark_reference_setup_code
   evidence:
   - standard_metrics
   - reference_metrics
   - top20_metric_code
+  - benchmark_reference_setup_code
   - preprocessing_norm_paper
   - processing_norm_code
   confidence: code_backed
@@ -465,18 +578,30 @@ protocols:
   metric_reported: Pearson Delta with perturbed-centroid reference
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: training_perturbations
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - perturbed_reference_code
+    - code_systema_all_gene_metrics
+    - benchmark_reference_setup_code
+    details: Both observed and predicted condition centroids subtract the exact same unstratified dataset-wide unweighted
+      mean of training perturbation centroids (average_of_perturbation_centroids(train_adata[control == 0])).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - perturbed_reference_code
+    - benchmark_reference_setup_code
   evidence:
   - reference_metrics
   - perturbed_reference_code
+  - benchmark_reference_setup_code
   - preprocessing_norm_paper
   - processing_norm_code
   confidence: code_backed
-  reference_details: equal-weight mean of training perturbation centroids
 - id: pearson_pert_top20
   contexts:
   - single_gene_ood_suite
@@ -548,7 +673,7 @@ protocols:
     k: 20
     de_definition:
       method: t_test
-      reference_population: training_perturbations
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: test_statistic
       evaluated_object: top_k_set
@@ -557,7 +682,8 @@ protocols:
       ranking_basis: test_statistic
       top_k: 20
       top_k_rule: fixed
-      details: observed-response non-dropout top-20 genes ranked by absolute GEARS/Scanpy t-test z-score
+      details: observed-response non-dropout top-20 genes ranked by absolute GEARS/Scanpy t-test z-score against
+        controls (adata.uns['top_non_dropout_de_20'], reused on perturbation-centered expression vectors)
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -572,20 +698,33 @@ protocols:
   metric_reported: Pearson Delta20 with perturbed-centroid reference
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: training_perturbations
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - perturbed_reference_code
+    - code_systema_all_gene_metrics
+    - benchmark_reference_setup_code
+    - top20_metric_code
+    details: Both observed and predicted top-20 DEG vectors subtract the exact same unstratified dataset-wide unweighted
+      mean of training perturbation centroids (average_of_perturbation_centroids(train_adata[control == 0])).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - perturbed_reference_code
     - top20_metric_code
+    - benchmark_reference_setup_code
   evidence:
   - reference_metrics
   - top20_metric_code
   - perturbed_reference_code
+  - benchmark_reference_setup_code
   - preprocessing_norm_paper
   - processing_norm_code
   confidence: code_backed
-  reference_details: equal-weight mean of training perturbation centroids
   details: The released benchmark reuses the observed-response top-20 list under both control and training-perturbation
     references; feature selection is not recomputed relative to the latter reference.
 - id: rmse_all
@@ -659,6 +798,7 @@ protocols:
   metric_reported: RMSE
   metric_canonical: rmse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -738,7 +878,7 @@ protocols:
     k: 20
     de_definition:
       method: t_test
-      reference_population: none
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: test_statistic
       evaluated_object: top_k_set
@@ -747,7 +887,8 @@ protocols:
       ranking_basis: test_statistic
       top_k: 20
       top_k_rule: fixed
-      details: observed-response non-dropout top-20 genes ranked by absolute GEARS/Scanpy t-test z-score
+      details: observed-response non-dropout top-20 genes ranked by absolute GEARS/Scanpy t-test z-score against
+        controls (adata.uns['top_non_dropout_de_20'])
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -762,6 +903,7 @@ protocols:
   metric_reported: RMSE20
   metric_canonical: rmse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -828,10 +970,13 @@ protocols:
       space: GEX
     pipeline_completeness: partial
     details: Compares heterogeneous models (CPA, GEARS, scGPT, matching-mean, non-control mean) evaluated as post-perturbation
-      centroids in median-normalized log1p space.
+      centroids in median-normalized log1p space; evaluation/centroid_accuracy.ipynb#L1502-L1505 first averages
+      each held-out perturbation's predicted centroids across the three split seeds per (condition, method) before
+      computing Euclidean distances.
     evidence:
     - preprocessing
     - code_systema_all_gene_metrics
+    - centroid_accuracy_notebook_code
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -846,25 +991,39 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: Centroid Accuracy
-  metric_canonical: transposed_retrieval_accuracy
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: transposed-retrieval-rank-MSE
+  comparison_axis: across_conditions
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - centroid_accuracy_code
+    - centroid_accuracy_notebook_code
   evidence:
   - centroid_accuracy
   - centroid_accuracy_code
+  - centroid_accuracy_notebook_code
   - preprocessing_norm_paper
   - processing_norm_code
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
-  details: For each test perturbation, Euclidean distance compares its predicted centroid with every observed perturbation
-    centroid. The score is the fraction of nonmatching observed centroids farther away than the match, exactly complementing
-    normalized transposed retrieval rank under the stated tie convention. Common-reference subtraction would cancel
-    and is therefore not represented.
+  perturbation_discrimination:
+    distance_metric: euclidean
+    candidate_pool: held_out_plus_training
+    tie_handling: strict
+    rank_denominator: n_minus_1
+    details: "Excludes combinatorial double_perts and builds the candidate pool from all single-gene perturbations
+      (train plus test) in the dataset (evaluation/centroid_accuracy.ipynb#L1466-L1477). Uses strict greater-than
+      comparison (`x_df > y_df.values` in evaluation/centroid_accuracy.py#L57), so exact distance ties with the
+      matched centroid do not count as farther away (penalizing ties relative to inclusive rank; retained under
+      `tie_handling: strict` per Atlas convention)."
+  details: For each unique held-out single-gene perturbation (after averaging predicted centroids across the three
+    split seeds per (condition, method) in evaluation/centroid_accuracy.ipynb#L1502-L1505), Euclidean distance compares
+    its aggregated predicted centroid with every observed single-gene perturbation centroid. The score is the fraction
+    of nonmatching observed centroids farther away than the match, exactly complementing normalized transposed retrieval
+    rank under the stated tie convention. Common-reference subtraction would cancel and is therefore not represented.
 reporting_pipelines:
 - id: pearson_control_all__reported
   label: Reported Pearson Delta
@@ -878,11 +1037,14 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - score_aggregation
-    confidence: explicit
-    details: Scores are pooled across held-out perturbation observations from three independently split runs.
+    - benchmark_aggregation_code
+    confidence: code_backed
+    details: Scores are pooled across held-out perturbation observations from three independently split runs (groupby(['dataset',
+      'method']).mean()).
   evidence:
   - score_aggregation
-  confidence: explicit
+  - benchmark_aggregation_code
+  confidence: code_backed
 - id: pearson_control_top20__reported
   label: Reported Pearson Delta20
   inputs:
@@ -895,11 +1057,14 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - score_aggregation
-    confidence: explicit
-    details: Scores are pooled across held-out perturbation observations from three independently split runs.
+    - benchmark_aggregation_code
+    confidence: code_backed
+    details: Scores are pooled across held-out perturbation observations from three independently split runs (groupby(['dataset',
+      'method']).mean()).
   evidence:
   - score_aggregation
   - top20_metric_code
+  - benchmark_aggregation_code
   confidence: code_backed
 - id: pearson_pert_all__reported
   label: Reported Pearson Delta with perturbed-centroid reference
@@ -913,11 +1078,14 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - score_aggregation
-    confidence: explicit
-    details: Scores are pooled across held-out perturbation observations from three independently split runs.
+    - benchmark_aggregation_code
+    confidence: code_backed
+    details: Scores are pooled across held-out perturbation observations from three independently split runs (groupby(['dataset',
+      'method']).mean()).
   evidence:
   - perturbed_reference_code
   - score_aggregation
+  - benchmark_aggregation_code
   confidence: code_backed
 - id: pearson_pert_top20__reported
   label: Reported Pearson Delta20 with perturbed-centroid reference
@@ -931,11 +1099,14 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - score_aggregation
-    confidence: explicit
-    details: Scores are pooled across held-out perturbation observations from three independently split runs.
+    - benchmark_aggregation_code
+    confidence: code_backed
+    details: Scores are pooled across held-out perturbation observations from three independently split runs (groupby(['dataset',
+      'method']).mean()).
   evidence:
   - score_aggregation
   - top20_metric_code
+  - benchmark_aggregation_code
   confidence: code_backed
 - id: rmse_all__reported
   label: Reported RMSE
@@ -949,11 +1120,14 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - score_aggregation
-    confidence: explicit
-    details: Scores are pooled across held-out perturbation observations from three independently split runs.
+    - benchmark_aggregation_code
+    confidence: code_backed
+    details: Scores are pooled across held-out perturbation observations from three independently split runs (groupby(['dataset',
+      'method']).mean()).
   evidence:
   - score_aggregation
-  confidence: explicit
+  - benchmark_aggregation_code
+  confidence: code_backed
 - id: rmse_top20__reported
   label: Reported RMSE20
   inputs:
@@ -966,11 +1140,14 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - score_aggregation
-    confidence: explicit
-    details: Scores are pooled across held-out perturbation observations from three independently split runs.
+    - benchmark_aggregation_code
+    confidence: code_backed
+    details: Scores are pooled across held-out perturbation observations from three independently split runs (groupby(['dataset',
+      'method']).mean()).
   evidence:
   - rmse_transform_code
   - score_aggregation
+  - benchmark_aggregation_code
   confidence: code_backed
 - id: centroid_accuracy__reported
   label: Reported Centroid Accuracy
@@ -983,10 +1160,15 @@ reporting_pipelines:
     function: mean
     weight_source: uniform
     evidence:
-    - score_aggregation
-    confidence: explicit
-    details: Scores are pooled across held-out perturbation observations from three independently split runs.
+    - centroid_accuracy_notebook_code
+    - centroid_accuracy_code
+    confidence: code_backed
+    details: Predicted centroids from the three independent split runs are first averaged per (condition, method)
+      in evaluation/centroid_accuracy.ipynb#L1502-L1505 before computing one centroid accuracy per unique held-out
+      single-gene perturbation, then averaged uniformly across unique test perturbations (matching Figure 5c unique
+      counts).
   evidence:
   - centroid_accuracy_code
+  - centroid_accuracy_notebook_code
   - score_aggregation
   confidence: code_backed

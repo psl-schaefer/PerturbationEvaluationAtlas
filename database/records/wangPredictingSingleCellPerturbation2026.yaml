@@ -4,8 +4,12 @@ paper:
   role: model_paper
   record_type: paper
   display_name: scPILOT
-coverage: Figure 2 mean-expression score on held-out Kang cell types. Other biological contexts, secondary scores
-  and ablations remain outside this extraction.
+coverage: 'Complete across-context main and supplementary evaluation benchmarks (Kang PBMC cell-type transfer, Kang PBMC
+  patient transfer, Hagai cross-species LPS transfer, Jiang IFNGR2-knockdown cancer cell-line transfer), covering
+  R^2_mean (all & top-50 DEGs), MMD^2 (top-50 DEGs), L^2_mean, R^2_var, L^2_var, and Score_m comprehensive score.
+  Excluded: exploratory dataset learnability (Section 4.7), query-context mismatch inference sensitivity (Section
+  4.9), component ablations (Section 4.11), and UMAP/CytoTRACE2 visualizations. Note supplementary file
+  advs77461-sup-0001-SuppMat.docx referenced in the manuscript is not yet ingested in LiteratureDB.'
 contexts:
 - id: kang_cell_type_transfer
   datasets:
@@ -13,11 +17,56 @@ contexts:
   intervention_compositions:
   - biological: 1
   target_context_data: controls_only
-  details: IFN-β-stimulated cells of one PBMC type are held out in turn. Its unstimulated cells are provided at
-    prediction time.
+  details: IFN-beta-stimulated cells of each of seven PBMC cell types (B, CD14+Mono, CD4T, CD8T, Dendritic,
+    FCGR3A+Mono, NK) are held out in turn while its unstimulated control cells are supplied at training/prediction time
+    across three random seeds (1327, 1337, 1347; Fig. 2 and Fig. S1-S3).
   evidence:
   - holdout
   - panel
+  - datasets_preprocessing
+- id: kang_patient_transfer
+  datasets:
+  - kang2018_pbmc_ifnb
+  intervention_compositions:
+  - biological: 1
+  target_context_data: controls_only
+  details: Each of eight PBMC donors/patients (n=24,483 cells) is held out in turn with its unperturbed control
+    cells available and its IFN-beta-stimulated cells withheld for evaluation across three random seeds (Fig. 4 and
+    Fig. S4-S6).
+  evidence:
+  - all_four_benchmarks
+  - datasets_preprocessing
+- id: hagai_species_transfer
+  datasets:
+  - hagai2018_cross_species_lps
+  intervention_compositions:
+  - biological: 1
+  target_context_data: controls_only
+  details: Bone marrow-derived mononuclear phagocytes from four species (mouse, pig, rabbit, rat; n=77,642 cells)
+    with each species held out in turn under unstimulated vs 6-h LPS stimulation across three random seeds (Fig. 5
+    and Fig. S7).
+  evidence:
+  - all_four_benchmarks
+  - datasets_preprocessing
+- id: jiang_ifngr2_cell_line_transfer
+  datasets:
+  - jiang2024_signaling_perturbseq
+  dataset_selections:
+    jiang2024_signaling_perturbseq:
+      subset_scope: selected
+      subset_details: Non-targeting control and IFNGR2-knockdown cells extracted across six cancer cell lines (n=21,696)
+        from Jiang et al., preprocessed with scanpy normalize_total (target unspecified) and log1p (Fig. 6 and Fig.
+        S8).
+      intervention_mechanism_compositions:
+      - crispri: 1
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: controls_only
+  details: Six cancer cell lines from Jiang et al. with IFNGR2 CRISPRi knockdown held out one cell line at a time
+    while its non-targeting controls remain available across three random seeds (Fig. 6 and Fig. S8).
+  evidence:
+  - all_four_benchmarks
+  - datasets_preprocessing
 evidence:
 - id: holdout
   source_type: paper
@@ -86,17 +135,119 @@ evidence:
     \ np.var(x_pred, axis=0)\n        stim_var = np.var(x_stim, axis=0)\n\n        records[f'r2mean_{suffix}'] =\
     \ safe_r2(pred_mean, stim_mean)\n        records[f'l2mean_{suffix}'] = l2_distance(pred_mean, stim_mean)\n \
     \       records[f'r2var_{suffix}'] = safe_r2(pred_var, stim_var)"
-  interpretation: Computes means across cells for prediction and stimulated ground truth before calling the squared
-    correlation function.
+  interpretation: Computes means and variances across cells for prediction and stimulated ground truth before calling
+    safe_r2 and l2_distance.
+- id: all_four_benchmarks
+  source_type: paper
+  source_url: https://doi.org/10.1002/advs.77461
+  document_sha256: 3688ca73965611cc76ed3f3e505ffca82fe45a0aaff2fa13398c391ea62d5d52
+  line_start: 154
+  line_end: 157
+  locator: Section 4.1, Study Design
+  excerpt: These included held-out cell-type prediction using the Kang et al. PBMC dataset with IFN-beta stimulation
+    across seven cell types, held-out patient prediction using the Kang et al. dataset across eight patients, held-out
+    species prediction using the Hagai et al. dataset with LPS stimulation across four species, and heldout cancer
+    cell line prediction using the Jiang et al. dataset with IFNGR2 gene knockdown across six cell lines. ... The
+    primary evaluation outcomes were R^2_mean and MMD^2. Secondary outcomes included R^2_var, L^2_mean, and L^2_var.
+  interpretation: Establishes all four held-out biological-context benchmarks and the five evaluation metrics (primary
+    R^2_mean and MMD^2; secondary R^2_var, L^2_mean, L^2_var).
+- id: datasets_preprocessing
+  source_type: paper
+  source_url: https://doi.org/10.1002/advs.77461
+  document_sha256: 3688ca73965611cc76ed3f3e505ffca82fe45a0aaff2fa13398c391ea62d5d52
+  line_start: 236
+  line_end: 237
+  locator: Section 4.4, Datasets and Preprocessing
+  excerpt: The PBMC dataset provided by Kang et al. for perturbation prediction across cell types was inherited from
+    Lotfollahi et al. and the dataset containing different patients provided by Kang et al. was inherited from Bunne
+    et al. The four-species dataset provided by Hagai et al. was inherited from Lotfollahi et al. ... We extracted
+    non-targeting and IFNGR2 knockdown cells from a cancer cell line dataset of the IFNG pathway provided by Jiang
+    et al. Afterwards, we preprocessed the data with the scanpy functions normalize_total and log1p.
+  interpretation: Proves Kang and Hagai enter as inherited pre-normalized log1p expression matrices whereas Jiang
+    IFNGR2 counts undergo scanpy.pp.normalize_total (target sum unspecified) and log1p.
+- id: mmd_paper_def
+  source_type: paper
+  source_url: https://doi.org/10.1002/advs.77461
+  document_sha256: 3688ca73965611cc76ed3f3e505ffca82fe45a0aaff2fa13398c391ea62d5d52
+  line_start: 260
+  line_end: 279
+  locator: Section 4.5, Evaluation Metrics (MMD^2)
+  excerpt: We used 50 inverse-bandwidth parameters logarithmically spaced from 10^1 to 10^-3, gamma_s = 10^(1 -
+    4*(s-1)/49), s = 1,...,50 and reported the arithmetic mean of the 50 resulting MMD^2_{gamma_s} values. For each
+    gamma_s, the empirical quantity was computed using the biased V-statistic
+  interpretation: Defines the 50-bandwidth biased V-statistic RBF MMD^2 metric reported across all benchmarks.
+- id: score_m_paper
+  source_type: paper
+  source_url: https://doi.org/10.1002/advs.77461
+  document_sha256: 3688ca73965611cc76ed3f3e505ffca82fe45a0aaff2fa13398c391ea62d5d52
+  line_start: 301
+  line_end: 317
+  locator: Section 4.8, Model-Level Comprehensive Score
+  excerpt: For each model and benchmark, R^2_mean and MMD^2 were first averaged across the three random seeds within
+    each held-out biological context. The resulting context-level values were then averaged equally across all held-out
+    contexts in the benchmark ... Score_m = 1/2 ( R^2_mean,m / (R^2_mean,m + R^2_mean,identity) + MMD^2_identity
+    / (MMD^2_identity + MMD^2_m) )
+  interpretation: Defines Score_m combining seed- and context-averaged R^2_mean and MMD^2 relative to identity mapping.
+- id: code_top50_deg
+  source_type: code
+  repo_url: https://github.com/yongzhuangliulab/scPILOT
+  commit: ff83e3283f091324107a55f12f6801c4e72dfb05
+  file_path: scripts/across_cell_types_result_plotting.py
+  permalink: https://github.com/yongzhuangliulab/scPILOT/blob/ff83e3283f091324107a55f12f6801c4e72dfb05/scripts/across_cell_types_result_plotting.py#L138-L147
+  excerpt: "def get_top50_genes(adata, query_key, cond_key, stim_key, cell_label_key):\n    adata_query = adata[adata.obs[cell_label_key]\
+    \ == query_key].copy()\n    sc.tl.rank_genes_groups(\n        adata_query,\n        groupby=cond_key,\n      \
+    \  method='wilcoxon',\n        n_genes=50,\n    )\n    return adata_query.uns['rank_genes_groups']['names'][stim_key].tolist()"
+  interpretation: Calls scanpy rank_genes_groups with method='wilcoxon' and default rankby_abs=False on observed query
+    control vs stimulated cells to select the top 50 DEGs.
+- id: code_full_metrics_and_list
+  source_type: code
+  repo_url: https://github.com/yongzhuangliulab/scPILOT
+  commit: ff83e3283f091324107a55f12f6801c4e72dfb05
+  file_path: scripts/across_cell_types_result_plotting.py
+  permalink: https://github.com/yongzhuangliulab/scPILOT/blob/ff83e3283f091324107a55f12f6801c4e72dfb05/scripts/across_cell_types_result_plotting.py#L749-L768
+  excerpt: "def compute_full_metrics_for_one_result(adata_query_pred, adata_query_stim, top50_genes, gammas):\n \
+    \   records = {}\n    for suffix, genes in [('all', None), ('top50', top50_genes)]:\n        x_pred = get_X(adata_query_pred,\
+    \ genes)\n        x_stim = get_X(adata_query_stim, genes)\n        records[f'r2mean_{suffix}'] = safe_r2(pred_mean,\
+    \ stim_mean)\n        records[f'l2mean_{suffix}'] = l2_distance(pred_mean, stim_mean)\n        records[f'r2var_{suffix}']\
+    \ = safe_r2(pred_var, stim_var)\n        records[f'l2var_{suffix}'] = l2_distance(pred_var, stim_var)\n    records['mmd_top50']\
+    \ = compute_mmd_loss(x_mmd, y_mmd, gammas=gammas)"
+  interpretation: Computes r2mean, l2mean, r2var, l2var on both all genes and top-50 DEGs alongside biased RBF mmd_top50
+    without cell subsampling.
+- id: code_mmd_and_l2
+  source_type: code
+  repo_url: https://github.com/yongzhuangliulab/scPILOT
+  commit: ff83e3283f091324107a55f12f6801c4e72dfb05
+  file_path: scripts/across_cell_types_result_plotting.py
+  permalink: https://github.com/yongzhuangliulab/scPILOT/blob/ff83e3283f091324107a55f12f6801c4e72dfb05/scripts/across_cell_types_result_plotting.py#L79-L102
+  excerpt: "def mmd_distance(x, y, gamma):\n    xx = pairwise.rbf_kernel(x, x, gamma)\n    xy = pairwise.rbf_kernel(x,\
+    \ y, gamma)\n    yy = pairwise.rbf_kernel(y, y, gamma)\n    return xx.mean() + yy.mean() - 2 * xy.mean()\ndef compute_mmd_loss(lhs,\
+    \ rhs, gammas):\n    return float(np.mean([mmd_distance(lhs, rhs, g) for g in gammas]))\ndef l2_distance(x,\
+    \ y):\n    return float(np.sqrt(((x - y) ** 2).sum()))"
+  interpretation: Verifies biased V-statistic RBF MMD^2 (averaged over gammas = np.logspace(1, -3, num=50)) and Euclidean
+    L2 distance for mean/variance vectors.
+- id: code_score_m_pipeline
+  source_type: code
+  repo_url: https://github.com/yongzhuangliulab/scPILOT
+  commit: ff83e3283f091324107a55f12f6801c4e72dfb05
+  file_path: scripts/datasets_assess.py
+  permalink: https://github.com/yongzhuangliulab/scPILOT/blob/ff83e3283f091324107a55f12f6801c4e72dfb05/scripts/datasets_assess.py#L295-L327
+  excerpt: "        baseline_r2 = float(\n            identity_row['r2mean_all'].iloc[0]\n        )\n        baseline_mmd2\
+    \ = float(\n            identity_row['mmd2_top50'].iloc[0]\n        )\n            score = (\n             \
+    \   model_r2\n                / (model_r2 + baseline_r2)\n                + baseline_mmd2\n                /\
+    \ (baseline_mmd2 + model_mmd2)\n            ) / 2"
+  interpretation: Verifies datasets_assess.py computes Score_m from dataset-averaged r2mean_all and mmd2_top50 relative
+    to the identity baseline.
 protocols:
 - id: r2mean_all
   contexts:
   - kang_cell_type_transfer
+  - kang_patient_transfer
+  - hagai_species_transfer
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -105,17 +256,19 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - datasets_preprocessing
     - panel
     - means
-    details: Across genes, square the Pearson correlation between mean predicted and measured stimulated expression
-      in the held-out cell type.
+    details: Kang (PBMC cell-type & patient) and Hagai (cross-species) inputs are inherited as preprocessed log-normalized
+      expression matrices from Lotfollahi et al. and Bunne et al., then averaged across stimulated cells per held-out
+      context.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -124,46 +277,663 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - datasets_preprocessing
     - panel
     - means
-    details: Across genes, square the Pearson correlation between mean predicted and measured stimulated expression
-      in the held-out cell type.
+    details: Predicted single-cell log-normalized profiles decoded from shifted query control cells are averaged across
+      cells per held-out context.
   comparison_features:
     feature_set: All
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
       evidence: []
-      details: The scored features have no directly targeted gene in this comparison.
+      details: The scored features have no directly targeted gene in these biological stimulation benchmarks.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: R² mean
+  metric_reported: R² mean (all genes)
   metric_canonical: squared_pearson
   ranking_equivalence_family: squared-pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - means
     - cor
-    details: The linked release implements the scoring operations described here.
+    - code_full_metrics_and_list
+    details: The linked release computes safe_r2(pred_mean, stim_mean) across all genes.
   evidence:
   - panel
   - panel_genes
+  - all_four_benchmarks
   - aggregation
   - means
   - cor
+  - code_full_metrics_and_list
   confidence: code_backed
-  details: Across genes, square the Pearson correlation between mean predicted and measured stimulated expression
-    in the held-out cell type.
+  details: Across all genes, squared Pearson correlation between mean predicted and measured stimulated expression in
+    each held-out Kang or Hagai context.
+- id: r2mean_top50
+  contexts:
+  - kang_cell_type_transfer
+  - kang_patient_transfer
+  - hagai_species_transfer
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - means
+    - code_full_metrics_and_list
+    details: Inherited log-normalized Kang and Hagai matrices subsetted to observed top-50 Wilcoxon DEGs and averaged
+      across stimulated cells.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - means
+    - code_full_metrics_and_list
+    details: Predicted single-cell log-normalized profiles subsetted to observed top-50 Wilcoxon DEGs and averaged across
+      cells.
+  comparison_features:
+    feature_set: DEG
+    k: 50
+    feature_ranking_basis: significance
+    de_definition:
+      method: wilcoxon_mann_whitney
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: test_statistic
+      top_k: 50
+      top_k_rule: fixed
+      details: Scanpy sc.tl.rank_genes_groups(adata_query, groupby=cond_key, method='wilcoxon', n_genes=50) with
+        default rankby_abs=False on observed query control vs stimulated cells.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: No directly targeted gene in these biological stimulation benchmarks.
+    details: Top 50 observed Wilcoxon DEGs per held-out query context.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: R² mean (top 50 DEGs)
+  metric_canonical: squared_pearson
+  ranking_equivalence_family: squared-pearson
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - code_top50_deg
+    - code_full_metrics_and_list
+    - means
+    - cor
+    details: across_*_result_plotting.py evaluates r2mean_top50 in main_metrics alongside r2mean_all and mmd_top50.
+    discrepancy:
+      kinds:
+      - feature_selection_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - panel_genes
+      - code_full_metrics_and_list
+      summary: Methods 4.6 states all R^2 and L^2 metrics use all genes whereas the released plotting code also computes
+        r2mean_top50 (and top-50 L^2 / variance metrics) on the top 50 observed Wilcoxon DEGs.
+  evidence:
+  - code_top50_deg
+  - code_full_metrics_and_list
+  - means
+  - cor
+  confidence: code_backed
+  details: Squared Pearson correlation between mean predicted and measured stimulated expression over the top 50 observed
+    Wilcoxon DEGs.
+- id: mmd_top50
+  contexts:
+  - kang_cell_type_transfer
+  - kang_patient_transfer
+  - hagai_species_transfer
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - mmd_paper_def
+    - code_full_metrics_and_list
+    details: Inherited log-normalized Kang and Hagai stimulated single-cell distributions on the top 50 observed Wilcoxon
+      DEGs.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - mmd_paper_def
+    - code_full_metrics_and_list
+    details: Predicted single-cell distributions decoded from held-out query control cells on the top 50 observed Wilcoxon
+      DEGs.
+  comparison_features:
+    feature_set: DEG
+    k: 50
+    feature_ranking_basis: significance
+    de_definition:
+      method: wilcoxon_mann_whitney
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: test_statistic
+      top_k: 50
+      top_k_rule: fixed
+      details: Scanpy sc.tl.rank_genes_groups(adata_query, groupby=cond_key, method='wilcoxon', n_genes=50) with
+        default rankby_abs=False on observed query control vs stimulated cells.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: No directly targeted gene in these biological stimulation benchmarks.
+    details: Top 50 observed Wilcoxon DEGs selected per query context because MMD^2 is biased in high dimension.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: no_subsampling
+    details: compute_full_metrics_for_one_result passes all predicted cells (1:1 from query controls) and all observed
+      stimulated cells directly to compute_mmd_loss without subsampling.
+    evidence:
+    - code_full_metrics_and_list
+    - code_mmd_and_l2
+    confidence: code_backed
+  metric_family: joint_distribution
+  metric_reported: MMD² (top 50 DEGs)
+  metric_canonical: biased_multibandwidth_rbf_mmd_squared
+  ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - code_top50_deg
+    - code_full_metrics_and_list
+    - code_mmd_and_l2
+    details: Computes biased V-statistic RBF MMD^2 averaged over 50 log-spaced gamma values from 10 to 1e-3 on top
+      50 observed Wilcoxon DEGs.
+  evidence:
+  - mmd_paper_def
+  - panel_genes
+  - all_four_benchmarks
+  - code_top50_deg
+  - code_full_metrics_and_list
+  - code_mmd_and_l2
+  confidence: code_backed
+  details: Biased V-statistic RBF MMD^2 averaged across 50 log-spaced bandwidths (gamma in [10, 1e-3]) over the top
+    50 observed Wilcoxon DEGs.
+- id: l2mean_all
+  contexts:
+  - kang_cell_type_transfer
+  - kang_patient_transfer
+  - hagai_species_transfer
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - means
+    - code_mmd_and_l2
+    details: Inherited log-normalized Kang and Hagai matrices averaged across stimulated cells per context.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - means
+    - code_mmd_and_l2
+    details: Predicted single-cell log-normalized profiles averaged across cells per context.
+  comparison_features:
+    feature_set: All
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: No directly targeted gene in these biological stimulation benchmarks.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: L² mean (all genes)
+  metric_canonical: l2_distance
+  ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - means
+    - code_mmd_and_l2
+    - code_full_metrics_and_list
+    details: Computes Euclidean L2 norm between mean predicted and observed post-perturbation expression vectors across
+      all genes.
+  evidence:
+  - all_four_benchmarks
+  - panel_genes
+  - means
+  - code_mmd_and_l2
+  confidence: code_backed
+  details: Euclidean distance between predicted and observed post-perturbation gene-mean vectors across all genes.
+- id: r2var_all
+  contexts:
+  - kang_cell_type_transfer
+  - kang_patient_transfer
+  - hagai_species_transfer
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_gene_variance
+      estimator: biased
+      evidence:
+      - means
+      details: np.var(x_stim, axis=0) uses NumPy default ddof=0 across stimulated cells per context.
+    output:
+      population: VAR
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - means
+    details: Per-gene biased sample variance (ddof=0) across stimulated cells in log-normalized space.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_gene_variance
+      estimator: biased
+      evidence:
+      - means
+      details: np.var(x_pred, axis=0) uses NumPy default ddof=0 across predicted cells per context.
+    output:
+      population: VAR
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - means
+    details: Per-gene biased sample variance (ddof=0) across predicted cells in log-normalized space.
+  comparison_features:
+    feature_set: All
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: No directly targeted gene in these biological stimulation benchmarks.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: R² var (all genes)
+  metric_canonical: squared_pearson
+  ranking_equivalence_family: squared-pearson
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - means
+    - cor
+    - code_full_metrics_and_list
+    details: Computes safe_r2(pred_var, stim_var) across all genes.
+  evidence:
+  - all_four_benchmarks
+  - panel_genes
+  - means
+  - cor
+  confidence: code_backed
+  details: Squared Pearson correlation between per-gene predicted and observed post-perturbation variances across all
+    genes.
+- id: l2var_all
+  contexts:
+  - kang_cell_type_transfer
+  - kang_patient_transfer
+  - hagai_species_transfer
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_gene_variance
+      estimator: biased
+      evidence:
+      - means
+      details: np.var(x_stim, axis=0) uses NumPy default ddof=0 across stimulated cells per context.
+    output:
+      population: VAR
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - means
+    - code_mmd_and_l2
+    details: Per-gene biased sample variance (ddof=0) across stimulated cells in log-normalized space.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_gene_variance
+      estimator: biased
+      evidence:
+      - means
+      details: np.var(x_pred, axis=0) uses NumPy default ddof=0 across predicted cells per context.
+    output:
+      population: VAR
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - means
+    - code_mmd_and_l2
+    details: Per-gene biased sample variance (ddof=0) across predicted cells in log-normalized space.
+  comparison_features:
+    feature_set: All
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: No directly targeted gene in these biological stimulation benchmarks.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: L² var (all genes)
+  metric_canonical: l2_distance
+  ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - means
+    - code_mmd_and_l2
+    - code_full_metrics_and_list
+    details: Computes Euclidean L2 norm between per-gene predicted and observed post-perturbation variances across all
+      genes.
+  evidence:
+  - all_four_benchmarks
+  - panel_genes
+  - means
+  - code_mmd_and_l2
+  confidence: code_backed
+  details: Euclidean distance between per-gene predicted and observed post-perturbation variance vectors across all
+    genes.
+- id: r2mean_all_jiang
+  contexts:
+  - jiang_ifngr2_cell_line_transfer
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: unknown
+        value: null
+      evidence:
+      - datasets_preprocessing
+      details: Section 4.4 specifies scanpy normalize_total without stating the target sum.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - datasets_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_preprocessing
+    - means
+    details: Jiang et al. IFNGR2 knockdown counts normalized via scanpy normalize_total (target sum unspecified) and
+      log1p, then averaged across perturbed cells per held-out cell line.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_preprocessing
+    - means
+    details: Predicted single-cell profiles in the dataset's normalized log1p scale (upstream normalize_total target
+      unspecified) averaged across cells per held-out cell line.
+  comparison_features:
+    feature_set: All
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - means
+      - code_full_metrics_and_list
+      details: across_cell_lines_result_plotting.py evaluates all genes without removing the knocked-down target gene
+        IFNGR2.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: R² mean (all genes, Jiang cell-line transfer)
+  metric_canonical: squared_pearson
+  ranking_equivalence_family: squared-pearson
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - means
+    - cor
+    - code_full_metrics_and_list
+    details: Computes safe_r2(pred_mean, stim_mean) across all genes for each held-out cancer cell line.
+  evidence:
+  - all_four_benchmarks
+  - datasets_preprocessing
+  - means
+  - cor
+  confidence: code_backed
+  details: Jiang IFNGR2-knockdown variant of all-gene R^2_mean with normalize_total target uncertainty preserved.
+- id: mmd_top50_jiang
+  contexts:
+  - jiang_ifngr2_cell_line_transfer
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: unknown
+        value: null
+      evidence:
+      - datasets_preprocessing
+      details: Section 4.4 specifies scanpy normalize_total without stating the target sum.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - datasets_preprocessing
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_preprocessing
+    - mmd_paper_def
+    details: Jiang et al. IFNGR2 knockdown single-cell counts normalized via scanpy normalize_total (target unspecified)
+      and log1p on the top 50 observed Wilcoxon DEGs.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_preprocessing
+    - mmd_paper_def
+    - code_full_metrics_and_list
+    details: Predicted single-cell profiles in the dataset's normalized log1p scale on the top 50 observed Wilcoxon
+      DEGs.
+  comparison_features:
+    feature_set: DEG
+    k: 50
+    feature_ranking_basis: significance
+    de_definition:
+      method: wilcoxon_mann_whitney
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: test_statistic
+      top_k: 50
+      top_k_rule: fixed
+      details: Scanpy rank_genes_groups(method='wilcoxon', n_genes=50) with default rankby_abs=False per held-out cell
+        line.
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - code_top50_deg
+      - code_full_metrics_and_list
+      details: Top-50 Wilcoxon DEGs do not exclude or force-include IFNGR2.
+    details: Top 50 observed Wilcoxon DEGs per held-out cancer cell line.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: no_subsampling
+    details: All predicted and observed IFNGR2-knockdown cells are passed to compute_mmd_loss without subsampling.
+    evidence:
+    - code_full_metrics_and_list
+    - code_mmd_and_l2
+    confidence: code_backed
+  metric_family: joint_distribution
+  metric_reported: MMD² (top 50 DEGs, Jiang cell-line transfer)
+  metric_canonical: biased_multibandwidth_rbf_mmd_squared
+  ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - code_top50_deg
+    - code_full_metrics_and_list
+    - code_mmd_and_l2
+    details: Computes biased V-statistic RBF MMD^2 over 50 log-spaced bandwidths on top 50 observed Wilcoxon DEGs.
+  evidence:
+  - all_four_benchmarks
+  - datasets_preprocessing
+  - mmd_paper_def
+  - code_top50_deg
+  - code_mmd_and_l2
+  confidence: code_backed
+  details: Jiang IFNGR2-knockdown variant of top-50 DEG biased multibandwidth RBF MMD^2.
 reporting_pipelines:
 - id: mean_across_cell_types
-  label: Mean across seven held-out cell types
+  label: Mean across held-out biological contexts (cell types / patients / species / cell lines)
   inputs:
   - r2mean_all
+  - r2mean_top50
+  - mmd_top50
+  - l2mean_all
+  - r2var_all
+  - l2var_all
+  - r2mean_all_jiang
+  - mmd_top50_jiang
   status: encoded
   steps:
   - operation: aggregation
@@ -172,23 +942,33 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - aggregation
+    - all_four_benchmarks
     confidence: explicit
-    details: Three predefined seeds per cell type.
+    details: Mean across three predefined random seeds (1327, 1337, 1347) per held-out biological context.
   - operation: aggregation
     unit: context
     function: mean
     weight_source: uniform
     evidence:
     - aggregation
+    - all_four_benchmarks
     confidence: explicit
-    details: Equal weighting of the seven cell types.
+    details: Equal arithmetic mean across held-out contexts (7 cell types, 8 patients, 4 species, or 6 cell lines).
   evidence:
   - aggregation
+  - all_four_benchmarks
   confidence: explicit
 - id: worst_across_cell_types
-  label: Empirical worst-case cell type
+  label: Empirical worst-case across held-out biological contexts
   inputs:
   - r2mean_all
+  - r2mean_top50
+  - mmd_top50
+  - l2mean_all
+  - r2var_all
+  - l2var_all
+  - r2mean_all_jiang
+  - mmd_top50_jiang
   status: encoded
   steps:
   - operation: aggregation
@@ -197,16 +977,78 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - aggregation
+    - all_four_benchmarks
     confidence: explicit
-    details: Three predefined seeds per cell type.
+    details: Mean across three predefined random seeds per held-out context.
   - operation: aggregation
     unit: context
     function: other
     weight_source: uniform
     evidence:
     - aggregation
+    - all_four_benchmarks
     confidence: explicit
-    details: Take the minimum of the seven seed-averaged cell-type scores.
+    details: Empirical worst-case (minimum for R^2, maximum for MMD^2 / L^2) across seed-averaged held-out contexts.
   evidence:
   - aggregation
+  - all_four_benchmarks
   confidence: explicit
+- id: score_m_comprehensive__reported
+  label: Reported Model-Level Comprehensive Score (Score_m)
+  inputs:
+  - r2mean_all
+  - mmd_top50
+  - r2mean_all_jiang
+  - mmd_top50_jiang
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - score_m_paper
+    - code_score_m_pipeline
+    confidence: code_backed
+    details: Average R^2_mean and MMD^2 across three random seeds within each held-out context.
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - score_m_paper
+    - code_score_m_pipeline
+    confidence: code_backed
+    details: Average across all held-out contexts in each benchmark to obtain bar-R^2_mean,m and bar-MMD^2_m.
+  - operation: baseline_normalization
+    reference_scope:
+    - dataset
+    - metric
+    negative_reference: other
+    positive_reference: other
+    formula: other
+    orientation: higher_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    evidence:
+    - score_m_paper
+    - code_score_m_pipeline
+    confidence: code_backed
+    details: Normalize each benchmark mean relative to the identity-mapping baseline as R^2_m / (R^2_m + R^2_identity)
+      and MMD^2_identity / (MMD^2_identity + MMD^2_m).
+  - operation: aggregation
+    unit: metric
+    function: composite
+    weight_source: uniform
+    evidence:
+    - score_m_paper
+    - code_score_m_pipeline
+    confidence: code_backed
+    details: Score_m = 0.5 * (R^2_ratio + MMD^2_ratio) combining normalized R^2_mean and MMD^2 components equally
+      (identity baseline scores 0.5).
+  evidence:
+  - score_m_paper
+  - code_score_m_pipeline
+  confidence: code_backed
+  details: Exploratory comprehensive score (Section 4.8, Fig. 6b) combining context-averaged R^2_mean and MMD^2 relative
+    to identity mapping.

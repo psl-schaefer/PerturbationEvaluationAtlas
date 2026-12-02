@@ -46,7 +46,7 @@
       ],
       "fields": [
         { "name": "datasets", "type": "list[slug] (required)", "vocabulary_id": null, "description": "Canonical dataset or collection slugs evaluated in this context (source aliases resolve through the dataset catalog)." },
-        { "name": "dataset_selections", "type": "map (optional)", "vocabulary_id": "subset_scope", "description": "Records whether the complete screen or a selected subset (named subsets and/or paper-specific details) was evaluated." },
+        { "name": "dataset_selections", "type": "map (optional)", "vocabulary_id": "subset_scope", "description": "Records whether the complete screen or a selected subset (free-text subset_details) was evaluated, plus an optional intervention_mechanism_compositions override when a dataset spans multiple mechanisms of the same parent kind." },
         { "name": "intervention_compositions", "type": "list[map] (required)", "vocabulary_id": "intervention_component_kind", "description": "Typed component counts (genetic, chemical, biological). Multiple entries appear only when a source irreducibly pools them." },
         { "name": "target_context_data", "type": "enum (required)", "vocabulary_id": "target_context_data", "description": "Task-specific observations from the target biological context available to the model." },
         { "name": "target_context_combination_component_support", "type": "object (optional)", "vocabulary_id": null, "description": "For combinatorial targets, counts how many constituent single-perturbation responses are available in the target context." },
@@ -59,14 +59,14 @@
     },
     {
       "id": "canonical_dataset",
-      "name": "CanonicalDataset & NamedSubset",
+      "name": "CanonicalDataset",
       "layer": "Task & Dataset Scope",
       "parent": "evaluation_context",
       "cardinality": "Global registry of screens and collections",
-      "summary": "Assigns one stable identifier to each experimentally distinct perturbation screen regardless of downstream preprocessing, alongside reusable biological Named Subsets and multi-screen Dataset Collections.",
+      "summary": "Assigns one stable identifier and controlled experimental intervention_mechanisms to each experimentally distinct perturbation screen regardless of downstream preprocessing, alongside multi-screen Dataset Collections.",
       "rationale": [
-        "Separates experimental screen identity (CanonicalDataset) from paper-specific splits, top-K gene panels, or preprocessing choices, which live on the EvaluationContext.",
-        "Named Subsets record reusable biological groupings inside a screen (such as cell lines, cell types, tissues, or time points) that multiple papers evaluate; paper-specific splits stay in additional_subset_details.",
+        "Separates experimental screen identity (CanonicalDataset) from paper-specific selections, cell-line or condition arms, splits, top-K gene panels, or preprocessing choices, which live in EvaluationContext dataset_selections.subset_details.",
+        "Curates fine-grained experimental intervention_mechanisms once per screen (CRISPRi, CRISPRa, CRISPR-KO, small molecule, etc.) so EvaluationContexts can auto-project coarse genetic/chemical/biological compositions onto mechanisms without duplicating metadata.",
         "Dataset Collections group several screens while keeping each constituent screen's identity intact."
       ],
       "relationships": [
@@ -78,7 +78,7 @@
         { "name": "name", "type": "string (required)", "vocabulary_id": null, "description": "Full descriptive name of the experimental screen or collection." },
         { "name": "record_kind", "type": "enum (required)", "vocabulary_id": null, "description": "Either dataset (one experimental screen) or collection (named group of multiple screens)." },
         { "name": "status", "type": "enum (required)", "vocabulary_id": null, "description": "Either canonical (evidence-backed registry entry) or provisional (pending adjudication)." },
-        { "name": "named_subsets", "type": "list[NamedSubset] (optional)", "vocabulary_id": null, "description": "Reusable biological groupings inside one screen, backed by public source URLs." },
+        { "name": "intervention_mechanisms", "type": "list[enum] (required)", "vocabulary_id": "intervention_mechanism", "description": "Experimental perturbation mechanism(s) present in the screen; each experimental mechanism maps to a coarse intervention_component_kind." },
         { "name": "identifiers", "type": "list[alias] (optional)", "vocabulary_id": null, "description": "Source-reported shorthand names that refer to the same underlying experimental screen." }
       ]
     },
@@ -101,17 +101,29 @@
         { "target": "evidence", "label": "supported by" }
       ],
       "fields": [
-        { "name": "observed_representation", "type": "pipeline (required)", "vocabulary_id": "representation_operation", "description": "Starting state (population, space, expression scale) and ordered transformation steps applied to observed data." },
+        { "name": "observed_representation", "type": "pipeline (required)", "vocabulary_id": "representation_operation", "description": "Starting state (population, space, expression scale, optional reference population) and ordered transformation steps applied to observed data." },
+        { "name": "observed_representation.input_state.reference_population", "type": "enum (optional; default none)", "vocabulary_id": "input_reference_population", "description": "Reference population already baked into observed or predicted inputs before representation pipeline steps run (orthogonal to expression_scale)." },
+        { "name": "observed_representation.steps[normalize_counts].target.strategy", "type": "enum (conditional on normalize_counts)", "vocabulary_id": "normalization_target_strategy", "description": "Target library-size convention used during count normalization (fixed numeric target, median input total, not applicable, unknown, or documented other)." },
         { "name": "predicted_representation", "type": "pipeline (required)", "vocabulary_id": "representation_operation", "description": "Starting state and ordered transformation steps applied to model predictions." },
         { "name": "comparison_features", "type": "object (required)", "vocabulary_id": "feature_set", "description": "Feature set, ranking basis, count k, optional outer feature universe, and mandatory target-gene policy." },
         { "name": "target_gene_policy", "type": "object (required)", "vocabulary_id": "target_gene_policy", "description": "Nested sub-object under comparison_features ({policy, exclusion_stage?, backfill?, confidence, evidence, details, unresolved_reason?}) recording how perturbed target genes are handled in the final scored feature panel." },
         { "name": "feature_weighting", "type": "object (required)", "vocabulary_id": "weighting", "description": "Uniform versus continuous feature weighting; weighted metrics retain their base canonical metric." },
+        { "name": "cell_sample_size", "type": "object (required on SC; optional otherwise)", "vocabulary_id": "cell_sample_size_policy", "description": "Nested sub-object ({policy, n_cells?, confidence, evidence, details, unresolved_reason?}) recording how observed and predicted cell counts are matched or subsampled." },
         { "name": "reference_population", "type": "enum (required)", "vocabulary_id": "reference_population", "description": "Reference population used for centering, delta computation, or differential expression." },
+        { "name": "reference_construction.matching_policy", "type": "enum (required when reference_population != none)", "vocabulary_id": "reference_matching_policy", "description": "Whether the reference population is stratified/matched to the evaluated condition, explicitly unmatched, or unspecified." },
+        { "name": "reference_construction.matching_factors", "type": "list[enum] (required when matching_policy == matched)", "vocabulary_id": "reference_matching_factors", "description": "Concrete technical or biological strata (such as batch, plate, cell_line, donor, timepoint, or cell_level) matched when constructing the reference." },
+        { "name": "reference_construction.pairing", "type": "enum (required when reference_population != none)", "vocabulary_id": "reference_pairing", "description": "How reference estimates are coupled across observed and predicted sides (shared observed, split observed, separate predicted, observed only, or unspecified)." },
+        { "name": "reference_construction.sampling", "type": "enum (optional; subsampled only)", "vocabulary_id": "reference_sampling", "description": "Whether reference cells were subsampled to a fixed count (with sample_size) or an unspecified subsample size; omitted when unsubsampled." },
         { "name": "metric_family", "type": "enum (required)", "vocabulary_id": "metric_family", "description": "High-level scientific object compared (centroid, marginal/joint distribution, differential expression, or composition)." },
         { "name": "metric_reported", "type": "string (required)", "vocabulary_id": null, "description": "The source's own wording for the metric, preserved for provenance." },
         { "name": "metric_canonical", "type": "registry key (required)", "vocabulary_id": null, "description": "Standardized mathematical metric key defined in the metric registry." },
         { "name": "ranking_equivalence_family", "type": "registry key (required)", "vocabulary_id": null, "description": "Family grouping metrics that produce identical model rankings when all other protocol choices are fixed." },
-        { "name": "cross_perturbation_group", "type": "enum (optional)", "vocabulary_id": "cross_perturbation_group", "description": "Set when a metric jointly relates multiple perturbations (identity matching, relational structure, effect size, hit retrieval, or pooled response)." },
+        { "name": "comparison_axis", "type": "enum (required)", "vocabulary_id": "comparison_axis", "description": "Axis (or axes) over which the atomic metric directly computes its score before any post-metric ReportingPipeline aggregation." },
+        { "name": "cross_perturbation_group", "type": "enum (optional)", "vocabulary_id": "cross_perturbation_group", "description": "Set when a metric implements a specialized multi-perturbation evaluation task (perturbation discrimination, relational structure, scalar effect-size agreement, or hit retrieval)." },
+        { "name": "perturbation_discrimination.distance_metric", "type": "enum (required when perturbation_discrimination)", "vocabulary_id": "discrimination_distance_metric", "description": "Exact distance or similarity function used to rank candidate perturbations in a perturbation discrimination protocol." },
+        { "name": "perturbation_discrimination.candidate_pool", "type": "enum (required when perturbation_discrimination)", "vocabulary_id": "discrimination_candidate_pool", "description": "Set of candidate perturbations against which each query profile is ranked (held-out only, held-out plus training, held-out plus controls, cross-context pooled, subsampled, other, or unspecified)." },
+        { "name": "perturbation_discrimination.tie_handling", "type": "enum (required when perturbation_discrimination)", "vocabulary_id": "discrimination_tie_handling", "description": "Rule used to resolve exact distance or similarity ties during candidate ranking (strict, inclusive, midrank, index_order, random_shuffle, other, or unspecified)." },
+        { "name": "perturbation_discrimination.rank_denominator", "type": "enum (required when perturbation_discrimination)", "vocabulary_id": "discrimination_rank_denominator", "description": "Rank normalization denominator for continuous perturbation discrimination scores (n, n_minus_1, not_applicable for Top-K / median rank / MRR, or unspecified)." },
         { "name": "code_review", "type": "object (required)", "vocabulary_id": "code_review_outcome", "description": "Records whether evaluation code was inspected and linked via a code permalink, and optionally documents any verified paper–code discrepancy." },
         { "name": "code_review.discrepancy.kinds", "type": "list[enum] (optional)", "vocabulary_id": "code_review_discrepancy_kinds", "description": "Controlled categories of verified divergence between paper/specification text and inspected commit-pinned code." },
         { "name": "code_review.discrepancy.ranking_impact", "type": "enum (optional)", "vocabulary_id": "code_review_discrepancy_ranking_impact", "description": "Whether a verified paper–code discrepancy can alter relative model rankings." },
@@ -224,8 +236,8 @@
       "label": "Reference population",
       "source_field": "reference_population",
       "vocabulary_id": "reference_population",
-      "derivation": "Displays the reference category (No reference, Control, Training perturbations, Component perturbations, Other).",
-      "grouping_note": "Non-obvious reference details (such as batch-matched controls or subsampling) live in reference_details inside the drawer."
+      "derivation": "Displays the reference category (No reference, Control, Training perturbations, Additive single perturbations, Other).",
+      "grouping_note": "Structured reference construction qualifiers (matching factors, observed-vs-predicted pairing, subsampling) and details live in reference_construction inside the drawer."
     },
     {
       "key": "featureSet",
@@ -343,14 +355,33 @@
       "atlas_filter_key": null,
       "palette_key": null,
       "framework_page": "normalization",
-      "description": "Starting scale of observed or predicted expression before representation pipeline steps are applied; output scale follows from the ordered steps.",
+      "description": "Starting measurement or transformation scale of observed or predicted expression before representation pipeline steps are applied (orthogonal to whether the input is already referenced to a baseline); output scale follows from the ordered steps.",
       "terms": {
         "counts": { "compact": "Counts", "expanded": "Raw UMI / read counts", "definition": "Unnormalized integer or raw expression counts." },
         "linear_normalized_expression": { "compact": "Linear norm.", "expanded": "Linear normalized expression", "definition": "Library-size-scaled or TPM expression without logarithmic transformation." },
         "log_expression": { "compact": "Log-expr.", "expanded": "Log-transformed expression", "definition": "Log-transformed expression (such as log1p or log2p1) already applied prior to the evaluation pipeline." },
         "standardized_expression": { "compact": "Standardized", "expanded": "Standardized expression (z-scored)", "definition": "Mean-centered and variance-scaled expression values." },
-        "other": { "compact": "Other", "expanded": "Other expression scale", "definition": "A known starting scale outside the standard categories (explained in representation details)." },
+        "not_applicable": { "compact": "N/A", "expanded": "Not applicable (non-expression input)", "definition": "Starting input is not an expression-intensity scale (for example binary or categorical DE labels, DE probabilities, gene-ranking scores, or cell-state compositions)." },
+        "other": { "compact": "Other", "expanded": "Other expression scale", "definition": "A known non-standard quantitative expression scale outside the standard categories (for example dense-ranked expression or multiplicative fold-change ratios, explained in representation details)." },
         "unknown": { "compact": "Unknown", "expanded": "Unknown expression scale", "definition": "The paper and code do not establish the starting expression scale." }
+      }
+    },
+    "input_reference_population": {
+      "title": "Input reference state",
+      "entity_id": "atomic_protocol",
+      "field_path": "observed_representation.input_state.reference_population",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "effect-isolation",
+      "description": "Optional reference population already baked into observed or predicted inputs before representation pipeline steps run (omitted defaults to none). Kept orthogonal to expression_scale so precomputed control-relative deltas, log-fold changes, ATE/ITE vectors, or moderated z-scores preserve their underlying measurement scale while recording observed-versus-predicted pipeline asymmetries.",
+      "terms": {
+        "none": { "compact": "Uncentered", "expanded": "No pre-applied reference (default)", "definition": "Starting input is an unreferenced expression state, DE probability/label, or composition rather than a precomputed contrast relative to a reference population." },
+        "control": { "compact": "Control-ref.", "expanded": "Pre-referenced to control", "definition": "Starting input already represents a control-relative expression change, delta, log-fold change, ATE/ITE, or differential z-score prior to evaluation-time steps." },
+        "training_perturbations": { "compact": "Train-pert.-ref.", "expanded": "Pre-referenced to training perturbations", "definition": "Starting input is already centered relative to the mean response of training perturbations." },
+        "additive_single_perturbations": { "compact": "Additive-singles-ref.", "expanded": "Pre-referenced to additive single perturbations", "definition": "Starting input is already a non-additive combination residual relative to constituent single perturbations." },
+        "other": { "compact": "Other ref.", "expanded": "Pre-referenced to another baseline", "definition": "Starting input is already referenced to a documented baseline outside the standard categories (explained in representation details)." },
+        "unknown": { "compact": "Unknown ref.", "expanded": "Input reference state unknown", "definition": "The paper and code do not establish whether the starting input is unreferenced or pre-centered against a reference population." }
       }
     },
     "representation_operation": {
@@ -376,6 +407,73 @@
         "other": { "compact": "Other", "expanded": "Other representation step", "definition": "Documented custom transformation not covered by the standard operations." }
       }
     },
+    "normalization_target_strategy": {
+      "title": "Count normalization target strategy",
+      "entity_id": "atomic_protocol",
+      "field_path": "observed_representation.steps[normalize_counts].target.strategy",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "normalization",
+      "description": "Target library-size strategy recorded on normalize_counts representation steps (`value` is numeric only for `fixed`, and `null`/omitted otherwise).",
+      "terms": {
+        "fixed": { "compact": "Fixed target", "expanded": "Fixed library-size target", "definition": "Scales every cell's counts to an explicit fixed constant target.value (for example 10,000)." },
+        "median_input_total": { "compact": "Median input total", "expanded": "Dataset median total count", "definition": "Scales counts to the median total count of the evaluated/input cells (such as Scanpy normalize_total default)." },
+        "not_applicable": { "compact": "Not applicable", "expanded": "Target total not applicable", "definition": "Normalization method does not scale to a target library total (for example DESeq2 median-of-ratios or TPM)." },
+        "unknown": { "compact": "Unknown", "expanded": "Target total unknown", "definition": "Reviewed paper and available code report count normalization without establishing a target total (target.value: null)." },
+        "other": { "compact": "Other", "expanded": "Other target strategy", "definition": "A known non-standard or context-varying count target scheme documented in step details (target.value: null)." }
+      }
+    },
+    "embed_method": {
+      "title": "Embedding & scoring method",
+      "entity_id": "atomic_protocol",
+      "field_path": "observed_representation.steps[embed].method",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "embedding",
+      "description": "Controlled algorithm applied on embed representation steps, disambiguated from prior-knowledge gene-set or network resources (recorded separately in resource). Enrichment algorithms align with decoupler.",
+      "terms": {
+        "pca": { "compact": "PCA", "expanded": "Principal component analysis (PCA)", "definition": "Linear projection onto principal components (optional whitening/sphering or downstream clustering/KNN recorded in details)." },
+        "foundation_model": { "compact": "Foundation model", "expanded": "Foundation-model encoder", "definition": "Latent cell or perturbation embeddings extracted from a single-cell foundation model." },
+        "nonlinear_latent": { "compact": "Nonlinear latent", "expanded": "Nonlinear latent embedding", "definition": "Learned nonlinear latent coordinate system (for example autoencoder, VAE, or shared nonlinear state space)." },
+        "gsea": { "compact": "GSEA", "expanded": "Gene Set Enrichment Analysis (GSEA)", "definition": "Preranked or running-sum gene-set enrichment scoring (such as GSEApy or blitzgsea)." },
+        "scanpy_score_genes": { "compact": "Scanpy score_genes", "expanded": "Scanpy score_genes module scoring", "definition": "Control-binned average-expression gene-set scoring via Scanpy score_genes." },
+        "waggr": { "compact": "Weighted aggregate", "expanded": "Weighted aggregate (waggr / wsum)", "definition": "Weighted sum or normalized weighted mean over prior-knowledge network weights (for example PROGENy pathway weights)." },
+        "ora": { "compact": "ORA", "expanded": "Over-representation analysis (ORA)", "definition": "Hypergeometric or Fisher over-representation testing on thresholded gene lists (such as Enrichr or GSEApy enrichr)." },
+        "aucell": { "compact": "AUCell", "expanded": "AUCell rank-based scoring", "definition": "Per-cell gene-set activity measured as the area under the gene-rank recovery curve." },
+        "mlm": { "compact": "MLM", "expanded": "Multivariate linear model (MLM)", "definition": "Joint multivariate linear regression of expression against a prior-knowledge design matrix." },
+        "ulm": { "compact": "ULM", "expanded": "Univariate linear model (ULM)", "definition": "Independent univariate linear regression per pathway or transcription factor." },
+        "gsva": { "compact": "GSVA", "expanded": "Gene Set Variation Analysis (GSVA)", "definition": "Non-parametric sample-wise gene-set variation enrichment scoring." },
+        "viper": { "compact": "VIPER", "expanded": "VIPER regulon activity", "definition": "Virtual Inference of Protein-activity by Enriched Regulon analysis." },
+        "zscore": { "compact": "Z-score", "expanded": "Gene-set Z-score", "definition": "Standardized gene-set z-score enrichment." },
+        "consensus": { "compact": "Consensus", "expanded": "Consensus enrichment score", "definition": "Combined enrichment score aggregating multiple enrichment algorithms." },
+        "mdt": { "compact": "MDT", "expanded": "Multivariate decision tree (MDT)", "definition": "Decision-tree-based multivariate activity estimation." },
+        "udt": { "compact": "UDT", "expanded": "Univariate decision tree (UDT)", "definition": "Decision-tree-based univariate activity estimation." },
+        "other": { "compact": "Other", "expanded": "Other embedding or projection", "definition": "Documented custom projection, gene-program model, or supervised mapper explained in step details." },
+        "unknown": { "compact": "Unknown", "expanded": "Unknown embedding method", "definition": "Reviewed sources do not establish the embedding algorithm (explained in step details)." }
+      }
+    },
+    "embed_fit_scope": {
+      "title": "Embedding fit scope",
+      "entity_id": "atomic_protocol",
+      "field_path": "observed_representation.steps[embed].fit_scope",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "embedding",
+      "description": "Which data were used to fit a parameterized embedding, making potential evaluation geometry leakage explicit.",
+      "terms": {
+        "training_split": { "compact": "Training split", "expanded": "Fitted on training split only", "definition": "Fitted exclusively on training or non-held-out fold data without using held-out evaluation responses." },
+        "controls_only": { "compact": "Controls only", "expanded": "Fitted on control cells only", "definition": "Fitted exclusively on unperturbed or non-targeting control cells." },
+        "observed_data": { "compact": "Observed data", "expanded": "Fitted on observed data (including eval)", "definition": "Fitted on observed/ground-truth data that includes held-out evaluation cells or the full observed dataset (exact scope noted in details)." },
+        "pooled_observed_and_predicted": { "compact": "Pooled obs + pred", "expanded": "Fitted jointly on observed and predicted data", "definition": "Fitted jointly on concatenated observed and predicted profiles." },
+        "pretrained": { "compact": "Pretrained", "expanded": "Frozen pretrained model", "definition": "Computed with a frozen external pretrained encoder (for example zero-shot single-cell foundation models)." },
+        "not_applicable": { "compact": "N/A", "expanded": "Not applicable (fixed map)", "definition": "No dataset-fitted embedding parameters (for example fixed gene-set scoring or deterministic formulas)." },
+        "other": { "compact": "Other", "expanded": "Other fit scope", "definition": "A documented non-standard fit scope (such as fitting a separate basis on predicted profiles alone), explained in step details." },
+        "unknown": { "compact": "Unknown", "expanded": "Fit scope unknown", "definition": "Reviewed paper and code do not establish which data split was used to fit the embedding (explained in step details)." }
+      }
+    },
     "reference_population": {
       "title": "Reference population",
       "entity_id": "atomic_protocol",
@@ -389,8 +487,75 @@
         "none": { "compact": "No reference", "expanded": "No reference population", "definition": "Evaluates absolute post-perturbation profiles directly without subtracting or contrasting a reference.", "atlas_filter_value": "None" },
         "control": { "compact": "Control", "expanded": "Control population", "definition": "Contrasts perturbed profiles against unperturbed, vehicle, DMSO, or non-targeting control cells.", "atlas_filter_value": "Control" },
         "training_perturbations": { "compact": "Training perturbations", "expanded": "Training perturbations", "definition": "Centers responses against the mean of observed/training perturbed profiles (e.g. Systema-style centering to remove shared perturbation drift).", "atlas_filter_value": "Training Perturbations" },
-        "component_perturbations": { "compact": "Component perturbations", "expanded": "Component perturbations", "definition": "Uses constituent single-perturbation responses as the reference when evaluating combinatorial synergy or non-additivity.", "atlas_filter_value": "Component Perturbations" },
-        "other": { "compact": "Other", "expanded": "Other reference population", "definition": "A specialized reference construction documented in reference_details.", "atlas_filter_value": "Other" }
+        "additive_single_perturbations": { "compact": "Additive singles", "expanded": "Additive single perturbations", "definition": "Uses the additive expectation formed from constituent single-perturbation responses (e.g. x_a + x_b - c) to isolate combinatorial synergy or non-additivity.", "atlas_filter_value": "Additive Single Perturbations" },
+        "other": { "compact": "Other", "expanded": "Other reference population", "definition": "A specialized reference construction documented in reference_construction.details.", "atlas_filter_value": "Other" }
+      }
+    },
+    "reference_matching_policy": {
+      "title": "Reference matching policy",
+      "entity_id": "atomic_protocol",
+      "field_path": "reference_construction.matching_policy",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "effect-isolation",
+      "description": "Records whether the reference population is stratified/matched to each evaluated condition along concrete factors, explicitly unmatched across strata, or unspecified.",
+      "terms": {
+        "matched": { "compact": "Matched", "expanded": "Matched by concrete strata", "definition": "Reference cells or profiles are matched to the evaluated condition along one or more concrete factors listed in reference_construction.matching_factors." },
+        "no_matching": { "compact": "No matching", "expanded": "Explicitly unmatched / global pool", "definition": "Reference is explicitly unstratified across available batches, plates, or contexts, or drawn from a global screen-wide control pool." },
+        "unspecified": { "compact": "Unspecified", "expanded": "Matching policy unspecified", "definition": "Reviewed paper and code do not establish concrete reference-matching factors; requires an explicit unresolved_reason." }
+      }
+    },
+    "reference_matching_factors": {
+      "title": "Reference matching factors",
+      "entity_id": "atomic_protocol",
+      "field_path": "reference_construction.matching_factors",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "effect-isolation",
+      "description": "Multi-label concrete technical or biological strata matched between perturbed and reference populations when matching_policy is matched.",
+      "terms": {
+        "batch": { "compact": "Batch", "expanded": "Experimental batch", "definition": "Controls are matched within the same experimental or sequencing batch." },
+        "plate": { "compact": "Plate", "expanded": "Assay plate", "definition": "Controls are matched within the same physical assay plate (e.g. same-plate DMSO wells)." },
+        "replicate": { "compact": "Replicate", "expanded": "Biological or technical replicate", "definition": "Controls are matched within the same experimental replicate." },
+        "cell_line": { "compact": "Cell line", "expanded": "Cell line", "definition": "Controls are matched within the same cell line." },
+        "cell_type": { "compact": "Cell type", "expanded": "Cell type", "definition": "Controls are matched within the same annotated cell type or state." },
+        "donor": { "compact": "Donor", "expanded": "Donor / patient", "definition": "Controls are matched within the same human donor, patient, or genetic background." },
+        "timepoint": { "compact": "Timepoint", "expanded": "Timepoint / pre-treatment stage", "definition": "Controls are matched to the same measurement timepoint or paired pre-treatment baseline." },
+        "cell_level": { "compact": "Cell-level", "expanded": "Cell-level pairing", "definition": "Each perturbed cell is paired with an individual control cell (e.g. optimal transport) or an independently sampled control bag." },
+        "other": { "compact": "Other", "expanded": "Other concrete factor", "definition": "Another documented concrete matching stratum (such as organoid library or cytokine arm), specified in reference_construction.details." }
+      }
+    },
+    "reference_pairing": {
+      "title": "Observed vs. predicted reference pairing",
+      "entity_id": "atomic_protocol",
+      "field_path": "reference_construction.pairing",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "effect-isolation",
+      "description": "How reference estimates are coupled across observed and predicted sides, directly capturing whether shared finite-sample control noise can induce spurious correlation.",
+      "terms": {
+        "shared_observed": { "compact": "Shared observed", "expanded": "Shared observed reference", "definition": "Both observed and predicted responses subtract or contrast the exact same observed reference estimate." },
+        "split_observed": { "compact": "Split observed", "expanded": "Disjoint split observed references", "definition": "Observed and predicted (or calibration and evaluation) sides use independent disjoint splits/halves of observed controls to remove shared-control noise inflation." },
+        "separate_predicted": { "compact": "Separate predicted", "expanded": "Separate observed and predicted references", "definition": "Observed responses use observed controls while predicted responses use the model's own predicted, generated, decoded, or synthetic controls." },
+        "observed_only": { "compact": "Observed only", "expanded": "Reference applied on observed side only", "definition": "The evaluator applies the reference only on the observed side (e.g. models outputting pre-centered deltas directly, precomputed control-referenced targets, observed-only DE truth labels, or a metric-denominator reference)." },
+        "unspecified": { "compact": "Unspecified", "expanded": "Reference pairing unspecified", "definition": "Reviewed paper and code do not establish how observed and predicted references are paired; requires an explicit unresolved_reason." }
+      }
+    },
+    "reference_sampling": {
+      "title": "Reference subsampling",
+      "entity_id": "atomic_protocol",
+      "field_path": "reference_construction.sampling",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "effect-isolation",
+      "description": "Optional qualifier present only when reference cells are subsampled prior to forming the reference estimate; omitted when no subsampling is applied or reported.",
+      "terms": {
+        "fixed_count": { "compact": "Fixed count", "expanded": "Subsampled to fixed cell count", "definition": "Reference cells are subsampled to a documented fixed size recorded in reference_construction.sample_size." },
+        "sampled_unspecified": { "compact": "Sampled (size N/R)", "expanded": "Subsampled (exact count unreported)", "definition": "The source states that reference cells were subsampled without reporting the exact cell count." }
       }
     },
     "feature_set": {
@@ -493,6 +658,25 @@
         "continuous": { "compact": "Weighted", "expanded": "Continuously weighted", "definition": "Features receive unequal continuous weights (derived from DE statistics, effect magnitude, or variance ratios).", "atlas_filter_value": "weighted" }
       }
     },
+    "cell_sample_size_policy": {
+      "title": "Cell sample-size policy",
+      "entity_id": "atomic_protocol",
+      "field_path": "cell_sample_size.policy",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "metrics",
+      "description": "Controls how observed and predicted single-cell counts are matched or subsampled before computing a distributional score; required on all SC protocols and optional on other populations.",
+      "terms": {
+        "matched_equal": { "compact": "Matched equal", "expanded": "Matched equal cell counts (n_obs = n_pred)", "definition": "Observed and predicted cell counts are equalized (matched to observed, min(n_obs, n_pred), min(n_obs, n_pred, cap), adaptive equal grid, or fixed equal N on both sides), guaranteeing equal sample sizes." },
+        "independent_cap": { "compact": "Independent cap", "expanded": "Independent per-side cell cap (<= C)", "definition": "Each side is independently subsampled to at most n_cells without equalizing counts when either side falls below the cap." },
+        "fixed_predicted": { "compact": "Fixed predicted", "expanded": "All observed vs. fixed N predicted cells", "definition": "All available observed cells are compared against a fixed number n_cells of generated/predicted cells." },
+        "no_subsampling": { "compact": "No subsampling", "expanded": "Verified no subsampling or count matching", "definition": "Reviewed sources establish that the evaluator runs on all supplied observed and predicted cells without subsampling or count matching." },
+        "other": { "compact": "Other", "expanded": "Other documented cell-sampling scheme", "definition": "A known non-standard sample-size construction explained in cell_sample_size.details (for example, equalized mini-batching or mass-weighted resampling)." },
+        "not_applicable": { "compact": "Not applicable", "expanded": "Not applicable (not an unpaired two-sample cloud comparison)", "definition": "Applies to paired 1-to-1 cell-level comparisons, predictive likelihood/NLL scores, or trained-classifier scores rather than unpaired two-sample cell-cloud distances." },
+        "unspecified": { "compact": "Unspecified", "expanded": "Unspecified in reviewed sources", "definition": "Reviewed paper and available code do not resolve whether or how cell counts are matched or subsampled (accompanied by unresolved_reason)." }
+      }
+    },
     "metric_family": {
       "title": "Metric family (evaluated object)",
       "entity_id": "atomic_protocol",
@@ -587,6 +771,26 @@
         "unknown": { "compact": "Unknown", "expanded": "Unknown evidence basis", "definition": "Source evidence does not establish which DE quantity was used." }
       }
     },
+    "comparison_axis": {
+      "title": "Comparison axis",
+      "entity_id": "atomic_protocol",
+      "field_path": "comparison_axis",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "cross-perturbation",
+      "description": "The axis (or axes) over which the atomic metric directly computes its score before any post-metric ReportingPipeline aggregation, built from features, cells, and conditions.",
+      "terms": {
+        "across_features_per_condition": { "compact": "Across features (per condition)", "expanded": "Per-condition · Across features per condition", "definition": "Compares predicted versus observed feature vectors (genes, pathways, PCs, or cell types) within one perturbation condition." },
+        "across_cells_and_features_per_condition": { "compact": "Across cells & features (per condition)", "expanded": "Per-condition · Across cells and features per condition", "definition": "Compares predicted versus observed cell populations (cells × features) within one perturbation condition, including joint and marginal single-cell distribution metrics." },
+        "across_features_per_cell": { "compact": "Across features (per cell)", "expanded": "Per-condition · Across features per cell", "definition": "Compares paired predicted versus observed feature profiles for individual cells (or per-cell likelihoods conditioned on each cell's perturbation)." },
+        "unresolved": { "compact": "Unresolved", "expanded": "Per-condition · Comparison axis unresolved", "definition": "Reviewed sources do not resolve whether the metric is computed per condition or pooled across conditions." },
+        "across_conditions": { "compact": "Across conditions", "expanded": "Cross-condition · Across conditions", "definition": "Compares perturbation-level summaries, similarities, or rankings across multiple conditions (perturbation discrimination, relational structure, scalar effect-size agreement, or scalar hit retrieval).", "framework_page": "cross-perturbation" },
+        "across_conditions_per_feature": { "compact": "Across conditions (per feature)", "expanded": "Cross-condition · Across conditions per feature", "definition": "For each fixed feature (gene, pathway, or gene set), compares predicted versus observed values or rankings across conditions (for example, gene-wise Pearson across perturbations or per-gene-set hit retrieval).", "framework_page": "cross-perturbation" },
+        "across_conditions_and_features": { "compact": "Across conditions & features", "expanded": "Cross-condition · Across conditions and features", "definition": "Flattens or jointly scores a 2D condition × feature (or multi-condition cell × feature) matrix into one pooled score across all entries.", "framework_page": "cross-perturbation" },
+        "other": { "compact": "Other cross-condition axis", "expanded": "Cross-condition · Other comparison axis", "definition": "Non-standard cross-condition construction explained in protocol details (for example, pooling cells across perturbations into one distribution, or correlating scores across cell lines or cell types).", "framework_page": "cross-perturbation" }
+      }
+    },
     "cross_perturbation_group": {
       "title": "Cross-perturbation evaluation group",
       "entity_id": "atomic_protocol",
@@ -595,13 +799,89 @@
       "atlas_filter_key": null,
       "palette_key": "crossPerturbation",
       "framework_page": "cross-perturbation",
-      "description": "Categories of protocols that jointly relate responses across multiple perturbations rather than scoring each perturbation independently.",
+      "description": "Specialized multi-condition evaluation task categories that jointly relate responses across multiple perturbations.",
       "terms": {
-        "identity_matching": { "compact": "Identity matching", "expanded": "Identity matching / perturbation retrieval", "definition": "Tests whether a predicted profile retrieves its matching observed perturbation (or vice versa) among distractors, e.g. Perturbation Discrimination Score (PDS).", "framework_page": "retrieval-based-evaluation" },
+        "perturbation_discrimination": { "compact": "Perturbation discrimination", "expanded": "Perturbation discrimination / identity retrieval", "definition": "Tests whether a predicted profile retrieves its matching observed perturbation (or vice versa) among candidate perturbations, e.g. Perturbation Discrimination Score (PDS), Top-K retrieval, median rank, or MRR.", "framework_page": "retrieval-based-evaluation" },
         "relational_structure": { "compact": "Relational structure", "expanded": "Perturbation relational structure", "definition": "Compares perturbation-by-perturbation similarity matrices, nearest neighborhoods, or clustering partitions.", "framework_page": "cross-perturbation" },
         "effect_size": { "compact": "Effect-size agreement", "expanded": "Cross-perturbation effect-size agreement", "definition": "Compares relative perturbation magnitudes across a panel of interventions.", "framework_page": "effect-size-evaluation" },
-        "hit_retrieval": { "compact": "Hit retrieval", "expanded": "Perturbation hit retrieval", "definition": "Tests whether predicted responses prioritize active interventions that trigger a target biological program or phenotype.", "framework_page": "retrieval-based-evaluation" },
-        "pooled_response": { "compact": "Pooled response", "expanded": "Pooled cross-perturbation response", "definition": "Computes one global matrix or flattened-vector score jointly across perturbations (e.g. Normalized Frobenius Error or global R²).", "framework_page": "cross-perturbation" }
+        "hit_retrieval": { "compact": "Hit retrieval", "expanded": "Perturbation hit retrieval", "definition": "Tests whether predicted responses prioritize active interventions that trigger a target biological program or phenotype.", "framework_page": "retrieval-based-evaluation" }
+      }
+    },
+    "discrimination_distance_metric": {
+      "title": "Perturbation discrimination distance metric",
+      "entity_id": "atomic_protocol",
+      "field_path": "perturbation_discrimination.distance_metric",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "retrieval-based-evaluation",
+      "description": "Exact distance or similarity metric used to order candidate perturbations inside perturbation_discrimination protocols while keeping the visualized matrix coarse-grained via wide_display_family.",
+      "terms": {
+        "l1": { "compact": "L1 (Manhattan)", "expanded": "L1 / Manhattan distance", "definition": "Sum of absolute feature-wise differences (cityblock / Manhattan distance)." },
+        "euclidean": { "compact": "Euclidean (L2)", "expanded": "Euclidean (L2) distance", "definition": "Root sum of squared feature-wise differences." },
+        "mse": { "compact": "MSE", "expanded": "Mean squared error", "definition": "Mean (or weighted mean) squared feature-wise difference." },
+        "rmse": { "compact": "RMSE", "expanded": "Root mean squared error", "definition": "Square root of mean squared feature-wise difference." },
+        "squared_euclidean": { "compact": "Squared Euclidean", "expanded": "Squared Euclidean distance", "definition": "Sum of squared feature-wise differences without square root." },
+        "cosine": { "compact": "Cosine", "expanded": "Cosine distance / similarity", "definition": "Angular similarity or 1 minus cosine similarity between perturbation vectors." },
+        "pearson": { "compact": "Pearson", "expanded": "Pearson correlation / distance", "definition": "Pearson (or weighted Pearson) correlation across genes." },
+        "energy": { "compact": "Energy distance", "expanded": "Energy distance", "definition": "Single-cell distributional energy distance between perturbation cell populations." },
+        "mae": { "compact": "MAE", "expanded": "Mean absolute error", "definition": "Mean absolute feature-wise difference." },
+        "topk_recall": { "compact": "Top-K DEG recall", "expanded": "Top-K DEG recall", "definition": "Recall of observed top-K differentially expressed genes used as a pairwise similarity score." },
+        "unspecified": { "compact": "Unspecified", "expanded": "Distance metric unspecified", "definition": "Available paper and code evidence do not resolve a single distance metric." }
+      }
+    },
+    "discrimination_candidate_pool": {
+      "title": "Perturbation discrimination candidate pool",
+      "entity_id": "atomic_protocol",
+      "field_path": "perturbation_discrimination.candidate_pool",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "retrieval-based-evaluation",
+      "description": "Reference candidate set against which each perturbation query is ranked in perturbation_discrimination protocols.",
+      "terms": {
+        "held_out_only": { "compact": "Held-out only", "expanded": "Held-out test perturbations only", "definition": "Candidates consist solely of the evaluated held-out test perturbations within the same context." },
+        "held_out_plus_training": { "compact": "Held-out + training", "expanded": "Held-out plus training perturbations", "definition": "Candidates include all observed perturbations in the dataset or cell line, combining held-out and training perturbations." },
+        "held_out_plus_controls": { "compact": "Held-out + controls", "expanded": "Held-out perturbations plus controls", "definition": "Candidates include held-out test perturbations together with unperturbed/control profiles." },
+        "cross_context_pooled": { "compact": "Cross-context pooled", "expanded": "Pooled across multiple contexts", "definition": "Candidates pool perturbation profiles across multiple cellular contexts or cell lines in a single retrieval matrix." },
+        "subsampled": { "compact": "Subsampled", "expanded": "Randomly subsampled candidate pool", "definition": "Candidates are drawn as a fixed-size random subsample of reference perturbations plus the matching query target." },
+        "other": { "compact": "Other", "expanded": "Other candidate pool", "definition": "A documented candidate pool not covered by the controlled terms (explained in perturbation_discrimination.details)." },
+        "unspecified": { "compact": "Unspecified", "expanded": "Candidate pool unspecified", "definition": "Available paper and code evidence do not resolve the exact candidate pool." }
+      }
+    },
+    "discrimination_tie_handling": {
+      "title": "Perturbation discrimination tie handling",
+      "entity_id": "atomic_protocol",
+      "field_path": "perturbation_discrimination.tie_handling",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "retrieval-based-evaluation",
+      "description": "How exact distance or similarity ties between the true match and distractors affect the computed rank.",
+      "terms": {
+        "strict": { "compact": "Strict", "expanded": "Strict comparison (< or >)", "definition": "Only candidates strictly closer (or strictly more similar) than the match beat it, or strict pairwise beating counts ties as failures." },
+        "inclusive": { "compact": "Inclusive", "expanded": "Inclusive comparison (<= or >=)", "definition": "Tied distractors are counted together with strictly better candidates." },
+        "midrank": { "compact": "Midrank", "expanded": "Average / midrank ties", "definition": "Tied candidates receive the average of their tied rank positions (e.g. scipy rankdata method='average' or half credit for ties)." },
+        "index_order": { "compact": "Index order", "expanded": "Deterministic index/sort order", "definition": "Ties are broken by array or key ordering (e.g. numpy argsort or Python sorted)." },
+        "random_shuffle": { "compact": "Random shuffle", "expanded": "Random tie-breaking shuffle", "definition": "Candidates are randomly permuted before sorting so ties are broken uniformly at random." },
+        "other": { "compact": "Other", "expanded": "Other tie rule", "definition": "A documented tie-handling rule not covered by the controlled terms (explained in perturbation_discrimination.details)." },
+        "unspecified": { "compact": "Unspecified", "expanded": "Tie handling unspecified", "definition": "Available paper and code evidence do not specify how exact ties are broken." }
+      }
+    },
+    "discrimination_rank_denominator": {
+      "title": "Perturbation discrimination rank denominator",
+      "entity_id": "atomic_protocol",
+      "field_path": "perturbation_discrimination.rank_denominator",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": "retrieval-based-evaluation",
+      "description": "Denominator normalizing continuous retrieval ranks into [0, 1] or [-1, 1] scores.",
+      "terms": {
+        "n": { "compact": "N", "expanded": "Total candidate count (N)", "definition": "Rank is normalized by the total number of candidates N (e.g. 1 - r/N, as in Cell-Eval)." },
+        "n_minus_1": { "compact": "N - 1", "expanded": "Non-matching candidate count (N - 1)", "definition": "Rank is normalized by N - 1 distractors (e.g. 1 - (r - 1)/(N - 1) or fraction of N - 1 non-matches beaten)." },
+        "not_applicable": { "compact": "N/A", "expanded": "Not applicable (non-normalized retrieval metric)", "definition": "Used for Top-K accuracy, median rank, and mean reciprocal rank where no continuous rank denominator applies." },
+        "unspecified": { "compact": "Unspecified", "expanded": "Rank denominator unspecified", "definition": "Available paper and code evidence do not specify whether ranks are divided by N or N - 1." }
       }
     },
     "intervention_component_kind": {
@@ -617,6 +897,31 @@
         "genetic": { "compact": "Genetic", "expanded": "Genetic intervention", "definition": "CRISPR knockout, CRISPRi, CRISPRa, overexpression, or other genetic perturbations." },
         "chemical": { "compact": "Chemical", "expanded": "Chemical / small-molecule intervention", "definition": "Small-molecule drugs, compounds, or chemical libraries (including dose/time screens)." },
         "biological": { "compact": "Biological", "expanded": "Biological intervention", "definition": "Cytokines, ligands, growth factors, antibodies, or other biological stimuli." }
+      }
+    },
+    "intervention_mechanism": {
+      "title": "Intervention mechanisms",
+      "entity_id": "canonical_dataset",
+      "field_path": "dataset.intervention_mechanisms[]",
+      "matrix_band_key": null,
+      "atlas_filter_key": null,
+      "palette_key": null,
+      "framework_page": null,
+      "description": "Experimental perturbation mechanisms curated per Canonical Dataset. Each experimental mechanism maps to one coarse intervention_component_kind (genetic, chemical, or biological) so contexts auto-project compositions onto mechanisms.",
+      "terms": {
+        "crispri": { "compact": "CRISPRi", "expanded": "CRISPR interference (CRISPRi)", "definition": "Transcriptional repression via catalytically inactive Cas9 (e.g., dCas9-KRAB); parent kind: genetic." },
+        "crispra": { "compact": "CRISPRa", "expanded": "CRISPR activation (CRISPRa)", "definition": "Transcriptional activation via dCas9 fused to transcriptional activators; parent kind: genetic." },
+        "crispr_ko": { "compact": "CRISPR-KO", "expanded": "CRISPR-Cas9 knockout (CRISPR-KO)", "definition": "DNA double-strand cleavage and loss-of-function gene editing via active Cas9; parent kind: genetic." },
+        "rna_knockdown": { "compact": "RNA knockdown", "expanded": "Post-transcriptional RNA knockdown", "definition": "Direct transcript targeting such as Cas13 RNA Perturb-seq, RNAi, shRNA, or ASO knockdown; parent kind: genetic." },
+        "orf_overexpression": { "compact": "ORF overexpression", "expanded": "ORF / transgene overexpression", "definition": "Exogenous open reading frame or transgene overexpression (e.g., TF overexpression atlases); parent kind: genetic." },
+        "engineered_or_coding_variant": { "compact": "Coding / engineered variant", "expanded": "Engineered or coding-variant perturbation", "definition": "Coding-variant libraries, saturation mutagenesis, or engineered receptor/CAR-T construct variants; parent kind: genetic." },
+        "small_molecule": { "compact": "Small molecule", "expanded": "Small-molecule compound / drug", "definition": "Small-molecule drugs, chemical probes, or compound libraries across doses or combinations; parent kind: chemical." },
+        "cytokine_or_ligand": { "compact": "Cytokine / ligand", "expanded": "Cytokine, growth factor, or ligand", "definition": "Secreted cytokines, growth factors, interferons, or signaling ligands; parent kind: biological." },
+        "antibody": { "compact": "Antibody", "expanded": "Therapeutic or signaling antibody", "definition": "Monoclonal or biologic antibody treatments (e.g., anti-TNF or anti-integrin biologics); parent kind: biological." },
+        "infection_or_microbial_stimulus": { "compact": "Infection / microbial", "expanded": "Infection or microbial stimulus", "definition": "Pathogen infection (viral, bacterial, parasitic) or microbial products such as LPS; parent kind: biological." },
+        "differentiation_or_disease_state": { "compact": "Differentiation / disease state", "expanded": "Natural differentiation, reprogramming, or disease state", "definition": "Non-screen longitudinal differentiation, reprogramming, or natural clinical/isogenic disease states used as counterfactual or proxy ground truth." },
+        "unperturbed_reference": { "compact": "Unperturbed reference", "expanded": "Unperturbed reference dataset", "definition": "Unperturbed baseline reference data used for cross-platform or control transfer evaluation." },
+        "unspecified": { "compact": "Unspecified", "expanded": "Unspecified intervention mechanism", "definition": "Heterogeneous or externally pooled dataset whose underlying experimental perturbation mechanisms are not individually specified." }
       }
     },
     "target_context_data": {
@@ -645,7 +950,7 @@
       "description": "Records whether an Evaluation Context evaluates the full Canonical Dataset or a subset of it.",
       "terms": {
         "complete": { "compact": "Complete", "expanded": "Complete dataset", "definition": "Evaluates the complete experimental screen without dropping arms or biological subgroups." },
-        "selected": { "compact": "Selected subset", "expanded": "Selected subset", "definition": "Restricts evaluation to one or more Named Subsets and/or paper-specific selection criteria." },
+        "selected": { "compact": "Selected subset", "expanded": "Selected subset", "definition": "Restricts evaluation to a paper-specific selection documented in subset_details (such as a cell-line arm, condition arm, or held-out perturbation panel)." },
         "unknown": { "compact": "Unknown", "expanded": "Extent unknown", "definition": "Source evidence does not establish whether the entire dataset or a subset was evaluated." }
       }
     },
@@ -868,6 +1173,7 @@
     "class-f1": "deg-classification-f1",
     "direction-match": "directionality-agreement",
     "topk-overlap": "topk-overlap",
+    "transposed-retrieval-median-rank-MSE": "retrieval-based-evaluation",
     "transposed-retrieval-rank-cosine": "retrieval-based-evaluation",
     "transposed-retrieval-rank-MAE": "retrieval-based-evaluation",
     "transposed-retrieval-rank-MSE": "retrieval-based-evaluation",
@@ -906,7 +1212,7 @@
       "id": "cross-pert-retrieval",
       "title": "Cross-perturbation identity retrieval (PDS cosine)",
       "subtitle": "Cross-condition evaluation · All panel targets excluded · Predicted-query ranking",
-      "why_notable": "Shows how cross-perturbation protocols are modeled orthogonally via cross_perturbation_group (identity_matching) and cross_perturbation_method (predicted_query_rank), plus a panel-wide target exclusion policy and composite leaderboard reporting.",
+      "why_notable": "Shows how cross-perturbation protocols are modeled orthogonally via cross_perturbation_group (perturbation_discrimination), cross_perturbation_method (predicted_query_rank), and the structured perturbation_discrimination sub-block, plus a panel-wide target exclusion policy and composite leaderboard reporting.",
       "paper": "VirtualCellChallenge",
       "protocol_id": "VirtualCellChallenge__pds_cosine"
     }

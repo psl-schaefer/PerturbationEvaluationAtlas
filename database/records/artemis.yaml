@@ -12,7 +12,7 @@ contexts:
   dataset_selections:
     cook2020_emt_timecourse:
       subset_scope: selected
-      additional_subset_details: A549 cells under TGFB1 stimulation with the central t=2 time point held out.
+      subset_details: A549 cells under TGFB1 stimulation with the central t=2 time point held out.
   evidence:
   - dataset_preprocessing
   - heldout_emt_result
@@ -103,6 +103,51 @@ evidence:
     \ print (\"t =\",t,\":\",perf_df.mean()['w2'],\"+-\", perf_df.std()['w2'])"
   interpretation: The reported value is the arithmetic mean W2 over five generated trajectory simulations; the notebook
     also displays their standard deviation.
+- id: artemis_get_predictions_code
+  source_type: code
+  repo_url: https://github.com/daifengwanglab/ARTEMIS
+  commit: 399860d6a3e914837459280c6f35f19541e19261
+  file_path: src/analysis_utils.py
+  permalink: https://github.com/daifengwanglab/ARTEMIS/blob/399860d6a3e914837459280c6f35f19541e19261/src/analysis_utils.py#L154-L169
+  excerpt: "    for i in range(num_simulations):\n\n        # heldout time point\n        pred_trajectories, pred_trajectories_alive,\
+    \ timepoints, timepoints_alive, statuses, birth_statuses = get_latent_trajectories(train_dataset,train_latent,\
+    \ tps, tr_model, ts, val_data_init=val_data_init, max_size=2000, t_0_orig=t_0_orig)\n        \n        # trained\
+    \ all time point\n        # pred_trajectories, pred_trajectories_alive, timepoints, timepoints_alive, statuses\
+    \ = get_latent_trajectories(val_latent, tps, tr_model, ts, max_size=2000)\n        \n        pred_trajectories_alive_w_time\
+    \ = pd.DataFrame(pred_trajectories_alive)\n        pred_trajectories_alive_w_time[\"time\"] = timepoints_alive\n\
+    \        \n        recon_data = get_reconstructed_trajectory(pred_trajectories_alive, val_data, vae_input_dim,\
+    \ vae_hidden_dim,vae_latent_dim, tr_model, timepoints_alive)\n        recon_data_w_time = pd.DataFrame(recon_data)\n\
+    \        recon_data_w_time[\"time\"] = timepoints_alive\n        # print (set(timepoints_alive), set(timepoints))\n"
+  interpretation: Runs 5 trajectory simulations with max_size=2000 initial particles and retains only the alive
+    subset (pred_trajectories_alive) reconstructed into gene space for evaluation.
+- id: artemis_latent_trajectories_code
+  source_type: code
+  repo_url: https://github.com/daifengwanglab/ARTEMIS
+  commit: 399860d6a3e914837459280c6f35f19541e19261
+  file_path: src/analysis_utils.py
+  permalink: https://github.com/daifengwanglab/ARTEMIS/blob/399860d6a3e914837459280c6f35f19541e19261/src/analysis_utils.py#L81-L100
+  excerpt: "    if max_size!=0:\n        val_data_init = sample(val_data_init, size = (max_size, ))\n\n    t_0 =\
+    \ int(train_dataset.cells_time(t_0_orig)*train_dataset.steps_num)\n\n    trajs, _, statuses, birth_statuses\
+    \ = ts.sde.sample_trajectory(random.PRNGKey(0), FORWARD, val_data_init, eval_score, \n                     \
+    \                                               eval_ferryman, t_0=t_0, corrector=\"\",  test=test, max_size=max_size)\n\
+    \    steps_num=train_dataset.steps_num\n    pred_trajectories = []\n    pred_trajectories_alive = []\n    timepoints\
+    \ = []\n    timepoints_alive = []\n    for t in tps[tps.index(t_0_orig):]:\n        \n        tmp_cell_time\
+    \ = int(tr_model.dataset.cells_time(t)*steps_num)\n        \n        pred_trajectories.append(trajs[tmp_cell_time])\n\
+    \        pred_trajectories_alive.append(trajs[tmp_cell_time][np.where(statuses[tmp_cell_time])[0]])\n      \
+    \  timepoints.extend([t]*len(trajs[tmp_cell_time]))\n        timepoints_alive.extend([t]*len(trajs[tmp_cell_time][np.where(statuses[tmp_cell_time])[0]]))"
+  interpretation: Samples 2,000 initial cells at t_0 (with replacement if fewer than 2,000), evolves the unbalanced
+    birth-death SDE, and subsets each timepoint to only particles with statuses==True.
+- id: artemis_get_metrics_code
+  source_type: code
+  repo_url: https://github.com/daifengwanglab/ARTEMIS
+  commit: 399860d6a3e914837459280c6f35f19541e19261
+  file_path: src/analysis_utils.py
+  permalink: https://github.com/daifengwanglab/ARTEMIS/blob/399860d6a3e914837459280c6f35f19541e19261/src/analysis_utils.py#L130-L139
+  excerpt: "def get_metrics(simulations, gt,t):\n    perf_df = pd.DataFrame()\n    for i in range(len(simulations.keys())):\n\
+    \        pred = simulations[i][1]\n        pred = pred[pred[\"time\"]==t].values[:,:-1]\n        perf_i = pd.DataFrame(compute_metrics_subset(gt,pred),\
+    \ index=[0])\n        perf_df = pd.concat([perf_df, perf_i])\n    \n    return perf_df\n"
+  interpretation: Passes all observed held-out cells gt at time t without subsampling and the stochastic alive predicted
+    cells pred (count <= 2,000) directly into compute_metrics_subset (W2).
 protocols:
 - id: average_wasserstein_hvg
   contexts:
@@ -153,10 +198,25 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: other
+    n_cells: 2000
+    details: Initializes each of 5 trajectory simulations with a 2,000-cell pool sampled at t=0, evolves an unbalanced
+      birth-death SDE, retains only the stochastic surviving (alive) predicted cells (n_pred <= 2,000), and compares
+      them via Sinkhorn W2 against all observed held-out cells at the target timepoint without subsampling observed
+      cells.
+    evidence:
+    - wasserstein_implementation_code
+    - emt_reporting_code
+    - artemis_get_predictions_code
+    - artemis_latent_trajectories_code
+    - artemis_get_metrics_code
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: average Wasserstein distance
   metric_canonical: wasserstein_2
   ranking_equivalence_family: wasserstein-2
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked

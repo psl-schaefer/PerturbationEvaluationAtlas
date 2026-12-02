@@ -11,24 +11,43 @@ contexts:
   - replogle2022_rpe1_essential
   - nadig2025_jurkat
   - nadig2025_hepg2
+  dataset_selections:
+    replogle2022_k562_essential:
+      subset_scope: selected
+      subset_details: 1,534 of 2,053 perturbations present across all benchmarked embedding collections.
+    replogle2022_rpe1_essential:
+      subset_scope: selected
+      subset_details: 1,752 of 2,386 perturbations present across all benchmarked embedding collections.
+    nadig2025_jurkat:
+      subset_scope: selected
+      subset_details: 1,752 of 2,386 perturbations present across all benchmarked embedding collections.
+    nadig2025_hepg2:
+      subset_scope: selected
+      subset_details: 1,752 of 2,386 perturbations present across all benchmarked embedding collections.
   evidence:
   - benchmark_protocol
   - normalization_and_splits
   details: Perturbations are split uniformly at random within each cell line, with five outer folds and no test
     perturbation identity seen during training. Only perturbations represented by every embedding collection are
-    retained.
+    retained (1,534/2,053 in K562; 1,752/2,386 in RPE1, Jurkat, and HepG2).
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
 - id: k562_go_function_prediction_unseen_gene
   datasets:
   - replogle2022_k562_essential
+  dataset_selections:
+    replogle2022_k562_essential:
+      subset_scope: selected
+      subset_details: 1,534 of 2,053 perturbations present across all benchmarked embedding collections, annotated
+        across 966 filtered GO terms.
   evidence:
   - benchmark_protocol
   - normalization_and_splits
   - function_truth
-  details: The K562-only function-prediction task uses the same perturbation-disjoint five-fold design but predicts
-    a 966-dimensional multi-label vector of significant Gene Ontology terms derived from each observed response.
+  details: The K562-only function-prediction task uses the same 1,534/2,053 common-embedding perturbation-disjoint
+    five-fold design but predicts a 966-dimensional multi-label vector of significant Gene Ontology terms derived
+    from each observed response.
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -92,14 +111,38 @@ evidence:
   document_sha256: 64d1b05be40dbe1d683f8ec22cda29ff5f64b15b952855a64d6320777d5e263c
   line_start: 228
   line_end: 234
-  locator: Appendix B, function prediction and gene-set enrichment
-  excerpt: restrict our analysis of function prediction to the K-562 cell line ... compare ... each perturbation
-    against 5000 randomly sampled control cells using gene-wise t-tests. Genes with significant enrichment (FDR
-    <= 0.05, Benjamini Hochberg correction) are passed to gene set enrichment analysis using gene ontology annotations,
-    as implemented in GSEApy ... GO terms that reach FDR <= 0.05 ... discard terms associated with fewer than 20
-    perturbations ... final label set of 966 GO terms.
-  interpretation: Defines the K562 ground-truth DE test, multiple-testing correction, enrichment method, GO-term
-    threshold, frequency filter, and 966-label output space.
+  locator: Appendix B, function prediction model and gene-set enrichment
+  excerpt: MultiOutputClassifier with LogisticRegression and n_iters = 500 ... restrict our analysis of function
+    prediction to the K-562 cell line ... compare ... each perturbation against 5000 randomly sampled control
+    cells using gene-wise t-tests. Genes with significant enrichment (FDR <= 0.05, Benjamini Hochberg correction)
+    are passed to gene set enrichment analysis using gene ontology annotations, as implemented in GSEApy ... GO
+    terms that reach FDR <= 0.05 ... discard terms associated with fewer than 20 perturbations ... final label
+    set of 966 GO terms.
+  interpretation: Defines the multi-label logistic-regression classifier, K562 ground-truth DE test, multiple-testing
+    correction, enrichment method, GO-term threshold, frequency filter, and 966-label output space.
+- id: expression_figure_reporting
+  source_type: paper
+  source_url: https://openreview.net/forum?id=47pd5EfGIh
+  document_sha256: 64d1b05be40dbe1d683f8ec22cda29ff5f64b15b952855a64d6320777d5e263c
+  line_start: 16
+  line_end: 23
+  locator: Figures 1 and 2 captions
+  excerpt: Distribution of embedding ranks in our benchmarks over 20 different trained models ( 4 cell lines, 5
+    -fold cross-validation). ... See Fig. 2 for per-cell-line results. ... 5-fold cross-validated prediction error
+    for perturbation embeddings in four cell lines.
+  interpretation: Figure 1 summarizes ranks across the 20 cell-line-by-fold models, whereas Figure 2 reports
+    5-fold cross-validated mean prediction error per cell line with fold error bars.
+- id: function_figure_reporting
+  source_type: paper
+  source_url: https://openreview.net/forum?id=47pd5EfGIh
+  document_sha256: 64d1b05be40dbe1d683f8ec22cda29ff5f64b15b952855a64d6320777d5e263c
+  line_start: 100
+  line_end: 102
+  locator: Figure 4 caption and split-variability discussion
+  excerpt: Function prediction results for the K562 cell line, sorted by average performance. ... The error bars
+    in Fig. 2 show that there is significant split-to-split variability
+  interpretation: Confirms 5-fold cross-validation summary bars and error bars in Figure 4 without specifying the
+    exact fold-averaging formula for macro-F1.
 protocols:
 - id: mean_l2_all_genes
   contexts:
@@ -115,13 +158,15 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id001
+      evidence:
       - response_formulation
       - normalization_and_splits
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - response_formulation
+      - normalization_and_splits
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -133,41 +178,30 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
-    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
-      means are computed in that space, and expression-prediction targets are their signed differences
+    evidence:
+    - response_formulation
+    - normalization_and_splits
+    details: Each cell is library-size normalized to 10,000 counts and log1p-transformed (natural log inferred from
+      standard Scanpy convention; Appendix B writes \log(1+...) without explicitly stating the log base); condition
+      and control means are computed in that space, and expression-prediction targets are their signed differences.
   predicted_representation:
     input_state:
-      population: SC
+      population: PBULK
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id002
-      - response_formulation
-      - normalization_and_splits
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id002
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-    - operation: subtract_reference
+      expression_scale: log_expression
       reference_population: control
-      details: mean normalized control expression within each cell line
+    steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id002
-    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
-      means are computed in that space, and expression-prediction targets are their signed differences
+    pipeline_completeness: complete
+    evidence:
+    - response_formulation
+    - benchmark_protocol
+    - normalization_and_splits
+    details: The kNN regressor f_theta(E_k) directly outputs predicted pseudobulk control-residual delta vectors
+      in normalized log-expression space (no-change baseline predicts 0; train-mean baseline predicts the training-set
+      mean response).
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -187,17 +221,31 @@ protocols:
   metric_reported: Average l2 error
   metric_canonical: l2_norm
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: observed_only
+    confidence: explicit
+    evidence:
+    - response_formulation
+    - benchmark_protocol
+    - normalization_and_splits
+    details: Mean normalized control expression within each cell line subtracted only on the observed side; models
+      predict control-residual deltas directly.
   code_review:
     outcome: no_verifiable_code
-    details: The paper contains no code-availability or repository statement, and no public repository was found
-      for this work. No immutable implementation revision exists to inspect for this atomic protocol.
+    details: No code repository is cited in this 2025 ICML workshop manuscript (64d1b05b:L1-288), which is distinct
+      from the 2026 expanded follow-up coleFoundationModelsImprove2026 (genbio-ai/foundation-models-perturbation).
+      No immutable implementation revision exists to inspect for this atomic protocol.
   evidence:
   - response_formulation
   - benchmark_protocol
   - normalization_and_splits
   confidence: explicit
-  details: The long table preserves the mean-of-L2 construction; the readable matrix follows the established v1
+  details: The long table preserves the mean-of-L2 construction; the readable matrix follows the established
     convention of displaying L2/MSE/RMSE variants under the MSE family.
 - id: mean_l2_per_perturbation_de_genes
   contexts:
@@ -213,43 +261,15 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-    - operation: subtract_reference
-      reference_population: control
-      details: mean normalized control expression within each cell line
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
-      means are computed in that space, and expression-prediction targets are their signed differences
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id003
+      evidence:
       - response_formulation
       - normalization_and_splits
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id003
+      evidence:
+      - response_formulation
+      - normalization_and_splits
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -261,9 +281,30 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
-    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
-      means are computed in that space, and expression-prediction targets are their signed differences
+    evidence:
+    - response_formulation
+    - normalization_and_splits
+    details: Each cell is library-size normalized to 10,000 counts and log1p-transformed (natural log inferred; Appendix
+      B writes \log(1+...) without explicitly stating the log base); condition and control means are computed
+      in that space, and expression-prediction targets are their signed differences.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - response_formulation
+    - benchmark_protocol
+    - normalization_and_splits
+    details: The kNN regressor f_theta(E_k) directly outputs predicted pseudobulk control-residual delta vectors
+      in normalized log-expression space (no-change baseline predicts 0; train-mean baseline predicts the training-set
+      mean response).
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -296,11 +337,25 @@ protocols:
   metric_reported: Average l2 error on per-perturbation DE genes
   metric_canonical: l2_norm
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: observed_only
+    confidence: explicit
+    evidence:
+    - response_formulation
+    - benchmark_protocol
+    - normalization_and_splits
+    details: Mean normalized control expression within each cell line subtracted only on the observed side; models
+      predict control-residual deltas directly.
   code_review:
     outcome: no_verifiable_code
-    details: The paper contains no code-availability or repository statement, and no public repository was found
-      for this work. No immutable implementation revision exists to inspect for this atomic protocol.
+    details: No code repository is cited in this 2025 ICML workshop manuscript (64d1b05b:L1-288), which is distinct
+      from the 2026 expanded follow-up coleFoundationModelsImprove2026 (genbio-ai/foundation-models-perturbation).
+      No immutable implementation revision exists to inspect for this atomic protocol.
   evidence:
   - benchmark_protocol
   confidence: uncertain
@@ -320,43 +375,15 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-    - operation: subtract_reference
-      reference_population: control
-      details: mean normalized control expression within each cell line
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
-      means are computed in that space, and expression-prediction targets are their signed differences
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id004
+      evidence:
       - response_formulation
       - normalization_and_splits
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id004
+      evidence:
+      - response_formulation
+      - normalization_and_splits
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -368,9 +395,30 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
-    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
-      means are computed in that space, and expression-prediction targets are their signed differences
+    evidence:
+    - response_formulation
+    - normalization_and_splits
+    details: Each cell is library-size normalized to 10,000 counts and log1p-transformed (natural log inferred; Appendix
+      B writes \log(1+...) without explicitly stating the log base); condition and control means are computed
+      in that space, and expression-prediction targets are their signed differences.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - response_formulation
+    - benchmark_protocol
+    - normalization_and_splits
+    details: The kNN regressor f_theta(E_k) directly outputs predicted pseudobulk control-residual delta vectors
+      in normalized log-expression space (no-change baseline predicts 0; train-mean baseline predicts the training-set
+      mean response).
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -389,12 +437,26 @@ protocols:
   metric_reported: Cosine similarity
   metric_canonical: cosine_similarity
   ranking_equivalence_family: cosine
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: observed_only
+    confidence: explicit
+    evidence:
+    - response_formulation
+    - benchmark_protocol
+    - normalization_and_splits
+    details: Mean normalized control expression within each cell line subtracted only on the observed side; models
+      predict control-residual deltas directly.
   code_review:
     outcome: no_verifiable_code
-    details: The paper contains no code-availability or repository statement, and no public repository was found
-      for this work. No immutable implementation revision exists to inspect for this atomic protocol.
-  evidence: &id007
+    details: No code repository is cited in this 2025 ICML workshop manuscript (64d1b05b:L1-288), which is distinct
+      from the 2026 expanded follow-up coleFoundationModelsImprove2026 (genbio-ai/foundation-models-perturbation).
+      No immutable implementation revision exists to inspect for this atomic protocol.
+  evidence:
   - benchmark_protocol
   confidence: explicit
   details: The sensitivity metric is named and its conclusions reported, but the paper does not state whether per-perturbation
@@ -413,43 +475,15 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-    - operation: subtract_reference
-      reference_population: control
-      details: mean normalized control expression within each cell line
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
-      means are computed in that space, and expression-prediction targets are their signed differences
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id005
+      evidence:
       - response_formulation
       - normalization_and_splits
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id005
+      evidence:
+      - response_formulation
+      - normalization_and_splits
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -461,9 +495,30 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
-    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
-      means are computed in that space, and expression-prediction targets are their signed differences
+    evidence:
+    - response_formulation
+    - normalization_and_splits
+    details: Each cell is library-size normalized to 10,000 counts and log1p-transformed (natural log inferred; Appendix
+      B writes \log(1+...) without explicitly stating the log base); condition and control means are computed
+      in that space, and expression-prediction targets are their signed differences.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - response_formulation
+    - benchmark_protocol
+    - normalization_and_splits
+    details: The kNN regressor f_theta(E_k) directly outputs predicted pseudobulk control-residual delta vectors
+      in normalized log-expression space (no-change baseline predicts 0; train-mean baseline predicts the training-set
+      mean response).
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -483,12 +538,27 @@ protocols:
   metric_reported: Spearman correlation
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: observed_only
+    confidence: explicit
+    evidence:
+    - response_formulation
+    - benchmark_protocol
+    - normalization_and_splits
+    - final_metric_panel
+    details: Mean normalized control expression within each cell line subtracted only on the observed side; models
+      predict control-residual deltas directly.
   code_review:
     outcome: no_verifiable_code
-    details: The paper contains no code-availability or repository statement, and no public repository was found
-      for this work. No immutable implementation revision exists to inspect for this atomic protocol.
-  evidence: &id008
+    details: No code repository is cited in this 2025 ICML workshop manuscript (64d1b05b:L1-288), which is distinct
+      from the 2026 expanded follow-up coleFoundationModelsImprove2026 (genbio-ai/foundation-models-perturbation).
+      No immutable implementation revision exists to inspect for this atomic protocol.
+  evidence:
   - benchmark_protocol
   - final_metric_panel
   confidence: explicit
@@ -508,53 +578,54 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: *id001
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id001
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
-    - operation: embed
-      target_space: BIO
-      method: 966-dimensional binary Gene Ontology enrichment vector
-    output:
-      population: DE
-      space: BIO
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
-      means are computed in that space, and expression-prediction targets are their signed differences
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: fixed
-        value: 10000
-      evidence: &id006
+      evidence:
       - response_formulation
       - normalization_and_splits
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id006
+      evidence:
+      - response_formulation
+      - normalization_and_splits
     - operation: compute_differential_expression
       definition: protocol_de_definition
     - operation: embed
       target_space: BIO
-      method: 966-dimensional binary Gene Ontology enrichment vector
+      method: ora
+      resource: Gene Ontology
+      dimensions: 966
+      fit_scope: not_applicable
+      details: 966-dimensional binary Gene Ontology over-representation vector computed via GSEApy on FDR <= 0.05
+        DEGs (GO terms at FDR <= 0.05 present in at least 20 perturbations).
     output:
       population: DE
       space: BIO
     pipeline_completeness: partial
-    evidence: *id006
-    details: Each cell is library-size normalized to 10,000 counts and log1p transformed; condition and control
-      means are computed in that space, and expression-prediction targets are their signed differences
+    evidence:
+    - response_formulation
+    - normalization_and_splits
+    - function_truth
+    details: Each cell is library-size normalized to 10,000 counts and log1p-transformed (natural log inferred; Appendix
+      B writes \log(1+...) without explicitly stating the log base); gene-wise t-tests against 5,000 randomly
+      sampled K562 control cells identify Benjamini-Hochberg FDR <= 0.05 DEGs, which are passed to GSEApy ORA
+      to yield a 966-dimensional binary GO-term label vector.
+  predicted_representation:
+    input_state:
+      population: DE
+      space: BIO
+      expression_scale: not_applicable
+      reference_population: control
+    steps: []
+    output:
+      population: DE
+      space: BIO
+    pipeline_completeness: complete
+    evidence:
+    - response_formulation
+    - function_truth
+    details: A MultiOutputClassifier with LogisticRegression (n_iters=500) directly predicts the 966-dimensional
+      binary GO-term vector g_phi(E_k) approx y_k in {0,1}^966 from perturbation embeddings without generating cells
+      or running DE/ORA on predicted expression.
   comparison_features:
     feature_set: Curated
     details: GO terms significant at GSEApy FDR<=0.05 after gene-wise t-test BH-FDR<=0.05; retain terms present
@@ -573,33 +644,50 @@ protocols:
   metric_reported: Macro-F1
   metric_canonical: macro_f1
   ranking_equivalence_family: macro-f1
+  comparison_axis: unresolved
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    sampling: fixed_count
+    sample_size: 5000
+    confidence: explicit
+    evidence:
+    - response_formulation
+    - benchmark_protocol
+    - function_truth
+    details: 5,000 control cells randomly sampled without plate or batch stratification from the K562 screen, used
+      only in the observed gene-wise t-test; logistic regression predicts GO labels directly.
   code_review:
     outcome: no_verifiable_code
-    details: The paper contains no code-availability or repository statement, and no public repository was found
-      for this work. No immutable implementation revision exists to inspect for this atomic protocol.
+    details: No code repository is cited in this 2025 ICML workshop manuscript (64d1b05b:L1-288), which is distinct
+      from the 2026 expanded follow-up coleFoundationModelsImprove2026 (genbio-ai/foundation-models-perturbation).
+      No immutable implementation revision exists to inspect for this atomic protocol.
   evidence:
   - response_formulation
   - benchmark_protocol
   - function_truth
-  confidence: explicit
-  reference_details: 5000 randomly sampled control cells
+  confidence: uncertain
   details: Macro-F1 evaluates multi-label GO-term predictions, not gene-level expression reconstruction; it is retained
-    because the labels are explicitly derived from the observed transcriptomic perturbation response.
+    because the labels are explicitly derived from the observed transcriptomic perturbation response. The comparison
+    axis is unresolved because the paper reports "macro-F1" for MultiOutputClassifier without specifying whether
+    F1 is macro-averaged across the 966 GO-term labels (across_conditions_per_feature) or per perturbation across
+    GO terms (across_features_per_condition).
   de_definition:
     method: t_test
     reference_population: control
     multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
-    evaluated_object: signed_classes
-    thresholds: []
-    applies_to: both
-    top_k: 966
-    top_k_rule: fixed
+    evaluated_object: binary_calls
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lte
+      value: 0.05
+    applies_to: observed
     ranking_details: GO terms significant at GSEApy FDR<=0.05 after gene-wise t-test BH-FDR<=0.05; retain terms
       present for at least 20 perturbations
     details: GO terms significant at GSEApy FDR<=0.05 after gene-wise t-test BH-FDR<=0.05; retain terms present
-      for at least 20 perturbations Macro-F1 evaluates multi-label GO-term predictions, not gene-level expression
+      for at least 20 perturbations. Macro-F1 evaluates multi-label GO-term predictions, not gene-level expression
       reconstruction; it is retained because the labels are explicitly derived from the observed transcriptomic
       perturbation response.
 reporting_pipelines:
@@ -616,33 +704,41 @@ reporting_pipelines:
     evidence:
     - benchmark_protocol
     confidence: explicit
-    details: Equal mean of the per-perturbation Euclidean norms within each outer test fold; folds remain separate
-      observations in the reported benchmark distributions.
+    details: Equal mean of the per-perturbation Euclidean norms within each outer test fold.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - benchmark_protocol
+    - expression_figure_reporting
+    confidence: inferred
+    details: Figure 2 reports the 5-fold cross-validated mean L2 error (with fold error bars) per embedding per
+      cell line, whereas Figure 1 shows embedding rank distributions across all 20 cell-line-by-fold models.
   evidence:
   - benchmark_protocol
+  - expression_figure_reporting
   confidence: explicit
 - id: mean_l2_per_perturbation_de_genes__reported
   label: Reported Average l2 error on per-perturbation DE genes
   inputs:
   - mean_l2_per_perturbation_de_genes
-  status: encoded
-  steps:
-  - operation: aggregation
-    unit: perturbation
-    function: mean
-    weight_source: uniform
-    evidence:
-    - benchmark_protocol
-    confidence: explicit
+  status: unresolved
+  steps: []
   evidence:
   - benchmark_protocol
   confidence: uncertain
+  details: Section 4 (64d1b05b:L70) states "average l2 error on per-perturbation DE genes" and that "All test metrics
+    are computed using 5-fold cross validation", implying per-perturbation averaging within a fold, but does not
+    plot or tabulate this sensitivity metric or specify whether per-perturbation scores are averaged per fold and
+    then across the 5 folds or pooled across folds.
 - id: cosine_all_genes__reported
   label: Reported Cosine similarity
   inputs:
   - cosine_all_genes
   status: unresolved
-  evidence: *id007
+  evidence:
+  - benchmark_protocol
   confidence: explicit
   details: The sensitivity metric is named and its conclusions reported, but the paper does not state whether per-perturbation
     cosine values are averaged within folds.
@@ -652,8 +748,23 @@ reporting_pipelines:
   inputs:
   - correlation_all_genes_unspecified
   status: unresolved
-  evidence: *id008
+  evidence:
+  - benchmark_protocol
+  - final_metric_panel
   confidence: uncertain
   details: Metric identity is resolved as Spearman correlation; only the reduction across test perturbations and
     folds remains unresolved.
+  steps: []
+- id: macro_f1_go_terms__reported
+  label: Reported K562 GO-term Macro-F1
+  inputs:
+  - macro_f1_go_terms
+  status: unresolved
+  evidence:
+  - benchmark_protocol
+  - function_figure_reporting
+  confidence: uncertain
+  details: Section 4 and Figure 4 report 5-fold cross-validated Macro-F1 sorted by average performance across folds
+    with error bars, without specifying the exact fold-averaging formula or whether Macro-F1 is computed per fold
+    or pooled.
   steps: []

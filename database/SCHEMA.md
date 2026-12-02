@@ -25,6 +25,7 @@ ScholarlyRecord
   │     ├── PredictedRepresentation
   │     ├── ComparisonFeatures
   │     ├── FeatureWeighting
+  │     ├── optional CellSampleSize (required on SC)
   │     ├── optional DEConstruction
   │     └── CodeReview
   └── ReportingPipeline ── consumes one or more AtomicProtocols
@@ -181,20 +182,32 @@ datasets: [xatlas_pisces_ipsc_200]
 dataset_selections:
   xatlas_pisces_ipsc_200:
     subset_scope: selected
-    additional_subset_details: 200 held-out validation perturbations
+    subset_details: 200 held-out validation perturbations
 ```
 
 `dataset_selections` is keyed by the source-reported identifier in `datasets`,
 so one context can describe different selections from several datasets.
 `subset_scope` is controlled as `complete`, `selected`, or `unknown`.
-`subset_ids` refer to evidence-backed `named_subsets` on the resolved canonical
-dataset. `additional_subset_details` preserves a paper-specific selection that
-does not warrant a reusable registry entry. A selected dataset requires at
-least one subset ID or additional detail. The legacy `dataset_subsets` mapping
-is accepted as migration input, but generated tables always expose the three
-structured fields. If several reported aliases of one canonical dataset occur
-in a context, their explicit scopes must agree; subset IDs and details are then
-merged deterministically.
+`subset_details` is a free-text description of a paper-specific selection (such
+as a cell-line arm, treatment arm, donor group, dose, or held-out perturbation
+panel) and is required whenever `subset_scope` is `selected`. The legacy
+`dataset_subsets` mapping is accepted as migration input, but generated tables
+always expose `subset_scope` and `subset_details`. If several reported aliases
+of one canonical dataset occur in a context, their explicit scopes must agree;
+`subset_details` are then merged deterministically.
+
+Each `(context, dataset)` row automatically projects `intervention_compositions`
+onto the dataset's curated `intervention_mechanisms` using the coarse parent
+kind (`genetic`, `chemical`, `biological`). For example, a context with
+`intervention_compositions: [{genetic: 1}]` evaluated on a dataset declaring
+`intervention_mechanisms: [crispri, small_molecule]` resolves automatically to
+`intervention_mechanisms: crispri` and
+`intervention_mechanism_compositions: [{"crispri":1}]`. If a dataset declares
+two or more mechanisms under the same coarse parent kind needed by the context,
+validation fails unless `dataset_selections.<ds>` provides an explicit
+`intervention_mechanism_compositions` override (a non-empty list of
+`{mechanism: count}` mappings whose coarse parent-kind projection matches
+`intervention_compositions`).
 
 A selected collection may additionally declare `reported_identifier`. This
 preserves a paper-local label for the selected constituent without falsely
@@ -204,24 +217,19 @@ relation, not a dataset-identity relation.
 
 ## Dataset catalog
 
-Reconciled pilot datasets use dataset schema version 2:
+Reconciled datasets use dataset schema version 3:
 
 ```yaml
-schema_version: 2
+schema_version: 3
 slug: srivatsan2020_sciplex3
 short_name: Srivatsan sci-Plex 3
 name: Srivatsan 2020 · sci-Plex 3 compound-dose screen
 status: canonical
 source_year: 2020
 organism_taxonomy_ids: [9606]
-perturbation_modalities: [single_compound]
+intervention_mechanisms: [small_molecule]
 cell_system: A549, K562, and MCF7 cell lines
 source_urls: [https://doi.org/10.1126/science.aax6234]
-named_subsets:
-  - subset_id: a549_cells
-    label: A549 cells
-    details: Observations from the A549 cell-line arm of sci-Plex 3.
-    evidence_urls: [https://doi.org/10.1126/science.aax6234]
 identifiers:
   - identifier: sciplex3
     relation: alias_of
@@ -230,31 +238,41 @@ identifiers:
 ```
 
 One canonical dataset represents one experimentally distinct screen. Ordinary
-processing differences and paper-specific selections remain on the Evaluation
-Context rather than becoming datasets. Reusable biological donor, cell-type,
-condition, time-point, or tissue groupings may be registered as Named Subsets,
-while the context records which of those subsets were actually evaluated.
-Collections may group several screens without replacing their identities.
-Collection records set `record_kind: collection`, list known members in
-`constituent_dataset_ids`, and declare `constituent_scope: complete | partial`.
-`partial` is reserved for externally integrated resources whose complete source
-catalog has not yet been registered locally. Ordinary records default to
-`record_kind: dataset`.
-Named subsets are dataset-local, evidence-backed biological groupings such as
-cell lines or types, biological conditions, time points, or tissues. They are
-not benchmark splits, held-out perturbation panels, top-K selections, doses,
-compound lists, or processing variants; those remain paper-specific
-`additional_subset_details`. Named subsets may overlap.
-`broader_subset_ids` records containment, not a mutually exclusive partition.
+processing differences and paper-specific selections (including cell-line arms,
+biological conditions, time points, or held-out perturbation panels) remain on
+the Evaluation Context's `dataset_selections.<ds>.subset_details` rather than
+becoming datasets or separate subset registries. Collections may group several
+screens without replacing their identities. Collection records set
+`record_kind: collection`, list known members in `constituent_dataset_ids`, and
+declare `constituent_scope: complete | partial`. `partial` is reserved for
+externally integrated resources whose complete source catalog has not yet been
+registered locally. When `constituent_scope` is `complete`, the collection's
+`intervention_mechanisms` must match the union of its constituents'
+`intervention_mechanisms`. Ordinary records default to `record_kind: dataset`.
+
+`intervention_mechanisms` is a non-empty list drawn from the controlled
+mechanism vocabulary (each experimental mechanism maps to a coarse parent kind
+in `intervention_compositions`):
+
+- `genetic`: `crispri`, `crispra`, `crispr_ko`, `rna_knockdown`,
+  `orf_overexpression`, `engineered_or_coding_variant`
+- `chemical`: `small_molecule`
+- `biological`: `cytokine_or_ligand`, `antibody`,
+  `infection_or_microbial_stimulus`
+- non-screen / fallback (no coarse parent kind):
+  `differentiation_or_disease_state`, `unperturbed_reference`, `unspecified`
+
+Dataset YAMLs do not store hand-maintained `used_by_papers`, `collection_id`,
+`related_datasets`, `perturbation_modalities`, or `named_subsets` fields; paper
+usage and reverse relationships are derived from curated records at build time.
 
 Canonical slugs normally include the year of the first identifiable public
 release or originating preprint. Stable branded resource identifiers may
 remain yearless to preserve public traceability, but their independently known
 `source_year` must still be recorded. A collection spanning sources from
 several years may use `source_year: null` and remain yearless. Organisms use
-positive NCBI Taxonomy identifiers. Dataset-level perturbation modalities reuse
-the controlled context vocabulary. `cell_system` remains curated free text in
-version 2.
+positive NCBI Taxonomy identifiers. `cell_system` remains curated free text in
+version 3.
 
 `alias_of` is the only identity relation in reconciled records. It means the
 identifier denotes the same underlying experiment; it does not assert identical
@@ -339,9 +357,36 @@ Population values are:
 Spaces are `GEX`, `PCA`, `NLE`, `FM`, `BIO`, `OTHER`, and `NR`.
 
 The input `expression_scale` is `counts`, `linear_normalized_expression`,
-`log_expression`, `standardized_expression`, `other`, or `unknown`. It records
-only the pipeline's starting state. The output scale is derived from ordered
-steps rather than duplicated.
+`log_expression`, `standardized_expression`, `not_applicable`, `other`, or
+`unknown`. It records only the pipeline's starting measurement or
+transformation scale (`not_applicable` is used for non-expression objects such
+as binary/categorical DE calls, DE probabilities, gene-ranking scores, or
+cell-state compositions; `other` is reserved for documented non-standard
+quantitative expression scales such as dense ranks or multiplicative
+fold-change ratios). The output scale is derived from ordered steps rather than
+duplicated.
+
+An optional `input_state.reference_population` (`none`, `control`,
+`training_perturbations`, `additive_single_perturbations`, `other`, or `unknown`;
+omitted defaults to `none`) records whether the starting input already arrives
+referenced to a baseline (for example, precomputed control-relative deltas,
+log-fold changes, ATE/ITE vectors, or moderated differential z-scores). Keeping
+`reference_population` orthogonal to `expression_scale` preserves the
+underlying scale (such as `log_expression` or `standardized_expression`) while
+explicitly capturing observed-versus-predicted pipeline asymmetries (for
+example, observed counts that run `subtract_reference: control` compared
+against predicted control-relative deltas with `steps: []`). A pipeline whose
+`input_state.reference_population` is already `control`,
+`training_perturbations`, or `additive_single_perturbations` must not repeat a
+redundant `subtract_reference` step for that same reference, though a
+subsequent `subtract_reference` against a distinct second reference (such as
+`training_perturbations` on top of control-referenced `log2FC` inputs) is
+valid. Derived protocol `centering` combines
+`observed_representation.input_state.reference_population` (when non-`none`)
+with any `subtract_reference` steps on `observed_representation`. `subtract_reference`
+steps carry only `operation`, `reference_population` (non-`none`), and optional
+`details` and `evidence`; protocol-level matching, pairing, and subsampling
+semantics live under `reference_construction`.
 
 Controlled representation operations are:
 
@@ -369,9 +414,13 @@ method: total_count  # total_count | transcripts_per_million |
                      # deseq2_median_of_ratios | other
 target:
   strategy: median_input_total  # fixed | median_input_total |
-                                # not_applicable | other
-  value: null                   # numeric only for fixed
+                                # not_applicable | unknown | other
+  value: null                   # numeric only for fixed; null otherwise
 ```
+
+Use `target.strategy: unknown` (`value: null`) when the source reports count
+normalization without establishing a target total, and reserve `other`
+(`value: null`) for a documented non-standard or context-varying target scheme.
 
 `transcripts_per_million` remains distinct from total-count scaling because it
 also adjusts for feature length. `log1p` and `log2p1` are represented by one
@@ -382,6 +431,37 @@ operation: log_transform
 base: e          # e | 2 | 10 | other
 pseudocount: 1
 ```
+
+Embedding and biological-scoring projections use:
+
+```yaml
+operation: embed
+target_space: PCA            # PCA | NLE | FM | BIO | OTHER
+method: pca                  # pca | foundation_model | nonlinear_latent |
+                             # aucell | consensus | gsea | gsva | mdt | mlm |
+                             # ora | scanpy_score_genes | udt | ulm | viper |
+                             # waggr | zscore | other | unknown
+resource: PROGENy            # optional prior-knowledge network or gene-set resource
+dimensions: 50               # optional positive integer when fixed and known
+fit_scope: training_split    # training_split | controls_only | observed_data |
+                             # pooled_observed_and_predicted | pretrained |
+                             # not_applicable | other | unknown
+details: ...                 # required when method or fit_scope is other/unknown
+evidence: [pca_code]         # optional evidence IDs
+```
+
+`embed.method` disambiguates the scoring or projection algorithm from any
+prior-knowledge gene-set or network collection (`resource`, such as `PROGENy`,
+`MSigDB Hallmark`, `KEGG 2021 Human`, `Reactome`, or `Gene Ontology`); its
+enrichment methods reuse the `decoupler`-aligned algorithm vocabulary.
+`dimensions` is populated only when the output dimensionality is a fixed, known
+positive integer; adaptive rank caps (such as `min(100, n_cells - 1, n_genes)`)
+or additional post-projections (such as covariance-shrunk sphering or graph
+clustering) remain in `details`. `fit_scope` records where any data-fitted
+embedding was estimated to make geometry leakage explicit (`training_split`,
+`controls_only`, `observed_data`, `pooled_observed_and_predicted`, `pretrained`,
+`not_applicable` for fixed/parameter-free enrichment maps, `other`, or
+`unknown`).
 
 `pipeline_completeness` is `complete`, `partial`, or `unknown`. A mechanically
 migrated paper-level normalization statement is `partial` until protocol-level
@@ -504,6 +584,63 @@ feature_weighting:
 Weighted metrics retain their base canonical metric and equivalence family;
 weighting is an orthogonal construction.
 
+### Cell sample-size control
+
+Single-cell distributional scores (such as biased MMD, Wasserstein/Sinkhorn,
+and energy distance) can exhibit substantial finite-sample bias when observed
+and predicted cell counts differ or are subsampled. Every `SC` AtomicProtocol
+must declare a top-level `cell_sample_size` sub-object; the block is optional
+on `PBULK`, `VAR`, `DE`, and `COMP` protocols.
+
+```yaml
+cell_sample_size:
+  policy: independent_cap     # matched_equal | independent_cap | fixed_predicted |
+                              # no_subsampling | other | not_applicable | unspecified
+  n_cells: 2000               # optional positive integer (see rules below)
+  confidence: code_backed     # explicit | code_backed | inferred | uncertain
+  evidence: [code_eval]       # non-empty for substantive policies
+  details: Independently subsamples observed and predicted cells to at most 2,000 per group.
+```
+
+Controlled values for `cell_sample_size.policy` are:
+
+- `matched_equal`: observed and predicted cell counts are equalized
+  (`n_pred = n_obs`, `min(n_obs, n_pred)`, `min(n_obs, n_pred, cap)`, adaptive
+  equal-size grids, or fixed equal `N` on both sides), guaranteeing
+  `n_obs == n_pred`; `n_cells` is optional (set to the fixed target or cap
+  when a single integer applies);
+- `independent_cap`: each population is independently capped at most `n_cells`
+  (`min(n_obs, C)` and `min(n_pred, C)`), which does **not** guarantee
+  `n_obs == n_pred` when either side falls below `C`; `n_cells` is required;
+- `fixed_predicted`: all natural observed cells are compared against a fixed
+  `n_cells` generated/predicted cells; `n_cells` is required;
+- `no_subsampling`: reviewed sources verify that the evaluator runs on all
+  supplied observed and predicted cells without subsampling or cell-count
+  matching; `n_cells` is forbidden;
+- `other`: a documented non-standard cell-count or sampling construction (such
+  as equalized mini-batching or mass-weighted Monte Carlo resampling) explained
+  in `details`; `n_cells` is optional;
+- `not_applicable`: the protocol is not an unpaired two-sample cell-cloud
+  comparison (for example, paired 1-to-1 cell-level reconstruction, predictive
+  log-likelihood/NLL, or trained-classifier scoring); `n_cells` is forbidden;
+- `unspecified`: reviewed sources do not resolve how cell counts or subsampling
+  are handled; `n_cells` is forbidden and a non-empty `unresolved_reason` is
+  required (no other policy permits `unresolved_reason`).
+
+Within `cell_sample_size`, `policy`, `confidence`, `evidence`, and `details`
+are required. Substantive policies (`matched_equal`, `independent_cap`,
+`fixed_predicted`, `no_subsampling`, and `other`) require non-empty `evidence`,
+and `confidence: code_backed` requires at least one pinned code evidence item.
+Generated CSV and JSON exports also expose a derived
+`cell_sample_size_equal_guaranteed` column (`true` for `matched_equal`; `false`
+for `independent_cap`, `fixed_predicted`, and `no_subsampling`; empty
+otherwise).
+
+`cell_sample_size` stays outside `matrix_column` wide-protocol identity, and
+averaging across multiple random cell draws remains strictly in
+`reporting_pipelines` (`operation: aggregation`, `unit: resample`) rather than
+duplicating repeat counts inside `cell_sample_size`.
+
 ### Metric family and registries
 
 `metric_family` describes the scientific object compared:
@@ -537,37 +674,81 @@ and describe uncertainty plainly. Avoid internal labels such as “pilot,” raw
 controlled identifiers, and phrases such as “operational reference” when a
 specific implementation or unavailable revision can be named directly.
 
-### Reference population
+### Reference population and construction
 
 `reference_population` is categorical:
 
 - `none`
 - `control`
 - `training_perturbations`
-- `component_perturbations`
+- `additive_single_perturbations`
 - `other`
 
-`reference_details` is optional and should be populated **only** when the
-reference construction adds non-obvious methodological information beyond
-`reference_population` — for example:
+`additive_single_perturbations` denotes the additive baseline constructed from
+constituent single-perturbation responses (e.g., $\Delta_A + \Delta_B$ or
+$x_A + x_B - c$) used to isolate non-additive synergy or genetic interaction in
+combinatorial screens.
 
-- batch-, plate-, replicate-, donor-, or time-point matching (e.g., batch-matched
-  controls, same-plate DMSO pseudobulks);
-- subsampling or fixed reference sizes (e.g., 100 randomly sampled training
-  cells, 500-control-cell pseudobulks);
-- shared observed control vs. separate predicted/observed controls vs. disjoint
-  control halves;
-- non-standard weighting, pairing, synthetic/predicted controls, or reversed
-  delta signs;
-- any `component_perturbations` or `other` reference, where the category alone
-  does not specify the construction (required for `other` and
-  `component_perturbations`).
+Every `AtomicProtocol` with `reference_population != "none"` **must** declare a
+nested top-level `reference_construction` block (forbidden when
+`reference_population == "none"`; legacy top-level `reference_details` is
+rejected in canonical YAML):
 
-Leave `reference_details` omitted for ordinary, self-explanatory `control` or
-`training_perturbations` references rather than writing boilerplate restatements
-such as `"controls"`, `"control cells"`, `"mean control-cell expression"`, or
-`"training perturbations"`. “Population” is used broadly enough to include
-component responses used as a reference.
+```yaml
+reference_population: control
+reference_construction:
+  matching_policy: matched            # matched | no_matching | unspecified
+  matching_factors: [plate, cell_line]  # required non-empty unique list iff matching_policy == matched
+  pairing: split_observed             # shared_observed | split_observed | separate_predicted | observed_only | unspecified
+  sampling: fixed_count               # optional: fixed_count | sampled_unspecified (omit when unsubsampled)
+  sample_size: 500                    # required positive int iff sampling == fixed_count
+  confidence: code_backed
+  evidence: [direct_metric_definitions, pearson_delta_code]
+  details: Disjoint random halves of plate- and cell-line-matched DMSO controls.
+```
+
+Controlled vocabularies inside `reference_construction`:
+
+- `matching_policy`:
+  - `matched`: reference is stratified/matched to the evaluated condition along
+    explicit `matching_factors` (`batch`, `plate`, `replicate`, `cell_line`,
+    `cell_type`, `donor`, `timepoint`, `cell_level`, `other`);
+  - `no_matching`: reference is explicitly unstratified across available
+    experimental strata or drawn from a global screen-wide control pool;
+  - `unspecified`: reviewed evidence does not establish whether or along which
+    concrete factors the reference was matched.
+- `pairing` (observed vs. predicted reference coupling):
+  - `shared_observed`: both observed and predicted sides subtract or contrast
+    the exact same observed reference estimate;
+  - `split_observed`: observed and predicted (or calibration vs. evaluation)
+    sides use independent disjoint splits/halves of observed reference cells;
+  - `separate_predicted`: the observed side uses observed controls while the
+    predicted side uses its own model-predicted, generated, decoded, or
+    synthetic reference;
+  - `observed_only`: the reference enters only on the observed side at scoring
+    time (e.g., models outputting pre-centered deltas directly, precomputed
+    control-referenced targets, observed-only DE truth labels, or a
+    metric-denominator reference);
+  - `unspecified`: reviewed evidence does not resolve how observed and
+    predicted references are paired.
+- `sampling` *(optional; omit when no reference subsampling is applied or
+  reported)*: `fixed_count` (requires positive integer `sample_size`) or
+  `sampled_unspecified`.
+
+Within `reference_construction`, `matching_policy`, `pairing`, `confidence`,
+`evidence`, and `details` are required. `evidence` must be a non-empty unique
+list of valid evidence IDs (`confidence: code_backed` requires at least one
+pinned code evidence record). `unresolved_reason` is required whenever
+`matching_policy == "unspecified"` or `pairing == "unspecified"`, and forbidden
+when both are resolved. Reversed delta signs (e.g., `control - perturbed`),
+control reagent labels (DMSO, PBS, non-targeting), precomputed-input provenance,
+and `training_perturbations` / `additive_single_perturbations` algebraic rules
+belong in `reference_construction.details`.
+
+`reference_construction` qualifiers stay out of wide `matrix_column` identity
+(which keys its reference segment directly from `reference_population` so
+distinct reference populations never collide in the matrix) and are exported as
+flat `reference_*` columns in `protocols.csv` for filtering and audit.
 
 ### Structured DE construction
 
@@ -618,25 +799,102 @@ vocabulary does not yet model. Evaluated objects are continuous evidence,
 ranked genes, binary calls, signed classes, and top-K sets. `applies_to` is
 `observed`, `predicted`, or `both`, enabling asymmetric DE evaluation.
 
+### Comparison axis
+
+Every `AtomicProtocol` must specify `comparison_axis` — the axis (or axes) over
+which the atomic metric directly computes its score before any post-metric
+`ReportingPipeline` aggregation:
+
+**Per-condition axes** (each atomic score is evaluated inside one perturbation
+condition, or on one cell conditioned on its perturbation):
+
+- `across_features_per_condition`: compares predicted vs. observed features
+  (genes, pathways, PCs, cell types) within one condition (`PBULK`, `DE`,
+  `VAR`, `COMP`).
+- `across_cells_and_features_per_condition`: compares predicted vs. observed
+  cell populations (`cells × features`) within one condition (unpaired `SC`
+  joint or marginal distributional comparisons, or flattened `cells × features`
+  within a single held-out perturbation).
+- `across_features_per_cell`: compares paired predicted vs. observed feature
+  profiles for individual cells (for example, paired cell-level MSE/Pearson or
+  per-cell IWELBO conditioned on the cell's perturbation).
+- `unresolved`: reviewed sources do not resolve whether the metric is computed
+  per condition or pooled across conditions.
+
+**Cross-condition axes** (the atomic metric directly spans multiple conditions):
+
+- `across_conditions`: compares perturbation-level summaries or rankings across
+  multiple conditions (used by `perturbation_discrimination`,
+  `relational_structure`, scalar `effect_size`, and scalar `hit_retrieval`).
+- `across_conditions_per_feature`: for each fixed feature (gene, pathway, or
+  gene set), compares predicted vs. observed values or rankings across
+  conditions (for example, gene-wise Pearson across perturbations, per-gene
+  macro-AUROC across perturbations, or per-gene-set `hit_retrieval`).
+- `across_conditions_and_features`: flattens or jointly scores a 2D
+  `conditions × features` (or multi-condition `cells × features`) matrix into a
+  single pooled score (for example, pooled RMSE/R²/Pearson/macro-F1 across all
+  test perturbation–gene pairs).
+- `other`: non-standard cross-condition constructions that do not fit the three
+  structured cross-condition axes above (for example, pooling cells from
+  multiple perturbations into one distribution before computing MMD/W2/centroid
+  correlation, or correlating scores across cell lines/types). Requires
+  non-empty `details` explaining the exact axis.
+
+Wide-matrix identity (`matrix_column`) appends `axis-<comparison_axis>`
+whenever `comparison_axis` differs from the natural default (`across_cells_and_features_per_condition`
+for unpaired `SC`, `across_features_per_condition` for non-`SC`, and
+`across_conditions` when `cross_perturbation_group` is set).
+
 ### Cross-perturbation evaluation
 
-Groups are:
+Specialized multi-condition evaluation task groups are:
 
-- `identity_matching`
+- `perturbation_discrimination`
 - `relational_structure`
 - `effect_size`
 - `hit_retrieval`
-- `pooled_response`
 
 Controlled long constructions include observed/predicted query rank,
 neighborhood agreement, reference-cluster assignment agreement, independent
 partition agreement, similarity-matrix agreement, cross-perturbation effect-size
-agreement, and perturbation hit retrieval.
+agreement, and perturbation hit retrieval. Every protocol with a
+`cross_perturbation_group` must set `cross_perturbation_method`, and must use
+`comparison_axis: across_conditions` (except `hit_retrieval`, which allows
+`across_conditions` or `across_conditions_per_feature`). Pooled-matrix and
+per-feature cross-condition metrics are now modeled directly through
+`comparison_axis` (`across_conditions_and_features`,
+`across_conditions_per_feature`, or `other`) without a `cross_perturbation_group`
+(replacing the retired `pooled_response` group). Kernfeld and STATE both receive
+the readable family “cluster agreement” but remain distinct long constructions.
 
-Pooled-response metrics intentionally have no singleton method labels. Their
-exact formula is retained by the canonical metric and evidence. Kernfeld and
-STATE both receive the readable family “cluster agreement” but remain distinct
-long constructions.
+#### Perturbation discrimination sub-block
+
+Every `AtomicProtocol` with `cross_perturbation_group: perturbation_discrimination`
+uses one of four canonical metric keys (`perturbation_discrimination_score`,
+`topk_retrieval_accuracy`, `retrieval_median_rank`, or
+`retrieval_reciprocal_rank`) and **must** provide a top-level
+`perturbation_discrimination` mapping (forbidden on all other protocols):
+
+```yaml
+perturbation_discrimination:
+  distance_metric: l1              # l1 | euclidean | mse | rmse | squared_euclidean | cosine | pearson | energy | mae | topk_recall | unspecified
+  candidate_pool: held_out_only    # held_out_only | held_out_plus_training | held_out_plus_controls | cross_context_pooled | subsampled | other | unspecified
+  tie_handling: index_order        # strict | inclusive | midrank | index_order | random_shuffle | other | unspecified
+  rank_denominator: n              # n | n_minus_1 | not_applicable | unspecified
+  details: ...                     # optional; required if candidate_pool or tie_handling is 'other'
+```
+
+Validation enforces consistency between `distance_metric`,
+`cross_perturbation_method`, `ranking_equivalence_family`, and `rank_denominator`
+(`not_applicable` is required for `topk_retrieval_accuracy`,
+`retrieval_median_rank`, and `retrieval_reciprocal_rank`, and forbidden for
+`perturbation_discrimination_score`). Target-gene masking remains orthogonal on
+`comparison_features.target_gene_policy`. The `perturbation_discrimination`
+fields are exported to `protocols.csv` as `discrimination_*` columns for
+filtering and analysis, while `matrix_column` remains coarse-grained via
+`wide_display_family` (grouping e.g. `l1`/`mae` and `euclidean`/`mse`/`rmse`
+for visualization without splitting matrix columns by candidate pool, tie
+handling, or rank denominator).
 
 ### Code review
 

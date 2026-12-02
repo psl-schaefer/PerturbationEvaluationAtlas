@@ -11,8 +11,8 @@ contexts:
   dataset_selections:
     norman2019:
       subset_scope: selected
-      additional_subset_details: Twenty test double-perturbation conditions whose 105 constituent single-gene effects
-        are represented in training; 91 training and 20 validation doubles are condition-disjoint.
+      subset_details: Twenty test double-perturbation conditions whose 105 constituent single-gene effects are represented
+        in training; 91 training and 20 validation doubles are condition-disjoint.
   evidence:
   - dataset_splits
   - metric_panel
@@ -31,8 +31,8 @@ contexts:
   dataset_selections:
     norman2019:
       subset_scope: selected
-      additional_subset_details: Twelve single-gene perturbations and 32 double perturbations containing excluded
-        genes form the test set; excluded genes occur in no training single, training double, or validation condition.
+      subset_details: Twelve single-gene perturbations and 32 double perturbations containing excluded genes form
+        the test set; excluded genes occur in no training single, training double, or validation condition.
   evidence:
   - dataset_splits
   - metric_panel
@@ -49,8 +49,8 @@ contexts:
   dataset_selections:
     lotfollahi2023_sciplex_combo:
       subset_scope: selected
-      additional_subset_details: Five A549 drug pairs are held out for testing after training on all seven measured
-        single drugs and 15 of 25 double-drug conditions; five further pairs are used for validation.
+      subset_details: Five A549 drug pairs are held out for testing after training on all seven measured single
+        drugs and 15 of 25 double-drug conditions; five further pairs are used for validation.
   evidence:
   - dataset_splits
   - metric_panel
@@ -181,10 +181,18 @@ protocols:
         not treated as evaluation evidence.
   feature_weighting: &id002
     weighting: uniform
+  cell_sample_size:
+    policy: not_applicable
+    details: Paired elementwise cell-level MAE reconstruction error; unpaired two-sample cell-count matching does
+      not apply.
+    evidence:
+    - metric_panel
+    confidence: explicit
   metric_family: joint_distribution
   metric_reported: MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_cell
   reference_population: none
   code_review: &id003
     outcome: no_verifiable_code
@@ -218,10 +226,18 @@ protocols:
         the final evaluation panel ordinarily, are removed, or are force-included; model-input gene universes were
         not treated as evaluation evidence.
   feature_weighting: *id002
+  cell_sample_size:
+    policy: not_applicable
+    details: Paired elementwise cell-level MSE reconstruction error; unpaired two-sample cell-count matching does
+      not apply.
+    evidence:
+    - metric_panel
+    confidence: explicit
   metric_family: joint_distribution
   metric_reported: MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_cell
   reference_population: none
   code_review: *id003
   evidence:
@@ -299,9 +315,20 @@ protocols:
   metric_reported: DE-Spearman
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
   reference_population: control
-  reference_details: Matched untreated controls are implied by differential-expression evaluation, but the exact
-    construction is not reported.
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - preprocessing
+    - metric_panel
+    details: Matched untreated controls are implied by differential-expression evaluation, but the exact construction
+      is not reported.
+    unresolved_reason: 'Reviewed source metadata do not establish concrete control/reference matching factors and
+      observed-versus-predicted reference pairing: Matched untreated controls are implied by differential-expression
+      evaluation, but the exact construction is not reported.'
   code_review: *id003
   evidence:
   - preprocessing
@@ -338,7 +365,6 @@ protocols:
       - perturbation
     - operation: subtract_reference
       reference_population: control
-      reference_scope: matched_context
     output:
       population: PBULK
       space: GEX
@@ -369,7 +395,19 @@ protocols:
   metric_reported: Effect Pearson
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: unresolved
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - preprocessing
+    - metric_panel
+    details: Uses control as the reference population; exact stratification factors and observed-versus-predicted
+      pairing are not specified in the migrated protocol summary.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review: *id003
   evidence:
   - preprocessing
@@ -433,11 +471,17 @@ protocols:
   feature_weighting: *id002
   metric_family: centroid
   metric_reported: DS
-  metric_canonical: transposed_retrieval_rank_manhattan
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: transposed-retrieval-rank-MAE
+  comparison_axis: across_conditions
   reference_population: none
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: l1
+    candidate_pool: unspecified
+    tie_handling: unspecified
+    rank_denominator: unspecified
   code_review: *id003
   evidence:
   - metric_panel
@@ -462,10 +506,22 @@ protocols:
       evidence: []
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting: *id002
+  cell_sample_size:
+    policy: unspecified
+    details: Manuscript refers to generating trajectories from a batch of control cells without stating cell counts
+      or count-matching for ComboSciPlex MMD, and no code is released.
+    evidence:
+    - preprocessing
+    - metric_panel
+    confidence: uncertain
+    unresolved_reason: No public code repository is available, and Section 4.6 (line 213) only states that predicted
+      trajectories are generated from a batch of control cells without specifying the batch size or whether observed
+      and predicted cell counts are matched or subsampled when computing MMD.
   metric_family: joint_distribution
   metric_reported: MMD
   metric_canonical: mmd
   ranking_equivalence_family: mmd
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review: *id003
   evidence:
@@ -500,7 +556,7 @@ protocols:
       - context
       - perturbation
     - operation: subtract_reference
-      reference_population: component_perturbations
+      reference_population: additive_single_perturbations
       details: For pair a,b, subtract the additive population-mean reference xa + xb - c from the observed or generated
         double response.
     output:
@@ -533,9 +589,19 @@ protocols:
   metric_reported: Resid. r
   metric_canonical: pearson
   ranking_equivalence_family: pearson
-  reference_population: component_perturbations
-  reference_details: Additive reference xa + xb - c from independently measured constituent single perturbations
-    and matched control.
+  comparison_axis: across_features_per_condition
+  reference_population: additive_single_perturbations
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - preprocessing
+    - metric_panel
+    details: Additive reference xa + xb - c from independently measured constituent single perturbations and matched
+      control.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review: *id003
   evidence:
   - preprocessing
@@ -568,9 +634,19 @@ protocols:
   metric_reported: Resid. MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
-  reference_population: component_perturbations
-  reference_details: Additive reference xa + xb - c from independently measured constituent single perturbations
-    and matched control.
+  comparison_axis: across_features_per_condition
+  reference_population: additive_single_perturbations
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - preprocessing
+    - metric_panel
+    details: Additive reference xa + xb - c from independently measured constituent single perturbations and matched
+      control.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review: *id003
   evidence:
   - preprocessing
@@ -604,7 +680,7 @@ protocols:
       - context
       - perturbation
     - operation: subtract_reference
-      reference_population: component_perturbations
+      reference_population: additive_single_perturbations
       details: For pair a,b, subtract the additive population-mean reference xa + xb - c.
     - operation: compute_differential_expression
       definition: protocol_de_definition
@@ -628,7 +704,7 @@ protocols:
       K is not reported.
     de_definition:
       method: effect_size_only
-      reference_population: component_perturbations
+      reference_population: additive_single_perturbations
       multiple_testing: not_applicable
       evidence_basis: effect_size
       evaluated_object: top_k_set
@@ -654,9 +730,20 @@ protocols:
   metric_reported: Top-k F1
   metric_canonical: f1
   ranking_equivalence_family: f1
-  reference_population: component_perturbations
-  reference_details: Additive reference xa + xb - c from independently measured constituent single perturbations
-    and matched control.
+  comparison_axis: across_features_per_condition
+  reference_population: additive_single_perturbations
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - preprocessing
+    - metric_panel
+    - interaction_residual_eq16
+    details: Additive reference xa + xb - c from independently measured constituent single perturbations and matched
+      control.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review: *id003
   evidence:
   - preprocessing
@@ -665,7 +752,7 @@ protocols:
   confidence: uncertain
   de_definition:
     method: effect_size_only
-    reference_population: component_perturbations
+    reference_population: additive_single_perturbations
     multiple_testing: not_applicable
     evidence_basis: effect_size
     evaluated_object: top_k_set

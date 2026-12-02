@@ -4,16 +4,15 @@ paper:
   role: model_paper
   record_type: paper
 coverage: real_drug_response_population_metric_representable_in_v1; metabolic_direction_metric_deferred_to_version_2;
-  synthetic_agent_benchmark_fate_and_multiomic_tasks_excluded
+  within_condition_fitted_emt_timecourses_excluded; unperturbed_lineagebridge_proteinbridge_and_synthetic_agent_benchmark_excluded
 contexts:
 - id: well_temp_decitabine_response_dynamics
   datasets:
   - well_temp_seq_hct116_decitabine
   evidence:
   - pulsebridge_task
-  details: PulseBridge models the HCT116 decitabine response over treatment days 0-3. Metabolic RNA directions for
-    2,400 held-out cells at days 0-2 are reserved for directional evaluation, while population Wasserstein evaluates
-    agreement with measured treatment-state distributions.
+  - code_cytobridge_load_all_timepoints
+  details: PulseBridge models the HCT116 decitabine response over treatment days 0-3. CytoBridge/tl/fit.py#L160-L170 loads all 4 timepoints (0, 1, 2, 3; 8,000 baseline t=0 cells and 4,000 cells/day at t=1,2,3) into training, while 2,400 metabolic RNA-labeling directions from days 0-2 are held out for PCIE and population Wasserstein evaluates agreement with measured treatment-state distributions.
   intervention_compositions:
   - chemical: 1
   target_context_data: perturbation_responses_available
@@ -56,29 +55,85 @@ evidence:
     empirical measures.
   interpretation: Identifies ordinary Wasserstein-1 on normalized empirical cell-state distributions as the v1-representable
     response metric.
-- id: code_cellcompass_compute_w1
+- id: code_cytobridge_load_all_timepoints
   source_type: code
   repo_url: https://github.com/zhenyiizhang/CellCompass-review
   commit: c5d09838ce55b4846a59ebdf0e76cf1fbb9d4ba5
-  file_path: benchmark/benchmark_utils.py
-  permalink: https://github.com/zhenyiizhang/CellCompass-review/blob/c5d09838ce55b4846a59ebdf0e76cf1fbb9d4ba5/benchmark/benchmark_utils.py#L122-L184
-  excerpt: "def compute_wasserstein(X_pred: np.ndarray, X_true: np.ndarray, weights_pred: Optional[np.ndarray] =\
-    \ None, weights_true: Optional[np.ndarray] = None, p: int = 1) -> float:\n    a = np.asarray(weights_pred, dtype=np.float64)\n\
-    \    a = a / a.sum()\n    if p == 1:\n        M = ot.dist(X_pred, X_true, metric=\"euclidean\")\n    w_dist\
-    \ = ot.emd2(a, b, M)\n    return float(w_dist)"
-  interpretation: Implements exact multivariate weight-normalized 1-Wasserstein distance via POT ot.emd2 with Euclidean
-    pairwise cell cost.
-- id: code_cellcompass_eval_w1
+  file_path: CytoBridge-main/CytoBridge/tl/fit.py
+  permalink: https://github.com/zhenyiizhang/CellCompass-review/blob/c5d09838ce55b4846a59ebdf0e76cf1fbb9d4ba5/CytoBridge-main/CytoBridge/tl/fit.py#L160-L170
+  excerpt: "    time_points = sorted(_to_float_time(t) for t in adata.obs[TIME_KEY].unique())\n    latent_by_time\
+    \ = []\n    obs_indices_by_time = []\n\n    for t in time_points:\n        mask = np.asarray(adata.obs[TIME_KEY].values,\
+    \ dtype=float) == float(t)\n        indices = np.where(mask)[0]\n        subset_latent = np.asarray(adata.obsm[LATENT_KEY][indices],\
+    \ dtype=np.float32)\n        latent_by_time.append(torch.tensor(subset_latent, dtype=torch.float32, device=torch_device))\n\
+    \        obs_indices_by_time.append(indices)\n"
+  interpretation: Loads all observed cells at each timepoint from adata.obsm['X_latent'] into latent_by_time with
+    no cell subsampling.
+- id: code_cytobridge_eval_rollout_all_t0
   source_type: code
   repo_url: https://github.com/zhenyiizhang/CellCompass-review
   commit: c5d09838ce55b4846a59ebdf0e76cf1fbb9d4ba5
-  file_path: benchmark/benchmark_eval.py
-  permalink: https://github.com/zhenyiizhang/CellCompass-review/blob/c5d09838ce55b4846a59ebdf0e76cf1fbb9d4ba5/benchmark/benchmark_eval.py#L210-L218
-  excerpt: '# --- Compute W1/W2 ---
-
-    metrics = compute_w1_w2(Z_pred, Z_true, weights_pred=weights_pred)'
-  interpretation: Evaluates predicted vs ground-truth cell-state distributions in embedding space using weight-normalized
-    exact W1 via compute_w1_w2.
+  file_path: CytoBridge-main/CytoBridge/tl/trainer.py
+  permalink: https://github.com/zhenyiizhang/CellCompass-review/blob/c5d09838ce55b4846a59ebdf0e76cf1fbb9d4ba5/CytoBridge-main/CytoBridge/tl/trainer.py#L2018-L2028
+  excerpt: "        x0 = data[0].to(device)\n        sigma = self._evaluation_sigma()\n        point, weight = simulate_trajectory(\n\
+    \            adata,\n            self.model,\n            x0,\n            sigma,\n            trajectory_time_points,\n\
+    \            dt=self._evaluation_integration_dt(trajectory_step),\n            device=x0.device\n        )"
+  interpretation: Integrates all t=0 cells (data[0], 8,000 cells for Well-TEMP-seq HCT116) forward via simulate_trajectory
+    without subsampling.
+- id: code_cytobridge_builtin_w1_no_subsampling
+  source_type: code
+  repo_url: https://github.com/zhenyiizhang/CellCompass-review
+  commit: c5d09838ce55b4846a59ebdf0e76cf1fbb9d4ba5
+  file_path: CytoBridge-main/CytoBridge/tl/trainer.py
+  permalink: https://github.com/zhenyiizhang/CellCompass-review/blob/c5d09838ce55b4846a59ebdf0e76cf1fbb9d4ba5/CytoBridge-main/CytoBridge/tl/trainer.py#L2162-L2184
+  excerpt: "        for idx in range(1, len(time_points)):\n            self._raise_if_inference_time_budget_exceeded()\n\
+    \            t1 = time_points[idx]\n            data_t1 = data[idx].detach().cpu().numpy()\n            trajectory_idx\
+    \ = evaluation_trajectory.observed_time_indices[idx]\n            x1 = evaluation_trajectory.points_by_time[trajectory_idx]\n\
+    \            raw_m1 = evaluation_trajectory.weights_by_time[trajectory_idx]\n\n            predicted_relative_mass\
+    \ = float(raw_m1.sum()) / predicted_initial_mass\n            observed_relative_mass = data[idx].shape[0] /\
+    \ data[0].shape[0]\n            tmv = np.abs(predicted_relative_mass - observed_relative_mass)\n           \
+    \ m1 = raw_m1 / raw_m1.sum()\n            m2 = np.ones(data_t1.shape[0]) / data_t1.shape[0]\n            cost_matrix\
+    \ = ot.dist(data_t1, x1, metric='euclidean')\n\n            w1 = ot.emd2(\n                m2,\n           \
+    \     m1.reshape(-1),\n                cost_matrix,\n                numItermax=1e7\n            )\n\n     \
+    \       wasserstein_scores.append(float(w1))"
+  interpretation: Compares all observed cells at each treatment timepoint data[idx] (4,000 cells per day in HCT116)
+    against all rolled-out t=0 particles x1 (8,000 particles) via exact weight-normalized ot.emd2 with no subsampling
+    or count-matching.
+- id: code_cytobridge_builtin_w1_mean
+  source_type: code
+  repo_url: https://github.com/zhenyiizhang/CellCompass-review
+  commit: c5d09838ce55b4846a59ebdf0e76cf1fbb9d4ba5
+  file_path: CytoBridge-main/CytoBridge/tl/trainer.py
+  permalink: https://github.com/zhenyiizhang/CellCompass-review/blob/c5d09838ce55b4846a59ebdf0e76cf1fbb9d4ba5/CytoBridge-main/CytoBridge/tl/trainer.py#L2215-L2217
+  locator: _compute_builtin_metrics, lines 2215-2217
+  excerpt: "        if wasserstein_scores:\n            metrics[\"w1_mean\"] = float(np.mean(wasserstein_scores))"
+  interpretation: Computes w1_mean as the uniform arithmetic mean of per-timepoint Wasserstein-1 scores across treatment days 1-3.
+- id: code_pulsebridge_pca_hvg
+  source_type: code
+  repo_url: https://github.com/zhenyiizhang/CellCompass-review
+  commit: c5d09838ce55b4846a59ebdf0e76cf1fbb9d4ba5
+  file_path: figure_reproduction/source/analysis/pulsebridge_story/scripts/compute_pcie_gene_space_decomposition.py
+  permalink: https://github.com/zhenyiizhang/CellCompass-review/blob/c5d09838ce55b4846a59ebdf0e76cf1fbb9d4ba5/figure_reproduction/source/analysis/pulsebridge_story/scripts/compute_pcie_gene_space_decomposition.py#L138-L143
+  locator: main, lines 138-143
+  excerpt: "    pcs = np.asarray(adata.varm[\"PCs\"], dtype=np.float32)\n    hvg_mask = np.linalg.norm(pcs[:, : latent.shape[1]], axis=1) > 1e-10\n    hvg_idx = np.flatnonzero(hvg_mask)\n    hvg_genes = adata.var_names.to_numpy()[hvg_idx]\n    pcs_hvg = pcs[hvg_idx, : latent.shape[1]].astype(np.float32)\n    pd.DataFrame({\"gene\": hvg_genes}).to_csv(DOWNSTREAM / \"pcie_gene_space_hvg_genes.csv\", index=False)"
+  interpretation: Establishes that PulseBridge's shared 30-dimensional X_latent state space is a 30-component linear PCA projection computed from HVG loadings in adata.varm["PCs"].
+- id: code_pulsebridge_log1p_pca
+  source_type: code
+  repo_url: https://github.com/zhenyiizhang/CellCompass-review
+  commit: c5d09838ce55b4846a59ebdf0e76cf1fbb9d4ba5
+  file_path: figure_reproduction/source/analysis/pulsebridge_story/scripts/make_pulsebridge_gene_perturbation_rollout.py
+  permalink: https://github.com/zhenyiizhang/CellCompass-review/blob/c5d09838ce55b4846a59ebdf0e76cf1fbb9d4ba5/figure_reproduction/source/analysis/pulsebridge_story/scripts/make_pulsebridge_gene_perturbation_rollout.py#L216-L236
+  locator: program_delta and selected_expression, lines 216-236
+  excerpt: "    pcs = np.asarray(adata.varm[\"PCs\"], dtype=np.float32)\n    latent_dim = int(adata.obsm[\"X_latent\"].shape[1])\n    pcs = pcs[:, :latent_dim]\n...\n    layer = adata.layers[\"log1p_norm\"] if \"log1p_norm\" in adata.layers else adata.X"
+  interpretation: Confirms the upstream Well-TEMP-seq gene expression layer is library-size normalized log1p expression (adata.layers["log1p_norm"]) projected to 30 PCA coordinates in adata.obsm["X_latent"].
+- id: code_pulsebridge_reviewer_guide
+  source_type: code
+  repo_url: https://github.com/zhenyiizhang/CellCompass-review
+  commit: c5d09838ce55b4846a59ebdf0e76cf1fbb9d4ba5
+  file_path: review/REVIEWER_GUIDE.md
+  permalink: https://github.com/zhenyiizhang/CellCompass-review/blob/c5d09838ce55b4846a59ebdf0e76cf1fbb9d4ba5/review/REVIEWER_GUIDE.md#L33-L42
+  locator: Study structure and archived artifacts, lines 33-42
+  excerpt: "PulseBridge uses a 30-dimensional state with RNA-labeling directions and their\nconfidence. ... The repository includes source code and compact data for figure reproduction.\nThe full prepared biological matrices and trained checkpoints are not included.\nRefitting the study models therefore requires preparing the public data with\nthe preprocessing and evaluation splits described in the paper and SI."
+  interpretation: Confirms the prepared Well-TEMP-seq biological matrices and upstream preprocessing scripts generating adata.layers["log1p_norm"] and adata.varm["PCs"] are omitted from the public archive, leaving the exact PCA fit_scope unresolved.
 protocols:
 - id: wasserstein1_state30
   contexts:
@@ -86,46 +141,51 @@ protocols:
   observed_representation:
     input_state:
       population: SC
-      space: NLE
-      expression_scale: unknown
+      space: GEX
+      expression_scale: log_expression
     steps:
     - operation: embed
-      target_space: NLE
-      method: shared 30-dimensional state space used by PulseBridge; the paper does not identify it as PCA
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: unknown
+      evidence:
+      - pulsebridge_methods
+      - code_pulsebridge_pca_hvg
+      - code_pulsebridge_log1p_pca
+      - code_pulsebridge_reviewer_guide
+      details: Shared 30-dimensional HVG PCA coordinates (adata.obsm['X_latent'] via adata.varm['PCs'][:, :30]) computed on log1p_norm expression; upstream Well-TEMP-seq preprocessing script is absent from the public review bundle (review/REVIEWER_GUIDE.md#L39-L42), leaving whether PCs were fitted on all 20,000 observed cells or a subset unresolved.
     output:
       population: SC
-      space: NLE
+      space: PCA
     pipeline_completeness: partial
     evidence:
     - pulsebridge_task
     - population_metric
-    - code_cellcompass_compute_w1
-    - code_cellcompass_eval_w1
-    details: Well-TEMP-seq total, newly synthesized, and pre-existing RNA are represented in a shared 30-dimensional
-      state space; empirical population weights are normalized before Wasserstein comparison
+    - code_pulsebridge_pca_hvg
+    - code_pulsebridge_log1p_pca
+    - code_cytobridge_load_all_timepoints
+    - code_pulsebridge_reviewer_guide
+    details: Well-TEMP-seq log1p_norm HVG expression is projected to 30-dimensional PCA coordinates (adata.obsm['X_latent']); upstream count-to-log1p_norm preprocessing and PCA fit scope are external to the public archive.
   predicted_representation:
     input_state:
       population: SC
-      space: NLE
-      expression_scale: unknown
-    steps:
-    - operation: embed
-      target_space: NLE
-      method: shared 30-dimensional state space used by PulseBridge; the paper does not identify it as PCA
+      space: PCA
+      expression_scale: not_applicable
+    steps: []
     output:
       population: SC
-      space: NLE
-    pipeline_completeness: partial
+      space: PCA
+    pipeline_completeness: complete
     evidence:
     - pulsebridge_task
-    - population_metric
-    - code_cellcompass_compute_w1
-    - code_cellcompass_eval_w1
-    details: Well-TEMP-seq total, newly synthesized, and pre-existing RNA are represented in a shared 30-dimensional
-      state space; empirical population weights are normalized before Wasserstein comparison
+    - pulsebridge_methods
+    - code_cytobridge_load_all_timepoints
+    - code_cytobridge_eval_rollout_all_t0
+    details: PulseBridge simulates forward trajectories directly in the shared 30-dimensional PCA space X_latent via CytoBridge simulate_trajectory without an external decoder step.
   comparison_features:
     feature_set: Other
-    details: shared 30-dimensional total/new/pre-existing-RNA state representation
+    details: 30-dimensional HVG PCA representation (adata.obsm['X_latent'] via adata.varm['PCs'][:, :30])
     k: 30
     target_gene_policy:
       policy: not_applicable
@@ -134,28 +194,46 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: no_subsampling
+    details: Integrates all day-0 cells (8,000 cells in Well-TEMP-seq HCT116) forward without subsampling and compares
+      all predicted particles (weight-normalized) against all observed cells at each treatment day (4,000 cells
+      per day, uniform weights) via exact POT ot.emd2 with no cell subsampling or count-matching.
+    evidence:
+    - code_cytobridge_load_all_timepoints
+    - code_cytobridge_eval_rollout_all_t0
+    - code_cytobridge_builtin_w1_no_subsampling
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: Population Wasserstein-1 distance
   metric_canonical: wasserstein_1
   ranking_equivalence_family: wasserstein-1
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
-    - code_cellcompass_compute_w1
-    - code_cellcompass_eval_w1
-    details: Pinned zhenyiizhang/CellCompass-review benchmark/benchmark_utils.py#L122-L184 and benchmark/benchmark_eval.py#L210-L218
-      verify exact multivariate weight-normalized 1-Wasserstein distance via POT ot.emd2(a, b, ot.dist(X_pred, X_true,
-      metric='euclidean')).
+    - code_cytobridge_load_all_timepoints
+    - code_cytobridge_eval_rollout_all_t0
+    - code_cytobridge_builtin_w1_no_subsampling
+    - code_cytobridge_builtin_w1_mean
+    - code_pulsebridge_pca_hvg
+    - code_pulsebridge_log1p_pca
+    - code_pulsebridge_reviewer_guide
+    details: Pinned zhenyiizhang/CellCompass-review CytoBridge-main/CytoBridge/tl/fit.py#L160-L170 and CytoBridge-main/CytoBridge/tl/trainer.py#L2018-L2028,#L2146-L2220
+      verify exact weight-normalized POT ot.emd2 on 30D X_latent with no subsampling; pulsebridge_story scripts verify 30D HVG PCA on log1p_norm expression, while review/REVIEWER_GUIDE.md#L33-L42 documents that upstream Well-TEMP-seq preprocessing scripts are omitted.
   evidence:
   - pulsebridge_task
   - pulsebridge_methods
   - population_metric
-  - code_cellcompass_compute_w1
-  - code_cellcompass_eval_w1
+  - code_cytobridge_load_all_timepoints
+  - code_cytobridge_eval_rollout_all_t0
+  - code_cytobridge_builtin_w1_no_subsampling
+  - code_pulsebridge_pca_hvg
+  - code_pulsebridge_log1p_pca
   confidence: code_backed
   details: Wasserstein-1 between weight-normalized predicted and observed empirical cell-state populations in the
-    shared 30-dimensional state space; main text summarizes performance as the mean Wasserstein-1 distance across
+    shared 30-dimensional HVG PCA state space; main text summarizes performance as the mean Wasserstein-1 distance across
     treatment-state distributions.
 reporting_pipelines:
 - id: wasserstein1_state30__reported
@@ -167,10 +245,10 @@ reporting_pipelines:
   - pulsebridge_task
   - pulsebridge_methods
   - population_metric
-  confidence: explicit
-  details: Main text explicitly reports the arithmetic mean population Wasserstein-1 distance (0.301 vs 0.308) across
-    the observed HCT116 decitabine treatment-state distributions (days 1-3; per-timepoint details are deferred to
-    Supplementary Fig. 6/Note S6).
+  - code_cytobridge_builtin_w1_mean
+  confidence: code_backed
+  details: Main text and CytoBridge/tl/trainer.py#L2215-L2217 compute the uniform arithmetic mean population Wasserstein-1 distance (0.301 vs 0.308) across
+    the observed HCT116 decitabine treatment-state distributions (days 1-3).
   steps:
   - operation: aggregation
     unit: other
@@ -179,6 +257,7 @@ reporting_pipelines:
     evidence:
     - pulsebridge_task
     - pulsebridge_methods
-    confidence: explicit
+    - code_cytobridge_builtin_w1_mean
+    confidence: code_backed
     details: Equal-weight arithmetic mean of per-timepoint weight-normalized population Wasserstein-1 distances
-      across observed treatment-state time points (days 1-3).
+      across observed treatment-state time points (days 1-3) via np.mean(wasserstein_scores).

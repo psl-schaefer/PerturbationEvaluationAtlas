@@ -3,16 +3,25 @@ paper:
   citekey: squidiff
   role: model_paper
   record_type: paper
-coverage: primary_transcriptomic_gene_combination_unseen_compound_and_unseen_context_panels
+coverage: primary_transcriptomic_gene_combination_unseen_compound_and_unseen_context_panels_excluding_simulation_differentiation_4i_random_split_and_unregistered_bvo_panels;
+  Fig 1 Splatter simulation, Fig 2 Cuomo iPSC differentiation, Fig 3/S3f 4i non-transcriptomic melanoma, Fig 3i bottom SciPlex3 random cell split, and Fig 4 BVO differentiation are excluded per Atlas scope; Fig 5b-c BVO neutron irradiation and Fig 6b-c BVO G-CSF transfer are deferred pending shared BVO dataset registration and physical mechanism schema support
 contexts:
 - id: norman_zbtb25_ptpn12_unseen_combination
   datasets:
   - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: Restricts Norman 2019 to four K562 conditions (ctrl, PTPN12+ctrl, ZBTB25+ctrl, and PTPN12+ZBTB25)
+        and evaluates on a pre-sliced 203-gene test object (datasets/gears_test_data.h5ad).
   evidence:
   - norman_task
   details: The single ZBTB25 and PTPN12 perturbations plus controls train the model; the ZBTB25+PTPN12 double perturbation
     is the held-out test condition. This is one selected nonadditive combination, not a benchmark-wide held-out-combination
     panel.
+  split_provenance: Author-curated single-combination holdout (PTPN12+ZBTB25 held out while ctrl, PTPN12+ctrl, and
+    ZBTB25+ctrl train the model); notebook prep_pertb_data.ipynb sub-selects these four groups from GEARS perturb_processed.h5ad,
+    but the derivation script producing the 203-gene gears_test_data.h5ad is omitted.
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
@@ -22,14 +31,16 @@ contexts:
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      additional_subset_details: Three drug splits hold all test compounds out of training. The released evaluator
-        pools all held-out test cells within a split before computing one mean-expression score, rather than reporting
-        perturbation-specific scores.
+      subset_details: Three drug splits hold all test compounds out of training. The released evaluator pools all
+        held-out test cells within a split before computing one mean-expression score, rather than reporting perturbation-specific
+        scores.
   evidence:
   - sciplex_task
   details: Three drug splits hold all test compounds out of training. The released evaluator pools all held-out
     test cells within a split before computing one mean-expression score, rather than reporting perturbation-specific
     scores.
+  split_provenance: Three compound-disjoint splits (drug_split_0/1/2) inherited from PRnet's Sci_Plex.h5ad preparation;
+    the paper's parallel random_split_0/1/2 cell splits across seen conditions are excluded as out of scope.
   intervention_compositions:
   - chemical: 1
   target_context_data: perturbation_responses_available
@@ -39,21 +50,28 @@ contexts:
   dataset_selections:
     zhao2020_glioblastoma_drug_screen:
       subset_scope: selected
-      additional_subset_details: The paper-specific drug panel used for transfer from myeloid cells to tumor cells
-        and oligodendrocytes; etoposide is the only exposure retained in training for the held-out cell types.
+      subset_details: The paper-specific drug panel used for transfer from myeloid cells to tumor cells and oligodendrocytes;
+        etoposide is the only exposure retained in training for the held-out cell types.
   evidence:
   - glioblastoma_task
+  - glioblastoma_preprocessing_code
   details: Drug effects learned from myeloid cells are transferred to tumor cells and oligodendrocytes that were
-    exposed only to etoposide during training.
+    exposed to etoposide (plus vehicle) during training while five other drugs were held out; Fig. 3g boxes those
+    five unseen drugs whereas Fig. 3f plots all six drugs plus vehicle and squidiff_on_gbm.ipynb is an empty stub.
+  split_provenance: Subsets GSE148842 (Zhao et al. 2020) to patient PW030 and holds out five drugs (panobinostat,
+    R04929097, tazemetostat, ispenisib, ANA-12) on tumor cells and oligodendrocytes while retaining myeloid cells
+    across all six drugs plus etoposide and vehicle on all three cell types; squidiff_on_gbm.ipynb is an empty
+    stub so exact cell-level split counts and whether training etoposide/vehicle cells enter Fig. 3f's pooled
+    Pearson correlations (0.915 / 0.912) remain unresolved from public sources.
   intervention_compositions:
   - chemical: 1
-  target_context_data: controls_only
+  target_context_data: perturbation_responses_available
 evidence:
 - id: norman_task
   source_type: paper
   source_url: https://doi.org/10.1038/s41592-025-02877-y
   document_sha256: 810517a9cb6b0dc9053d89c8083ce342fdcce44fe01b28a7ebcd65401db9c994
-  line_start: 58
+  line_start: 62
   line_end: 75
   locator: Results, gene perturbation and Figure 3
   excerpt: tested Squidiff on K562 cells perturbed for ZBTB25 and PTPN12 ... Comparison of mean gene expression
@@ -65,7 +83,7 @@ evidence:
   source_type: paper
   source_url: https://doi.org/10.1038/s41592-025-02877-y
   document_sha256: 810517a9cb6b0dc9053d89c8083ce342fdcce44fe01b28a7ebcd65401db9c994
-  line_start: 318
+  line_start: 322
   line_end: 326
   locator: Methods, Squidiff training tasks
   excerpt: control, PTPN12 + control, ZBTB25 + control and PTPN12 + ZBTB25 ... the first three groups were used
@@ -94,7 +112,7 @@ evidence:
   source_type: paper
   source_url: https://doi.org/10.1038/s41592-025-02877-y
   document_sha256: 810517a9cb6b0dc9053d89c8083ce342fdcce44fe01b28a7ebcd65401db9c994
-  line_start: 64
+  line_start: 66
   line_end: 76
   locator: Results, glioblastoma drug-screen transfer and Figure 3
   excerpt: myeloid cells treated with six different drugs as well as tumor cells and oligodendrocytes that were
@@ -231,38 +249,102 @@ evidence:
   interpretation: Passes predicted profiles (all_new_data_3, all_new_data_gears3, all_new_data_scgen3) as the first
     argument adata1 and ground-truth profiles (all_new_data_ctrl3) as adata2 into bootstrap_metrics, reversing (y_true,
     y_pred) inside r2_score(x, y).
+- id: norman_uncentered_scatter_code
+  source_type: code
+  repo_url: https://github.com/siyuh/Squidiff_reproducibility
+  commit: 7ce6d0291ee489d1fd89dda5abe8d4f993450d6e
+  file_path: squidiff_on_genepertb.ipynb
+  permalink: https://github.com/siyuh/Squidiff_reproducibility/blob/7ce6d0291ee489d1fd89dda5abe8d4f993450d6e/squidiff_on_genepertb.ipynb#L225-L264
+  excerpt: |-
+    plt.scatter(sample_comb.detach().cpu().numpy().mean(axis=0),
+                np.array(test_adata[test_adata.obs['Group']==3].X.mean(axis=0)),
+    p_ , _ = scipy.stats.pearsonr(
+            np.array(test_adata[test_adata.obs['Group']==3].X.mean(axis=0)).transpose()[:,0],
+            sample_comb.detach().cpu().numpy().mean(axis=0))
+    r_= r2_score(
+            np.array(test_adata[test_adata.obs['Group']==3].X.mean(axis=0)).transpose(),
+            sample_comb.detach().cpu().numpy().mean(axis=0))
+  interpretation: Computes uncentered n=1 Pearson (0.9914) and standard R2 (0.9826) for Fig 3b's 0..4 scatter,
+    contrasting with Fig 3b's printed 0.97 / 0.92 values which match Cell 20's control-centered 10-bootstrap evaluation
+    (0.9662 / 0.9196).
+- id: glioblastoma_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/siyuh/Squidiff_reproducibility
+  commit: 7ce6d0291ee489d1fd89dda5abe8d4f993450d6e
+  file_path: prep_drug_screen_data.ipynb
+  permalink: https://github.com/siyuh/Squidiff_reproducibility/blob/7ce6d0291ee489d1fd89dda5abe8d4f993450d6e/prep_drug_screen_data.ipynb#L68-L118
+  excerpt: |-
+    adata = adata[adata.obs['patient']=='PW030']
+    mask_cell = adata.obs['pct_counts_mt'] < 95
+    mask_gene = np.logical_and(~adata.var['mt'], ~adata.var['rb'])
+    sc.pp.filter_cells(adata, min_genes=300)
+    sc.pp.filter_genes(adata, min_cells=3)
+    sc.pp.normalize_total(adata, target_sum=1e4)
+    sc.pp.log1p(adata)
+    sc.pp.highly_variable_genes(adata, flavor='seurat', n_top_genes=250)
+    for gene_ in marker_gene_list:
+        adata.var['highly_variable'][gene_]=True
+  interpretation: Recovers glioblastoma patient PW030 QC, CP10k normalization, log1p transformation, and 250-HVG
+    plus 13-marker-gene selection, even though squidiff_on_gbm.ipynb is an empty stub.
 protocols:
 - id: pearson_norman_mean
   contexts:
   - norman_zbtb25_ptpn12_unseen_combination
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - norman_pseudobulk_bootstrap_metrics_code
+    - operation: subtract_reference
+      reference_population: control
+      details: control mean from adata_ctl.X[indices2]
+      evidence:
+      - norman_pseudobulk_bootstrap_metrics_code
+      - norman_bootstrap_call_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - paper_preprocessing
-    details: normalized and log-transformed expression followed by task-specific highly variable or curated gene
-      panels
+    - norman_pseudobulk_bootstrap_metrics_code
+    details: Normalized and log-transformed single-cell expression from datasets/gears_test_data.h5ad averaged per
+      bootstrap resample and centered on train_adata[Group==0] control mean; the script deriving the 203-gene object
+      from prep_pertb_data.ipynb is omitted.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - norman_pseudobulk_bootstrap_metrics_code
+    - operation: subtract_reference
+      reference_population: control
+      details: shared observed control mean from adata_ctl.X[indices2]
+      evidence:
+      - norman_pseudobulk_bootstrap_metrics_code
+      - norman_bootstrap_call_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - paper_preprocessing
-    details: normalized and log-transformed expression followed by task-specific highly variable or curated gene
-      panels
+    - norman_pseudobulk_bootstrap_metrics_code
+    details: Generated single-cell log-expression vectors averaged per bootstrap resample and centered on the shared
+      observed control mean train_adata[Group==0]; the script deriving the 203-gene object is omitted.
   comparison_features:
     feature_set: Other
     k: 203
@@ -288,53 +370,112 @@ protocols:
   metric_reported: Pearson correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    sampling: sampled_unspecified
+    confidence: code_backed
+    evidence:
+    - norman_task
+    - norman_pseudobulk_bootstrap_metrics_code
+    - norman_bootstrap_call_code
+    details: Cell 20 bootstrap_metrics uses the single unstratified K562 control group (train_adata[train_adata.obs['Group']==0])
+      as a shared observed reference for both predicted and observed profiles, resampling adata_ctl.X[indices2]
+      with the observed double-KO bootstrap indices indices2 rather than independent control indices.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - norman_evaluation_panel_code
     - norman_preprocessing_code
     - norman_pseudobulk_bootstrap_metrics_code
+    - norman_bootstrap_call_code
+    - norman_uncentered_scatter_code
+    discrepancy:
+      kinds:
+      - preprocessing_mismatch
+      - reference_mismatch
+      ranking_impact: unknown
+      evidence:
+      - norman_task
+      - norman_uncentered_scatter_code
+      - norman_pseudobulk_bootstrap_metrics_code
+      - norman_bootstrap_call_code
+      summary: Fig 3b plots uncentered 0..4 expression axes (where Cell 10 yields Pearson R = 0.991 and R2 = 0.983),
+        whereas its printed text (Pearson R = 0.97, R2 = 0.92) and Cell 20's n=10 bootstrap pipeline compute control-centered
+        expression changes (0.966 and 0.920) while reusing observed-perturbation indices2 to resample adata_ctl.
+        Supplementary Fig. 3e could not be inspected because the supplement is absent from LiteratureDB.
   evidence:
   - norman_task
   - norman_split
   - norman_preprocessing_code
   - norman_evaluation_panel_code
   - norman_pseudobulk_bootstrap_metrics_code
+  - norman_bootstrap_call_code
+  - norman_uncentered_scatter_code
   confidence: code_backed
-  details: Pearson correlation across 203 genes between observed and predicted condition means. The public notebooks
-    do not expose how the final 203-gene artifact was derived from the earlier 1,000-HVG-plus-curated-gene preparation.
+  details: Pearson correlation across 203 genes between control-centered observed and predicted condition means
+    (Cell 20 n=10 bootstrap matching Fig 3b printed 0.97 and Fig 3c). The public notebooks do not expose how the
+    final 203-gene artifact was derived from the earlier 1,000-HVG-plus-curated-gene preparation.
 - id: r2_norman_mean
   contexts:
   - norman_zbtb25_ptpn12_unseen_combination
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - norman_pseudobulk_bootstrap_metrics_code
+    - operation: subtract_reference
+      reference_population: control
+      details: control mean from adata_ctl.X[indices2]
+      evidence:
+      - norman_pseudobulk_bootstrap_metrics_code
+      - norman_bootstrap_call_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - paper_preprocessing
-    details: normalized and log-transformed expression followed by task-specific highly variable or curated gene
-      panels
+    - norman_pseudobulk_bootstrap_metrics_code
+    details: Normalized and log-transformed single-cell expression from datasets/gears_test_data.h5ad averaged per
+      bootstrap resample and centered on train_adata[Group==0] control mean; the script deriving the 203-gene object
+      from prep_pertb_data.ipynb is omitted.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - norman_pseudobulk_bootstrap_metrics_code
+    - operation: subtract_reference
+      reference_population: control
+      details: shared observed control mean from adata_ctl.X[indices2]
+      evidence:
+      - norman_pseudobulk_bootstrap_metrics_code
+      - norman_bootstrap_call_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - paper_preprocessing
-    details: normalized and log-transformed expression followed by task-specific highly variable or curated gene
-      panels
+    - norman_pseudobulk_bootstrap_metrics_code
+    details: Generated single-cell log-expression vectors averaged per bootstrap resample and centered on the shared
+      observed control mean train_adata[Group==0]; the script deriving the 203-gene object is omitted.
   comparison_features:
     feature_set: Other
     k: 203
@@ -360,43 +501,75 @@ protocols:
   metric_reported: R2
   metric_canonical: r2
   ranking_equivalence_family: r2
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    sampling: sampled_unspecified
+    confidence: code_backed
+    evidence:
+    - norman_task
+    - norman_pseudobulk_bootstrap_metrics_code
+    - norman_bootstrap_call_code
+    details: Cell 20 bootstrap_metrics uses the single unstratified K562 control group (train_adata[train_adata.obs['Group']==0])
+      as a shared observed reference for both predicted and observed profiles, resampling adata_ctl.X[indices2]
+      with the observed double-KO bootstrap indices indices2 rather than independent control indices.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - norman_evaluation_panel_code
     - norman_preprocessing_code
     - norman_pseudobulk_bootstrap_metrics_code
+    - norman_bootstrap_call_code
+    - norman_uncentered_scatter_code
     discrepancy:
       kinds:
       - formula_bug
+      - preprocessing_mismatch
+      - reference_mismatch
       ranking_impact: changes_rankings
       evidence:
       - norman_task
+      - norman_uncentered_scatter_code
       - norman_pseudobulk_bootstrap_metrics_code
       - norman_bootstrap_call_code
-      summary: Paper reports standard R2 on Norman pseudobulk expression, but pinned squidiff_on_genepertb.ipynb
-        passes predicted profiles as adata1 and ground-truth profiles as adata2 into bootstrap_metrics -> r2_score(x,
-        y), reversing (y_true, y_pred) so SSE is divided by Var(pred) rather than Var(true), which can alter model
-        rankings.
+      summary: Paper reports standard R2 on Norman control-centered expression changes (Fig 3c left; matching Cell
+        20 R2=0.920 / GEARS R2=0.609 and Fig 3b printed R2=0.92), whereas Fig 3b plots uncentered 0..4 axes (Cell
+        10 R2=0.983) and pinned Cell 20 passes predicted profiles as adata1 and ground-truth profiles as adata2 into
+        bootstrap_metrics -> r2_score(x, y), reversing (y_true, y_pred) so SSE is divided by Var(pred) rather than
+        Var(true) while reusing observed-perturbation indices2 to resample adata_ctl, which can alter model rankings.
   evidence:
   - norman_task
   - norman_split
   - norman_preprocessing_code
   - norman_evaluation_panel_code
   - norman_pseudobulk_bootstrap_metrics_code
+  - norman_bootstrap_call_code
+  - norman_uncentered_scatter_code
   confidence: code_backed
-  details: Predictive coefficient of determination from sklearn.metrics.r2_score across the 203-gene observed and
-    predicted condition means; it is not squared Pearson correlation.
+  details: Predictive coefficient of determination from sklearn.metrics.r2_score across the 203-gene control-centered
+    observed and predicted condition means (Fig 3c left / Cell 20); it is not squared Pearson correlation.
 - id: opposite_direction_fraction_norman
   contexts:
   - norman_zbtb25_ptpn12_unseen_combination
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - norman_direction_bootstrap_code
+    - operation: subtract_reference
+      reference_population: control
+      details: control mean from adata_ctl.X[indices2]
+      evidence:
+      - norman_direction_bootstrap_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -405,14 +578,26 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - paper_preprocessing
-    details: normalized and log-transformed expression followed by task-specific highly variable or curated gene
-      panels
+    - norman_direction_bootstrap_code
+    details: normalized and log-transformed single-cell expression averaged per bootstrap resample, control-centered,
+      and sign-compared across the 203 genes
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - norman_direction_bootstrap_code
+    - operation: subtract_reference
+      reference_population: control
+      details: shared observed control mean from adata_ctl.X[indices2]
+      evidence:
+      - norman_direction_bootstrap_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -421,8 +606,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - paper_preprocessing
-    details: normalized and log-transformed expression followed by task-specific highly variable or curated gene
-      panels
+    - norman_direction_bootstrap_code
+    details: generated single-cell log-expression averaged per bootstrap resample, control-centered, and sign-compared
+      across the 203 genes
   comparison_features:
     feature_set: Other
     k: 203
@@ -448,13 +634,35 @@ protocols:
   metric_reported: fraction of genes with opposite predicted expression changes
   metric_canonical: opposite_direction_fraction
   ranking_equivalence_family: opposite-direction-fraction
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    sampling: sampled_unspecified
+    confidence: code_backed
+    evidence:
+    - norman_task
+    - norman_split
+    - norman_direction_bootstrap_code
+    details: Cell 21 bootstrap_metrics subtracts the shared unstratified K562 control mean (train_adata[train_adata.obs['Group']==0])
+      from both predicted and observed bootstrap pseudobulks, resampling adata_ctl.X[indices2] with the observed
+      double-KO resample indices indices2.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - norman_direction_bootstrap_code
     - norman_evaluation_panel_code
     - norman_preprocessing_code
+    discrepancy:
+      kinds:
+      - reference_mismatch
+      ranking_impact: unknown
+      evidence:
+      - norman_task
+      - norman_direction_bootstrap_code
+      summary: Cell 21 bootstrap_metrics resamples adata_ctl.X[indices2] using the observed double-KO cell resample
+        indices indices2 rather than drawing an independent control bootstrap sample.
   evidence:
   - norman_task
   - norman_split
@@ -482,32 +690,61 @@ protocols:
   - sciplex_unseen_compound
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: log_expression
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+        value: null
+      evidence:
+      - sciplex_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - sciplex_preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      details: Pools all held-out cells across all compounds, doses, and cell lines within each test split into
+        one vector.
+      evidence:
+      - sciplex_unseen_drug_execution_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - paper_preprocessing
-    details: normalized and log-transformed expression followed by task-specific highly variable or curated gene
-      panels
+    - sciplex_preprocessing_code
+    - sciplex_unseen_drug_execution_code
+    details: Raw SciPlex3 counts undergo sc.pp.normalize_total to median total counts and log1p transformation before
+      pooling all held-out test cells per split.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      details: Pools all generated held-out cells within each test split into one vector.
+      evidence:
+      - sciplex_unseen_drug_execution_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - paper_preprocessing
-    details: normalized and log-transformed expression followed by task-specific highly variable or curated gene
-      panels
+    - sciplex_unseen_drug_execution_code
+    details: Squidiff generates cell-level log1p-normalized expression vectors conditioned on control_feature and
+      drug_dose (MLPModel.py overwrites x_start with concat(control_feature, drug_dose), preventing test-expression
+      leakage) and pools all generated cells per split.
   comparison_features:
     feature_set: HVG
     k: 200
@@ -522,6 +759,7 @@ protocols:
   metric_reported: Pearson correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: other
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -536,7 +774,6 @@ protocols:
   - sciplex_metric_formulas_code
   - sciplex_unseen_drug_execution_code
   confidence: code_backed
-  cross_perturbation_group: pooled_response
   details: Pearson correlation across 200 HVGs between one observed and one predicted mean vector formed by pooling
     every held-out test cell in a split; there is no perturbation-level score or perturbation aggregation.
 - id: r2_sciplex_pooled
@@ -544,32 +781,61 @@ protocols:
   - sciplex_unseen_compound
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: log_expression
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+        value: null
+      evidence:
+      - sciplex_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - sciplex_preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      details: Pools all held-out cells across all compounds, doses, and cell lines within each test split into
+        one vector.
+      evidence:
+      - sciplex_unseen_drug_execution_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - paper_preprocessing
-    details: normalized and log-transformed expression followed by task-specific highly variable or curated gene
-      panels
+    - sciplex_preprocessing_code
+    - sciplex_unseen_drug_execution_code
+    details: Raw SciPlex3 counts undergo sc.pp.normalize_total to median total counts and log1p transformation before
+      pooling all held-out test cells per split.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      details: Pools all generated held-out cells within each test split into one vector.
+      evidence:
+      - sciplex_unseen_drug_execution_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - paper_preprocessing
-    details: normalized and log-transformed expression followed by task-specific highly variable or curated gene
-      panels
+    - sciplex_unseen_drug_execution_code
+    details: Squidiff generates cell-level log1p-normalized expression vectors conditioned on control_feature and
+      drug_dose (MLPModel.py overwrites x_start with concat(control_feature, drug_dose), preventing test-expression
+      leakage) and pools all generated cells per split.
   comparison_features:
     feature_set: HVG
     k: 200
@@ -584,6 +850,7 @@ protocols:
   metric_reported: R2
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: other
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -609,7 +876,6 @@ protocols:
   - sciplex_metric_formulas_code
   - sciplex_unseen_drug_execution_code
   confidence: code_backed
-  cross_perturbation_group: pooled_response
   details: Predictive coefficient of determination from sklearn.metrics.r2_score across the pooled 200-HVG split-level
     means; it is not squared Pearson correlation.
 - id: pearson_glioblastoma_mean
@@ -617,18 +883,32 @@ protocols:
   - glioblastoma_unseen_drug_cell_context
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: log_expression
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - glioblastoma_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - glioblastoma_preprocessing_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - paper_preprocessing
-    details: normalized and log-transformed expression followed by task-specific highly variable or curated gene
-      panels
+    - glioblastoma_preprocessing_code
+    details: Raw glioblastoma patient PW030 counts undergo QC filtering, CP10k normalization (target_sum=1e4), and
+      log1p transformation in prep_drug_screen_data.ipynb; exact pooling vs per-drug averaging in Fig 3f cannot
+      be verified because squidiff_on_gbm.ipynb is an empty stub.
   predicted_representation:
     input_state:
       population: PBULK
@@ -642,9 +922,12 @@ protocols:
     evidence:
     - paper_preprocessing
     details: normalized and log-transformed expression followed by task-specific highly variable or curated gene
-      panels
+      panels; squidiff_on_gbm.ipynb is an empty stub so exact prediction aggregation remains unresolved.
   comparison_features:
     feature_set: Other
+    details: 250 Seurat HVGs plus 13 marker genes (CD14, AIF1, TYROBP, CD163, PLP1, MBP, MAG, SOX10, CD44, VIM,
+      GFAP, TOP2A, MKI67) from prep_drug_screen_data.ipynb (250-263 deduplicated genes); exact final k and any
+      additional filtering in the empty squidiff_on_gbm.ipynb stub remain unresolved.
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -656,14 +939,17 @@ protocols:
   metric_reported: Pearson correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    details: Public evaluation code for this record was inspected (prep_drug_screen_data.ipynb recovers preprocessing
+      and HVG+marker selection), but squidiff_on_gbm.ipynb is an empty stub and does not establish this exact
+      atomic protocol.
   evidence:
   - glioblastoma_task
   - paper_preprocessing
+  - glioblastoma_preprocessing_code
   confidence: explicit
   details: Pearson correlation between predicted and observed mean-expression profiles. The exact retained HVG-plus-marker
     panel and reduction across drug-by-cell-type conditions are not stated in the paper and are not exposed by the

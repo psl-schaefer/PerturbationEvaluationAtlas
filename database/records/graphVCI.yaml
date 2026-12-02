@@ -11,28 +11,44 @@ contexts:
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      additional_subset_details: A randomly chosen covariate category is held out for the twenty perturbations whose
-        pseudobulk responses are most distant from the rest of the dataset.
+      subset_details: Evaluates the MCF7 cell-line context across the 20 hardest compound perturbations (drug_OOD; 2,000
+        HVGs after 50% cell subsampling), while all remaining non-evaluated MCF7 perturbations enter the 80/20 train/test
+        split.
   evidence:
   - dataset_panel
   - ood_selection
-  details: A randomly chosen covariate category is held out for the twenty perturbations whose pseudobulk responses
-    are most distant from the rest of the dataset.
+  - code_sciplex_ood_split
+  details: The MCF7 covariate category is held out for the 20 perturbations whose pseudobulk responses are most distant
+    from the rest of the dataset; all other perturbations in MCF7 remain in training/test splits.
   intervention_compositions:
   - chemical: 1
-  target_context_data: controls_only
+  target_context_data: perturbation_responses_available
 - id: genetic_hard_perturbations_unseen_context
   datasets:
   - schmidt2021_primary_tcell_crispra
   - wu2023_l008_cd4_crispr
+  dataset_selections:
+    schmidt2021_primary_tcell_crispra:
+      subset_scope: selected
+      subset_details: "Evaluates the restimulated_cd8 context across the 20 hardest perturbations (KO_OOD; 2,013 genes:
+        2,000 cell_ranger HVGs plus targeted genes), while all remaining restimulated_cd8 perturbations enter the 80/20
+        train/test split."
+    wu2023_l008_cd4_crispr:
+      subset_scope: selected
+      subset_details: "Evaluates the restim context across the 20 hardest knockout perturbations (KO_OOD; 2,048 genes:
+        2,000 cell_ranger HVGs plus targeted genes), while all remaining restim perturbations enter the 80/20 train/test
+        split."
   evidence:
   - dataset_panel
   - ood_selection
-  details: A randomly chosen cell-type/donor/stimulation covariate category is held out for the twenty hardest perturbations;
-    the perturbation identities remain represented in other contexts.
+  - code_marson_ood_split
+  - code_l008_ood_split
+  details: One cell-type/donor/stimulation covariate category (restimulated_cd8 in Marson/Schmidt; restim in L008)
+    is held out for the 20 hardest perturbations, while all other perturbations in that target covariate category remain
+    in the 80/20 train/test splits.
   intervention_compositions:
   - genetic: 1
-  target_context_data: controls_only
+  target_context_data: perturbation_responses_available
 evidence:
 - id: dataset_panel
   source_type: paper
@@ -134,11 +150,59 @@ evidence:
   repo_url: https://github.com/yulun-rayn/variational-causal-inference
   commit: dc204e1b5194ab70670b5d2a2a8bee595236306f
   file_path: vci/utils/data_utils.py
-  permalink: https://github.com/yulun-rayn/variational-causal-inference/blob/dc204e1b5194ab70670b5d2a2a8bee595236306f/vci/utils/data_utils.py#L212-L298
-  excerpt: Within each covariate category, identify its control group and call scanpy rank_genes_groups with that
-    control reference, rankby_abs=True, n_genes=50, and method='t-test'; store the ordered gene names.
+  permalink: https://github.com/yulun-rayn/variational-causal-inference/blob/dc204e1b5194ab70670b5d2a2a8bee595236306f/vci/utils/data_utils.py#L273-L295
+  excerpt: "    gene_dict = {}\n    for cov_cat in np.unique(adata.obs[reference].values):\n        adata_cov =\
+    \ adata[adata.obs[reference] == cov_cat]\n        control_group_cov = (\n            adata_cov[adata_cov.obs[control_key]\
+    \ == 1].obs[groupby].values[0]\n        )\n\n        # compute DEGs\n        sc.tl.rank_genes_groups(\n\
+    \            adata_cov,\n            groupby=groupby,\n            reference=control_group_cov,\n      \
+    \      rankby_abs=rankby_abs,\n            n_genes=n_genes,\n            method='t-test' # TODO(Y): remove\
+    \ this for future version of scanpy\n        )\n\n        # add entries to dictionary of gene sets\n \
+    \       de_genes = pd.DataFrame(adata_cov.uns[\"rank_genes_groups\"][\"names\"])\n        for group in de_genes:\n\
+    \            gene_dict[group] = de_genes[group].tolist()\n\n    adata.uns[key_added] = gene_dict"
   interpretation: Defines the observed, covariate-specific top-50 panel by absolute t-test statistic against the
     matched control, without a p-value eligibility threshold.
+- id: code_sciplex_ood_split
+  source_type: code
+  repo_url: https://github.com/yulun-rayn/graphVCI
+  commit: 5ec1ea8eaf3517eb18924c5bd3e72a2dea9b863e
+  file_path: datasets/SciplexPrep.ipynb
+  permalink: https://github.com/yulun-rayn/graphVCI/blob/5ec1ea8eaf3517eb18924c5bd3e72a2dea9b863e/datasets/SciplexPrep.ipynb#L957-L970
+  excerpt: "adata.obs['split'] = 'NA'\nadata.obs.loc[(adata.obs['cell_type'] == 'MCF7') & (adata.obs['product_name'].isin(drug_OOD)),\
+    \ 'split'] = 'ood'\nidx = np.where(adata.obs['split']=='NA')[0]\nidx_train, idx_test = train_test_split(idx,\
+    \ test_size=0.2, random_state=42)"
+  interpretation: Holds out only the 20 hardest drug_OOD perturbations in MCF7 as 'ood'; all other non-evaluated
+    MCF7 perturbations remain 'NA' and enter the 80/20 train/test split.
+- id: code_marson_ood_split
+  source_type: code
+  repo_url: https://github.com/yulun-rayn/graphVCI
+  commit: 5ec1ea8eaf3517eb18924c5bd3e72a2dea9b863e
+  file_path: datasets/MarsonPrep.ipynb
+  permalink: https://github.com/yulun-rayn/graphVCI/blob/5ec1ea8eaf3517eb18924c5bd3e72a2dea9b863e/datasets/MarsonPrep.ipynb#L3605-L3618
+  excerpt: "adata.obs['split'] = 'NA'\nadata.obs.loc[(adata.obs['stim_celltype'] == 'restimulated_cd8') & (adata.obs['target'].isin(KO_OOD)),\
+    \ 'split'] = 'ood'\nidx = np.where(adata.obs['split']=='NA')[0]\nidx_train, idx_test = train_test_split(idx,\
+    \ test_size=0.2, random_state=42)"
+  interpretation: Holds out only the 20 hardest KO_OOD perturbations in restimulated_cd8 as 'ood'; all other non-evaluated
+    restimulated_cd8 perturbations enter the 80/20 train/test split.
+- id: code_l008_ood_split
+  source_type: code
+  repo_url: https://github.com/yulun-rayn/graphVCI
+  commit: 5ec1ea8eaf3517eb18924c5bd3e72a2dea9b863e
+  file_path: datasets/L008Prep.ipynb
+  permalink: https://github.com/yulun-rayn/graphVCI/blob/5ec1ea8eaf3517eb18924c5bd3e72a2dea9b863e/datasets/L008Prep.ipynb#L774-L787
+  excerpt: "adata.obs['split'] = 'NA'\nadata.obs.loc[(adata.obs['cell_type'] == 'restim') & (adata.obs['target_gene'].isin(KO_OOD)),\
+    \ 'split'] = 'ood'\nidx = np.where(adata.obs['split']=='NA')[0]\nidx_train, idx_test = train_test_split(idx,\
+    \ test_size=0.2, random_state=42)"
+  interpretation: Holds out only the 20 hardest KO_OOD perturbations in restim as 'ood'; all other non-evaluated
+    restim perturbations enter the 80/20 train/test split.
+- id: code_outcome_dist_normal
+  source_type: code
+  repo_url: https://github.com/yulun-rayn/graphVCI
+  commit: 64c6aabf80230401038e9ee8cb98e97f5e611d73
+  file_path: main.sh
+  permalink: https://github.com/yulun-rayn/graphVCI/blob/64c6aabf80230401038e9ee8cb98e97f5e611d73/main.sh#L15-L24
+  excerpt: "PYARGS=\"$PYARGS --outcome_dist normal\"\nPYARGS=\"$PYARGS --eval_mode classic\"\npython main.py $PYARGS"
+  interpretation: Configures graphVCI with --outcome_dist normal so model predictions are directly produced in
+    log-expression space for classic condition-average R2 evaluation.
 protocols:
 - id: r2_all_genes
   contexts:
@@ -148,27 +212,44 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+        value: null
+      evidence:
+      - code_sciplex_preprocessing
+      - code_marson_preprocessing
+      - code_l008_preprocessing
+      details: Scanpy default normalize_per_cell/normalize_total scales each cell to median input total counts.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - code_sciplex_preprocessing
+      - code_marson_preprocessing
+      - code_l008_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
-      evidence: &id001
+      evidence:
       - metric_and_aggregation
       - code_metric_evaluator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_and_aggregation
     - code_sciplex_preprocessing
     - code_marson_preprocessing
     - code_l008_preprocessing
     - code_metric_evaluator
-    details: Official data-preparation notebooks use total-count normalization followed by log1p. The evaluator
-      averages observed cells within each covariate-by-perturbation condition before scoring.
+    details: Official data-preparation notebooks normalize UMI counts to median input total counts and apply log1p.
+      The evaluator averages observed cells within each covariate-by-perturbation condition before scoring.
   predicted_representation:
     input_state:
       population: SC
@@ -179,19 +260,19 @@ protocols:
       group_by:
       - context
       - perturbation
-      evidence: *id001
+      evidence:
+      - metric_and_aggregation
+      - code_metric_evaluator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_and_aggregation
-    - code_sciplex_preprocessing
-    - code_marson_preprocessing
-    - code_l008_preprocessing
+    - code_outcome_dist_normal
     - code_metric_evaluator
-    details: The official evaluator produces per-cell predictions in the preprocessed log-expression space and averages
-      them within each covariate-by-perturbation condition before scoring.
+    details: With --outcome_dist normal (main.sh#L16), the model predicts single-cell profiles directly in log-expression
+      space and averages them within each covariate-by-perturbation condition before scoring.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -213,11 +294,13 @@ protocols:
   metric_reported: R2 on all genes
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_run_configuration
+    - code_outcome_dist_normal
     - code_metric_evaluator
     - code_sciplex_preprocessing
     - code_marson_preprocessing
@@ -228,6 +311,7 @@ protocols:
   - ood_selection
   - code_metric_evaluator
   - code_run_configuration
+  - code_outcome_dist_normal
   - code_sciplex_preprocessing
   - code_marson_preprocessing
   - code_l008_preprocessing
@@ -240,25 +324,45 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+        value: null
+      evidence:
+      - code_sciplex_preprocessing
+      - code_marson_preprocessing
+      - code_l008_preprocessing
+      details: Scanpy default normalize_per_cell/normalize_total scales each cell to median input total counts.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - code_sciplex_preprocessing
+      - code_marson_preprocessing
+      - code_l008_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
-      evidence: *id001
+      evidence:
+      - metric_and_aggregation
+      - code_metric_evaluator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_and_aggregation
     - code_sciplex_preprocessing
     - code_marson_preprocessing
     - code_l008_preprocessing
     - code_metric_evaluator
-    details: Official data-preparation notebooks use total-count normalization followed by log1p. The evaluator
-      averages observed cells within each covariate-by-perturbation condition before applying the DE mask.
+    details: Official data-preparation notebooks normalize UMI counts to median input total counts and apply log1p.
+      The evaluator averages observed cells within each covariate-by-perturbation condition before applying the
+      DE mask.
   predicted_representation:
     input_state:
       population: SC
@@ -269,19 +373,19 @@ protocols:
       group_by:
       - context
       - perturbation
-      evidence: *id001
+      evidence:
+      - metric_and_aggregation
+      - code_metric_evaluator
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_and_aggregation
-    - code_sciplex_preprocessing
-    - code_marson_preprocessing
-    - code_l008_preprocessing
+    - code_outcome_dist_normal
     - code_metric_evaluator
-    details: The official evaluator produces per-cell predictions in the preprocessed log-expression space and averages
-      them within each covariate-by-perturbation condition before applying the DE mask.
+    details: With --outcome_dist normal (main.sh#L16), the model predicts single-cell profiles directly in log-expression
+      space and averages them within each covariate-by-perturbation condition before applying the DE mask.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -317,11 +421,13 @@ protocols:
   metric_reported: R2 on DE genes
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_run_configuration
+    - code_outcome_dist_normal
     - code_metric_evaluator
     - code_de50_definition
     - code_sciplex_preprocessing
@@ -334,6 +440,7 @@ protocols:
   - ood_selection
   - code_metric_evaluator
   - code_run_configuration
+  - code_outcome_dist_normal
   - code_de50_definition
   - code_sciplex_preprocessing
   - code_marson_preprocessing

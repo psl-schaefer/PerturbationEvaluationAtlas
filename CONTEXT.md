@@ -15,6 +15,9 @@ One canonical dataset paired with one prediction task. Matrix incidence is alway
 The typed components of an evaluated intervention, expressed with the broad component kinds Genetic, Chemical, and Biological and a positive count for each kind. A single reported result may list several alternative Intervention Compositions only when the source irreducibly pools them.
 _Avoid_: Perturbation modality, mixed modality
 
+**Intervention Mechanism**:
+The experimental perturbation mechanism(s) present in a Canonical Dataset (for example, CRISPRi, CRISPRa, CRISPR-KO, RNA knockdown, ORF overexpression, engineered/coding variant, small molecule, cytokine/ligand, antibody, or infection/microbial stimulus). Each experimental mechanism belongs to one coarse parent kind (`genetic`, `chemical`, or `biological`), allowing Evaluation Contexts to auto-project coarse Intervention Compositions onto fine-grained mechanism compositions unless a dataset has multiple mechanisms of the same parent kind and requires a context-level override.
+
 **Target-Context Data**:
 What task-specific observations from the biological context being evaluated are available to the model. Its public values are No Target-Context Data, Controls Only ("Zero-Shot"), and Perturbation Responses Available ("Few-Shot").
 
@@ -60,11 +63,8 @@ A source-reported identifier that denotes the same underlying experiment as one 
 _Avoid_: Processed version, distinct screen
 
 **Evaluation Subset**:
-A paper-specific selection from a Canonical Dataset used in one Evaluation Context. It may describe a benchmark split, held-out perturbation panel, dose, top-K selection, or other one-off restriction and need not become a reusable registry entity.
-_Avoid_: Dataset
-
-**Named Subset**:
-An evidence-backed, reusable biological grouping defined within one Canonical Dataset, such as a cell line or type, biological condition, time point, or tissue. Named Subsets may overlap; an optional broader-subset relation records containment without implying a partition. Benchmark splits, perturbation panels, doses, compounds, top-K selections, and processing variants are Evaluation Subsets, not Named Subsets.
+A paper-specific selection from a Canonical Dataset used in one Evaluation Context, recorded as free-text `subset_details`. It may describe a cell-line arm, treatment arm, biological condition, benchmark split, held-out perturbation panel, dose, top-K selection, or other restriction without creating a separate dataset or subset registry entry.
+_Avoid_: Dataset, named subset
 
 **Subset Scope**:
 Whether an Evaluation Context uses the `complete` Canonical Dataset, a `selected` subset, or an `unknown` extent. Dataset selections are attached separately to each source-reported dataset in a context.

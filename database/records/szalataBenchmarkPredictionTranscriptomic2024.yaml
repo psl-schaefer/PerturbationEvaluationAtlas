@@ -3,7 +3,11 @@ paper:
   citekey: szalataBenchmarkPredictionTranscriptomic2024
   role: independent_benchmark
   record_type: paper
-coverage: complete_living_benchmark_prediction_panel; cross_donor_representation_selection_analysis_retained_as_supporting_design_evidence
+coverage: Complete living-benchmark prediction panel (MRRMSE, mean row-wise MAE, mean row-wise cosine, and composite
+  overall score). Excluded from this record are mean_rowwise_pearson and mean_rowwise_spearman (computed in
+  mean_rowwise_correlation/script.R but filtered out at 2_combine_results.R#L50), 10-bootstrap variance stability
+  panels (Fig. 3, Fig. 8a), cross-donor representation selection (Fig. 2, retained as design evidence), and Appendix
+  G Table 4 single-cell Latent additive evaluation.
 contexts:
 - id: op3_unseen_cell_context
   datasets:
@@ -11,14 +15,17 @@ contexts:
   dataset_selections:
     kaggle2023_single_cell_perturbations:
       subset_scope: selected
-      subset_ids:
-      - b_cells
-      - myeloid_cells
-      additional_subset_details: OP3 living-benchmark processing and public/private compound split; held-out response
-        rows are evaluated in B and myeloid cells.
+      subset_details: OP3 living-benchmark processing and public/private compound split; held-out response rows
+        are evaluated in B and myeloid cells. Retains 5,317 genes intersecting edgeR::filterByExpr across all cell
+        types (filter_vars/script.R#L24-L44), removes three proteasome-inhibitor outlier compounds plus three toxic
+        compounds (Alvocidib, CGP 60474, UNII-BXU45ZH6LI) and specific donor/cell-type pairs (filter_obs/script.R#L22-L48),
+        and merges T-cell subtypes into unified T cells (compute_pseudobulk/script.py#L67).
   evidence:
   - dataset_and_task
   - split_design
+  - code_filter_vars
+  - code_filter_obs
+  - code_merge_tcells
   details: For held-out compounds, response vectors in B and myeloid cells are masked while the same compounds remain
     observed in other PBMC cell types; the final living benchmark combines the earlier public train and public test
     compounds for training and retains the private-test compounds for evaluation.
@@ -102,12 +109,55 @@ evidence:
   repo_url: https://github.com/openproblems-bio/task_perturbation_prediction
   commit: 35cf68ceb66d61ea8df53164696c9a94052d1f5e
   file_path: src/process_dataset/run_limma/script.R
-  permalink: https://github.com/openproblems-bio/task_perturbation_prediction/blob/35cf68ceb66d61ea8df53164696c9a94052d1f5e/src/process_dataset/run_limma/script.R#L65-L115
-  excerpt: v <- limma::voom(d0, design = design_matrix); fit <- limma::lmFit(v, design_matrix); control_name <-
-    paste(par$control_compound, cell_type); sign_log10_pval = sign(logFC) * -log10(P.Value); clipped_sign_log10_pval
-    = sign(logFC) * -log10(pmax(par$clipping_cutoff, P.Value))
-  interpretation: Establishes limma-voom contrasts against the cell-type-matched control and the evaluated clipped
-    signed raw-p-value score; BH-adjusted values are computed separately but not used by this evaluation layer.
+  permalink: https://github.com/openproblems-bio/task_perturbation_prediction/blob/35cf68ceb66d61ea8df53164696c9a94052d1f5e/src/process_dataset/run_limma/script.R#L62-L115
+  excerpt: "design_matrix <- model.matrix(~ 0 + sm_cell_type + plate_name, adata_filt$obs %>% mutate_all(limma_trafo))\n\
+    v <- limma::voom(d0, design = design_matrix, plot = FALSE)\nfit <- limma::lmFit(v, design_matrix)\ncontrol_name\
+    \ <- paste(par$control_compound, cell_type, sep = \"_\")\nclipped_sign_log10_pval = sign(logFC) * -log10(pmax(par$clipping_cutoff,\
+    \ P.Value))"
+  interpretation: Establishes plate-adjusted limma-voom contrasts against the cell-type-matched control and the
+    evaluated clipped signed raw-p-value score; BH-adjusted values are computed separately but not used by this evaluation
+    layer.
+- id: code_de_config
+  source_type: code
+  repo_url: https://github.com/openproblems-bio/task_perturbation_prediction
+  commit: 35cf68ceb66d61ea8df53164696c9a94052d1f5e
+  file_path: src/process_dataset/run_limma/config.vsh.yaml
+  permalink: https://github.com/openproblems-bio/task_perturbation_prediction/blob/35cf68ceb66d61ea8df53164696c9a94052d1f5e/src/process_dataset/run_limma/config.vsh.yaml#L31-L43
+  excerpt: "    - name: --de_sig_cutoff\n      type: double\n      required: false\n      default: 0.05\n    -\
+    \ name: --clipping_cutoff\n      type: double\n      required: false\n      default: 0.0001\n    - name: --control_compound\n\
+    \      type: string\n      required: false\n      default: \"Dimethyl Sulfoxide\""
+  interpretation: Pins the default raw p-value clipping cutoff (0.0001), DE significance cutoff (0.05), and DMSO
+    control compound parameter for run_limma.
+- id: code_filter_vars
+  source_type: code
+  repo_url: https://github.com/openproblems-bio/task_perturbation_prediction
+  commit: 35cf68ceb66d61ea8df53164696c9a94052d1f5e
+  file_path: src/process_dataset/filter_vars/script.R
+  permalink: https://github.com/openproblems-bio/task_perturbation_prediction/blob/35cf68ceb66d61ea8df53164696c9a94052d1f5e/src/process_dataset/filter_vars/script.R#L24-L44
+  excerpt: "genes_to_keep <- lapply(\n  unique(input$obs$cell_type),\n  function(cell_type) {\n    d <- DGEList(counts)\n\
+    \    design <- model.matrix(~ 0 + sm_name + plate_name, data = input_ct$obs %>% mutate_all(limma_trafo))\n    keep\
+    \ <- filterByExpr(d, design)\n    rownames(d)[keep]\n  }\n)\ngene_filt <- Reduce(intersect, genes_to_keep)\n\
+    output <- input[, gene_filt]"
+  interpretation: Retains the 5,317-gene intersection passing edgeR::filterByExpr across every cell type.
+- id: code_filter_obs
+  source_type: code
+  repo_url: https://github.com/openproblems-bio/task_perturbation_prediction
+  commit: 35cf68ceb66d61ea8df53164696c9a94052d1f5e
+  file_path: src/process_dataset/filter_obs/script.R
+  permalink: https://github.com/openproblems-bio/task_perturbation_prediction/blob/35cf68ceb66d61ea8df53164696c9a94052d1f5e/src/process_dataset/filter_obs/script.R#L22-L48
+  excerpt: "obs_filt <- obs_filt & input$obs$sm_name != \"Alvocidib\"\nobs_filt <- obs_filt & input$obs$sm_name\
+    \ != \"CGP 60474\"\nobs_filt <- obs_filt & input$obs$sm_name != \"UNII-BXU45ZH6LI\""
+  interpretation: Removes toxicity-affected compounds (Alvocidib, CGP 60474, UNII-BXU45ZH6LI) and unstable donor/cell-type
+    slices prior to pseudobulk aggregation.
+- id: code_merge_tcells
+  source_type: code
+  repo_url: https://github.com/openproblems-bio/task_perturbation_prediction
+  commit: 35cf68ceb66d61ea8df53164696c9a94052d1f5e
+  file_path: src/process_dataset/compute_pseudobulk/script.py
+  permalink: https://github.com/openproblems-bio/task_perturbation_prediction/blob/35cf68ceb66d61ea8df53164696c9a94052d1f5e/src/process_dataset/compute_pseudobulk/script.py#L67-L71
+  excerpt: "sc_counts.obs[\"cell_type_orig_updated\"] = sc_counts.obs[\"cell_type_orig\"].apply(lambda x: \"T\
+    \ cells\" if x.startswith(\"T \") else x)"
+  interpretation: Consolidates T-cell subtypes into unified T cells before pseudobulk construction and DE modeling.
 - id: code_rowwise_error_metrics
   source_type: code
   repo_url: https://github.com/openproblems-bio/task_perturbation_prediction
@@ -159,22 +209,7 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: unknown
-    steps: []
-    output:
-      population: DE
-      space: GEX
-    pipeline_completeness: complete
-    evidence: &id001
-    - response_representation
-    - benchmark_reporting
-    details: Limma-voom differential expression against DMSO; each response is the all-gene signed significance
-      vector -log10(p-value) times sign(log-fold change), with p-values clipped below 1e-4
-  predicted_representation:
-    input_state:
-      population: DE
-      space: GEX
-      expression_scale: unknown
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
@@ -183,8 +218,27 @@ protocols:
     evidence:
     - response_representation
     - benchmark_reporting
+    - code_de_construction
+    - code_de_config
     details: Limma-voom differential expression against DMSO; each response is the all-gene signed significance
-      vector -log10(p-value) times sign(log-fold change), with p-values clipped below 1e-4
+      vector -log10(pmax(1e-4, P.Value)) times sign(logFC), with raw p-values clipped below 1e-4 (run_limma/script.R#L115;
+      run_limma/config.vsh.yaml#L35-L38).
+  predicted_representation:
+    input_state:
+      population: DE
+      space: GEX
+      expression_scale: not_applicable
+    steps: []
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - response_representation
+    - benchmark_reporting
+    - code_rowwise_error_metrics
+    details: Model predictions directly output the all-gene signed significance vector -log10(p-value) times sign(log-fold
+      change) matching de_test$layers[["clipped_sign_log10_pval"]].
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -198,11 +252,28 @@ protocols:
   metric_reported: Mean Row-wise Root Mean Squared Error (MRRMSE)
   metric_canonical: mean_rowwise_rmse
   ranking_equivalence_family: mean-rowwise-rmse
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_representation
+    - code_de_construction
+    - code_de_config
+    - code_rowwise_error_metrics
+    details: Limma-voom fits ~ 0 + sm_cell_type + plate_name and contrasts each (compound, cell_type) against
+      Dimethyl Sulfoxide within the same cell_type while adjusting for plate_name across pooled donors (run_limma/script.R#L62-L95).
+      Scoring compares prediction$layers[["prediction"]] directly against de_test$layers[["clipped_sign_log10_pval"]]
+      with no predicted-side control reference.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_de_construction
+    - code_de_config
     - code_rowwise_error_metrics
     - code_score_normalization
     - code_overall_summary
@@ -212,23 +283,28 @@ protocols:
   - benchmark_reporting
   - code_availability
   - code_de_construction
+  - code_de_config
   - code_rowwise_error_metrics
   - code_score_normalization
   - code_overall_summary
-  confidence: explicit
-  reference_details: DMSO controls in the limma-voom differential-expression model
+  confidence: code_backed
   details: Kept distinct from pooled MSE/RMSE because taking the square root within each response row before averaging
     can change model rankings.
   de_definition:
     method: limma
     reference_population: control
+    covariates:
+    - plate
     multiple_testing: none
     evidence_basis: signed_score
     evaluated_object: continuous_evidence
     thresholds: []
-    applies_to: both
-    details: Kept distinct from pooled MSE/RMSE because taking the square root within each response row before averaging
-      can change model rankings.
+    applies_to: observed
+    details: Fits model.matrix(~ 0 + sm_cell_type + plate_name, ...) with limma::voom and eBayes(robust = TRUE), contrasting
+      each compound_cell_type against Dimethyl Sulfoxide_cell_type and scoring clipped_sign_log10_pval = sign(logFC)
+      * -log10(pmax(0.0001, P.Value)) using unadjusted P.Value (--clipping_cutoff=0.0001, --de_sig_cutoff=0.05;
+      run_limma/script.R#L62-L115, run_limma/config.vsh.yaml#L31-L43). Kept distinct from pooled MSE/RMSE because
+      taking the square root within each response row before averaging can change model rankings.
 - id: mean_rowwise_mae_all_signed_de
   contexts:
   - op3_unseen_cell_context
@@ -236,20 +312,7 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: unknown
-    steps: []
-    output:
-      population: DE
-      space: GEX
-    pipeline_completeness: complete
-    evidence: *id001
-    details: Limma-voom differential expression against DMSO; each response is the all-gene signed significance
-      vector -log10(p-value) times sign(log-fold change), with p-values clipped below 1e-4
-  predicted_representation:
-    input_state:
-      population: DE
-      space: GEX
-      expression_scale: unknown
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
@@ -258,8 +321,27 @@ protocols:
     evidence:
     - response_representation
     - benchmark_reporting
+    - code_de_construction
+    - code_de_config
     details: Limma-voom differential expression against DMSO; each response is the all-gene signed significance
-      vector -log10(p-value) times sign(log-fold change), with p-values clipped below 1e-4
+      vector -log10(pmax(1e-4, P.Value)) times sign(logFC), with raw p-values clipped below 1e-4 (run_limma/script.R#L115;
+      run_limma/config.vsh.yaml#L35-L38).
+  predicted_representation:
+    input_state:
+      population: DE
+      space: GEX
+      expression_scale: not_applicable
+    steps: []
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - response_representation
+    - benchmark_reporting
+    - code_rowwise_error_metrics
+    details: Model predictions directly output the all-gene signed significance vector -log10(p-value) times sign(log-fold
+      change) matching de_test$layers[["clipped_sign_log10_pval"]].
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -273,11 +355,28 @@ protocols:
   metric_reported: Mean Row-wise MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_representation
+    - code_de_construction
+    - code_de_config
+    - code_rowwise_error_metrics
+    details: Limma-voom fits ~ 0 + sm_cell_type + plate_name and contrasts each (compound, cell_type) against
+      Dimethyl Sulfoxide within the same cell_type while adjusting for plate_name across pooled donors (run_limma/script.R#L62-L95).
+      Scoring compares prediction$layers[["prediction"]] directly against de_test$layers[["clipped_sign_log10_pval"]]
+      with no predicted-side control reference.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_de_construction
+    - code_de_config
     - code_rowwise_error_metrics
     - code_score_normalization
     - code_overall_summary
@@ -287,23 +386,28 @@ protocols:
   - benchmark_reporting
   - code_availability
   - code_de_construction
+  - code_de_config
   - code_rowwise_error_metrics
   - code_score_normalization
   - code_overall_summary
-  confidence: explicit
-  reference_details: DMSO controls in the limma-voom differential-expression model
+  confidence: code_backed
   details: MAE is computed across genes for each compound-cell-type response and then averaged equally across response
     rows.
   de_definition:
     method: limma
     reference_population: control
+    covariates:
+    - plate
     multiple_testing: none
     evidence_basis: signed_score
     evaluated_object: continuous_evidence
     thresholds: []
-    applies_to: both
-    details: MAE is computed across genes for each compound-cell-type response and then averaged equally across
-      response rows.
+    applies_to: observed
+    details: Fits model.matrix(~ 0 + sm_cell_type + plate_name, ...) with limma::voom and eBayes(robust = TRUE), contrasting
+      each compound_cell_type against Dimethyl Sulfoxide_cell_type and scoring clipped_sign_log10_pval = sign(logFC)
+      * -log10(pmax(0.0001, P.Value)) using unadjusted P.Value (--clipping_cutoff=0.0001, --de_sig_cutoff=0.05;
+      run_limma/script.R#L62-L115, run_limma/config.vsh.yaml#L31-L43). MAE is computed across genes for each compound-cell-type
+      response and then averaged equally across response rows.
 - id: mean_rowwise_cosine_all_signed_de
   contexts:
   - op3_unseen_cell_context
@@ -311,20 +415,7 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: unknown
-    steps: []
-    output:
-      population: DE
-      space: GEX
-    pipeline_completeness: complete
-    evidence: *id001
-    details: Limma-voom differential expression against DMSO; each response is the all-gene signed significance
-      vector -log10(p-value) times sign(log-fold change), with p-values clipped below 1e-4
-  predicted_representation:
-    input_state:
-      population: DE
-      space: GEX
-      expression_scale: unknown
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
@@ -333,8 +424,27 @@ protocols:
     evidence:
     - response_representation
     - benchmark_reporting
+    - code_de_construction
+    - code_de_config
     details: Limma-voom differential expression against DMSO; each response is the all-gene signed significance
-      vector -log10(p-value) times sign(log-fold change), with p-values clipped below 1e-4
+      vector -log10(pmax(1e-4, P.Value)) times sign(logFC), with raw p-values clipped below 1e-4 (run_limma/script.R#L115;
+      run_limma/config.vsh.yaml#L35-L38).
+  predicted_representation:
+    input_state:
+      population: DE
+      space: GEX
+      expression_scale: not_applicable
+    steps: []
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - response_representation
+    - benchmark_reporting
+    - code_rowwise_cosine_metric
+    details: Model predictions directly output the all-gene signed significance vector -log10(p-value) times sign(log-fold
+      change) matching de_test$layers[["clipped_sign_log10_pval"]].
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -348,11 +458,28 @@ protocols:
   metric_reported: Mean Row-wise Cosine Similarity
   metric_canonical: cosine_similarity
   ranking_equivalence_family: mean-rowwise-cosine
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_representation
+    - code_de_construction
+    - code_de_config
+    - code_rowwise_cosine_metric
+    details: Limma-voom fits ~ 0 + sm_cell_type + plate_name and contrasts each (compound, cell_type) against
+      Dimethyl Sulfoxide within the same cell_type while adjusting for plate_name across pooled donors (run_limma/script.R#L62-L95).
+      Scoring compares prediction$layers[["prediction"]] directly against de_test$layers[["clipped_sign_log10_pval"]]
+      with no predicted-side control reference.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_de_construction
+    - code_de_config
     - code_rowwise_cosine_metric
     - code_score_normalization
     - code_overall_summary
@@ -362,23 +489,28 @@ protocols:
   - benchmark_reporting
   - code_availability
   - code_de_construction
+  - code_de_config
   - code_rowwise_cosine_metric
   - code_score_normalization
   - code_overall_summary
-  confidence: explicit
-  reference_details: DMSO controls in the limma-voom differential-expression model
+  confidence: code_backed
   details: Cosine similarity is computed separately for each compound-cell-type signed-DE vector and then averaged
     equally across response rows.
   de_definition:
     method: limma
     reference_population: control
+    covariates:
+    - plate
     multiple_testing: none
     evidence_basis: signed_score
     evaluated_object: continuous_evidence
     thresholds: []
-    applies_to: both
-    details: Cosine similarity is computed separately for each compound-cell-type signed-DE vector and then averaged
-      equally across response rows.
+    applies_to: observed
+    details: Fits model.matrix(~ 0 + sm_cell_type + plate_name, ...) with limma::voom and eBayes(robust = TRUE), contrasting
+      each compound_cell_type against Dimethyl Sulfoxide_cell_type and scoring clipped_sign_log10_pval = sign(logFC)
+      * -log10(pmax(0.0001, P.Value)) using unadjusted P.Value (--clipping_cutoff=0.0001, --de_sig_cutoff=0.05;
+      run_limma/script.R#L62-L115, run_limma/config.vsh.yaml#L31-L43). Cosine similarity is computed separately for
+      each compound-cell-type signed-DE vector and then averaged equally across response rows.
 reporting_pipelines:
 - id: mrrmse_all_signed_de__reported
   label: Reported Mean Row-wise Root Mean Squared Error (MRRMSE)
@@ -392,7 +524,8 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - metric_panel
-    confidence: explicit
+    - code_rowwise_error_metrics
+    confidence: code_backed
     details: Equal mean over compound-cell-type response rows after computing the row-wise metric across genes.
   - operation: baseline_normalization
     reference_scope:
@@ -406,16 +539,18 @@ reporting_pipelines:
     invalid_case_handling: not_applicable
     evidence:
     - benchmark_reporting
-    confidence: explicit
+    - code_score_normalization
+    confidence: code_backed
     details: Executed analysis uses the empirical per-metric minimum and maximum across all submitted and control
-      methods, then reverses error-metric orientation. The paper describes the intended extremes as random-sample
-      and ground-truth controls; no controlled value represents empirical extrema across all methods.
+      methods (normalize_scores with rescale_only_with_controls = FALSE, helpers.R#L28-L54), then reverses error-metric
+      orientation. The paper describes the intended extremes as random-sample and ground-truth controls; no controlled
+      value represents empirical extrema across all methods.
   evidence:
   - benchmark_reporting
   - metric_panel
   - code_rowwise_error_metrics
   - code_score_normalization
-  confidence: explicit
+  confidence: code_backed
 - id: mean_rowwise_mae_all_signed_de__reported
   label: Reported Mean Row-wise MAE
   inputs:
@@ -428,7 +563,8 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - metric_panel
-    confidence: explicit
+    - code_rowwise_error_metrics
+    confidence: code_backed
     details: Equal mean over compound-cell-type response rows after computing the row-wise metric across genes.
   - operation: baseline_normalization
     reference_scope:
@@ -442,16 +578,18 @@ reporting_pipelines:
     invalid_case_handling: not_applicable
     evidence:
     - benchmark_reporting
-    confidence: explicit
+    - code_score_normalization
+    confidence: code_backed
     details: Executed analysis uses the empirical per-metric minimum and maximum across all submitted and control
-      methods, then reverses error-metric orientation. The paper describes the intended extremes as random-sample
-      and ground-truth controls; no controlled value represents empirical extrema across all methods.
+      methods (normalize_scores with rescale_only_with_controls = FALSE, helpers.R#L28-L54), then reverses error-metric
+      orientation. The paper describes the intended extremes as random-sample and ground-truth controls; no controlled
+      value represents empirical extrema across all methods.
   evidence:
   - benchmark_reporting
   - metric_panel
   - code_rowwise_error_metrics
   - code_score_normalization
-  confidence: explicit
+  confidence: code_backed
 - id: mean_rowwise_cosine_all_signed_de__reported
   label: Reported Mean Row-wise Cosine Similarity
   inputs:
@@ -464,7 +602,8 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - metric_panel
-    confidence: explicit
+    - code_rowwise_cosine_metric
+    confidence: code_backed
     details: Equal mean over compound-cell-type response rows after computing the row-wise metric across genes.
   - operation: baseline_normalization
     reference_scope:
@@ -478,16 +617,18 @@ reporting_pipelines:
     invalid_case_handling: not_applicable
     evidence:
     - benchmark_reporting
-    confidence: explicit
+    - code_score_normalization
+    confidence: code_backed
     details: Executed analysis uses the empirical per-metric minimum and maximum across all submitted and control
-      methods. The paper describes the intended extremes as random-sample and ground-truth controls; the released
-      cosine results instead have a zero-method minimum, and no controlled value represents empirical extrema.
+      methods (normalize_scores with rescale_only_with_controls = FALSE, helpers.R#L28-L54). The paper describes the
+      intended extremes as random-sample and ground-truth controls; the released cosine results instead have a zero-method
+      minimum (zeros=0 < sample=0.0536), and no controlled value represents empirical extrema.
   evidence:
   - benchmark_reporting
   - metric_panel
   - code_rowwise_cosine_metric
   - code_score_normalization
-  confidence: explicit
+  confidence: code_backed
 - id: benchmark_overall_score
   label: OP3 benchmark overall score
   inputs:
@@ -496,16 +637,36 @@ reporting_pipelines:
   - mean_rowwise_cosine_all_signed_de
   status: encoded
   steps:
+  - operation: baseline_normalization
+    reference_scope:
+    - dataset
+    - metric
+    negative_reference: other
+    positive_reference: other
+    formula: fraction_of_reference_gap
+    orientation: higher_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    evidence:
+    - benchmark_reporting
+    - code_score_normalization
+    - code_overall_summary
+    confidence: code_backed
+    details: Per-metric min-max normalization across all submitted and control methods (2_combine_results.R#L28;
+      helpers.R#L28-L54 with rescale_only_with_controls = FALSE) preceding metric filtering and aggregation. Note
+      paper–code divergence on mean_rowwise_cosine where zeros=0 < sample=0.0536.
   - operation: aggregation
     unit: metric
     function: mean
     weight_source: uniform
     evidence:
     - benchmark_reporting
-    confidence: explicit
-    details: Arithmetic mean of the three already reference-normalized MRRMSE, mean-rowwise MAE, and mean-rowwise
-      cosine scores; this composite determines the Figure 3 method ordering.
+    - code_overall_summary
+    confidence: code_backed
+    details: Arithmetic mean (aggregate_scores, 2_combine_results.R#L77-L83) of the three normalized MRRMSE, mean-rowwise
+      MAE, and mean-rowwise cosine scores; this composite determines the Figure 3 method ordering.
   evidence:
   - benchmark_reporting
+  - code_score_normalization
   - code_overall_summary
-  confidence: explicit
+  confidence: code_backed

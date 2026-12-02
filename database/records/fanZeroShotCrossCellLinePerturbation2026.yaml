@@ -3,8 +3,11 @@ paper:
   citekey: fanZeroShotCrossCellLinePerturbation2026
   role: independent_benchmark
   record_type: paper
-coverage: Partial. Table 1, two-source-line transfer to Jurkat. Encodes the two full-panel pseudobulk scores. The
-  single-cell distribution metrics and donor-transfer experiments are outside this record.
+coverage: Partial. Encodes seven of eight Table 1 metrics on the two-source-line Jurkat zero-shot holdout (MSE,
+  Pf^pert, Pf_20^pert, C-Acc, MMD, Energy, and Sinkhorn W2). Per-gene Moment matching (Table 1 Moment) and the
+  Parse-10M PBMC Centered Energy metric (Table 2) await canonical metric-registry additions; the 3-line Jurkat
+  (Table 3), K562/RPE1 cross-target (Table 5), 100/477 unseen-perturbation (Table 19), and Parse-10M PBMC LODO
+  (Table 2) evaluations remain outside this record.
 contexts:
 - id: jurkat_zero_shot
   datasets:
@@ -22,8 +25,8 @@ contexts:
   dataset_selections:
     nadig2025_jurkat:
       subset_scope: selected
-      additional_subset_details: Jurkat, the 577-target cross-line intersection with at least 50 cells per retained
-        target in every line.
+      subset_details: Jurkat, the 577-target cross-line intersection with at least 50 cells per retained target
+        in every line.
 evidence:
 - id: split
   source_type: paper
@@ -93,6 +96,117 @@ evidence:
     \ 2))"
   interpretation: Computes pearson_delta and mse_profile directly over the full 6,642-HVG pseudobulk vectors without
     masking or excluding the perturbed target gene.
+- id: jurkat_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/xyfan22/crossline-controls
+  commit: cc51951d16a0c02576dae8286dcf4ba8a4ba843a
+  file_path: scripts/00_preprocess_data.py
+  permalink: https://github.com/xyfan22/crossline-controls/blob/cc51951d16a0c02576dae8286dcf4ba8a4ba843a/scripts/00_preprocess_data.py#L74-L85
+  excerpt: "status = detect_normalization(a.X)\nif status == \"raw_counts\":\n    sc.pp.normalize_total(a,\
+    \ target_sum=normalize_target)\n    sc.pp.log1p(a)\n    stage = \"normalized_here\""
+  interpretation: Harmonizes raw Jurkat counts (detected by max > 50) using scanpy.pp.normalize_total with default
+    target_sum=1e4 followed by natural-log scanpy.pp.log1p.
+- id: preprocessing_paper
+  source_type: paper
+  source_url: https://openreview.net/forum?id=lnpzb1HvwX
+  document_sha256: 61194fad04cea11ab104293b2e45a4341d9ef88b1a4933d418863f82950f5d55
+  line_start: 378
+  line_end: 378
+  locator: Appendix A.4, Source data and preprocessing
+  excerpt: HepG2/Jurkat raw counts are normalized per cell to a total of 10^4 and log1p -transformed via scanpy.pp.normalize_total
+    + scanpy.pp.log1p; the already log-normalized K562/RPE1 inputs are retained.
+  interpretation: Confirms the 10,000 total-count normalization target and log1p transformation applied to raw
+    Jurkat counts.
+- id: target_reference_code
+  source_type: code
+  repo_url: https://github.com/xyfan22/crossline-controls
+  commit: cc51951d16a0c02576dae8286dcf4ba8a4ba843a
+  file_path: code/cccfm/eval_metrics.py
+  permalink: https://github.com/xyfan22/crossline-controls/blob/cc51951d16a0c02576dae8286dcf4ba8a4ba843a/code/cccfm/eval_metrics.py#L295-L315
+  excerpt: "self.target_pert_centroids: dict[str, np.ndarray] = {}\nfor pert in self.test_perts:\n    mask\
+    \ = (obs[\"cell_line\"] == target) & (obs[\"pert\"] == pert)\n    if n >= self.min_cells:\n        self.target_pert_centroids[pert]\
+    \ = self._pb(mask)\nall_centroids = np.stack(list(self.target_pert_centroids.values()))\nself.target_pert_reference\
+    \ = all_centroids.mean(axis=0)"
+  interpretation: Computes target_pert_reference as the unweighted mean across all covered target-line (Jurkat)
+    perturbation centroids.
+- id: source_de_code
+  source_type: code
+  repo_url: https://github.com/xyfan22/crossline-controls
+  commit: cc51951d16a0c02576dae8286dcf4ba8a4ba843a
+  file_path: code/cccfm/eval_metrics.py
+  permalink: https://github.com/xyfan22/crossline-controls/blob/cc51951d16a0c02576dae8286dcf4ba8a4ba843a/code/cccfm/eval_metrics.py#L317-L328
+  excerpt: "for pert in self.test_perts:\n    mask = obs[\"cell_line\"].isin(self.source_lines) & (obs[\"pert\"]\
+    \ == pert)\n    src_pert_mean = self._pb(mask)\n    delta = np.abs(src_pert_mean - self.source_ctrl)\n \
+    \   self.topk_de_idxs_by_pert[pert] = np.argsort(delta)[::-1][: self.topk_de]"
+  interpretation: Selects the top-20 genes per perturbation by descending absolute source-line perturbation-minus-control
+    mean shift across all 6,642 HVGs without excluding target genes.
+- id: centroid_accuracy_code
+  source_type: code
+  repo_url: https://github.com/xyfan22/crossline-controls
+  commit: cc51951d16a0c02576dae8286dcf4ba8a4ba843a
+  file_path: code/cccfm/eval_metrics.py
+  permalink: https://github.com/xyfan22/crossline-controls/blob/cc51951d16a0c02576dae8286dcf4ba8a4ba843a/code/cccfm/eval_metrics.py#L103-L122
+  excerpt: "def centroid_accuracy_score(\n    pred_profile: np.ndarray,\n    centroids: np.ndarray,\n    true_idx:\
+    \ int,\n) -> float:\n    dists = np.linalg.norm(centroids - pred_profile[None, :], axis=1)\n    self_dist\
+    \ = dists[true_idx]\n    n_others = len(dists) - 1\n    n_further = int(np.sum(dists > self_dist))\n    return\
+    \ n_further / n_others"
+  interpretation: Computes C-Acc as the strict fraction of held-out target centroids at larger Euclidean distance
+    from pred_profile than the matching target centroid, divided by n_minus_1.
+- id: distributional_metrics_code
+  source_type: code
+  repo_url: https://github.com/xyfan22/crossline-controls
+  commit: cc51951d16a0c02576dae8286dcf4ba8a4ba843a
+  file_path: code/cccfm/eval_metrics.py
+  permalink: https://github.com/xyfan22/crossline-controls/blob/cc51951d16a0c02576dae8286dcf4ba8a4ba843a/code/cccfm/eval_metrics.py#L136-L188
+  excerpt: "def mmd_rbf_multiscale(X, Y, bandwidths=(0.1, 1.0, 10.0)):\n    \"\"\"Multi-scale RBF MMD^2 (biased).\"\"\"\n\
+    def energy_distance(X, Y):\n    return float(2.0 * dxy - dxx - dyy)\ndef sinkhorn_w2(X, Y, pca_dim=50, reg=0.05):\n\
+    \    allx = np.concatenate([Xn, Yn], axis=0)\n    dim = min(pca_dim, allx.shape[1], allx.shape[0] - 1)\n\
+    \    red = PCA(n_components=dim).fit_transform(allx)\n    M = ot.dist(Xp, Yp, metric=\"sqeuclidean\")\n\
+    \    M /= (M.max() + 1e-12)\n    return float(ot.sinkhorn2(a, b, M, reg))"
+  interpretation: Implements biased multi-bandwidth RBF MMD^2 (bandwidths 0.1, 1.0, 10.0), Energy distance with
+    1e-12 Euclidean stabilization, and Sinkhorn-W2 in pooled min(50, D, n+m-1) PCA space with max-normalized squared
+    Euclidean cost and reg=0.05.
+- id: uniform_n_sampling_code
+  source_type: code
+  repo_url: https://github.com/xyfan22/crossline-controls
+  commit: cc51951d16a0c02576dae8286dcf4ba8a4ba843a
+  file_path: scripts/12_eval_cccfm.py
+  permalink: https://github.com/xyfan22/crossline-controls/blob/cc51951d16a0c02576dae8286dcf4ba8a4ba843a/scripts/12_eval_cccfm.py#L252-L262
+  excerpt: "n_target = evaluator.target_pert_n_cells[pert]\nif args.n_samples > 0:\n    n_samp = args.n_samples\n\
+    else:\n    n_samp = min(n_target, args.max_n_samples)"
+  interpretation: Sets per-perturbation predicted cell count to min(n_target, 2000) to match target-cell counts
+    (protected by max_n_samples=2000).
+- id: distributional_eval_paper
+  source_type: paper
+  source_url: https://openreview.net/forum?id=lnpzb1HvwX
+  document_sha256: 61194fad04cea11ab104293b2e45a4341d9ef88b1a4933d418863f82950f5d55
+  line_start: 394
+  line_end: 429
+  locator: Appendix A.4, Uniform-n evaluation, Metric definitions, and Sinkhorn-W2 implementation
+  excerpt: For each held-out perturbation g on the target line c*, the predicted cell set is sampled (or, for mean-only
+    baselines, replicated as point masses) at exactly n_pred = n_target^(g) cells. ... Pf_20^pert applies the
+    same correlation to the 20 genes with largest absolute source-line pseudobulk perturbation-minus-control shifts.
+    ... centroid accuracy is C-Acc_g = 1/(K-1) sum_{k != g} 1{d_gk > d_gg}. ... MMD column reports biased empirical
+    MMD squared ... Energy is ... Sinkhorn-W2 ... PCA with min(50, D, n+m-1) components ... ot.sinkhorn2(a, b,
+    M, reg) ... reg = 0.05.
+  interpretation: Specifies uniform-n sampling and exact mathematical formulas for MSE, Pf^pert, Pf_20^pert, C-Acc,
+    MMD, Energy, and Sinkhorn-W2.
+- id: eval_metrics_cell_level_code
+  source_type: code
+  repo_url: https://github.com/xyfan22/crossline-controls
+  commit: cc51951d16a0c02576dae8286dcf4ba8a4ba843a
+  file_path: code/cccfm/eval_metrics.py
+  permalink: https://github.com/xyfan22/crossline-controls/blob/cc51951d16a0c02576dae8286dcf4ba8a4ba843a/code/cccfm/eval_metrics.py#L390-L406
+  excerpt: |-
+    gt_mask = (obs["cell_line"] == self.target_line) & (obs["pert"] == pert)
+    X_gt = self.adata[gt_mask].X
+    X_pred = np.asarray(pred_cells, dtype=np.float32)
+    out["mmd"] = mmd_rbf_multiscale(Xp, Xg)
+    out["energy"] = energy_distance(Xp, Xg)
+    if compute_heavy:
+        out["w2_sinkhorn"] = sinkhorn_w2(Xp, Xg)
+  interpretation: Evaluates pred_cells against all uncapped observed target-line ground-truth cells (self.adata[gt_mask].X),
+    so TFAM (2,555 observed cells) is paired with n_pred=2,000 when upstream scripts cap n_pred at max_n_samples=2000.
 protocols:
 - id: endpoint_mse
   contexts:
@@ -101,30 +215,52 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_paper
+      - jurkat_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_paper
+      - jurkat_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - implementation
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - preprocessing_paper
+    - jurkat_preprocessing_code
+    - implementation
     - score
     - report
-    details: Compare predicted and measured condition means across the 6,642 shared HVGs.
+    details: Raw Jurkat single-cell counts are total-count normalized to 10,000, natural-log log1p transformed,
+      and averaged per perturbation across the 6,642 shared HVGs.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - implementation
     output:
       population: PBULK
       space: GEX
@@ -132,7 +268,10 @@ protocols:
     evidence:
     - score
     - report
-    details: Compare predicted and measured condition means across the 6,642 shared HVGs.
+    - implementation
+    details: All predictors are evaluated in log1p-CP10K space over the 6,642 shared HVGs; generative models emit
+      single-cell profiles averaged via pred_cells.mean(axis=0), mean-only baselines pass pseudobulk profiles directly,
+      and STATE zero-pads missing genes from its 2,000-HVG vocabulary.
   comparison_features:
     feature_set: HVG
     details: Frozen common four-line HVG space.
@@ -154,19 +293,24 @@ protocols:
   metric_reported: MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - implementation
-    details: The shared evaluator passes the measured target centroid and prediction to MSE, and passes the target
-      perturbation reference to Pearson.
+    - metric_primitives_code
+    - jurkat_preprocessing_code
+    details: The shared evaluator passes the measured target centroid and prediction to mse_profile over the normalized
+      log1p-CP10K 6,642-HVG space.
   evidence:
   - score
   - split
   - implementation
-  confidence: explicit
-  details: Compare predicted and measured condition means across the 6,642 shared HVGs.
+  - metric_primitives_code
+  - jurkat_preprocessing_code
+  confidence: code_backed
+  details: Mean squared error between predicted and measured condition means across the 6,642 shared HVGs.
 - id: perturbation_centered_pearson
   contexts:
   - jurkat_zero_shot
@@ -174,36 +318,64 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_paper
+      - jurkat_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_paper
+      - jurkat_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - implementation
     - operation: subtract_reference
       reference_population: other
       details: Equally weighted mean of the observed Jurkat perturbation centroids, shared on both sides.
+      evidence:
+      - target_reference_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - preprocessing_paper
+    - jurkat_preprocessing_code
+    - implementation
+    - target_reference_code
     - score
     - report
-    details: Compare predicted and measured condition means across the 6,642 shared HVGs.
+    details: Raw Jurkat counts are total-count normalized to 10,000, log1p-transformed, averaged per perturbation,
+      and centered by the unweighted mean of all 577 covered Jurkat perturbation centroids across the 6,642 shared
+      HVGs.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - implementation
     - operation: subtract_reference
       reference_population: other
       details: Equally weighted mean of the observed Jurkat perturbation centroids, shared on both sides.
+      evidence:
+      - target_reference_code
     output:
       population: PBULK
       space: GEX
@@ -211,7 +383,12 @@ protocols:
     evidence:
     - score
     - report
-    details: Compare predicted and measured condition means across the 6,642 shared HVGs.
+    - implementation
+    - target_reference_code
+    details: All predictors are evaluated in log1p-CP10K space over the 6,642 shared HVGs and centered by the shared
+      observed Jurkat perturbation-centroid mean; generative models emit single-cell profiles averaged via pred_cells.mean(axis=0),
+      mean-only baselines pass pseudobulk profiles directly, and STATE zero-pads missing genes from its 2,000-HVG
+      vocabulary.
   comparison_features:
     feature_set: HVG
     details: Frozen common four-line HVG space.
@@ -230,22 +407,640 @@ protocols:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: Perturbation-specific Pearson
+  metric_reported: Perturbation-specific Pearson (Pf^pert)
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: other
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - score
+    - split
+    - implementation
+    - target_reference_code
+    details: Unweighted mean across all 577 covered Jurkat (target cell line) perturbation centroids (self.target_pert_reference),
+      shared on both observed and predicted sides with no plate/batch stratification.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - implementation
-    details: The shared evaluator passes the measured target centroid and prediction to MSE, and passes the target
-      perturbation reference to Pearson.
+    - metric_primitives_code
+    - target_reference_code
+    - jurkat_preprocessing_code
+    details: The shared evaluator centers both predicted and observed centroids by target_pert_reference before
+      calling pearson_delta.
   evidence:
   - score
   - split
   - implementation
-  confidence: explicit
-  details: Compare predicted and measured condition means across the 6,642 shared HVGs.
+  - metric_primitives_code
+  - target_reference_code
+  confidence: code_backed
+  details: Pearson correlation across the 6,642 shared HVGs after subtracting the unweighted Jurkat perturbation-centroid
+    mean from both predicted and observed profiles.
+- id: pf20_pert
+  contexts:
+  - jurkat_zero_shot
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_paper
+      - jurkat_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_paper
+      - jurkat_preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - implementation
+    - operation: subtract_reference
+      reference_population: other
+      details: Equally weighted mean of the observed Jurkat perturbation centroids, shared on both sides.
+      evidence:
+      - target_reference_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing_paper
+    - jurkat_preprocessing_code
+    - implementation
+    - target_reference_code
+    - source_de_code
+    details: Raw Jurkat counts are total-count normalized to 10,000, log1p-transformed, averaged per perturbation,
+      and centered by the unweighted mean of all 577 Jurkat perturbation centroids before restricting to source-derived
+      top-20 DE genes.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - implementation
+    - operation: subtract_reference
+      reference_population: other
+      details: Equally weighted mean of the observed Jurkat perturbation centroids, shared on both sides.
+      evidence:
+      - target_reference_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - implementation
+    - target_reference_code
+    - distributional_eval_paper
+    details: All predictors are evaluated in log1p-CP10K space and centered by the shared observed Jurkat perturbation-centroid
+      mean; generative models emit single-cell profiles averaged via pred_cells.mean(axis=0), mean-only baselines
+      pass pseudobulk profiles directly, and STATE zero-pads missing genes from its 2,000-HVG vocabulary.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    k: 20
+    details: Top 20 genes per perturbation with the largest absolute source-line (K562+RPE1) pseudobulk perturbation-minus-control
+      shifts across the 6,642 HVGs.
+    de_definition:
+      method: effect_size_only
+      reference_population: control
+      multiple_testing: not_applicable
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      ranking_basis: effect_size
+      ranking_direction: descending
+      top_k: 20
+      top_k_rule: fixed
+      applies_to: observed
+      details: Ranks all 6,642 HVGs by |src_pert_mean - source_ctrl| using source-line cells (K562+RPE1, >=50 cells)
+        to avoid target-line leakage, selecting the top 20 genes per perturbation.
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - hvg_panel_code
+      - source_de_code
+      - implementation
+      details: code/cccfm/eval_metrics.py (lines 317-328) ranks all 6,642 HVGs by |src_pert_mean - source_ctrl|
+        and takes the top 20 indices without excluding or force-including the perturbed target gene.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Pf_20^pert
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
+  reference_population: other
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - distributional_eval_paper
+    - implementation
+    - target_reference_code
+    details: Unweighted mean across all 577 covered Jurkat (target cell line) perturbation centroids (self.target_pert_reference),
+      shared on both observed and predicted sides with no plate/batch stratification.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - implementation
+    - source_de_code
+    - target_reference_code
+    - metric_primitives_code
+    details: CrossLineEvaluator computes pearson20_pert via pearson_delta_topk on the 20 genes with largest source-line
+      |delta| after subtracting target_pert_reference.
+  evidence:
+  - score
+  - distributional_eval_paper
+  - implementation
+  - source_de_code
+  - target_reference_code
+  confidence: code_backed
+  details: Perturbation-centered Pearson correlation (Pf_20^pert) restricted to the top 20 source-line absolute-delta
+    genes per perturbation.
+- id: centroid_accuracy
+  contexts:
+  - jurkat_zero_shot
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_paper
+      - jurkat_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_paper
+      - jurkat_preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - implementation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing_paper
+    - jurkat_preprocessing_code
+    - implementation
+    - target_reference_code
+    details: Raw Jurkat single-cell counts are normalized to 10,000, log1p-transformed, and averaged per perturbation
+      across the 6,642 shared HVGs to form the 577 target centroids.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - implementation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - implementation
+    - distributional_eval_paper
+    details: All predictors produce log1p-CP10K pseudobulk profiles (via pred_cells.mean(axis=0) for generative
+      models or direct pseudobulk profiles for mean-only baselines; STATE zero-pads missing genes from its 2,000-HVG
+      vocabulary).
+  comparison_features:
+    feature_set: HVG
+    k: 6642
+    details: Frozen common four-line 6,642-HVG space.
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - hvg_panel_code
+      - centroid_accuracy_code
+      - implementation
+      details: Computes Euclidean distances across all 6,642 HVGs in self._centroids_matrix without target-gene exclusion
+        or masking.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: C-Acc
+  metric_canonical: perturbation_discrimination_score
+  ranking_equivalence_family: transposed-retrieval-rank-MSE
+  comparison_axis: across_conditions
+  cross_perturbation_group: perturbation_discrimination
+  cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: euclidean
+    candidate_pool: held_out_only
+    tie_handling: strict
+    rank_denominator: n_minus_1
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - centroid_accuracy_code
+    - implementation
+    - target_reference_code
+    details: centroid_accuracy_score computes Euclidean distances from pred_profile to all 577 held-out Jurkat target
+      centroids and returns sum(dists > self_dist) / (len(dists) - 1).
+  evidence:
+  - score
+  - distributional_eval_paper
+  - centroid_accuracy_code
+  - implementation
+  confidence: code_backed
+  details: Centroid accuracy (C-Acc) measuring the normalized Euclidean retrieval rank of the matching held-out target
+    perturbation centroid among all K=577 target centroids (569 for GEARS).
+- id: mmd_rbf
+  contexts:
+  - jurkat_zero_shot
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_paper
+      - jurkat_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_paper
+      - jurkat_preprocessing_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing_paper
+    - jurkat_preprocessing_code
+    details: Raw Jurkat single-cell counts are total-count normalized to 10,000 and log1p-transformed across the
+      6,642 shared HVGs.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - distributional_eval_paper
+    - distributional_metrics_code
+    - uniform_n_sampling_code
+    details: Predictors supply single-cell log1p-CP10K profiles over the 6,642 HVGs (generative models sample cells
+      directly, STATE zero-pads missing genes from 2,000 HVGs, and mean-only baselines replicate point-mass centroids
+      to n_samp cells).
+  comparison_features:
+    feature_set: HVG
+    k: 6642
+    details: Frozen common four-line 6,642-HVG space.
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - hvg_panel_code
+      - distributional_metrics_code
+      details: mmd_rbf_multiscale evaluates all 6,642 HVGs without target-gene masking or exclusion.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    confidence: explicit
+    evidence:
+    - distributional_eval_paper
+    - uniform_n_sampling_code
+    - eval_metrics_cell_level_code
+    details: "Paper §A.4 specifies exact matched-size sampling (n_pred = n_target^(g)) across all 577 Jurkat targets
+      (n_target >= 50, median 145, max 2,555). In the released code, 12_eval_cccfm.py#L258-L262 and 06_mean_baselines_distributional.py#L260
+      cap only n_pred at min(n_target, 2000) while eval_metrics.py#L391-L393 keeps all n_obs cells uncapped (affecting
+      1/577 target TFAM: n_pred=2,000 vs n_obs=2,555 in target_control_copy_2line.csv), and 13_eval_state_zeroshot.py
+      / 15_eval_stack_zeroshot.py pass un-capped pred_cells directly (see code_review.discrepancy)."
+  metric_family: joint_distribution
+  metric_reported: MMD
+  metric_canonical: biased_multibandwidth_rbf_mmd_squared
+  ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - distributional_metrics_code
+    - uniform_n_sampling_code
+    - jurkat_preprocessing_code
+    - eval_metrics_cell_level_code
+    details: mmd_rbf_multiscale computes biased empirical MMD^2 averaged over Gaussian RBF bandwidths (0.1, 1.0,
+      10.0) in 6,642-HVG log1p-CP10K space.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: unknown
+      evidence:
+      - distributional_eval_paper
+      - uniform_n_sampling_code
+      - eval_metrics_cell_level_code
+      summary: Paper §A.4 specifies exact equal cell counts n_pred = n_target^(g) for all distributional metrics,
+        but 12_eval_cccfm.py#L258-L262 (and 06_mean_baselines_distributional.py#L260) cap only n_pred at min(n_target,
+        2000) while eval_metrics.py#L391-L393 evaluates uncapped observed target cells, causing target TFAM to be
+        evaluated with n_pred=2,000 vs n_obs=2,555 (and 13_eval_state_zeroshot.py / 15_eval_stack_zeroshot.py pass
+        un-capped pred_cells directly); ranking impact is unknown without empirical re-execution.
+  evidence:
+  - distributional_eval_paper
+  - distributional_metrics_code
+  - uniform_n_sampling_code
+  - eval_metrics_cell_level_code
+  confidence: code_backed
+  details: Biased multi-bandwidth RBF MMD^2 (sigma in {0.1, 1.0, 10.0}) comparing predicted and observed Jurkat
+    single-cell distributions per perturbation.
+- id: energy_distance
+  contexts:
+  - jurkat_zero_shot
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_paper
+      - jurkat_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_paper
+      - jurkat_preprocessing_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing_paper
+    - jurkat_preprocessing_code
+    details: Raw Jurkat single-cell counts are total-count normalized to 10,000 and log1p-transformed across the
+      6,642 shared HVGs.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - distributional_eval_paper
+    - distributional_metrics_code
+    - uniform_n_sampling_code
+    details: Predictors supply single-cell log1p-CP10K profiles over the 6,642 HVGs (generative models sample cells
+      directly, STATE zero-pads missing genes from 2,000 HVGs, and mean-only baselines replicate point-mass centroids
+      to n_samp cells).
+  comparison_features:
+    feature_set: HVG
+    k: 6642
+    details: Frozen common four-line 6,642-HVG space.
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - hvg_panel_code
+      - distributional_metrics_code
+      details: energy_distance evaluates all 6,642 HVGs without target-gene masking or exclusion.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    confidence: explicit
+    evidence:
+    - distributional_eval_paper
+    - uniform_n_sampling_code
+    - eval_metrics_cell_level_code
+    details: "Paper §A.4 specifies exact matched-size sampling (n_pred = n_target^(g)) across all 577 Jurkat targets
+      (n_target >= 50, median 145, max 2,555). In the released code, 12_eval_cccfm.py#L258-L262 and 06_mean_baselines_distributional.py#L260
+      cap only n_pred at min(n_target, 2000) while eval_metrics.py#L391-L393 keeps all n_obs cells uncapped (affecting
+      1/577 target TFAM: n_pred=2,000 vs n_obs=2,555 in target_control_copy_2line.csv), and 13_eval_state_zeroshot.py
+      / 15_eval_stack_zeroshot.py pass un-capped pred_cells directly (see code_review.discrepancy)."
+  metric_family: joint_distribution
+  metric_reported: Energy
+  metric_canonical: energy_distance
+  ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - distributional_metrics_code
+    - uniform_n_sampling_code
+    - jurkat_preprocessing_code
+    - eval_metrics_cell_level_code
+    details: energy_distance computes 2*E||X-Y|| - E||X-X'|| - E||Y-Y'|| using stabilized Euclidean distances sqrt(||x-y||^2
+      + 1e-12) in 6,642-HVG log1p-CP10K space.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: unknown
+      evidence:
+      - distributional_eval_paper
+      - uniform_n_sampling_code
+      - eval_metrics_cell_level_code
+      summary: Paper §A.4 specifies exact equal cell counts n_pred = n_target^(g) for all distributional metrics,
+        but 12_eval_cccfm.py#L258-L262 (and 06_mean_baselines_distributional.py#L260) cap only n_pred at min(n_target,
+        2000) while eval_metrics.py#L391-L393 evaluates uncapped observed target cells, causing target TFAM to be
+        evaluated with n_pred=2,000 vs n_obs=2,555 (and 13_eval_state_zeroshot.py / 15_eval_stack_zeroshot.py pass
+        un-capped pred_cells directly); ranking impact is unknown without empirical re-execution.
+  evidence:
+  - distributional_eval_paper
+  - distributional_metrics_code
+  - uniform_n_sampling_code
+  - eval_metrics_cell_level_code
+  confidence: code_backed
+  details: Energy distance comparing predicted and observed Jurkat single-cell distributions per perturbation.
+- id: sinkhorn_w2
+  contexts:
+  - jurkat_zero_shot
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - preprocessing_paper
+      - jurkat_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_paper
+      - jurkat_preprocessing_code
+    - operation: embed
+      target_space: PCA
+      method: pca
+      fit_scope: pooled_observed_and_predicted
+      details: min(50, D, n + m - 1) principal components fitted jointly on concatenated predicted and observed
+        single-cell matrices for each perturbation.
+      evidence:
+      - distributional_eval_paper
+      - distributional_metrics_code
+    output:
+      population: SC
+      space: PCA
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing_paper
+    - jurkat_preprocessing_code
+    - distributional_eval_paper
+    - distributional_metrics_code
+    details: Raw Jurkat single-cell counts are normalized to 10,000, log1p-transformed, and projected onto the pooled
+      per-perturbation PCA subspace of dimension min(50, D, n+m-1).
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: embed
+      target_space: PCA
+      method: pca
+      fit_scope: pooled_observed_and_predicted
+      details: min(50, D, n + m - 1) principal components fitted jointly on concatenated predicted and observed
+        single-cell matrices for each perturbation.
+      evidence:
+      - distributional_eval_paper
+      - distributional_metrics_code
+    output:
+      population: SC
+      space: PCA
+    pipeline_completeness: partial
+    evidence:
+    - distributional_eval_paper
+    - distributional_metrics_code
+    - uniform_n_sampling_code
+    details: Predictors supply single-cell log1p-CP10K profiles over the 6,642 HVGs (generative models sample cells
+      directly, STATE zero-pads missing genes from 2,000 HVGs, and mean-only baselines replicate point-mass centroids),
+      which are projected onto the pooled per-perturbation PCA subspace.
+  comparison_features:
+    feature_set: HVG
+    k: 6642
+    details: Frozen common four-line 6,642-HVG space prior to per-perturbation pooled PCA projection.
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - hvg_panel_code
+      - distributional_metrics_code
+      details: sinkhorn_w2 projects all 6,642 HVGs into PCA without target-gene masking or exclusion.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    confidence: explicit
+    evidence:
+    - distributional_eval_paper
+    - uniform_n_sampling_code
+    - eval_metrics_cell_level_code
+    details: "Paper §A.4 specifies exact matched-size sampling (n_pred = n_target^(g)) across all 577 Jurkat targets
+      (n_target >= 50, median 145, max 2,555). In the released code, 12_eval_cccfm.py#L258-L262 and 06_mean_baselines_distributional.py#L260
+      cap only n_pred at min(n_target, 2000) while eval_metrics.py#L391-L393 keeps all n_obs cells uncapped (affecting
+      1/577 target TFAM: n_pred=2,000 vs n_obs=2,555 in target_control_copy_2line.csv), and 13_eval_state_zeroshot.py
+      / 15_eval_stack_zeroshot.py pass un-capped pred_cells directly (see code_review.discrepancy)."
+  metric_family: joint_distribution
+  metric_reported: W_2 (Sinkhorn)
+  metric_canonical: entropy_regularized_wasserstein
+  ranking_equivalence_family: entropy-regularized-wasserstein
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - distributional_metrics_code
+    - uniform_n_sampling_code
+    - jurkat_preprocessing_code
+    - eval_metrics_cell_level_code
+    details: sinkhorn_w2 fits PCA(n_components=min(50, D, n+m-1)) on concatenated predicted and observed cells,
+      normalizes squared Euclidean cost M by max(M)+1e-12, and evaluates ot.sinkhorn2(a, b, M, reg=0.05) without
+      self-cost debiasing.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: unknown
+      evidence:
+      - distributional_eval_paper
+      - uniform_n_sampling_code
+      - eval_metrics_cell_level_code
+      summary: Paper §A.4 specifies exact equal cell counts n_pred = n_target^(g) for all distributional metrics,
+        but 12_eval_cccfm.py#L258-L262 (and 06_mean_baselines_distributional.py#L260) cap only n_pred at min(n_target,
+        2000) while eval_metrics.py#L391-L393 evaluates uncapped observed target cells, causing target TFAM to be
+        evaluated with n_pred=2,000 vs n_obs=2,555 (and 13_eval_state_zeroshot.py / 15_eval_stack_zeroshot.py pass
+        un-capped pred_cells directly); ranking impact is unknown without empirical re-execution.
+  evidence:
+  - distributional_eval_paper
+  - distributional_metrics_code
+  - uniform_n_sampling_code
+  - eval_metrics_cell_level_code
+  confidence: code_backed
+  details: Entropy-regularized Sinkhorn transport cost (W_2) with reg=0.05 on max-normalized squared Euclidean distances
+    in pooled min(50, D, n+m-1) PCA space.
 reporting_pipelines:
 - id: endpoint_mse_reporting
   inputs:
@@ -285,5 +1080,105 @@ reporting_pipelines:
   evidence:
   - report
   - score
+  confidence: explicit
+  details: Table 1 mean across held-out Jurkat targets.
+- id: pf20_pert_reporting
+  inputs:
+  - pf20_pert
+  label: Table 1 mean Pf_20^pert across held-out Jurkat targets.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - report
+    - distributional_eval_paper
+    confidence: explicit
+    details: Mean across Jurkat test targets covered by the model.
+  status: encoded
+  evidence:
+  - report
+  - distributional_eval_paper
+  confidence: explicit
+  details: Table 1 mean across held-out Jurkat targets.
+- id: centroid_accuracy_reporting
+  inputs:
+  - centroid_accuracy
+  label: Table 1 mean C-Acc across held-out Jurkat targets.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - report
+    - distributional_eval_paper
+    confidence: explicit
+    details: Mean across Jurkat test targets covered by the model.
+  status: encoded
+  evidence:
+  - report
+  - distributional_eval_paper
+  confidence: explicit
+  details: Table 1 mean across held-out Jurkat targets.
+- id: mmd_rbf_reporting
+  inputs:
+  - mmd_rbf
+  label: Table 1 mean MMD across held-out Jurkat targets.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - report
+    - distributional_eval_paper
+    confidence: explicit
+    details: Mean across Jurkat test targets covered by the model.
+  status: encoded
+  evidence:
+  - report
+  - distributional_eval_paper
+  confidence: explicit
+  details: Table 1 mean across held-out Jurkat targets.
+- id: energy_distance_reporting
+  inputs:
+  - energy_distance
+  label: Table 1 mean Energy distance across held-out Jurkat targets.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - report
+    - distributional_eval_paper
+    confidence: explicit
+    details: Mean across Jurkat test targets covered by the model.
+  status: encoded
+  evidence:
+  - report
+  - distributional_eval_paper
+  confidence: explicit
+  details: Table 1 mean across held-out Jurkat targets.
+- id: sinkhorn_w2_reporting
+  inputs:
+  - sinkhorn_w2
+  label: Table 1 mean Sinkhorn W_2 across held-out Jurkat targets.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - report
+    - distributional_eval_paper
+    confidence: explicit
+    details: Mean across Jurkat test targets covered by the model.
+  status: encoded
+  evidence:
+  - report
+  - distributional_eval_paper
   confidence: explicit
   details: Table 1 mean across held-out Jurkat targets.

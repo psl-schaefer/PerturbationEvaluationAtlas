@@ -9,8 +9,16 @@ contexts:
 - id: yao_unseen_gene
   datasets:
   - yao2023_compressed_perturbseq
+  dataset_selections:
+    yao2023_compressed_perturbseq:
+      subset_scope: selected
+      subset_details: Conventional Perturb-seq arm only, pre-filtered to ~100 largest-effect perturbations and 1,500
+        highest-expression genes, with main PCC evaluation reported on the 14 largest-effect test perturbations
+        (300 largest-effect genes per perturbation).
   evidence:
   - pcc_benchmark
+  - feature_selection
+  - yao_subset_code
   details: Evaluation emphasizes the 14 test perturbations with the largest observed effect sizes.
   intervention_compositions:
   - genetic: 1
@@ -18,9 +26,15 @@ contexts:
 - id: replogle_unseen_gene
   datasets:
   - replogle2022_rpe1_essential
+  dataset_selections:
+    replogle2022_rpe1_essential:
+      subset_scope: selected
+      subset_details: Pre-filtered to ~100 largest-effect perturbations and 1,500 highest-expression genes, with
+        main PCC evaluation reported on the 20 largest-effect test perturbations.
   evidence:
   - pcc_benchmark
   - dataset_identity
+  - feature_selection
   details: Evaluation emphasizes the 20 test perturbations with the largest observed effect sizes in the RPE1 essential-gene
     CRISPRi screen.
   intervention_compositions:
@@ -33,7 +47,7 @@ evidence:
   document_sha256: 1f0112fb9410a9fb9c91e1507a2e9055ba4eab80cc4682bdea79ed8999c5bf8a
   line_start: 96
   line_end: 96
-  locator: Methods, Embedding for Perturbation
+  locator: Results, Embedding for Perturbation
   excerpt: The Replogle dataset perturbed 2,393 essential target genes in cells of the retinal pigment epithelial
     cell line (RPE1) using CRISPRi.
   interpretation: Resolves the benchmark's Replogle dataset to the controlled RPE1 essential-gene screen rather
@@ -81,15 +95,27 @@ evidence:
     ... examine the vectors across genes for a fixed perturbation.
   interpretation: Defines Pearson correlation across genes separately for each perturbation after subtracting the
     same observed control mean from predicted and observed condition means.
+- id: control_centering_main
+  source_type: paper
+  source_url: https://www.pnas.org/doi/10.1073/pnas.2525268122
+  document_sha256: 1f0112fb9410a9fb9c91e1507a2e9055ba4eab80cc4682bdea79ed8999c5bf8a
+  line_start: 130
+  line_end: 137
+  locator: Results, Biological Insights and Figure 7A
+  excerpt: Starting with the profiles of predicted mean change in gene expression for each perturbation, relative
+    to control ... we calculated the mean of gene-level predictions minus that of the nontargeting cells, respectively.
+  interpretation: Confirms in the main article that predicted and observed perturbation profiles are centered by subtracting
+    the mean of nontargeting control cells.
 - id: observed_mean_code
   source_type: code
   repo_url: https://github.com/ergan-shang/dbDiffusion
   commit: 564fd48a3b7cbd39d50490aec381fc21122716ff
   file_path: functions/debiasing_and_record/summary_function.py
   permalink: https://github.com/ergan-shang/dbDiffusion/blob/564fd48a3b7cbd39d50490aec381fc21122716ff/functions/debiasing_and_record/summary_function.py#L11-L23
-  excerpt: sc.pp.normalize_total(adata_all, target_sum=1e4) ... sc.pp.log1p(adata_all) ... return np.mean(..., axis=0)
-  interpretation: Confirms total-count normalization to 10,000, log1p, and condition-wise cell averaging for the
-    observed and non-targeting-control vectors used by the released Yao evaluation script.
+  excerpt: sc.pp.filter_cells(adata_all, min_genes=10) ... sc.pp.normalize_total(adata_all, target_sum=1e4) ... sc.pp.log1p(adata_all)
+    ... return np.mean(..., axis=0)
+  interpretation: Confirms min_genes=10 cell filtering, total-count normalization to 10,000, log1p, and unstratified
+    non-targeting control and condition-wise cell averaging for the observed vectors used by the released Yao script.
 - id: debiased_mean_code
   source_type: code
   repo_url: https://github.com/ergan-shang/dbDiffusion
@@ -169,10 +195,12 @@ protocols:
     pipeline_completeness: complete
     evidence:
     - preprocessing
+    - control_centering_main
     - correlation_analysis_supplement
     - observed_mean_code
-    details: Raw UMI counts are total-count normalized to 10,000 per cell, log1p transformed, averaged within each
-      perturbation, and centered by the observed non-targeting-control mean.
+    details: Cells are filtered with sc.pp.filter_cells(adata_all, min_genes=10) (observed_mean_code), raw UMI counts
+      are total-count normalized to 10,000 per cell, log1p transformed, averaged within each perturbation, and centered
+      by the unstratified observed non-targeting-control mean.
   predicted_representation:
     input_state:
       population: PBULK
@@ -230,7 +258,25 @@ protocols:
   metric_reported: PCC
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - pcc_benchmark
+    - preprocessing
+    - control_centering_main
+    - correlation_analysis_supplement
+    - observed_mean_code
+    - debiased_mean_code
+    - yao_subset_code
+    - yao_pcc_code
+    - yao_frperturb_effect_matrix_code
+    details: cal_observed_mean('non-targeting', adata_all) in summary_function.py#L20-L21 averages all non-targeting
+      control cells across the screen without stratification (no_matching), and commented-out record_all.py#L66,L151-L152
+      subtracts that identical ctrl_mean from both observed_mean and PPI_ours_mean (shared_observed).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -298,6 +344,7 @@ protocols:
     pipeline_completeness: complete
     evidence:
     - preprocessing
+    - control_centering_main
     - correlation_analysis_supplement
     details: Raw UMI counts are normalized to 10,000 per cell, log1p transformed, averaged within condition, and
       centered by the observed control mean.
@@ -316,6 +363,7 @@ protocols:
     pipeline_completeness: complete
     evidence:
     - pcc_benchmark
+    - control_centering_main
     - correlation_analysis_supplement
     details: The paper and supplement define the dbDiffusion condition mean and common-control centering; an exact
       public Replogle scoring implementation is not available.
@@ -339,7 +387,23 @@ protocols:
   metric_reported: PCC
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: explicit
+    evidence:
+    - pcc_benchmark
+    - feature_selection
+    - preprocessing
+    - control_centering_main
+    - correlation_analysis_supplement
+    details: The main article (Results, Biological Insights / Fig. 7A; Materials and Methods, Debiasing) and Supporting
+      Information define a single unstratified non-targeting control mean (\bar{Y}_{j0} / \theta_{j0}) subtracted
+      identically from both observed and predicted condition means (no_matching, shared_observed); note that no Replogle
+      scoring script is publicly released in ergan-shang/dbDiffusion to confirm whether GEM-group stratification was
+      likewise omitted in code.
   code_review:
     outcome: no_verifiable_code
     details: We inspected commit 564fd48a3b7cbd39d50490aec381fc21122716ff and all public history, branches, and

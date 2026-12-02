@@ -88,7 +88,8 @@ evidence:
   excerpt: Proportion of top 20 DEGs with predicted expression within +/- 5% of the true average ... calculate the
     proportion of top DEGs whose predicted expression values fall within +/- 5% of the true mean ... results under
     the +/- 1% threshold are provided in Supplementary Fig. S1.
-  interpretation: Defines the thresholded relative-error diagnostic and its top-20 observed-DEG feature panel.
+  interpretation: Defines the thresholded relative-error diagnostic and its top-20 observed-DEG feature panel; implementation
+    is absent from released code.
 - id: evaluation_code
   source_type: code
   source_url: https://github.com/CrystalStar00/DC-DSB
@@ -102,9 +103,8 @@ evidence:
   excerpt: 'sc.tl.rank_genes_groups(adata, groupby=''condition'', method=''wilcoxon'') ... true_mean = true_sub.mean(0)
     ... pred_mean = pred_sub.mean(0) ... ''mse'': F.mse_loss(pred_mean, true_mean) ... ''corr'': PearsonCorr1d(pred_mean,
     true_mean) ... idx = de_idx[:num_de] ... de_eval(pred_mean[idx], true_mean[idx], control_mean[idx], ...)'
-  interpretation: Confirms condition-centroid MSE/Pearson calculations. The inline Wilcoxon ranking feeds separate
-    diagnostic variables, whereas the reported top-20 loop indexes genes using externally supplied de_idx; this
-    source does not establish the upstream statistical test that generated de_idx.
+  interpretation: Confirms cell-to-pseudobulk averaging (true_sub.mean(0), pred_sub.mean(0)) and condition-centroid
+    MSE/Pearson calculations. Does not implement the +/- 5% tolerance diagnostic.
 - id: aggregation_code
   source_type: code
   source_url: https://github.com/CrystalStar00/DC-DSB
@@ -129,7 +129,8 @@ evidence:
     \ sets\nde_genes = pd.DataFrame(adata_cov.uns['rank_genes_groups']['names'])\nfor group in de_genes:\n    gene_dict[group]\
     \ = de_genes[group].tolist()"
   interpretation: Per-perturbation DE gene rankings in the bundled GEARS data pipeline are computed over all genes
-    in adata_cov via Scanpy rank_genes_groups (rankby_abs=True) without excluding the perturbed target gene.
+    in adata_cov via Scanpy rank_genes_groups (reference=control_group_cov, rankby_abs=True) without excluding
+    the perturbed target gene.
 protocols:
 - id: mse_top20_de
   contexts:
@@ -139,25 +140,18 @@ protocols:
   - norman_unseen_combinations
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: &id001
-    - dataset_and_task
-    - evaluation_code
-    details: processed GEARS-style expression matrices of approximately 5,000 genes; protocol scores compare condition-level
-      predicted and observed cell means
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: unknown
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - evaluation_code
+      details: Cell-level observed expression matrix subsetted per condition is averaged via true_sub.mean(0) in
+        util/evaluate.py#L37-L38, L69.
     output:
       population: PBULK
       space: GEX
@@ -165,17 +159,41 @@ protocols:
     evidence:
     - dataset_and_task
     - evaluation_code
-    details: processed GEARS-style expression matrices of approximately 5,000 genes; protocol scores compare condition-level
-      predicted and observed cell means
+    details: Single-cell GEARS-style expression matrices (~5,000 genes) averaged across cells per perturbation condition
+      via true_sub.mean(0); upstream preprocessing in unbundled util/dataset/base.py leaves expression_scale explicit
+      uncertainty.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - evaluation_code
+      details: Cell-level predicted expression matrix subsetted per condition is averaged via pred_sub.mean(0) in
+        util/evaluate.py#L37-L38, L70.
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - dataset_and_task
+    - evaluation_code
+    details: Single-cell predicted expression matrices (~5,000 genes) averaged across cells per perturbation condition
+      via pred_sub.mean(0); upstream expression scaling remains partial.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: stored observed DE ranking supplied by the GEARS-style dataset/evaluator; upstream test unresolved
-      in this source
+    details: Top-20 observed differentially expressed genes per condition supplied via GEARS-style de_idx[:20] (ext/gears/data_utils.py
+      computes rank_genes_groups_cov via Scanpy rank_genes_groups).
     k: 20
     de_definition:
       method: t_test
-      reference_population: none
+      reference_population: control
       multiple_testing: benjamini_hochberg
       evidence_basis: test_statistic
       evaluated_object: top_k_set
@@ -185,16 +203,15 @@ protocols:
       top_k: 20
       top_k_rule: fixed
       details: Pinned DC-DSB ext/gears/data_utils.py (rank_genes_groups_by_cov) calls Scanpy sc.tl.rank_genes_groups
-        with defaults method='t-test', corr_method='benjamini-hochberg', and rankby_abs=True to produce rank_genes_groups_cov_all
-        (precomputed GEARS pickles inherit the same upstream Scanpy t-test ranking), and util/evaluate.py slices
-        de_idx[:20].
+        with reference=control_group_cov and defaults method='t-test', corr_method='benjamini-hochberg', and rankby_abs=True
+        to produce rank_genes_groups_cov_all, and util/evaluate.py slices de_idx[:20].
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
       evidence:
       - evaluation_code
       - gears_de_ranking_code
-      details: In ext/gears/data_utils.py (lines 18-67) and util/evaluate.py (lines 84-92), top-20 DE gene indices
+      details: In ext/gears/data_utils.py (lines 15-54) and util/evaluate.py (lines 35-88), top-20 DE gene indices
         (idx = de_idx[:20]) are sliced directly from Scanpy rank_genes_groups rankings and scored via de_eval without
         excluding or force-including the perturbed target gene(s).
   feature_weighting:
@@ -203,6 +220,7 @@ protocols:
   metric_reported: MSE of the top 20 DEGs
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -224,23 +242,18 @@ protocols:
   - norman_unseen_combinations
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: processed GEARS-style expression matrices of approximately 5,000 genes; protocol scores compare condition-level
-      predicted and observed cell means
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: unknown
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - evaluation_code
+      details: Cell-level observed expression matrix subsetted per condition is averaged via true_sub.mean(0) in
+        util/evaluate.py#L37-L38, L69.
     output:
       population: PBULK
       space: GEX
@@ -248,8 +261,31 @@ protocols:
     evidence:
     - dataset_and_task
     - evaluation_code
-    details: processed GEARS-style expression matrices of approximately 5,000 genes; protocol scores compare condition-level
-      predicted and observed cell means
+    details: Single-cell GEARS-style expression matrices (~5,000 genes) averaged across cells per perturbation condition
+      via true_sub.mean(0); upstream expression scaling remains partial.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - evaluation_code
+      details: Cell-level predicted expression matrix subsetted per condition is averaged via pred_sub.mean(0) in
+        util/evaluate.py#L37-L38, L70.
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - dataset_and_task
+    - evaluation_code
+    details: Single-cell predicted expression matrices (~5,000 genes) averaged across cells per perturbation condition
+      via pred_sub.mean(0); upstream expression scaling remains partial.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -257,7 +293,7 @@ protocols:
       confidence: code_backed
       evidence:
       - evaluation_code
-      details: In util/evaluate.py (lines 69-82), PearsonCorr1d(pred_mean, true_mean) is computed across all panel
+      details: In util/evaluate.py (lines 35-88), PearsonCorr1d(pred_mean, true_mean) is computed across all panel
         genes without excluding the perturbed target gene(s).
   feature_weighting:
     weighting: uniform
@@ -265,6 +301,7 @@ protocols:
   metric_reported: PCC at the genome-wide level
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -294,9 +331,11 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
-    details: processed GEARS-style expression matrices of approximately 5,000 genes; protocol scores compare condition-level
-      predicted and observed cell means
+    evidence:
+    - dataset_and_task
+    - relative_error_metric
+    details: Section 3.3 and Fig. 3 compare true and predicted average gene expression over top-20 DEGs without
+      releasing implementation code for this metric.
   predicted_representation:
     input_state:
       population: PBULK
@@ -309,51 +348,52 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_and_task
-    - evaluation_code
-    details: processed GEARS-style expression matrices of approximately 5,000 genes; protocol scores compare condition-level
-      predicted and observed cell means
+    - relative_error_metric
+    details: Section 3.3 and Fig. 3 compare predicted average gene expression against the true average over top-20
+      DEGs without releasing implementation code for this metric.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: observed perturbed-versus-control Wilcoxon ranking
+    details: Top 20 DEGs described in Section 3.3 and Fig. 3; exact statistical DE method and target handling are
+      not implemented in released code.
     k: 20
     de_definition:
-      method: wilcoxon_mann_whitney
+      method: unknown
       reference_population: control
-      multiple_testing: benjamini_hochberg
-      evidence_basis: test_statistic
+      multiple_testing: unknown
+      evidence_basis: unknown
       evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
       ranking_basis: significance
       top_k: 20
       top_k_rule: fixed
-      details: observed perturbed-versus-control Scanpy sc.tl.rank_genes_groups(..., method='wilcoxon') ranking
-        in util/evaluate.py (Scanpy default corr_method='benjamini-hochberg')
+      details: Section 3.3 and Fig. 3 specify top 20 DEGs without publishing the statistical test or implementation
+        used to generate this panel.
     target_gene_policy:
-      policy: ordinary
-      confidence: code_backed
+      policy: unspecified
+      confidence: uncertain
       evidence:
       - relative_error_metric
-      - evaluation_code
-      - gears_de_ranking_code
-      details: In util/evaluate.py (lines 50-53) and ext/gears/data_utils.py (lines 18-67), top-20 DE genes per
-        condition are ranked across all panel genes via Scanpy rank_genes_groups without excluding or force-including
-        the perturbed target gene(s).
+      details: Section 3.3 and Fig. 3 define the +/- 5% top-20 DEG diagnostic without publishing implementation code.
+      unresolved_reason: Inspected pinned CrystalStar00/DC-DSB@d2b750c205e6cf04cd268b722d1758d1b3784810 (util/evaluate.py
+        and ext/gears/data_utils.py) and manuscript Sec. 3.3 / Fig. 3; the +/- 5% tolerance diagnostic is not implemented
+        in released code, so target-gene exclusion/inclusion cannot be verified.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Proportion of top 20 DEGs within +/- 5% of the true average
   metric_canonical: fraction_within_relative_error
   ranking_equivalence_family: relative-error-within-5-percent
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - evaluation_code
-  evidence: &id002
+    outcome: no_verifiable_code
+    details: 'Inspected pinned CrystalStar00/DC-DSB@d2b750c205e6cf04cd268b722d1758d1b3784810 (util/evaluate.py and
+      ext/gears/data_utils.py): the released evaluator implements MSE and Pearson correlation, but does not implement
+      the +/- 5% tolerance diagnostic reported in Section 3.3 and Figure 3.'
+  evidence:
   - relative_error_metric
-  - evaluation_code
   confidence: explicit
   details: For each held-out response, count the selected genes whose predicted mean expression lies within five
     percent of the observed mean and divide by twenty. The paper does not publish the implementation or exact across-condition
@@ -398,7 +438,8 @@ reporting_pipelines:
   inputs:
   - proportion_within_5pct_top20_de
   status: unresolved
-  evidence: *id002
+  evidence:
+  - relative_error_metric
   confidence: explicit
   details: For each held-out response, count the selected genes whose predicted mean expression lies within five
     percent of the observed mean and divide by twenty. The paper does not publish the implementation or exact across-condition

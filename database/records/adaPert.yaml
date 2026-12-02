@@ -3,16 +3,21 @@ paper:
   citekey: adaPert
   role: model_paper
   record_type: paper
-coverage: complete_reported_anchor_metric_suite_following_released_cell_eval_implementation
+coverage: complete_reported_anchor_metric_suite_following_released_cell_eval_implementation; single_perturbation_hira_gsea_excluded
 contexts:
 - id: replogle_k562_essential_unseen_gene
   datasets:
   - replogle2022_k562_essential
+  dataset_selections:
+    replogle2022_k562_essential:
+      subset_scope: selected
+      subset_details: TxPert-processed K562 essential-gene CRISPRi subset over 5,000 HVGs (734 train [733 in released split], 82 validation, and 272 test perturbations).
   evidence:
   - experiment_setup
   - dataset_scope
   - global_results
   - k562_de_results
+  - ablation_recall_results
   details: 734 train, 82 validation, and 272 test perturbations over 5,000 HVGs identify the GEARS-style K562 essential-screen
     derivative.
   intervention_compositions:
@@ -21,6 +26,10 @@ contexts:
 - id: replogle_rpe1_essential_unseen_gene
   datasets:
   - replogle_rpe1
+  dataset_selections:
+    replogle_rpe1:
+      subset_scope: selected
+      subset_details: RPE1 essential-gene CRISPRi subset over 3,352 HVGs (771 train, 308 validation, and 464 test perturbations).
   evidence:
   - experiment_setup
   - dataset_scope
@@ -81,7 +90,7 @@ evidence:
   source_url: https://doi.org/10.48550/arXiv.2602.18885
   document_sha256: a7b79ed73367493faa124ca967e1caced6a86ac3dce5036893043e74034198bd
   line_start: 598
-  line_end: 614
+  line_end: 621
   locator: Appendix F and Table 10, RPE1 DEG-aware evaluation
   excerpt: we report DEG-aware evaluation results on the RPE1 test set ... DES at both k=50 and k=100 ... DEG-specific
     Spearman correlation, log-fold change agreement, and direction matching.
@@ -138,15 +147,13 @@ evidence:
   commit: 4b6a7119f6966cc1fe21609959063b47b6af044b
   file_path: src/cell_eval/_types/_de.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/4b6a7119f6966cc1fe21609959063b47b6af044b/src/cell_eval/_types/_de.py#L128-L254
-  excerpt: 'fdr_threshold = fdr_threshold if fdr_threshold is not None else 0.05
-
-    real_sig_rank_matrix = self.real.get_top_genes(sort_by=sort_by, fdr_threshold=fdr_threshold)
-
-    pred_sig_rank_matrix = self.pred.get_top_genes(sort_by=sort_by, fdr_threshold=fdr_threshold)
-
-    k_eff = min(k, real_genes.size)
-
-    overlaps[pert] = np.intersect1d(real_genes[:k_eff], pred_genes[:k_eff]).size / k_eff'
+  excerpt: "fdr_threshold = fdr_threshold if fdr_threshold is not None else 0.05\n\
+    real_sig_rank_matrix = self.real.get_top_genes(sort_by=sort_by, fdr_threshold=fdr_threshold)\n\
+    pred_sig_rank_matrix = self.pred.get_top_genes(sort_by=sort_by, fdr_threshold=fdr_threshold)\n\
+    k_eff = min(k_eff, real_genes.size)\n\
+    real_subset = real_genes[:k_eff]\n\
+    pred_subset = pred_genes[:k_eff]\n\
+    overlaps[pert] = np.intersect1d(real_subset, pred_subset).size / k_eff"
   interpretation: For DES@K, observed and predicted genes are independently filtered at Cell-Eval's default FDR
     0.05, ranked by absolute fold change, truncated to K, and compared using observed-list recall; K is reduced
     when fewer than K observed significant genes exist.
@@ -204,12 +211,15 @@ evidence:
   file_path: src/cell_eval/metrics/_anndata.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/4b6a7119f6966cc1fe21609959063b47b6af044b/src/cell_eval/metrics/_anndata.py#L129-L198
   excerpt: "def discrimination_score(data: PerturbationAnndataPair, metric: str = \"l1\", embed_key: str | None\
-    \ = None, exclude_target_gene: bool = True) -> dict[str, float]:\n    if exclude_target_gene and not embed_key:\n\
-    \        include_mask = np.flatnonzero(data.genes != p)\n    distances = skm.pairwise_distances(real_effects[:,\
-    \ include_mask], pred_effects[p_idx, include_mask].reshape(1, -1), metric=metric).flatten()\n    norm_rank =\
-    \ rank / data.perts.size\n    norm_ranks[str(p)] = 1 - norm_rank"
-  interpretation: In pinned cell-eval 4b6a7119f6, discrimination_score (metric='l1') ranks matching observed deltas
-    by Manhattan distance with exclude_target_gene=True.
+    \ = None, exclude_target_gene: bool = True) -> dict[str, float]:\n    real_effects = np.vstack([d.perturbation_effect(which=\"\
+    real\", abs=True) for d in data.iter_bulk_arrays(embed_key=embed_key)])\n    pred_effects = np.vstack([d.perturbation_effect(which=\"\
+    pred\", abs=True) for d in data.iter_bulk_arrays(embed_key=embed_key)])\n    if exclude_target_gene and not\
+    \ embed_key:\n        include_mask = np.flatnonzero(data.genes != p)\n    distances = skm.pairwise_distances(real_effects[:,\
+    \ include_mask], pred_effects[p_idx, include_mask].reshape(1, -1), metric=metric).flatten()\n    sorted_indices\
+    \ = np.argsort(distances)\n    norm_rank = rank / data.perts.size\n    norm_ranks[str(p)] = 1 - norm_rank"
+  interpretation: In pinned cell-eval 4b6a7119f6, discrimination_score (metric='l1') computes absolute control-delta
+    effects (abs=True), excludes each perturbation's own target gene (exclude_target_gene=True), and breaks ties
+    via np.argsort index order with 1 - rank / N normalization.
 - id: cell_eval_pdex_call_code
   source_type: code
   repo_url: https://github.com/ArcInstitute/cell-eval
@@ -244,6 +254,77 @@ evidence:
     fdr\"] = false_discovery_control(\n    dataframe[\"p_value\"].values, method=\"bh\"\n)"
   interpretation: Confirms that pdex parallel_differential_expression applies Benjamini-Hochberg FDR adjustment
     via scipy.stats.false_discovery_control(method='bh').
+- id: log1p_scale_evidence
+  source_type: supplement
+  source_url: https://doi.org/10.48550/arXiv.2602.18885
+  document_sha256: a7b79ed73367493faa124ca967e1caced6a86ac3dce5036893043e74034198bd
+  line_start: 434
+  line_end: 437
+  locator: Appendix A.1 and Figure 7
+  excerpt: We compare log1p-transformed expression distributions between all genes and differentially expressed genes
+    (DEGs) in K562 and RPE1 cells (Figure 7). ... Expression values are log1p-transformed.
+  interpretation: Establishes that both K562 and RPE1 expression matrices are log1p-transformed without stating
+    an upstream library-size normalization target.
+- id: ablation_recall_results
+  source_type: paper
+  source_url: https://doi.org/10.48550/arXiv.2602.18885
+  document_sha256: a7b79ed73367493faa124ca967e1caced6a86ac3dce5036893043e74034198bd
+  line_start: 285
+  line_end: 292
+  locator: Section 5.4 and Figure 4
+  excerpt: We conduct an ablation study on three perturbation groups categorized by effect size to evaluate the roles
+    of perturbation-specific context z_context and the non-DEG loss L_non (Figure 4). Overall, the full model performs
+    well across all metrics and effect-size regimes
+  interpretation: Section 5.4 and Figure 4 report Pearson Correlation (Delta), PDS, DE Genes Recall, and DES@50
+    across K562 test perturbations stratified by Small (<5%), Medium (5-10%), and Large (>10%) effect size.
+- id: code_adapert_get_predictions
+  source_type: code
+  repo_url: https://github.com/qkrdmsghk/AdaPert
+  commit: 2c52f27d5c4a03f679b203963bdbe1a8fe9d016d
+  file_path: scripts/get_predictions.py
+  permalink: https://github.com/qkrdmsghk/AdaPert/blob/2c52f27d5c4a03f679b203963bdbe1a8fe9d016d/scripts/get_predictions.py#L50-L66
+  excerpt: "control = datamodule.control_data\ncontrol_X = control.X.toarray() if sparse.issparse(control.X) else\
+    \ control.X\nobs = pd.DataFrame({\n    \"pert_name\": [p.replace(\"+ctrl\", \"\") for p in results[cs.RES_PERT_CAT]]\
+    \ + [\"non-targeting\"] * n_controls,\n})\nadata_pred = anndata.AnnData(\n    X=sparse.csr_matrix(np.vstack([results[cs.RES_PRED],\
+    \ control_X])),\n    obs=obs,\n    var=pd.DataFrame(index=datamodule.adata.var_names),\n)"
+  interpretation: Proves AdaPert emits single-cell predictions directly in log1p space and appends the exact observed
+    datamodule.control_data non-targeting control cells into adata_pred.
+- id: cell_eval_normlog_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 4b6a7119f6966cc1fe21609959063b47b6af044b
+  file_path: src/cell_eval/_evaluator.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/4b6a7119f6966cc1fe21609959063b47b6af044b/src/cell_eval/_evaluator.py#L175-L210
+  excerpt: "def _convert_to_normlog(\n    adata: ad.AnnData,\n    n_cells: int | float = 5e2,\n    which: str |\
+    \ None = None,\n    allow_discrete: bool = False,\n):\n    if guess_is_lognorm(adata=adata, n_cells=n_cells):\n\
+    \        return\n    sc.pp.normalize_total(adata=adata, inplace=True)\n    sc.pp.log1p(adata)"
+  interpretation: Confirms cell-eval skips normalization and log1p when inputs are already log-normalized, and applies
+    median normalize_total plus log1p when raw integer counts are passed.
+- id: cell_eval_bulk_anndata_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 4b6a7119f6966cc1fe21609959063b47b6af044b
+  file_path: src/cell_eval/_types/_anndata.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/4b6a7119f6966cc1fe21609959063b47b6af044b/src/cell_eval/_types/_anndata.py#L108-L212
+  excerpt: "bulked = frame.group_by(\"groupby_key\").mean().sort(\"groupby_key\")\npert_pos = np.flatnonzero(self.bulk_real[embed_key][0]\
+    \ == pert)[0]\nctrl_pos = np.flatnonzero(self.bulk_real[embed_key][0] == self.control_pert)[0]\nreturn BulkArrays(\n\
+    \    key=pert,\n    pert_real=self.bulk_real[embed_key][1][pert_pos],\n    pert_pred=self.bulk_pred[embed_key][1][pert_pos],\n\
+    \    ctrl_real=self.bulk_real[embed_key][1][ctrl_pos],\n    ctrl_pred=self.bulk_pred[embed_key][1][ctrl_pos],\n)"
+  interpretation: Confirms PerturbationAnndataPair aggregates cells solely by pert_col without batch or gem_group
+    stratification and extracts the dataset-wide control pseudobulk.
+- id: cell_eval_sig_genes_recall_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 4b6a7119f6966cc1fe21609959063b47b6af044b
+  file_path: src/cell_eval/metrics/_de.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/4b6a7119f6966cc1fe21609959063b47b6af044b/src/cell_eval/metrics/_de.py#L145-L178
+  excerpt: "class DESigGenesRecall:\n    def __init__(self, fdr_threshold: float = 0.05) -> None:\n        self.fdr_threshold\
+    \ = fdr_threshold\n    def __call__(self, data: DEComparison) -> dict[str, float]:\n        filt_real = data.real.filter_to_significant(fdr_threshold=self.fdr_threshold)\n\
+    \        filt_pred = data.pred.filter_to_significant(fdr_threshold=self.fdr_threshold)\n        recall_frame\
+    \ = (\n            filt_real.join(filt_pred, on=[data.real.target_col, data.real.feature_col], how=\"inner\",\
+    \ coalesce=True)\n            .with_columns(recall=pl.col(\"len\") / pl.col(\"len_expected\"))\n        )"
+  interpretation: Confirms cell-eval full profile computes DESigGenesRecall as |G_true(p) intersect G_pred(p)| /
+    |G_true(p)| at FDR < 0.05.
 protocols:
 - id: pearson_control_hvg5000_k562
   contexts:
@@ -257,65 +338,73 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
+      details: Upstream TxPert-processed de_adata_test.h5ad is pre-normalized with an unspecified count target; cell-eval _convert_to_normlog skips re-normalization when inputs are already log1p-normalized.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - dataset_scope
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - cell_eval_bulk_anndata_code
     - operation: subtract_reference
       reference_population: control
-      details: matched control cells
+      evidence:
+      - code_adapert_celleval_pearson_delta
+      - cell_eval_bulk_anndata_code
+      details: unstratified dataset-wide non-targeting control pool
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - dataset_scope
+    - log1p_scale_evidence
+    - cell_eval_normlog_code
+    - cell_eval_bulk_anndata_code
     - code_adapert_celleval_pearson_delta
-    details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+    details: log1p-transformed expression over 5,000 K562 HVGs; upstream library-size normalization target is not specified
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_scope
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - cell_eval_bulk_anndata_code
     - operation: subtract_reference
       reference_population: control
-      details: matched control cells
+      evidence:
+      - code_adapert_get_predictions
+      - cell_eval_bulk_anndata_code
+      - code_adapert_celleval_pearson_delta
+      details: exact observed non-targeting control pool appended in scripts/get_predictions.py
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - dataset_scope
+    - log1p_scale_evidence
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_normlog_code
+    - cell_eval_bulk_anndata_code
     - code_adapert_celleval_pearson_delta
-    details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+    details: AdaPert emits single-cell predictions directly in pre-normalized log1p space (scripts/get_predictions.py#L50-L66), while baseline models vary (e.g., scVI uses a count decoder) and upstream library-size normalization target is unspecified.
   comparison_features:
     feature_set: HVG
     k: 5000
@@ -333,7 +422,22 @@ protocols:
   metric_reported: Pearson-Delta
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - experiment_setup
+    - dataset_scope
+    - global_results
+    - global_metric_definitions
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_bulk_anndata_code
+    - code_adapert_celleval_pearson_delta
+    details: cell-eval MetricsEvaluator pools all non-targeting control cells within each dataset without batch or gem_group stratification (no_matching), and scripts/get_predictions.py#L52-L65 places the exact observed datamodule.control_data into adata_pred so observed and predicted sides subtract the same observed control pool (shared_observed).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -346,7 +450,9 @@ protocols:
   - dataset_scope
   - global_results
   - global_metric_definitions
+  - code_adapert_get_predictions
   - code_adapert_run_celleval
+  - cell_eval_bulk_anndata_code
   - code_adapert_celleval_pearson_delta
   confidence: code_backed
 - id: pearson_control_hvg3352_rpe1
@@ -361,65 +467,73 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
+      details: Upstream RPE1 expression is pre-normalized with an unspecified count target; cell-eval _convert_to_normlog skips re-normalization when inputs are already log1p-normalized.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - dataset_scope
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - cell_eval_bulk_anndata_code
     - operation: subtract_reference
       reference_population: control
-      details: matched control cells
+      evidence:
+      - code_adapert_celleval_pearson_delta
+      - cell_eval_bulk_anndata_code
+      details: unstratified dataset-wide non-targeting control pool
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - dataset_scope
+    - log1p_scale_evidence
+    - cell_eval_normlog_code
+    - cell_eval_bulk_anndata_code
     - code_adapert_celleval_pearson_delta
-    details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+    details: log1p-transformed expression over 3,352 RPE1 HVGs; upstream library-size normalization target is not specified
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_scope
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - cell_eval_bulk_anndata_code
     - operation: subtract_reference
       reference_population: control
-      details: matched control cells
+      evidence:
+      - code_adapert_get_predictions
+      - cell_eval_bulk_anndata_code
+      - code_adapert_celleval_pearson_delta
+      details: exact observed non-targeting control pool appended in scripts/get_predictions.py
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - dataset_scope
+    - log1p_scale_evidence
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_normlog_code
+    - cell_eval_bulk_anndata_code
     - code_adapert_celleval_pearson_delta
-    details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+    details: AdaPert emits single-cell predictions directly in pre-normalized log1p space (scripts/get_predictions.py#L50-L66), while baseline models vary (e.g., scVI uses a count decoder) and upstream library-size normalization target is unspecified; released configs cover K562 only.
   comparison_features:
     feature_set: HVG
     k: 3352
@@ -437,7 +551,22 @@ protocols:
   metric_reported: Pearson-Delta
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: inferred
+    evidence:
+    - experiment_setup
+    - dataset_scope
+    - global_results
+    - global_metric_definitions
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_bulk_anndata_code
+    - code_adapert_celleval_pearson_delta
+    details: Section 4.3 states RPE1 uses the same cell-eval framework as K562; cell-eval MetricsEvaluator pools all non-targeting control cells without stratification (no_matching), and scripts/get_predictions.py#L52-L65 places observed datamodule.control_data into adata_pred (shared_observed, inferred for RPE1 because released configs cover K562 only).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -450,7 +579,9 @@ protocols:
   - dataset_scope
   - global_results
   - global_metric_definitions
+  - code_adapert_get_predictions
   - code_adapert_run_celleval
+  - cell_eval_bulk_anndata_code
   - code_adapert_celleval_pearson_delta
   confidence: code_backed
 - id: pds_manhattan_hvg5000_k562
@@ -465,65 +596,73 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
+      details: Upstream TxPert-processed de_adata_test.h5ad is pre-normalized with an unspecified count target; cell-eval _convert_to_normlog skips re-normalization when inputs are already log1p-normalized.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - dataset_scope
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - cell_eval_bulk_anndata_code
     - operation: subtract_reference
       reference_population: control
-      details: matched control cells
+      evidence:
+      - code_adapert_celleval_pds
+      - cell_eval_bulk_anndata_code
+      details: unstratified dataset-wide non-targeting control pool; cell-eval discrimination_score uses abs(pert - control) effects (abs=True)
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - dataset_scope
+    - log1p_scale_evidence
+    - cell_eval_normlog_code
+    - cell_eval_bulk_anndata_code
     - code_adapert_celleval_pds
-    details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+    details: log1p-transformed expression over 5,000 K562 HVGs; upstream library-size normalization target is not specified
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_scope
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - cell_eval_bulk_anndata_code
     - operation: subtract_reference
       reference_population: control
-      details: matched control cells
+      evidence:
+      - code_adapert_get_predictions
+      - cell_eval_bulk_anndata_code
+      - code_adapert_celleval_pds
+      details: exact observed non-targeting control pool appended in scripts/get_predictions.py; cell-eval discrimination_score uses abs(pert - control) effects (abs=True)
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - dataset_scope
+    - log1p_scale_evidence
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_normlog_code
+    - cell_eval_bulk_anndata_code
     - code_adapert_celleval_pds
-    details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+    details: AdaPert emits single-cell predictions directly in pre-normalized log1p space (scripts/get_predictions.py#L50-L66), while baseline models vary (e.g., scVI uses a count decoder) and upstream library-size normalization target is unspecified.
   comparison_features:
     feature_set: HVG
     k: 5000
@@ -541,30 +680,62 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: Perturbation Discrimination Score
-  metric_canonical: transposed_retrieval_rank_manhattan
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: transposed-retrieval-rank-MAE
+  comparison_axis: across_conditions
+  response_transform: absolute
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - experiment_setup
+    - dataset_scope
+    - global_results
+    - global_metric_definitions
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_bulk_anndata_code
+    - code_adapert_celleval_pds
+    details: cell-eval MetricsEvaluator pools all non-targeting control cells within each dataset without batch or gem_group stratification (no_matching), and scripts/get_predictions.py#L52-L65 places the exact observed datamodule.control_data into adata_pred so observed and predicted sides subtract the same observed control pool (shared_observed).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_adapert_run_celleval
     - code_adapert_celleval_pds
     details: Pinned qkrdmsghk/AdaPert scripts/run_cell_eval.py#L60-L75 + ArcInstitute/cell-eval (4b6a7119f6) src/cell_eval/metrics/_anndata.py#L129-L198
-      compute Manhattan PDS (1 - rank/N) with exclude_target_gene=True.
+      compute Manhattan PDS (1 - rank/N) on absolute control-delta effects (abs=True) with exclude_target_gene=True and np.argsort index-order tie handling.
+    discrepancy:
+      kinds:
+      - formula_bug
+      - target_policy_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - global_metric_definitions
+      - code_adapert_celleval_pds
+      summary: Appendix B.1 writes Manhattan PDS over signed control deltas without target-gene exclusion (d_{p,t} = ||Delta Xhat^p - Delta X^t||_1) and strict-inequality rank, whereas executed cell-eval v0.5.43 discrimination_score computes Manhattan distance on absolute control deltas (abs=True), excludes each perturbation's own target gene (exclude_target_gene=True), and breaks ties by index order via np.argsort, which can change model rankings.
   evidence:
   - experiment_setup
   - dataset_scope
   - global_results
   - global_metric_definitions
+  - code_adapert_get_predictions
   - code_adapert_run_celleval
+  - cell_eval_bulk_anndata_code
   - code_adapert_celleval_pds
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
-  details: For each predicted control-delta pseudobulk, rank the matching observed response among all observed test
+  perturbation_discrimination:
+    distance_metric: l1
+    candidate_pool: held_out_only
+    tie_handling: index_order
+    rank_denominator: n
+    details: Computes L1 retrieval over absolute control-centered pseudobulk effects (abs=True) with own-target gene exclusion and np.argsort tie handling.
+  details: For each predicted absolute control-delta pseudobulk, rank the matching observed response among all observed test
     responses by Manhattan distance. PDS is an affine orientation of predicted-query rank; exact candidate count
-    is split-specific. A nonmatching distance strictly smaller than the match worsens the rank, so exact ties do
-    not.
+    is split-specific. Executed cell-eval uses abs=True, excludes the target gene, and breaks ties by np.argsort index order.
 - id: pds_manhattan_hvg3352_rpe1
   contexts:
   - replogle_rpe1_essential_unseen_gene
@@ -577,65 +748,73 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
+      details: Upstream RPE1 expression is pre-normalized with an unspecified count target; cell-eval _convert_to_normlog skips re-normalization when inputs are already log1p-normalized.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - dataset_scope
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - cell_eval_bulk_anndata_code
     - operation: subtract_reference
       reference_population: control
-      details: matched control cells
+      evidence:
+      - code_adapert_celleval_pds
+      - cell_eval_bulk_anndata_code
+      details: unstratified dataset-wide non-targeting control pool; cell-eval discrimination_score uses abs(pert - control) effects (abs=True)
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - dataset_scope
+    - log1p_scale_evidence
+    - cell_eval_normlog_code
+    - cell_eval_bulk_anndata_code
     - code_adapert_celleval_pds
-    details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+    details: log1p-transformed expression over 3,352 RPE1 HVGs; upstream library-size normalization target is not specified
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_scope
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - cell_eval_bulk_anndata_code
     - operation: subtract_reference
       reference_population: control
-      details: matched control cells
+      evidence:
+      - code_adapert_get_predictions
+      - cell_eval_bulk_anndata_code
+      - code_adapert_celleval_pds
+      details: exact observed non-targeting control pool appended in scripts/get_predictions.py; cell-eval discrimination_score uses abs(pert - control) effects (abs=True)
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - dataset_scope
+    - log1p_scale_evidence
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_normlog_code
+    - cell_eval_bulk_anndata_code
     - code_adapert_celleval_pds
-    details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+    details: AdaPert emits single-cell predictions directly in pre-normalized log1p space (scripts/get_predictions.py#L50-L66), while baseline models vary (e.g., scVI uses a count decoder) and upstream library-size normalization target is unspecified; released configs cover K562 only.
   comparison_features:
     feature_set: HVG
     k: 3352
@@ -653,30 +832,62 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: Perturbation Discrimination Score
-  metric_canonical: transposed_retrieval_rank_manhattan
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: transposed-retrieval-rank-MAE
+  comparison_axis: across_conditions
+  response_transform: absolute
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: inferred
+    evidence:
+    - experiment_setup
+    - dataset_scope
+    - global_results
+    - global_metric_definitions
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_bulk_anndata_code
+    - code_adapert_celleval_pds
+    details: Section 4.3 states RPE1 uses the same cell-eval framework as K562; cell-eval MetricsEvaluator pools all non-targeting control cells without stratification (no_matching), and scripts/get_predictions.py#L52-L65 places observed datamodule.control_data into adata_pred (shared_observed, inferred for RPE1 because released configs cover K562 only).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_adapert_run_celleval
     - code_adapert_celleval_pds
     details: Pinned qkrdmsghk/AdaPert scripts/run_cell_eval.py#L60-L75 + ArcInstitute/cell-eval (4b6a7119f6) src/cell_eval/metrics/_anndata.py#L129-L198
-      compute Manhattan PDS (1 - rank/N) with exclude_target_gene=True.
+      compute Manhattan PDS (1 - rank/N) on absolute control-delta effects (abs=True) with exclude_target_gene=True and np.argsort index-order tie handling.
+    discrepancy:
+      kinds:
+      - formula_bug
+      - target_policy_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - global_metric_definitions
+      - code_adapert_celleval_pds
+      summary: Appendix B.1 writes Manhattan PDS over signed control deltas without target-gene exclusion (d_{p,t} = ||Delta Xhat^p - Delta X^t||_1) and strict-inequality rank, whereas executed cell-eval v0.5.43 discrimination_score computes Manhattan distance on absolute control deltas (abs=True), excludes each perturbation's own target gene (exclude_target_gene=True), and breaks ties by index order via np.argsort, which can change model rankings.
   evidence:
   - experiment_setup
   - dataset_scope
   - global_results
   - global_metric_definitions
+  - code_adapert_get_predictions
   - code_adapert_run_celleval
+  - cell_eval_bulk_anndata_code
   - code_adapert_celleval_pds
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
-  details: For each predicted control-delta pseudobulk, rank the matching observed response among all observed test
+  perturbation_discrimination:
+    distance_metric: l1
+    candidate_pool: held_out_only
+    tie_handling: index_order
+    rank_denominator: n
+    details: Computes L1 retrieval over absolute control-centered pseudobulk effects (abs=True) with own-target gene exclusion and np.argsort tie handling.
+  details: For each predicted absolute control-delta pseudobulk, rank the matching observed response among all observed test
     responses by Manhattan distance. PDS is an affine orientation of predicted-query rank; exact candidate count
-    is split-specific. A nonmatching distance strictly smaller than the match worsens the rank, so exact ties do
-    not.
+    is split-specific. Executed cell-eval uses abs=True, excludes the target gene, and breaks ties by np.argsort index order.
 - id: des_at_50
   contexts:
   - replogle_k562_essential_unseen_gene
@@ -690,15 +901,18 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
+      details: Upstream expression matrices are pre-normalized with an unspecified count target; cell-eval _convert_to_normlog skips re-normalization when inputs are already log1p-normalized.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - dataset_scope
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -707,27 +921,17 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_scope
+    - log1p_scale_evidence
+    - cell_eval_normlog_code
     - code_adapert_run_celleval
     details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+      target is not specified
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_scope
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -736,8 +940,11 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_scope
-    details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+    - log1p_scale_evidence
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_normlog_code
+    details: AdaPert emits single-cell predictions directly in pre-normalized log1p space (scripts/get_predictions.py#L50-L66), while baseline models vary and upstream library-size normalization target is unspecified.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -755,7 +962,7 @@ protocols:
         value: 0.05
       ranking_direction: descending
       threshold_combination: all
-      applies_to: observed
+      applies_to: both
       ranking_basis: effect_size
       top_k: 50
       top_k_rule: fixed
@@ -775,7 +982,28 @@ protocols:
   metric_reported: DES@50
   metric_canonical: recall_at_k
   ranking_equivalence_family: recall-at-k
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - experiment_setup
+    - k562_de_results
+    - rpe1_de_results
+    - de_metric_definitions
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_bulk_anndata_code
+    - released_evaluator
+    - cell_eval_version
+    - cell_eval_overlap_code
+    - cell_eval_aggregation_code
+    - cell_eval_pdex_call_code
+    - pdex_mann_whitney_code
+    - pdex_bh_fdr_code
+    details: cell-eval MetricsEvaluator pools all non-targeting control cells within each dataset without batch or gem_group stratification (no_matching), and scripts/get_predictions.py#L52-L65 places the exact observed datamodule.control_data into adata_pred so observed and predicted DE tests contrast against the same observed control pool (shared_observed).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -788,6 +1016,8 @@ protocols:
   - k562_de_results
   - rpe1_de_results
   - de_metric_definitions
+  - code_adapert_get_predictions
+  - cell_eval_bulk_anndata_code
   - released_evaluator
   - cell_eval_version
   - cell_eval_overlap_code
@@ -805,7 +1035,7 @@ protocols:
     reference_population: control
     multiple_testing: benjamini_hochberg
     evidence_basis: mixed
-    evaluated_object: binary_calls
+    evaluated_object: top_k_set
     thresholds:
     - quantity: adjusted_p_value
       operator: lt
@@ -835,15 +1065,18 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
+      details: Upstream expression matrices are pre-normalized with an unspecified count target; cell-eval _convert_to_normlog skips re-normalization when inputs are already log1p-normalized.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - dataset_scope
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -852,27 +1085,17 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_scope
+    - log1p_scale_evidence
+    - cell_eval_normlog_code
     - code_adapert_run_celleval
     details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+      target is not specified
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_scope
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -881,8 +1104,11 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_scope
-    details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+    - log1p_scale_evidence
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_normlog_code
+    details: AdaPert emits single-cell predictions directly in pre-normalized log1p space (scripts/get_predictions.py#L50-L66), while baseline models vary and upstream library-size normalization target is unspecified.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -900,7 +1126,7 @@ protocols:
         value: 0.05
       ranking_direction: descending
       threshold_combination: all
-      applies_to: observed
+      applies_to: both
       ranking_basis: effect_size
       top_k: 100
       top_k_rule: fixed
@@ -920,7 +1146,28 @@ protocols:
   metric_reported: DES@100
   metric_canonical: recall_at_k
   ranking_equivalence_family: recall-at-k
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - experiment_setup
+    - k562_de_results
+    - rpe1_de_results
+    - de_metric_definitions
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_bulk_anndata_code
+    - released_evaluator
+    - cell_eval_version
+    - cell_eval_overlap_code
+    - cell_eval_aggregation_code
+    - cell_eval_pdex_call_code
+    - pdex_mann_whitney_code
+    - pdex_bh_fdr_code
+    details: cell-eval MetricsEvaluator pools all non-targeting control cells within each dataset without batch or gem_group stratification (no_matching), and scripts/get_predictions.py#L52-L65 places the exact observed datamodule.control_data into adata_pred so observed and predicted DE tests contrast against the same observed control pool (shared_observed).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -933,6 +1180,8 @@ protocols:
   - k562_de_results
   - rpe1_de_results
   - de_metric_definitions
+  - code_adapert_get_predictions
+  - cell_eval_bulk_anndata_code
   - released_evaluator
   - cell_eval_version
   - cell_eval_overlap_code
@@ -949,7 +1198,7 @@ protocols:
     reference_population: control
     multiple_testing: benjamini_hochberg
     evidence_basis: mixed
-    evaluated_object: binary_calls
+    evaluated_object: top_k_set
     thresholds:
     - quantity: adjusted_p_value
       operator: lt
@@ -978,15 +1227,18 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
+      details: Upstream expression matrices are pre-normalized with an unspecified count target; cell-eval _convert_to_normlog skips re-normalization when inputs are already log1p-normalized.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - dataset_scope
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -995,27 +1247,17 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_scope
+    - log1p_scale_evidence
+    - cell_eval_normlog_code
     - code_adapert_run_celleval
     details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+      target is not specified
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_scope
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -1024,8 +1266,11 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_scope
-    details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+    - log1p_scale_evidence
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_normlog_code
+    details: AdaPert emits single-cell predictions directly in pre-normalized log1p space (scripts/get_predictions.py#L50-L66), while baseline models vary and upstream library-size normalization target is unspecified.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1041,7 +1286,7 @@ protocols:
         operator: lt
         value: 0.05
       threshold_combination: all
-      applies_to: observed
+      applies_to: both
       ranking_basis: significance
       details: count of Cell-Eval FDR < 0.05 genes per perturbation in observed and predicted DE tables
     target_gene_policy:
@@ -1058,7 +1303,27 @@ protocols:
   metric_reported: DE-Spearman-sig
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - experiment_setup
+    - k562_de_results
+    - rpe1_de_results
+    - de_metric_definitions
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_bulk_anndata_code
+    - released_evaluator
+    - cell_eval_version
+    - cell_eval_spearman_code
+    - cell_eval_pdex_call_code
+    - pdex_mann_whitney_code
+    - pdex_bh_fdr_code
+    details: cell-eval MetricsEvaluator pools all non-targeting control cells within each dataset without batch or gem_group stratification (no_matching), and scripts/get_predictions.py#L52-L65 places the exact observed datamodule.control_data into adata_pred so observed and predicted DE tests contrast against the same observed control pool (shared_observed).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1081,6 +1346,8 @@ protocols:
   - k562_de_results
   - rpe1_de_results
   - de_metric_definitions
+  - code_adapert_get_predictions
+  - cell_eval_bulk_anndata_code
   - released_evaluator
   - cell_eval_version
   - cell_eval_spearman_code
@@ -1098,8 +1365,13 @@ protocols:
     reference_population: control
     multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
-    evaluated_object: continuous_evidence
-    thresholds: []
+    evaluated_object: binary_calls
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    threshold_combination: all
+    ranking_basis: significance
     applies_to: both
     ranking_details: count of Cell-Eval FDR < 0.05 genes per perturbation in observed and predicted DE tables
     details: count of Cell-Eval FDR < 0.05 genes per perturbation in observed and predicted DE tables The released
@@ -1119,15 +1391,18 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
+      details: Upstream expression matrices are pre-normalized with an unspecified count target; cell-eval _convert_to_normlog skips re-normalization when inputs are already log1p-normalized.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - dataset_scope
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -1136,27 +1411,17 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_scope
+    - log1p_scale_evidence
+    - cell_eval_normlog_code
     - code_adapert_run_celleval
     details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+      target is not specified
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_scope
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -1165,8 +1430,11 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_scope
-    details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+    - log1p_scale_evidence
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_normlog_code
+    details: AdaPert emits single-cell predictions directly in pre-normalized log1p space (scripts/get_predictions.py#L50-L66), while baseline models vary and upstream library-size normalization target is unspecified.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1199,7 +1467,28 @@ protocols:
   metric_reported: DE-Spearman-lfc-sig
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - experiment_setup
+    - k562_de_results
+    - rpe1_de_results
+    - de_metric_definitions
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_bulk_anndata_code
+    - released_evaluator
+    - cell_eval_version
+    - cell_eval_spearman_code
+    - cell_eval_aggregation_code
+    - cell_eval_pdex_call_code
+    - pdex_mann_whitney_code
+    - pdex_bh_fdr_code
+    details: cell-eval MetricsEvaluator pools all non-targeting control cells within each dataset without batch or gem_group stratification (no_matching), and scripts/get_predictions.py#L52-L65 places the exact observed datamodule.control_data into adata_pred so observed and predicted DE tests contrast against the same observed control pool (shared_observed).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1222,6 +1511,8 @@ protocols:
   - k562_de_results
   - rpe1_de_results
   - de_metric_definitions
+  - code_adapert_get_predictions
+  - cell_eval_bulk_anndata_code
   - released_evaluator
   - cell_eval_version
   - cell_eval_spearman_code
@@ -1264,15 +1555,18 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
+      details: Upstream expression matrices are pre-normalized with an unspecified count target; cell-eval _convert_to_normlog skips re-normalization when inputs are already log1p-normalized.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
-      - dataset_scope
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -1281,27 +1575,17 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_scope
+    - log1p_scale_evidence
+    - cell_eval_normlog_code
     - code_adapert_run_celleval
     details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+      target is not specified
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_scope
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_scope
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -1310,8 +1594,11 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_scope
-    details: log1p-transformed expression over dataset-specific highly variable genes; upstream library-size normalization
-      is not specified
+    - log1p_scale_evidence
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_normlog_code
+    details: AdaPert emits single-cell predictions directly in pre-normalized log1p space (scripts/get_predictions.py#L50-L66), while baseline models vary and upstream library-size normalization target is unspecified.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1344,7 +1631,28 @@ protocols:
   metric_reported: DE Direction Match
   metric_canonical: direction_accuracy
   ranking_equivalence_family: direction-agreement
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - experiment_setup
+    - k562_de_results
+    - rpe1_de_results
+    - de_metric_definitions
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_bulk_anndata_code
+    - released_evaluator
+    - cell_eval_version
+    - cell_eval_spearman_code
+    - cell_eval_aggregation_code
+    - cell_eval_pdex_call_code
+    - pdex_mann_whitney_code
+    - pdex_bh_fdr_code
+    details: cell-eval MetricsEvaluator pools all non-targeting control cells within each dataset without batch or gem_group stratification (no_matching), and scripts/get_predictions.py#L52-L65 places the exact observed datamodule.control_data into adata_pred so observed and predicted DE tests contrast against the same observed control pool (shared_observed).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1357,6 +1665,8 @@ protocols:
   - k562_de_results
   - rpe1_de_results
   - de_metric_definitions
+  - code_adapert_get_predictions
+  - cell_eval_bulk_anndata_code
   - released_evaluator
   - cell_eval_version
   - cell_eval_spearman_code
@@ -1383,6 +1693,148 @@ protocols:
     details: observed Cell-Eval FDR < 0.05 genes Per observed FDR-significant gene, compare the signs of predicted
       and observed log2 fold changes, average within perturbation, then average perturbations. Exact zeros compare
       as equal only when both signs are zero.
+- id: de_sig_genes_recall
+  contexts:
+  - replogle_k562_essential_unseen_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: unknown
+        value: null
+      evidence:
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
+      details: Upstream TxPert-processed de_adata_test.h5ad is pre-normalized with an unspecified count target; cell-eval _convert_to_normlog skips re-normalization when inputs are already log1p-normalized.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - log1p_scale_evidence
+      - cell_eval_normlog_code
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - dataset_scope
+    - log1p_scale_evidence
+    - cell_eval_normlog_code
+    - code_adapert_run_celleval
+    details: log1p-transformed expression over 5,000 K562 HVGs; upstream library-size normalization target is not specified
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - dataset_scope
+    - log1p_scale_evidence
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_normlog_code
+    details: AdaPert emits single-cell predictions directly in pre-normalized log1p space (scripts/get_predictions.py#L50-L66), while upstream library-size normalization target is unspecified.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: observed and predicted Cell-Eval FDR < 0.05 genes
+    de_definition:
+      method: wilcoxon_mann_whitney
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: adjusted_p_value
+      evaluated_object: binary_calls
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      threshold_combination: all
+      applies_to: both
+      ranking_basis: significance
+      details: observed and predicted Cell-Eval FDR < 0.05 genes
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - released_evaluator
+      - cell_eval_sig_genes_recall_code
+      details: cell-eval 0.5.43 DESigGenesRecall (src/cell_eval/metrics/_de.py#L145-L178) filters observed and predicted DE tables at FDR < 0.05 without excluding the perturbed target gene.
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: DE Genes Recall
+  metric_canonical: set_overlap
+  ranking_equivalence_family: deg-set-overlap
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - experiment_setup
+    - ablation_recall_results
+    - de_metric_definitions
+    - code_adapert_get_predictions
+    - code_adapert_run_celleval
+    - cell_eval_bulk_anndata_code
+    - released_evaluator
+    - cell_eval_version
+    - cell_eval_sig_genes_recall_code
+    - cell_eval_pdex_call_code
+    - pdex_mann_whitney_code
+    - pdex_bh_fdr_code
+    details: cell-eval MetricsEvaluator pools all non-targeting control cells within K562 without batch or gem_group stratification (no_matching), and scripts/get_predictions.py#L52-L65 places the exact observed datamodule.control_data into adata_pred so observed and predicted DE tests contrast against the same observed control pool (shared_observed).
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - released_evaluator
+    - cell_eval_version
+    - cell_eval_sig_genes_recall_code
+    details: Pinned qkrdmsghk/AdaPert scripts/run_cell_eval.py#L60-L86 + ArcInstitute/cell-eval (4b6a7119f6) src/cell_eval/metrics/_de.py#L145-L178 compute DESigGenesRecall as |G_true(p) intersect G_pred(p)| / |G_true(p)| at FDR < 0.05.
+  evidence:
+  - experiment_setup
+  - ablation_recall_results
+  - de_metric_definitions
+  - code_adapert_get_predictions
+  - cell_eval_bulk_anndata_code
+  - released_evaluator
+  - cell_eval_version
+  - cell_eval_sig_genes_recall_code
+  - cell_eval_pdex_call_code
+  - pdex_mann_whitney_code
+  - pdex_bh_fdr_code
+  confidence: code_backed
+  details: Fraction of ground-truth significant DEGs (FDR < 0.05) recovered among predicted significant DEGs (FDR < 0.05), reported in Figure 4 across K562 test perturbations stratified by effect size; no unstratified scalar summary is reported.
+  de_definition:
+    method: wilcoxon_mann_whitney
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: adjusted_p_value
+    evaluated_object: binary_calls
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    threshold_combination: all
+    ranking_basis: significance
+    applies_to: both
+    ranking_details: observed and predicted Cell-Eval FDR < 0.05 genes
+    details: Fraction of observed Wilcoxon/BH FDR < 0.05 DEGs recovered in the predicted FDR < 0.05 DEG set via DESigGenesRecall in cell-eval 0.5.43.
 reporting_pipelines:
 - id: pearson_control_hvg5000_k562__reported
   label: Reported Pearson-Delta

@@ -3,8 +3,9 @@ paper:
   citekey: wangMultiFlowCoupledFlow2026
   role: model_paper
   record_type: paper
-coverage: Version 2, Figure 3a. RNA endpoints in the Perturb-multiome cross-cell-type response benchmark, including
-  two condition-mean and two single-cell distribution scores.
+coverage: Version 2, Figure 3a. RNA endpoints in the Perturb-multiome cross-cell-type perturbation-response benchmark
+  (PCC-delta, delta MSE, MMD, iLISI); ATAC endpoints and unconditional/cell-state generation multi-scale MMD benchmarks
+  are outside scope.
 contexts:
 - id: held_out_cell_type
   datasets:
@@ -20,7 +21,32 @@ contexts:
   - preprocessing
   - score_unit
   - eligible
+  - cell_type_control_match
 evidence:
+- id: mmd_formula
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.08.20.746112v2
+  document_sha256: ed21c4c172f580536058581f9776ebf27cb8371a24c47b73da56c6aea6f5b1c7
+  line_start: 382
+  line_end: 391
+  locator: Methods, Distribution-level metrics (MMD)
+  excerpt: Maximum mean discrepancy (MMD) compared the real and generated cell distributions after projecting them
+    into a common principal-component analysis (PCA) space For cell-state generation, we followed the scDiffusion-X
+    implementation the kernel was the sum of five Gaussian kernels with bandwidth multiplier 2, and the diagonal terms
+    were retained. For perturbation prediction, MMD was calculated on the top 100 response features
+  interpretation: Documents the paper's V-statistic MMD^2 formula (retaining diagonal terms, 1/n^2) and 5-Gaussian-kernel
+    scDiffusion-X specification, leaving unspecified how perturbation MMD differs in code.
+- id: cell_type_control_match
+  source_type: code
+  repo_url: https://github.com/liuq-lab/MultiFlow
+  commit: 432bfad5bafa9fc8729b6f9bc834127609d506ec
+  file_path: src/multiflow/metrics.py
+  permalink: https://github.com/liuq-lab/MultiFlow/blob/432bfad5bafa9fc8729b6f9bc834127609d506ec/src/multiflow/metrics.py#L567-L575
+  excerpt: "        in_type = (real_rna.obs[condition_key].astype(str) == cell_type).to_numpy()\n        real_type\
+    \ = _rows(real_rna, np.flatnonzero(in_type))\n        real_labels = real_type.obs[perturbation_key].astype(str).to_numpy()\n\
+    \        real_log = log1p_cp10k(real_type.X)\n        control = real_labels == control_perturbation"
+  interpretation: Subsets observed cells to the held-out cell type before identifying control cells (control_perturbation),
+    establishing exact cell_type control matching.
 - id: dataset
   source_type: paper
   source_url: https://www.biorxiv.org/content/10.64898/2026.08.20.746112v2
@@ -323,7 +349,21 @@ protocols:
   metric_reported: PCC-delta
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - score_unit
+    - cell_type_control_match
+    - panel_select
+    details: Within each held-out cell type c, evaluate_perturbation subsets observed cells by cell_type (metrics.py#L567-L575)
+      and subtracts the same observed control mean control_mean = _mean(real_control) from both real_mean and predicted_mean
+      (metrics.py#L389-L394).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -442,7 +482,21 @@ protocols:
   metric_reported: delta MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - score_unit
+    - cell_type_control_match
+    - panel_select
+    details: Within each held-out cell type c, evaluate_perturbation subsets observed cells by cell_type (metrics.py#L567-L575)
+      and subtracts the same observed control mean control_mean = _mean(real_control) from both real_mean and predicted_mean
+      (metrics.py#L389-L394).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -489,8 +543,10 @@ protocols:
       pseudocount: 1
     - operation: embed
       target_space: PCA
-      method: Select observed top 100 RNA genes, independently subsample up to 2,000 cells per population and fit
-        a jointly centered PCA of up to 20 components.
+      method: pca
+      fit_scope: pooled_observed_and_predicted
+      details: Select observed top 100 RNA genes, independently subsample up to 2,000 cells per population, and
+        fit a jointly centered PCA of up to 20 components.
     output:
       population: SC
       space: PCA
@@ -510,8 +566,10 @@ protocols:
     steps:
     - operation: embed
       target_space: PCA
-      method: Select observed top 100 RNA genes, independently subsample up to 2,000 cells per population and fit
-        a jointly centered PCA of up to 20 components.
+      method: pca
+      fit_scope: pooled_observed_and_predicted
+      details: Select observed top 100 RNA genes, independently subsample up to 2,000 cells per population, and
+        fit a jointly centered PCA of up to 20 components.
     output:
       population: SC
       space: PCA
@@ -557,10 +615,21 @@ protocols:
     feature_universe_ranking: other
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 2000
+    details: Matches predicted rows to n_real via _match_rows and then subsamples both sides to at most max_cells=2,000
+      before shared PCA and unbiased RBF MMD, yielding equal sizes min(n_real, 2000).
+    evidence:
+    - panel_select
+    - dims
+    - joint
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: MMD
   metric_canonical: mmd_rbf_squared
   ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -579,11 +648,26 @@ protocols:
     - pca
     - joint
     details: Pinned official MultiFlow Perturb-multiome runner and perturbation scoring branch.
+    discrepancy:
+      kinds:
+      - formula_bug
+      ranking_impact: changes_rankings
+      evidence:
+      - mmd_formula
+      - scores
+      - bandwidth
+      - unbiased
+      summary: Manuscript Methods (lines 382-391) define MMD^2 via the biased V-statistic formula (1/n^2 retaining
+        diagonal terms) and describe five Gaussian kernels with bandwidth multiplier 2 (implemented in multiscale_rbf_mmd
+        only for cell-state generation), whereas evaluate_perturbation calls rbf_mmd(..., unbiased=True) at metrics.py#L153-L180,
+        L409, which computes an unbiased U-statistic (excluding diagonal terms) with a single median-heuristic RBF
+        kernel.
   evidence:
   - preprocessing
   - score_unit
   - panel
   - values
+  - mmd_formula
   - eligible
   - scale
   - pred_scale
@@ -619,8 +703,10 @@ protocols:
       pseudocount: 1
     - operation: embed
       target_space: PCA
-      method: Select observed top 100 RNA genes, independently subsample up to 2,000 cells per population and fit
-        a jointly centered PCA of up to 20 components.
+      method: pca
+      fit_scope: pooled_observed_and_predicted
+      details: Select observed top 100 RNA genes, independently subsample up to 2,000 cells per population, and
+        fit a jointly centered PCA of up to 20 components.
     output:
       population: SC
       space: PCA
@@ -640,8 +726,10 @@ protocols:
     steps:
     - operation: embed
       target_space: PCA
-      method: Select observed top 100 RNA genes, independently subsample up to 2,000 cells per population and fit
-        a jointly centered PCA of up to 20 components.
+      method: pca
+      fit_scope: pooled_observed_and_predicted
+      details: Select observed top 100 RNA genes, independently subsample up to 2,000 cells per population, and
+        fit a jointly centered PCA of up to 20 components.
     output:
       population: SC
       space: PCA
@@ -687,10 +775,21 @@ protocols:
     feature_universe_ranking: other
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 2000
+    details: Matches predicted rows to n_real via _match_rows and then subsamples both sides to at most max_cells=2,000
+      before shared PCA and scIB iLISI, yielding equal sizes min(n_real, 2000).
+    evidence:
+    - panel_select
+    - dims
+    - joint
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: iLISI
   metric_canonical: scaled_ilisi
   ranking_equivalence_family: scaled-ilisi
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked

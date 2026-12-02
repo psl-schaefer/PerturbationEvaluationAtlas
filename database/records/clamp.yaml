@@ -3,25 +3,36 @@ paper:
   citekey: clamp
   role: model_paper
   record_type: paper
-coverage: held-out single- and double-gene response prediction, retrieval, and non-additive residual metrics; learned-network
-  diagnostics excluded
+coverage: held-out double-gene response prediction, retrieval, and non-additive residual metrics on Norman 2019;
+  learned-network diagnostics and the within-condition 80/20 single-gene cell split (SKI val) are excluded
 contexts:
-- id: norman_unseen_single_gene
-  datasets:
-  - norman2019
-  evidence:
-  - prediction_metrics
-  intervention_compositions:
-  - genetic: 1
-  target_context_data: perturbation_responses_available
 - id: norman_unseen_double_gene
   datasets:
   - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: Evaluates all 129 double-gene perturbations with >=3 cells over 2,553 genes (2,500 HVGs plus
+        protected perturbation targets), after fitting the ODE on all 102 single-gene perturbations (80/20 cell-level
+        split across 11,855 control cells and single-KO cells).
   evidence:
   - prediction_metrics
+  - appendix_e_splits
+  - norman_data_config_code
+  - norman_hvg_protection_code
+  - dko_runner_split_code
+  details: All 129 double-gene perturbations are held out from ODE training and evaluated against steady-state compositionality
+    predictions; SKI val is excluded as a within-condition 80/20 random cell split across all 102 training single-KO
+    conditions.
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 2
+  split_provenance: All 129 double-gene perturbations are fully unseen during ODE fitting; perturbseq_runner.py
+    splits double-KO cells 80/20 (seed+1) for dko_val as a cell-sampling robustness check while using 20% val single-KO
+    cells (seed) as single_ko_override for additive baselines.
 evidence:
 - id: prediction_metrics
   source_type: paper
@@ -60,17 +71,6 @@ evidence:
     = anti-aligned ... top 100 genes ranked by |Delta x_add|.
   interpretation: Defines the signed normalized residual-projection diagnostic for the left panel; the top-100 restriction
     applies only to the separate waterfall plots in the right panel.
-- id: single_shift_metric_code
-  source_type: code
-  repo_url: https://github.com/AmayaGS/CLAMP-Perturbseq
-  commit: 389acde4913f72e8b0a970132cd7135f1b5dda68
-  file_path: perturbseq/evaluation.py
-  permalink: https://github.com/AmayaGS/CLAMP-Perturbseq/blob/389acde4913f72e8b0a970132cd7135f1b5dda68/perturbseq/evaluation.py#L284-L335
-  excerpt: 'ctrl_mean = pert_data.ctrl_mean; x_wt_ss = ode.solve_wt(**solver_kwargs).cpu().numpy(); obs_shift =
-    obs_mean - ctrl_mean; pred_shift = x_ko_ss - x_wt_ss; mask[gene_idx] = False; corr, _ = pearsonr(obs_masked,
-    pred_masked); mean_pearson: float(np.mean(correlations))'
-  interpretation: Implements single-perturbation Pearson on observed-control-centered observations and predicted-control-steady-state-centered
-    predictions, excluding the perturbed coordinate and averaging across perturbations.
 - id: double_shift_residual_metric_code
   source_type: code
   repo_url: https://github.com/AmayaGS/CLAMP-Perturbseq
@@ -192,10 +192,70 @@ evidence:
     sc.pp.log1p(double_adata)'
   interpretation: Confirms double-KO Norman 2019 cells undergo the same Scanpy median-total normalization and natural
     log1p transformation from raw counts before condition averaging.
+- id: appendix_e_splits
+  source_type: paper
+  source_url: https://openreview.net/forum?id=C0DTxoMuYO
+  document_sha256: b39eb0258ed1d39be1740f0112ad5635194d3846f45183b9f209ac3d7c5dbc20
+  line_start: 420
+  line_end: 458
+  locator: Appendix E.4 and E.6, Split and Norman 2019 setup
+  excerpt: We split cells within each perturbation condition into train and validation subsets, with the same fraction
+    across all conditions... Train/val split 80% / 20% Stratified within each condition... Norman 2019 (102 single-perturbation
+    conditions, 129 double-perturbation conditions, 2,553 genes after Highly Variable Gene (HVG) filtering, 11,855
+    control cells)
+  interpretation: Proves SKI val is a within-condition 80/20 cell split rather than held-out single-gene conditions
+    and establishes exact Norman 2019 counts.
+- id: norman_data_config_code
+  source_type: code
+  repo_url: https://github.com/AmayaGS/CLAMP-Perturbseq
+  commit: 389acde4913f72e8b0a970132cd7135f1b5dda68
+  file_path: configs/perturbseq.yaml
+  permalink: https://github.com/AmayaGS/CLAMP-Perturbseq/blob/389acde4913f72e8b0a970132cd7135f1b5dda68/configs/perturbseq.yaml#L10-L17
+  excerpt: "dataset: 'norman_1'\nmin_cells_per_pert: 3\nload_double_kos: true\nn_hvg: 2500\nhvg_protect_perturbed:\
+    \ true\nreturn_raw_counts: true"
+  interpretation: Documents dataset thresholds, HVG budget, target-gene protection, and raw-count retention.
+- id: norman_hvg_protection_code
+  source_type: code
+  repo_url: https://github.com/AmayaGS/CLAMP-Perturbseq
+  commit: 389acde4913f72e8b0a970132cd7135f1b5dda68
+  file_path: fm_integration/load_perturb_expression.py
+  permalink: https://github.com/AmayaGS/CLAMP-Perturbseq/blob/389acde4913f72e8b0a970132cd7135f1b5dda68/fm_integration/load_perturb_expression.py#L221-L284
+  excerpt: sc.pp.highly_variable_genes(adata_norm, n_top_genes=n_hvg); protected_genes = protected_genes | set(pert_expression_full.keys());
+    keep_mask[idx] = True
+  interpretation: Verifies 2,500-HVG selection plus union with all >=3-cell single-KO targets yielding 2,553 modeled
+    genes.
+- id: ctrl_mean_pooling_code
+  source_type: code
+  repo_url: https://github.com/AmayaGS/CLAMP-Perturbseq
+  commit: 389acde4913f72e8b0a970132cd7135f1b5dda68
+  file_path: perturbseq/data.py
+  permalink: https://github.com/AmayaGS/CLAMP-Perturbseq/blob/389acde4913f72e8b0a970132cd7135f1b5dda68/perturbseq/data.py#L38-L43
+  excerpt: "if self.ctrl_mean is None:\n    self.ctrl_mean = self.ctrl_expression.mean(axis=0)"
+  interpretation: Confirms observed control baseline averages all unstratified control cells across the Norman 2019
+    screen.
+- id: dko_runner_split_code
+  source_type: code
+  repo_url: https://github.com/AmayaGS/CLAMP-Perturbseq
+  commit: 389acde4913f72e8b0a970132cd7135f1b5dda68
+  file_path: perturbseq/perturbseq_runner.py
+  permalink: https://github.com/AmayaGS/CLAMP-Perturbseq/blob/389acde4913f72e8b0a970132cd7135f1b5dda68/perturbseq/perturbseq_runner.py#L606-L627
+  excerpt: dko_train_expr, dko_val_expr = split_double_ko_cells(pert_data, val_fraction=cell_split_cfg.get('val_fraction',
+    0.2), seed=seed + 1); dko_val = evaluate_double_ko_compositionality(ode, pert_data, ..., override_expression=dko_val_expr,
+    single_ko_override=val_expr)
+  interpretation: Confirms double-KO validation uses a 20% cell subset (seed+1) and passes the 20% single-KO validation
+    subset (seed) for additive shifts.
+- id: table1_dko_aggregation_code
+  source_type: code
+  repo_url: https://github.com/AmayaGS/CLAMP-Perturbseq
+  commit: 389acde4913f72e8b0a970132cd7135f1b5dda68
+  file_path: analysis/table1/table1_metrics.py
+  permalink: https://github.com/AmayaGS/CLAMP-Perturbseq/blob/389acde4913f72e8b0a970132cd7135f1b5dda68/analysis/table1/table1_metrics.py#L84-L95
+  excerpt: dko_val=get(agg, "double_ko_val.mean_pearson"); rho=get(agg, "double_ko_val.mean_rho_nonadd")
+  interpretation: Reads the 5-seed mean +/- SD of per-run double_ko_val.mean_pearson computed by utils/persistence.py
+    (_aggregate_scalars).
 protocols:
 - id: pearson_control_shift
   contexts:
-  - norman_unseen_single_gene
   - norman_unseen_double_gene
   observed_representation:
     input_state:
@@ -221,11 +281,13 @@ protocols:
       - context
       - perturbation
       evidence:
-      - single_shift_metric_code
       - double_shift_residual_metric_code
     - operation: subtract_reference
       reference_population: control
-      details: observed control mean
+      details: observed control mean across all 11,855 K562 control cells
+      evidence:
+      - ctrl_mean_pooling_code
+      - double_shift_residual_metric_code
     output:
       population: PBULK
       space: GEX
@@ -244,15 +306,17 @@ protocols:
     steps:
     - operation: subtract_reference
       reference_population: control
-      details: model-predicted control steady state
+      details: model-predicted control steady state (ode.solve_wt)
+      evidence:
+      - double_shift_residual_metric_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - prediction_metrics
-    - single_shift_metric_code
     - double_shift_residual_metric_code
+    - dko_runner_split_code
     details: CLAMP ODE steady-state condition means on the log1p median-total scale are centered on the model-predicted
       control steady state; Table 1 also compares the additive baseline which directly sums observed single-gene
       shifts.
@@ -265,35 +329,47 @@ protocols:
       backfill: 'no'
       confidence: code_backed
       evidence:
-      - single_shift_metric_code
       - double_shift_residual_metric_code
+      - norman_hvg_protection_code
       details: The modeled panel is first selected by HVG filtering plus protected perturbation targets (2,553 genes
-        on Norman), and mask[gene_idx] = False (or both perturbed coordinates for doubles) removes the target gene(s)
-        at scoring time without backfill.
+        on Norman), and mask[idx_a] = False; mask[idx_b] = False removes both perturbed coordinates at scoring time
+        without backfill.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: aggregate Pearson rho
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - prediction_metrics
+    - ctrl_mean_pooling_code
+    - double_shift_residual_metric_code
+    - dko_runner_split_code
+    details: Observed double-KO shifts subtract the unstratified screen-wide observed control mean (pert_data.ctrl_mean
+      across 11,855 K562 control cells), whereas predicted shifts subtract the ODE wild-type steady state (ode.solve_wt).
   code_review:
     outcome: code_evidence_linked
     evidence:
-    - single_shift_metric_code
     - double_shift_residual_metric_code
+    - dko_runner_split_code
     details: The author repository was released after the dated paper artifact and is not linked or revision-pinned
-      by that artifact; commit 389acde verifies the released single- and double-perturbation implementations.
+      by that artifact; commit 389acde verifies the released held-out double-perturbation evaluation.
   evidence:
   - prediction_metrics
   - reporting_reduction
-  - single_shift_metric_code
   - double_shift_residual_metric_code
+  - ctrl_mean_pooling_code
+  - dko_runner_split_code
+  - norman_hvg_protection_code
   - norman_preprocessing_code
   - double_ko_preprocessing_code
   confidence: code_backed
-  reference_details: observed shifts use the observed control mean; predicted shifts use the model-predicted control
-    steady state
 - id: pearson_nonadditive_residual
   contexts:
   - norman_unseen_double_gene
@@ -326,7 +402,7 @@ protocols:
       reference_population: control
       details: observed control mean
     - operation: subtract_reference
-      reference_population: component_perturbations
+      reference_population: additive_single_perturbations
       details: additive response formed from the two observed single-gene shifts
     output:
       population: PBULK
@@ -351,7 +427,7 @@ protocols:
       reference_population: control
       details: model-predicted control steady state
     - operation: subtract_reference
-      reference_population: component_perturbations
+      reference_population: additive_single_perturbations
       details: additive response formed from the two observed single-gene shifts
     output:
       population: PBULK
@@ -383,7 +459,21 @@ protocols:
   metric_reported: rho_nonadd
   metric_canonical: pearson
   ranking_equivalence_family: pearson
-  reference_population: component_perturbations
+  comparison_axis: across_features_per_condition
+  reference_population: additive_single_perturbations
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - prediction_metrics
+    - ctrl_mean_pooling_code
+    - double_shift_residual_metric_code
+    - dko_runner_split_code
+    - nonadditive_bootstrap_code
+    details: Observed, predicted, and additive single-KO shifts all share no stratification factors (unstratified
+      global control pool ctrl_mean for observed/additive shifts; independent 20% validation cell splits seed vs
+      seed+1 for single-KO vs double-KO means; ode.solve_wt for predicted shifts).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -399,7 +489,6 @@ protocols:
   - norman_preprocessing_code
   - double_ko_preprocessing_code
   confidence: code_backed
-  reference_details: additive response formed from the two observed single-gene shifts
   details: Both predicted and observed control shifts are further centered by the measured additive single-gene
     prediction; this is not ordinary perturbation-mean centering.
 - id: top1_cosine_retrieval
@@ -407,26 +496,52 @@ protocols:
   - norman_unseen_double_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+        value: null
+      evidence:
+      - norman_preprocessing_code
+      - double_ko_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - norman_preprocessing_code
+      - double_ko_preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - retrieval_similarity_code
     - operation: subtract_reference
       reference_population: control
-      details: observed control mean
+      details: observed control mean across all 11,855 K562 control cells
+      evidence:
+      - ctrl_mean_pooling_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - prediction_metrics
-    details: Condition mean expression profiles and control-relative shifts; exact count normalization is not stated
-      in the evaluated section.
+    - norman_preprocessing_code
+    - double_ko_preprocessing_code
+    details: Raw Norman 2019 counts normalized per cell to median total counts via sc.pp.normalize_total, log1p-transformed,
+      averaged per condition, and centered on the observed control mean; whether paper-intended retrieval operates
+      in gene space or encoder latent space is not fully specified in the paper, whereas released code encodes
+      observed cells through self.encoder.encode before condition averaging for PCA/scGPT/scPRINT.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: subtract_reference
       reference_population: control
@@ -437,8 +552,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - prediction_metrics
-    details: The paper-intended retrieval uses held-out double-perturbation control shifts; exact count normalization
-      and whether retrieval is computed before or after the encoder are not fully stated.
+    details: The paper-intended retrieval uses held-out double-perturbation control shifts on log1p median-total
+      expression; whether paper-intended retrieval operates in gene space or encoder latent space is not fully
+      specified in the paper, whereas released code projects through self.encoder.encode.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -458,7 +574,20 @@ protocols:
   metric_reported: Top-1 retrieval by cosine similarity
   metric_canonical: topk_retrieval_accuracy
   ranking_equivalence_family: transposed-retrieval-top1-cosine
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - prediction_metrics
+    - ctrl_mean_pooling_code
+    - retrieval_similarity_code
+    - retrieval_rank_code
+    details: Observed shifts subtract the unstratified observed control mean (pert_data.ctrl_mean across 11,855
+      K562 control cells, encoded via self.encoder.encode in code), whereas predicted shifts subtract the model-predicted
+      control steady state (z_wt_pred).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -467,18 +596,22 @@ protocols:
     - retrieval_train_target_code
     - table_reporting_code
     details: Commit 389acde implements predicted-query cosine Top-1 ranking, but recomputes the matrix on encoded
-      training single-perturbation targets. This conflicts with the paper's held-out double-perturbation definition;
-      the paper-intended protocol remains canonical.
+      training single-perturbation targets (z = self.encoder.encode(...) for PCA/scGPT/scPRINT). This conflicts
+      with the paper's held-out double-perturbation definition; the paper-intended protocol remains canonical.
     discrepancy:
       kinds:
       - reference_mismatch
+      - preprocessing_mismatch
       ranking_impact: changes_rankings
       evidence:
       - prediction_metrics
+      - retrieval_similarity_code
       - retrieval_train_target_code
-      summary: Paper defines top-1 retrieval over held-out double-perturbation shifts, but pinned ode_fitting.py
-        recomputes the retrieval similarity matrix against training single-perturbation targets (self.train_targets),
-        altering the candidate retrieval pool and potentially model rankings.
+      summary: Paper defines top-1 retrieval over held-out double-perturbation shifts, whereas pinned ode_fitting.py
+        recomputes the retrieval similarity matrix against training single-perturbation targets (self.train_targets)
+        and projects shifts into frozen encoder latent space z (self.encoder.encode) for PCA/scGPT/scPRINT rather
+        than comparing gene-space expression vectors, altering both the candidate pool and feature representation
+        and potentially changing model rankings.
   evidence:
   - prediction_metrics
   - reporting_reduction
@@ -487,10 +620,13 @@ protocols:
   - retrieval_train_target_code
   - table_reporting_code
   confidence: explicit
-  reference_details: observed shifts use the observed control mean; predicted shifts use the model-predicted control
-    steady state
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: cosine
+    candidate_pool: held_out_only
+    tie_handling: inclusive
+    rank_denominator: not_applicable
   details: Fraction of paper-intended predicted double-perturbation shifts whose nearest observed shift is the matching
     pair. Exact ties count every candidate at least as similar as the match and can therefore prevent a Top-1 result.
     The released code instead evaluates training single-perturbation shifts in encoder space.
@@ -499,26 +635,52 @@ protocols:
   - norman_unseen_double_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+        value: null
+      evidence:
+      - norman_preprocessing_code
+      - double_ko_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - norman_preprocessing_code
+      - double_ko_preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - retrieval_similarity_code
     - operation: subtract_reference
       reference_population: control
-      details: observed control mean
+      details: observed control mean across all 11,855 K562 control cells
+      evidence:
+      - ctrl_mean_pooling_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - prediction_metrics
-    details: Condition mean expression profiles and control-relative shifts; exact count normalization is not stated
-      in the evaluated section.
+    - norman_preprocessing_code
+    - double_ko_preprocessing_code
+    details: Raw Norman 2019 counts normalized per cell to median total counts via sc.pp.normalize_total, log1p-transformed,
+      averaged per condition, and centered on the observed control mean; whether paper-intended retrieval operates
+      in gene space or encoder latent space is not fully specified in the paper, whereas released code encodes
+      observed cells through self.encoder.encode before condition averaging for PCA/scGPT/scPRINT.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: subtract_reference
       reference_population: control
@@ -529,8 +691,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - prediction_metrics
-    details: The paper-intended retrieval uses held-out double-perturbation control shifts; exact count normalization
-      and whether retrieval is computed before or after the encoder are not fully stated.
+    details: The paper-intended retrieval uses held-out double-perturbation control shifts on log1p median-total
+      expression; whether paper-intended retrieval operates in gene space or encoder latent space is not fully
+      specified in the paper, whereas released code projects through self.encoder.encode.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -550,7 +713,20 @@ protocols:
   metric_reported: Top-5 retrieval by cosine similarity
   metric_canonical: topk_retrieval_accuracy
   ranking_equivalence_family: transposed-retrieval-top5-cosine
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - prediction_metrics
+    - ctrl_mean_pooling_code
+    - retrieval_similarity_code
+    - retrieval_rank_code
+    details: Observed shifts subtract the unstratified observed control mean (pert_data.ctrl_mean across 11,855
+      K562 control cells, encoded via self.encoder.encode in code), whereas predicted shifts subtract the model-predicted
+      control steady state (z_wt_pred).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -559,18 +735,22 @@ protocols:
     - retrieval_train_target_code
     - table_reporting_code
     details: Commit 389acde implements predicted-query cosine Top-5 ranking, but recomputes the matrix on encoded
-      training single-perturbation targets. This conflicts with the paper's held-out double-perturbation definition;
-      the paper-intended protocol remains canonical.
+      training single-perturbation targets (z = self.encoder.encode(...) for PCA/scGPT/scPRINT). This conflicts
+      with the paper's held-out double-perturbation definition; the paper-intended protocol remains canonical.
     discrepancy:
       kinds:
       - reference_mismatch
+      - preprocessing_mismatch
       ranking_impact: changes_rankings
       evidence:
       - prediction_metrics
+      - retrieval_similarity_code
       - retrieval_train_target_code
-      summary: Paper defines top-5 retrieval over held-out double-perturbation shifts, but pinned ode_fitting.py
-        recomputes the retrieval similarity matrix against training single-perturbation targets (self.train_targets),
-        altering the candidate retrieval pool and potentially model rankings.
+      summary: Paper defines top-5 retrieval over held-out double-perturbation shifts, whereas pinned ode_fitting.py
+        recomputes the retrieval similarity matrix against training single-perturbation targets (self.train_targets)
+        and projects shifts into frozen encoder latent space z (self.encoder.encode) for PCA/scGPT/scPRINT rather
+        than comparing gene-space expression vectors, altering both the candidate pool and feature representation
+        and potentially changing model rankings.
   evidence:
   - prediction_metrics
   - reporting_reduction
@@ -579,10 +759,13 @@ protocols:
   - retrieval_train_target_code
   - table_reporting_code
   confidence: explicit
-  reference_details: observed shifts use the observed control mean; predicted shifts use the model-predicted control
-    steady state
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: cosine
+    candidate_pool: held_out_only
+    tie_handling: inclusive
+    rank_denominator: not_applicable
   details: Fraction of paper-intended predicted double-perturbation shifts whose matching observation occurs among
     the five nearest observed shifts. Exact ties count every candidate at least as similar as the match. The released
     code instead evaluates training single-perturbation shifts in encoder space.
@@ -618,7 +801,7 @@ protocols:
       reference_population: control
       details: observed control mean
     - operation: subtract_reference
-      reference_population: component_perturbations
+      reference_population: additive_single_perturbations
       details: additive response formed from the two observed single-gene shifts
     output:
       population: PBULK
@@ -643,7 +826,7 @@ protocols:
       reference_population: control
       details: model-predicted control steady state
     - operation: subtract_reference
-      reference_population: component_perturbations
+      reference_population: additive_single_perturbations
       details: additive response formed from the two observed single-gene shifts
     output:
       population: PBULK
@@ -675,7 +858,20 @@ protocols:
   metric_reported: normalized residual projection
   metric_canonical: normalized_residual_projection
   ranking_equivalence_family: normalized-residual-projection
-  reference_population: component_perturbations
+  comparison_axis: across_features_per_condition
+  reference_population: additive_single_perturbations
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - residual_projection
+    - residual_projection_code
+    - ctrl_mean_pooling_code
+    - dko_runner_split_code
+    details: Observed, predicted, and additive single-KO shifts all share no stratification factors (unstratified
+      global control pool ctrl_mean for observed/additive shifts; independent 20% validation cell splits seed vs
+      seed+1 for single-KO vs double-KO means; ode.solve_wt for predicted shifts).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -690,7 +886,6 @@ protocols:
   - norman_preprocessing_code
   - double_ko_preprocessing_code
   confidence: code_backed
-  reference_details: additive response formed from the two observed single-gene shifts
   details: Signed projection of the predicted non-additive residual onto the observed residual direction, divided
     by the squared norm of the observed residual, across all non-perturbed modeled genes. Top-100 selection is not
     part of this score.
@@ -702,15 +897,27 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - double_shift_residual_metric_code
+    confidence: code_backed
+    details: Uniform mean across the n=129 held-out double-gene pairs per seed (double_ko_val.mean_pearson).
+  - operation: aggregation
     unit: seed
     function: mean
     weight_source: uniform
     evidence:
     - reporting_reduction
-    confidence: explicit
+    - table1_dko_aggregation_code
+    confidence: code_backed
+    details: Mean +/- SD across 5 random seeds in Table 1.
   evidence:
   - reporting_reduction
-  confidence: explicit
+  - double_shift_residual_metric_code
+  - table1_dko_aggregation_code
+  confidence: code_backed
 - id: pearson_nonadditive_residual__reported
   label: Reported rho_nonadd
   inputs:
@@ -723,11 +930,14 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - reporting_reduction
-    confidence: explicit
-    details: Bootstrap mean across 129 held-out double-gene pairs with a 95% confidence interval.
+    - nonadditive_bootstrap_code
+    confidence: code_backed
+    details: Pre-metric 5-seed averaging of (s_obs, s_pred, s_add) tensors before computing per-pair masked_corr,
+      followed by uniform mean and 2,000-resample bootstrap 95% CI across n=129 held-out double-gene pairs.
   evidence:
   - reporting_reduction
-  confidence: explicit
+  - nonadditive_bootstrap_code
+  confidence: code_backed
 - id: top1_cosine_retrieval__reported
   label: Reported Top-1 retrieval by cosine similarity
   inputs:
@@ -735,15 +945,28 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - retrieval_rank_code
+    confidence: code_backed
+    details: Diagonal Top-1 match fraction across conditions; released code computes this over the 102 training
+      single-KO targets whereas the paper defines held-out double-KO pairs.
+  - operation: aggregation
     unit: seed
     function: mean
     weight_source: uniform
     evidence:
     - reporting_reduction
-    confidence: explicit
+    - table_reporting_code
+    confidence: code_backed
+    details: Mean +/- SD across 5 random seeds in Table 1.
   evidence:
   - reporting_reduction
-  confidence: explicit
+  - retrieval_rank_code
+  - table_reporting_code
+  confidence: code_backed
 - id: top5_cosine_retrieval__reported
   label: Reported Top-5 retrieval by cosine similarity
   inputs:
@@ -751,12 +974,45 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - retrieval_rank_code
+    confidence: code_backed
+    details: Diagonal Top-5 match fraction across conditions; released code computes this over the 102 training
+      single-KO targets whereas the paper defines held-out double-KO pairs.
+  - operation: aggregation
     unit: seed
     function: mean
     weight_source: uniform
     evidence:
     - reporting_reduction
-    confidence: explicit
+    - table_reporting_code
+    confidence: code_backed
+    details: Mean +/- SD across 5 random seeds in Table 1.
   evidence:
   - reporting_reduction
-  confidence: explicit
+  - retrieval_rank_code
+  - table_reporting_code
+  confidence: code_backed
+- id: normalized_nonadditive_projection_top100__reported
+  label: Reported normalized residual projection distribution
+  inputs:
+  - normalized_nonadditive_projection_top100
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: median
+    weight_source: uniform
+    evidence:
+    - residual_projection
+    - residual_projection_code
+    confidence: code_backed
+    details: Figure 2 boxplot displays median, IQR, and per-pair circles across n=129 held-out double-gene pairs
+      after pre-metric 5-seed averaging of (s_obs, s_pred, s_add) tensors.
+  evidence:
+  - residual_projection
+  - residual_projection_code
+  confidence: code_backed

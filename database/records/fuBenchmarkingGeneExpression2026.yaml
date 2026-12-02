@@ -4,23 +4,41 @@ paper:
   display_name: ReconEval
   role: independent_benchmark
   record_type: paper
-coverage: 'Selected PBMC-10M latent-shift axes in Figure 4d (STATE) and Figure 4g (CellFlow): R², the reported LogFC
-  Spearman axis and DEG Dice@100.'
+coverage: 'PBMC-10M latent-shift benchmark (Figure 4d STATE and Figure 4g CellFlow): R², intended Scanpy Wilcoxon LogFC
+  Spearman (plus code discrepancy for pred_mean_genediff_spearman), DEG Dice@100 (plus code discrepancy for empty-FDR
+  all-genes fallback), 50-PC energy distance, cytokine activity Spearman, PROGENy pathway activity Spearman (plus code
+  discrepancy for unpaired cell slicing), and cell-cycle phase accuracy (plus code discrepancy for unpaired cell slicing).
+  Excluded Fig. 4 latent-shift panels/axes: Fig. 4a (qualitative UMAP/KNN visualization), Figs. 4b-c and 4e-f (category
+  and overall rank-percentile composites across all 9 radar axes), knn_purity_norm (absent from metric_registry.yaml),
+  and Coexpression (1 - 0.5*L1 similarity, opposite orientation to registry correlation_matrix_l1 distance). Excluded
+  non-interventional stand-alone reconstruction benchmarks: end-to-end and foundation-model self-/cross-batch reconstruction
+  on Tahoe-100M, PBMC-10M (Figs. 2-3), and LuCA.'
 contexts:
 - id: pbmc_heldout_donor_type_cytokine
   datasets:
   - parse2024_pbmc_cytokines
+  dataset_selections:
+    parse2024_pbmc_cytokines:
+      subset_scope: selected
+      subset_details: "PBMC-10M split 3 filtered to 5,412 HVGs (10,000-count normalized and log1p-transformed): 11,920 training, 2,555 validation, and 2,555 test cell_type x donor x cytokine combinations (min_cells=30, max_cells=1,000 per condition), evaluated with 5% test combination subsampling across 5 seeds."
+  evaluation_sampling: other
   intervention_compositions:
   - biological: 1
   target_context_data: perturbation_responses_available
   split_provenance: Split 3 holds out cell type × donor × cytokine combinations. Table 1 reports 11,920 training,
-    2,555 validation and 2,555 test combinations before metric subsampling.
+    2,555 validation and 2,555 test combinations; Methods reports 5% subsampling across 5 independent seeds (min_cells=30,
+    max_cells=1,000 per condition), while base_eval_st.yaml and base_eval_cf.yaml default to test_fraction=1.0, train_fraction=0.10,
+    and no_ctrl=false without CLI overrides in the release.
   details: Known cytokines are tested in withheld combinations of donor and cell type. The latent perturbation model
     receives source cells and the prediction is decoded to the 5,412-gene expression space.
   evidence:
   - task
   - split
   - features
+  - sampling
+  - st_pert_config
+  - base_eval_defaults
+  - eval_st_driver
 evidence:
 - id: task
   source_type: paper
@@ -276,6 +294,237 @@ evidence:
   excerpt: dice = 2 * len(overlap) / (len(orig_genes) + len(recon_genes))
   interpretation: Compute the Dice coefficient from the actual two set sizes. It equals binary F1 for membership
     in the two lists.
+- id: st_pert_config
+  source_type: code
+  source_url: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/experiments/03_latent_shift/configs/metric/st_pert.yaml#L1-L32
+  repo_url: https://github.com/theislab/ReconEval
+  commit: ec5158101b991c7bcdf30e1f0324ea1840a98f10
+  file_path: experiments/03_latent_shift/configs/metric/st_pert.yaml
+  permalink: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/experiments/03_latent_shift/configs/metric/st_pert.yaml#L1-L32
+  locator: experiments/03_latent_shift/configs/metric/st_pert.yaml, lines 1–32
+  excerpt: |-
+      metric_projector_pc_path: /lustre/groups/ml01/workspace/xiaotong.fu/reconstruction/weights/pbmc/uni/PCA/uni/pc_50.zarr
+      cellcycle_min_cells: 5
+      split_key:
+        - cell_type
+        - donor
+        - cytokine
+      min_cells: 30
+      max_cells: 1000
+      dice_k:
+        - 10
+        - 50
+        - 100
+      mmd_gamma: 0.01
+      overlap_threshold: 5
+      correlation_measures:
+        - pearson
+        - spearman
+      cytokine_min_genes: 5
+      cytokine_ctrl_size: 50
+      cytokine_n_bins: 25
+  interpretation: Latent-shift metric config pins the 50-PC PCA projector, min_cells=30, max_cells=1,000, dice_k=[10,50,100],
+    and biological score thresholds for PBMC-10M evaluation.
+- id: eval_cf_subsampling
+  source_type: code
+  source_url: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/experiments/03_latent_shift/codes/eval_cf.py#L326-L378
+  repo_url: https://github.com/theislab/ReconEval
+  commit: ec5158101b991c7bcdf30e1f0324ea1840a98f10
+  file_path: experiments/03_latent_shift/codes/eval_cf.py
+  permalink: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/experiments/03_latent_shift/codes/eval_cf.py#L326-L378
+  locator: experiments/03_latent_shift/codes/eval_cf.py, lines 326–378
+  excerpt: |-
+    n_pert = len(pert_idx)
+    if self.max_cells is not None and n_pert > self.max_cells:
+        pert_idx = self.rng.choice(pert_idx, self.max_cells, replace=False)
+        n_pert = self.max_cells
+  interpretation: CellFlow evaluator caps perturbed cell count at max_cells=1,000, samples controls and predictions
+    to n_pert, and slices X_pred and X_true_sub to equal length n_eval.
+- id: energy_methods
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.06.15.731445v1
+  document_sha256: 54ff69c3f66d42d4f835e2e9de8147df723587d112ca02974c576204d12c8da2
+  line_start: 232
+  line_end: 238
+  locator: Methods, statistical measures, Energy dist
+  excerpt: For higher-order distributional agreement, we first mapped cells into a shared low-dimensional evaluation space using PCA fit on all ground-truth cells, then computed the energy distance in this PCA space
+  interpretation: Defines the 50-PC energy distance evaluated in shared PCA space fit on ground-truth PBMC-10M cells.
+- id: energy_code
+  source_type: code
+  source_url: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/src/sc_reconstruction/metrics/utils.py#L90-L94
+  repo_url: https://github.com/theislab/ReconEval
+  commit: ec5158101b991c7bcdf30e1f0324ea1840a98f10
+  file_path: src/sc_reconstruction/metrics/utils.py
+  permalink: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/src/sc_reconstruction/metrics/utils.py#L90-L94
+  locator: src/sc_reconstruction/metrics/utils.py, lines 90–94
+  excerpt: |-
+    def energy_distance(X, Y):
+        d_xy = np.mean(pairwise_distances(X, Y, metric='euclidean'))
+        d_xx = np.mean(pairwise_distances(X, X, metric='euclidean'))
+        d_yy = np.mean(pairwise_distances(Y, Y, metric='euclidean'))
+        return 2 * d_xy - d_xx - d_yy
+  interpretation: Implements Euclidean energy distance 2 E||X-Y|| - E||X-X'|| - E||Y-Y'|| on the projected cell arrays.
+- id: energy_radar_axes
+  source_type: code
+  source_url: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/analysis/data/plots/fig4_clean.ipynb#L539-L548
+  repo_url: https://github.com/theislab/ReconEval
+  commit: ec5158101b991c7bcdf30e1f0324ea1840a98f10
+  file_path: analysis/data/plots/fig4_clean.ipynb
+  permalink: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/analysis/data/plots/fig4_clean.ipynb#L539-L548
+  locator: analysis/data/plots/fig4_clean.ipynb, lines 539–548
+  excerpt: ("distributional", "energy_distance", None, "Energy dist", False, "Statistical"),
+  interpretation: Confirms energy_distance (lower_is_better), pathway, cellcycle, and cytokine axes are plotted in
+    Figure 4d and 4g radars.
+- id: pathway_methods
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.06.15.731445v1
+  document_sha256: 54ff69c3f66d42d4f835e2e9de8147df723587d112ca02974c576204d12c8da2
+  line_start: 260
+  line_end: 272
+  locator: Methods, biological measures, Pathway
+  excerpt: We computed pathway activity scores using pre-defined responsive genes (PROGENy ${ }^{41}$ ) via univariate linear model (ULM) scoring on reconstructed and ground-truth cells, and reported Spearman correlation between ground-truth and reconstructed scores, averaged across valid pathways
+  interpretation: Defines PROGENy ULM cell-level pathway activity scoring followed by per-pathway Spearman correlation
+    averaged across valid pathways.
+- id: pathway_code
+  source_type: code
+  source_url: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/src/sc_reconstruction/metrics/_pathway.py#L365-L380
+  repo_url: https://github.com/theislab/ReconEval
+  commit: ec5158101b991c7bcdf30e1f0324ea1840a98f10
+  file_path: src/sc_reconstruction/metrics/_pathway.py
+  permalink: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/src/sc_reconstruction/metrics/_pathway.py#L365-L380
+  locator: src/sc_reconstruction/metrics/_pathway.py, lines 365–380
+  excerpt: |-
+    true_scores = adata_true.obsm['score_ulm']
+    recon_scores = adata_recon.obsm['score_ulm']
+
+    # Per-pathway correlation across cells
+    if correlation_measure == "pearson":
+        corr = np.array([
+            stats.pearsonr(true_scores[c], recon_scores[c]).statistic
+            for c in true_scores.columns
+        ])
+    elif correlation_measure == "spearman":
+        corr = np.array([
+            stats.spearmanr(true_scores[c], recon_scores[c]).statistic
+            for c in true_scores.columns
+  interpretation: Verifies PROGENy ULM scoring per cell and Spearman correlation across paired cells per pathway.
+- id: cytokine_methods
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.06.15.731445v1
+  document_sha256: 54ff69c3f66d42d4f835e2e9de8147df723587d112ca02974c576204d12c8da2
+  line_start: 286
+  line_end: 298
+  locator: Methods, biological measures, Cytokine
+  excerpt: We assessed cytokine response preservation by computing cytokine activity scores from cytokine-specific gene signatures from the Immune Dictionary ${ }^{44}$ using scanpy.tl.score_genes. For each cell population, we computed one score per cytokine as the mean of cell-level scores. For each cell type, we then computed the Spearman correlation between true and reconstructed cytokine score vectors across cytokines applicable to that cell type
+  interpretation: Defines Immune Dictionary cytokine signature scoring via scanpy.tl.score_genes, cell-population
+    averaging, and across-cytokine Spearman correlation.
+- id: cytokine_code
+  source_type: code
+  source_url: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/src/sc_reconstruction/metrics/_cytokine.py#L404-L418
+  repo_url: https://github.com/theislab/ReconEval
+  commit: ec5158101b991c7bcdf30e1f0324ea1840a98f10
+  file_path: src/sc_reconstruction/metrics/_cytokine.py
+  permalink: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/src/sc_reconstruction/metrics/_cytokine.py#L404-L418
+  locator: src/sc_reconstruction/metrics/_cytokine.py, lines 404–418
+  excerpt: |-
+    true_vals = _score_one(adata_true, cytokine2genes, min_genes, ctrl_size, n_bins, reducer)
+    recon_vals = _score_one(adata_recon, cytokine2genes, min_genes, ctrl_size, n_bins, reducer)
+    cyto_cols = list(cytokine2genes.keys())
+    vtrue = np.array([true_vals.get(c, np.nan) for c in cyto_cols], dtype=float)
+    vrecon = np.array([recon_vals.get(c, np.nan) for c in cyto_cols], dtype=float)
+  interpretation: Computes mean scanpy.tl.score_genes activity per Immune Dictionary cytokine and correlates the cytokine
+    vectors via Spearman correlation.
+- id: cellcycle_methods
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.06.15.731445v1
+  document_sha256: 54ff69c3f66d42d4f835e2e9de8147df723587d112ca02974c576204d12c8da2
+  line_start: 299
+  line_end: 305
+  locator: Methods, biological measures, Cell cycle
+  excerpt: We assessed whether cell-cycle composition is preserved by computing canonical cell-cycle scores from established marker genes ${ }^{33}$ using scanpy.tl.score_genes_cell_cycle, which scores each cell for S-phase and G2/M-phase gene expression and assigns a phase label (G1, S, or G2/M). We reported the proportion of cells retaining their phase assignment after reconstruction
+  interpretation: Defines cell-cycle phase assignment via scanpy.tl.score_genes_cell_cycle and paired cell-level
+    phase agreement accuracy.
+- id: cellcycle_code
+  source_type: code
+  source_url: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/src/sc_reconstruction/metrics/_cellcycle.py#L375-L395
+  repo_url: https://github.com/theislab/ReconEval
+  commit: ec5158101b991c7bcdf30e1f0324ea1840a98f10
+  file_path: src/sc_reconstruction/metrics/_cellcycle.py
+  permalink: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/src/sc_reconstruction/metrics/_cellcycle.py#L375-L395
+  locator: src/sc_reconstruction/metrics/_cellcycle.py, lines 375–395
+  excerpt: |-
+    sc.tl.score_genes_cell_cycle(adata_true, s_genes=s_genes, g2m_genes=g2m_genes)
+    sc.tl.score_genes_cell_cycle(adata_recon, s_genes=s_genes, g2m_genes=g2m_genes)
+    s_mask_true = (adata_true.obs['phase'] == 'S')
+    g2m_mask_true = (adata_true.obs['phase'] == 'G2M')
+    g1_mask_true = (adata_true.obs['phase'] == 'G1')
+
+    n_cells_true = adata_true.n_obs
+    n_cells_recon = adata_recon.n_obs
+    if n_cells_true != n_cells_recon:
+        # For cross-batch reconstruction, only compare distribution-level metrics
+        proportion_same_phase = np.nan
+        proportion_S = np.nan
+        proportion_G2M = np.nan
+        proportion_G1 = np.nan
+    else:
+        # For end-to-end reconstruction with same number of cells, compute cell-level consistency
+        proportion_same_phase = (adata_true.obs['phase'] == adata_recon.obs['phase']).sum() / n_cells_true
+  interpretation: Verifies proportion_same_phase computes paired cell-level phase label agreement when n_cells_true
+    equals n_cells_recon.
+- id: eval_st_driver
+  source_type: code
+  source_url: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/experiments/03_latent_shift/codes/eval_st.py#L294-L306
+  repo_url: https://github.com/theislab/ReconEval
+  commit: ec5158101b991c7bcdf30e1f0324ea1840a98f10
+  file_path: experiments/03_latent_shift/codes/eval_st.py
+  permalink: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/experiments/03_latent_shift/codes/eval_st.py#L294-L306
+  locator: experiments/03_latent_shift/codes/eval_st.py, lines 294–306
+  excerpt: |-
+    evaluator_factory = instantiate(cfg.metric.evaluator, _partial_=True)
+    evaluator = evaluator_factory(
+        model=model,
+        embeddings=embeddings,
+        emb_idx=emb_idx,
+        pert_map=pert_map,
+        batch_oh_map=batch_oh_map,
+        comb_list=comb_list,
+        device=device,
+        seed=cfg.seed,  # used only for per-combination cell subsampling RNG
+    )
+    evaluator.run(save_dir, file_name)
+    print(f"\nSuccessfully saved {cfg.metric.meta.name} results under: {save_dir}/")
+  interpretation: Shows that the STATE (Figure 4d) latent-shift driver instantiates cfg.metric.evaluator (sc_reconstruction.metrics.st_pert.STPerturbationEvaluator
+    in st_pert.yaml#L5) and calls evaluator.run(), while st_pert.py is absent from ReconEval@ec515810.
+- id: base_eval_defaults
+  source_type: code
+  source_url: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/experiments/03_latent_shift/configs/base_eval_st.yaml#L14-L18
+  repo_url: https://github.com/theislab/ReconEval
+  commit: ec5158101b991c7bcdf30e1f0324ea1840a98f10
+  file_path: experiments/03_latent_shift/configs/base_eval_st.yaml
+  permalink: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/experiments/03_latent_shift/configs/base_eval_st.yaml#L14-L18
+  locator: experiments/03_latent_shift/configs/base_eval_st.yaml, lines 14–18
+  excerpt: |-
+    train_fraction: 0.10  # fraction of train combos to include (matches biological.py default)
+    test_fraction: 1.0    # fraction of test combos to sample (1.0 = all)
+    seed: 42
+    min_step: 0           # minimum training step for 'best' checkpoint selection (0 = no filter)
+    no_ctrl: false        # set true to exclude PBS combinations
+  interpretation: Establishes that base_eval_st.yaml (like base_eval_cf.yaml#L14-L17) defaults to train_fraction=0.10,
+    test_fraction=1.0, seed=42, and no_ctrl=false without recording the CLI overrides used for the reported 5% / 5-seed
+    runs.
+- id: fig4_frozen_csv
+  source_type: code
+  source_url: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/analysis/data/plots/fig4_clean.ipynb#L115-L116
+  repo_url: https://github.com/theislab/ReconEval
+  commit: ec5158101b991c7bcdf30e1f0324ea1840a98f10
+  file_path: analysis/data/plots/fig4_clean.ipynb
+  permalink: https://github.com/theislab/ReconEval/blob/ec5158101b991c7bcdf30e1f0324ea1840a98f10/analysis/data/plots/fig4_clean.ipynb#L115-L116
+  locator: analysis/data/plots/fig4_clean.ipynb, lines 115–116
+  excerpt: |-
+    df_all = pd.read_csv("../frozen/figs/decoder_only_st.csv")
+  interpretation: Documents that fig4_clean.ipynb reads summary CSVs ../frozen/figs/decoder_only_st.csv (and decoder_only_cf.csv
+    at line 973) that are absent from the public ReconEval@ec515810 repository.
 protocols:
 - id: condition_mean_r2
   contexts:
@@ -344,6 +593,7 @@ protocols:
   metric_reported: R²
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -352,10 +602,14 @@ protocols:
     - arrays
     - state_radar_axes
     - cellflow_radar_axes
+    - eval_st_driver
+    - base_eval_defaults
+    - fig4_frozen_csv
     details: The released metric library and Figure 4 notebook support the coefficient-of-determination calculation
-      and display. The release lacks the shared st_pert evaluator imported by the latent-shift drivers, so its invocation
-      on the original runs cannot be independently traced end to end.
-  confidence: explicit
+      and display. The release lacks the shared st_pert evaluator (STPerturbationEvaluator) imported by eval_st.py#L294-L305
+      and the frozen summary CSVs (decoder_only_st.csv, decoder_only_cf.csv), so STATE (Fig. 4d) cell subsampling,
+      control handling, and 5%/5-seed CLI execution cannot be independently traced end to end.
+  confidence: uncertain
   evidence:
   - task
   - split
@@ -366,6 +620,9 @@ protocols:
   - arrays
   - state_radar_axes
   - cellflow_radar_axes
+  - eval_st_driver
+  - base_eval_defaults
+  - fig4_frozen_csv
   details: For each held-out condition, compare predicted and measured mean log-normalized expression across the
     modeled genes, without control subtraction. This coefficient penalizes absolute level and scale errors.
 - id: reported_logfc_spearman
@@ -389,58 +646,46 @@ protocols:
       pseudocount: 1
       evidence:
       - features
-    - operation: mean_expression_across_cells
-      group_by:
-      - condition
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
       evidence:
-      - effect_vectors
-    - operation: subtract_reference
-      reference_population: control
-      details: Subtract the corresponding observed PBS mean within donor and cell type.
-      evidence:
-      - effect_vectors
+      - lfc_methods
       - reference_pair
-      - pbs_match
+      - scanpy_de
     output:
-      population: PBULK
+      population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - features
-    - effect_vectors
+    - lfc_methods
     - reference_pair
-    - metric_alias
-    details: Representation of the released scorer for the selected Figure 4 column. The manuscript separately specifies
-      Scanpy log-fold changes.
+    - scanpy_de
+    details: Canonical manuscript definition runs scanpy.tl.rank_genes_groups (Wilcoxon rank-sum test) comparing observed
+      treated cells against matched observed PBS controls within donor and cell type.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: log_expression
     steps:
-    - operation: mean_expression_across_cells
-      group_by:
-      - condition
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
       evidence:
-      - effect_vectors
-    - operation: subtract_reference
-      reference_population: control
-      details: Subtract the corresponding predicted PBS mean within donor and cell type.
-      evidence:
-      - effect_vectors
+      - lfc_methods
       - reference_pair
-      - pbs_match
+      - scanpy_de
     output:
-      population: PBULK
+      population: DE
       space: GEX
-    pipeline_completeness: partial
-    details: Representation of the released scorer for the selected Figure 4 column. The manuscript separately specifies
-      Scanpy log-fold changes.
+    pipeline_completeness: complete
+    details: Canonical manuscript definition runs scanpy.tl.rank_genes_groups (Wilcoxon rank-sum test) comparing decoded
+      treated cells against matched decoded PBS controls within donor and cell type.
     evidence:
     - features
-    - effect_vectors
+    - lfc_methods
     - reference_pair
-    - metric_alias
+    - scanpy_de
   comparison_features:
     feature_set: HVG
     k: 5412
@@ -449,15 +694,32 @@ protocols:
       confidence: explicit
       evidence: []
       details: The intervention is a cytokine treatment.
-    details: Score across the modeled 5,412-gene panel. The paper requires defined log-fold changes on both sides.
-      The public mean-difference routine receives complete mean vectors.
+    details: Score across all genes within the 5,412-HVG panel that have defined Scanpy Wilcoxon log-fold-change values
+      on both observed and reconstructed contrasts (no FDR pre-filtering).
   feature_weighting:
     weighting: uniform
-  metric_family: centroid
+  metric_family: differential_expression
   metric_reported: LogFC Sp.
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    - donor
+    pairing: separate_predicted
+    confidence: uncertain
+    evidence:
+    - lfc_methods
+    - reference_pair
+    - pbs_match
+    - eval_cf_subsampling
+    - eval_st_driver
+    details: CellFlow (eval_cf.py) uses observed PBS controls for measured treated cells and decoded PBS controls for
+      predicted treated cells matched by donor and cell type; STATE (eval_st.py) delegates control handling to missing
+      STPerturbationEvaluator (st_pert.py).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -468,8 +730,27 @@ protocols:
     - metric_alias
     - effect_vectors
     - effect_rank
-    details: Both panel notebooks select the mean-difference column. The public API uses that column for its LogFC
-      label. The shared latent-shift evaluator is absent from the release, leaving the original run’s dispatch unverified.
+    - scanpy_de
+    - eval_st_driver
+    - base_eval_defaults
+    - fig4_frozen_csv
+    discrepancy:
+      kinds:
+      - de_method_mismatch
+      - feature_selection_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - lfc_methods
+      - state_shift_axes
+      - cellflow_shift_axes
+      - metric_alias
+      - effect_vectors
+      - effect_rank
+      summary: Manuscript Methods define LogFC Sp. as Spearman correlation of Scanpy rank_genes_groups Wilcoxon log-fold
+        changes across genes with defined logFC values on both sides (54ff69c3:L252-L258), whereas fig4_clean.ipynb#L540,L1402
+        and api.py#L558 plot pred_mean_genediff_spearman (_deg.py#L365-L373), which correlates unweighted control-subtracted
+        mean log-expression differences across all 5,412 HVGs without Scanpy logFC or undefined-gene filtering; because
+        Scanpy logFC differs from mean log-expression difference, model rankings can change.
   confidence: uncertain
   evidence:
   - task
@@ -477,6 +758,7 @@ protocols:
   - features
   - radar
   - lfc_methods
+  - scanpy_de
   - state_shift_axes
   - cellflow_shift_axes
   - reference_pair
@@ -484,11 +766,22 @@ protocols:
   - metric_alias
   - effect_vectors
   - effect_rank
-  details: For the plotted column, score Spearman rank correlation across genes on the observed and decoded treatment-minus-control
-    mean log-expression vectors. The Methods instead define the inputs as Scanpy log-fold changes and restrict to
-    genes with defined values on both sides. These transformations can rank genes differently.
-  reference_details: Use observed PBS controls for measured treated cells and decoded PBS controls for predicted
-    treated cells, matched by donor and cell type.
+  details: Canonical protocol encodes the manuscript Methods definition (Spearman correlation of Scanpy Wilcoxon rank_genes_groups
+    log-fold changes across genes with defined values on both sides). Released plotting code and api.py instead surface
+    pred_mean_genediff_spearman across all 5,412 HVGs (documented in code_review.discrepancy), and the shared latent-shift
+    STPerturbationEvaluator driver is absent from the public repository.
+  de_definition:
+    method: wilcoxon_mann_whitney
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: effect_size
+    evaluated_object: continuous_evidence
+    thresholds: []
+    applies_to: both
+    ranking_basis: effect_size
+    details: Scanpy rank_genes_groups Wilcoxon rank-sum test log-fold changes computed independently for observed and
+      predicted treatment-versus-control contrasts; Spearman correlation is computed over all genes with defined logFC
+      values in both contrasts (no FDR filtering).
 - id: deg_dice_100
   contexts:
   - pbmc_heldout_donor_type_cytokine
@@ -576,12 +869,12 @@ protocols:
       top_k: 100
       top_k_rule: up_to
       details: Independently select up to 100 genes by decreasing absolute Scanpy log-fold change among genes passing
-        the BH threshold. The public scorer falls back to the full panel on any side with zero passing genes. The
-        Methods omit this fallback.
+        Benjamini-Hochberg adjusted p <= 0.05. The public scorer (_deg.py#L392-L400) falls back to all genes (if candidates.empty
+        candidates = deg) when zero genes pass; the manuscript omits this fallback.
     feature_universe_set: HVG
     feature_universe_k: 5412
-    feature_universe_ranking: unknown
-    details: Rank each side independently from the dataset-recommended 5,412-gene panel. Use both actual set sizes
+    feature_universe_ranking: expression_variance
+    details: Rank each side independently from the dataset-recommended 5,412-HVG panel. Use both actual set sizes
       in the denominator.
   feature_weighting:
     weighting: uniform
@@ -589,7 +882,33 @@ protocols:
   metric_reported: DEG dice@100
   metric_canonical: f1
   ranking_equivalence_family: f1
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    - donor
+    pairing: separate_predicted
+    confidence: uncertain
+    evidence:
+    - task
+    - split
+    - features
+    - radar
+    - dice_methods
+    - state_shift_axes
+    - cellflow_shift_axes
+    - reference_pair
+    - pbs_match
+    - metric_alias
+    - scanpy_de
+    - dice_select
+    - dice_formula
+    - eval_st_driver
+    details: CellFlow (eval_cf.py) uses observed PBS controls for measured treated cells and decoded PBS controls for
+      predicted treated cells matched by donor and cell type; STATE (eval_st.py) delegates control handling to missing
+      STPerturbationEvaluator (st_pert.py).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -601,10 +920,22 @@ protocols:
     - scanpy_de
     - dice_select
     - dice_formula
+    - eval_st_driver
+    - base_eval_defaults
+    - fig4_frozen_csv
+    discrepancy:
+      kinds:
+      - feature_selection_mismatch
+      ranking_impact: unknown
+      evidence:
+      - dice_methods
+      - dice_select
+      summary: Manuscript Methods filter DEGs by BH FDR <= 0.05 before taking top-100 by |logFC|, whereas released
+        _deg.py#L392-L400 falls back to all genes (candidates = deg) whenever zero genes pass FDR <= 0.05.
     details: The public library implements set Dice and an all-genes fallback for an empty post-FDR list. Both panels
-      select the corresponding Wilcoxon Dice column. The missing shared latent-shift evaluator leaves the original
-      run’s empty-list behavior unverified.
-  confidence: explicit
+      select the corresponding Wilcoxon Dice column. Missing shared STPerturbationEvaluator (st_pert.py) and frozen
+      CSVs leave STATE's invocation and empty-list behavior unverified.
+  confidence: uncertain
   evidence:
   - task
   - split
@@ -619,11 +950,12 @@ protocols:
   - scanpy_de
   - dice_select
   - dice_formula
+  - eval_st_driver
+  - base_eval_defaults
+  - fig4_frozen_csv
   details: Measure recovery of the observed condition’s responsive genes using twice the set intersection divided
     by the combined list lengths. This is binary F1 for gene membership. Opposite effect directions can overlap
     because the ranking uses absolute LFC.
-  reference_details: Use observed PBS controls for measured treated cells and decoded PBS controls for predicted
-    treated cells, matched by donor and cell type.
   de_definition:
     method: wilcoxon_mann_whitney
     reference_population: control
@@ -639,8 +971,544 @@ protocols:
     top_k: 100
     top_k_rule: up_to
     details: Independently select up to 100 genes by decreasing absolute Scanpy log-fold change among genes passing
-      the BH threshold. The public scorer falls back to the full panel on any side with zero passing genes. The
-      Methods omit this fallback.
+      the BH threshold (FDR <= 0.05). The public scorer (_deg.py#L392-L400) falls back to the full panel on any side
+      with zero passing genes; the Methods omit this fallback.
+- id: energy_distance
+  contexts:
+  - pbmc_heldout_donor_type_cytokine
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - features
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - features
+    - operation: embed
+      method: pca
+      target_space: PCA
+      dimensions: 50
+      fit_scope: observed_data
+      evidence:
+      - energy_methods
+      - st_pert_config
+      details: Project log-normalized expression into the shared 50-PC space fitted on ground-truth PBMC-10M cells
+        (pc_50.zarr / mean.zarr).
+    output:
+      population: SC
+      space: PCA
+    pipeline_completeness: complete
+    evidence:
+    - features
+    - energy_methods
+    - st_pert_config
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: embed
+      method: pca
+      target_space: PCA
+      dimensions: 50
+      fit_scope: observed_data
+      evidence:
+      - energy_methods
+      - st_pert_config
+      details: Project decoded log-expression into the shared 50-PC space fitted on ground-truth PBMC-10M cells
+        (pc_50.zarr / mean.zarr).
+    output:
+      population: SC
+      space: PCA
+    pipeline_completeness: complete
+    evidence:
+    - task
+    - features
+    - energy_methods
+    - st_pert_config
+  comparison_features:
+    feature_set: HVG
+    k: 5412
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: The intervention is a cytokine treatment, and cells are projected from the 5,412-HVG panel into 50 PCs.
+  feature_weighting:
+    weighting: uniform
+  metric_family: joint_distribution
+  metric_reported: Energy dist
+  metric_canonical: energy_distance
+  ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 1000
+    details: eval_cf.py (CellFlow, Fig. 4g) caps perturbed cells at max_cells=1,000 (min_cells=30 in st_pert.yaml),
+      resamples predictions to n_pert, and slices X_pred and X_true_sub to equal count n_eval = min(len(X_pred),
+      len(X_true_sub)) <= 1,000; STATE's STPerturbationEvaluator (st_pert.py) is absent from ReconEval@ec515810.
+    evidence:
+    - st_pert_config
+    - eval_cf_subsampling
+    - arrays
+    - eval_st_driver
+    confidence: uncertain
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - energy_code
+    - energy_radar_axes
+    - st_pert_config
+    - eval_cf_subsampling
+    - arrays
+    - eval_st_driver
+    - base_eval_defaults
+    - fig4_frozen_csv
+    details: utils.py#L90-L94 implements Euclidean energy distance 2 E||X-Y|| - E||X-X'|| - E||Y-Y'|| and fig4_clean.ipynb
+      plots Energy dist inverted (higher_is_better=False). The shared STPerturbationEvaluator module st_pert.py and
+      frozen summary CSVs are absent from the public release.
+  confidence: uncertain
+  evidence:
+  - task
+  - split
+  - features
+  - radar
+  - energy_methods
+  - energy_code
+  - energy_radar_axes
+  - st_pert_config
+  - eval_cf_subsampling
+  - arrays
+  - eval_st_driver
+  - base_eval_defaults
+  - fig4_frozen_csv
+  details: Euclidean energy distance between observed and decoded single-cell distributions in a shared 50-PC space
+    fitted on ground-truth cells.
+- id: cytokine_spearman
+  contexts:
+  - pbmc_heldout_donor_type_cytokine
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - features
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - features
+    - operation: embed
+      method: scanpy_score_genes
+      target_space: BIO
+      resource: Immune Dictionary
+      fit_scope: not_applicable
+      evidence:
+      - cytokine_methods
+      - cytokine_code
+      - st_pert_config
+      details: Score Immune Dictionary cell-type-matched cytokine gene signatures per cell using scanpy.tl.score_genes
+        (min_genes=5, ctrl_size=50, n_bins=25).
+    - operation: mean_expression_across_cells
+      group_by:
+      - condition
+      evidence:
+      - cytokine_methods
+      - cytokine_code
+      details: Average cell-level Immune Dictionary cytokine scores across cells in the condition.
+    output:
+      population: PBULK
+      space: BIO
+    pipeline_completeness: complete
+    evidence:
+    - features
+    - cytokine_methods
+    - cytokine_code
+    - st_pert_config
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: embed
+      method: scanpy_score_genes
+      target_space: BIO
+      resource: Immune Dictionary
+      fit_scope: not_applicable
+      evidence:
+      - cytokine_methods
+      - cytokine_code
+      - st_pert_config
+      details: Score Immune Dictionary cell-type-matched cytokine gene signatures per decoded cell using scanpy.tl.score_genes
+        (min_genes=5, ctrl_size=50, n_bins=25).
+    - operation: mean_expression_across_cells
+      group_by:
+      - condition
+      evidence:
+      - cytokine_methods
+      - cytokine_code
+      details: Average cell-level Immune Dictionary cytokine scores across decoded cells in the condition.
+    output:
+      population: PBULK
+      space: BIO
+    pipeline_completeness: complete
+    evidence:
+    - task
+    - features
+    - cytokine_methods
+    - cytokine_code
+    - st_pert_config
+  comparison_features:
+    feature_set: Curated
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: The intervention is a cytokine treatment and features are cell-type-applicable Immune Dictionary cytokine
+        signatures.
+    details: Cytokine activity vectors over Immune Dictionary signatures applicable to the condition's cell type
+      (minimum 5 overlapping genes per signature).
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Cytokine
+  metric_canonical: spearman
+  ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - cytokine_code
+    - energy_radar_axes
+    - st_pert_config
+    - eval_st_driver
+    - base_eval_defaults
+    - fig4_frozen_csv
+    details: _cytokine.py computes condition-mean scanpy.tl.score_genes Immune Dictionary activity vectors and their
+      Spearman correlation across cytokines; st_pert.py and frozen summary CSVs are absent from the public release.
+  confidence: uncertain
+  evidence:
+  - task
+  - split
+  - features
+  - radar
+  - cytokine_methods
+  - cytokine_code
+  - energy_radar_axes
+  - st_pert_config
+  - eval_st_driver
+  - base_eval_defaults
+  - fig4_frozen_csv
+  details: Spearman correlation across cell-type-applicable Immune Dictionary cytokine activity scores between observed
+    and decoded condition populations.
+- id: pathway_spearman
+  contexts:
+  - pbmc_heldout_donor_type_cytokine
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - features
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - features
+    - operation: embed
+      method: ulm
+      target_space: BIO
+      resource: PROGENy
+      fit_scope: pretrained
+      evidence:
+      - pathway_methods
+      - pathway_code
+      - st_pert_config
+      details: Compute per-cell PROGENy pathway activity scores via univariate linear model (ULM) scoring in decoupler
+        (overlap_threshold=5, min_cells=30).
+    output:
+      population: SC
+      space: BIO
+    pipeline_completeness: complete
+    evidence:
+    - features
+    - pathway_methods
+    - pathway_code
+    - st_pert_config
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: embed
+      method: ulm
+      target_space: BIO
+      resource: PROGENy
+      fit_scope: pretrained
+      evidence:
+      - pathway_methods
+      - pathway_code
+      - st_pert_config
+      details: Compute per-cell PROGENy pathway activity scores on decoded cells via ULM scoring in decoupler.
+    output:
+      population: SC
+      space: BIO
+    pipeline_completeness: complete
+    evidence:
+    - task
+    - features
+    - pathway_methods
+    - pathway_code
+    - st_pert_config
+  comparison_features:
+    feature_set: Curated
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: The intervention is a cytokine treatment and features are valid PROGENy pathways.
+    details: Valid PROGENy pathways with at least overlap_threshold=5 genes passing min_cells filtering.
+  feature_weighting:
+    weighting: uniform
+  metric_family: joint_distribution
+  metric_reported: Pathway
+  metric_canonical: spearman
+  ranking_equivalence_family: spearman
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 1000
+    details: In CellFlow latent shift (eval_cf.py#L326-L378,L404-L410), independently sampled X_pred and X_true_sub
+      (no 1-to-1 cell correspondence) are sliced to equal length n_eval <= 1,000 (max_cells=1,000), feeding arbitrary
+      unpaired rows into _pathway.py; STATE's STPerturbationEvaluator (st_pert.py) is absent from ReconEval@ec515810.
+    evidence:
+    - st_pert_config
+    - eval_cf_subsampling
+    - arrays
+    - pathway_code
+    - eval_st_driver
+    confidence: uncertain
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - pathway_code
+    - energy_radar_axes
+    - st_pert_config
+    - eval_cf_subsampling
+    - arrays
+    - eval_st_driver
+    - base_eval_defaults
+    - fig4_frozen_csv
+    discrepancy:
+      kinds:
+      - formula_bug
+      ranking_impact: changes_rankings
+      evidence:
+      - pathway_methods
+      - pathway_code
+      - eval_cf_subsampling
+      - arrays
+      summary: Manuscript Methods (54ff69c3:L260-L272) and _pathway.py#L368-L381 compute row-for-row Spearman correlation
+        across paired cells for each PROGENy pathway, whereas latent-shift evaluation (eval_cf.py#L326-L378,L404-L410)
+        independently samples predicted cells (X_pred) and ground-truth cells (X_true_sub) and slices them to equal
+        length n_eval, correlating arbitrary unpaired cell rows (while STATE's st_pert.py is absent from ReconEval@ec515810).
+    details: _pathway.py computes PROGENy ULM scores per cell and Spearman correlation across cell rows for each valid
+      pathway before averaging across pathways, but eval_cf.py supplies independently sampled unpaired cells sliced
+      to [:n_eval], and st_pert.py is absent from the public release.
+  confidence: uncertain
+  evidence:
+  - task
+  - split
+  - features
+  - radar
+  - pathway_methods
+  - pathway_code
+  - energy_radar_axes
+  - st_pert_config
+  - eval_cf_subsampling
+  - arrays
+  - eval_st_driver
+  - base_eval_defaults
+  - fig4_frozen_csv
+  details: Mean across valid PROGENy pathways of the per-pathway Spearman correlation between observed and reconstructed
+    cell-level ULM pathway activity scores (intended across corresponding cells; in latent shift eval_cf.py slices
+    unpaired random cell clouds to equal length while st_pert.py is absent).
+- id: cellcycle_phase_accuracy
+  contexts:
+  - pbmc_heldout_donor_type_cytokine
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - features
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - features
+    - operation: embed
+      method: scanpy_score_genes
+      target_space: BIO
+      resource: Tirosh 2016 cell-cycle markers (S and G2/M)
+      fit_scope: not_applicable
+      evidence:
+      - cellcycle_methods
+      - cellcycle_code
+      - st_pert_config
+      details: Score S and G2/M gene lists via scanpy.tl.score_genes_cell_cycle and assign each cell a discrete G1,
+        S, or G2/M phase label.
+    output:
+      population: SC
+      space: BIO
+    pipeline_completeness: complete
+    evidence:
+    - features
+    - cellcycle_methods
+    - cellcycle_code
+    - st_pert_config
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: embed
+      method: scanpy_score_genes
+      target_space: BIO
+      resource: Tirosh 2016 cell-cycle markers (S and G2/M)
+      fit_scope: not_applicable
+      evidence:
+      - cellcycle_methods
+      - cellcycle_code
+      - st_pert_config
+      details: Score S and G2/M gene lists on decoded cells via scanpy.tl.score_genes_cell_cycle and assign each cell
+        a discrete G1, S, or G2/M phase label.
+    output:
+      population: SC
+      space: BIO
+    pipeline_completeness: complete
+    evidence:
+    - task
+    - features
+    - cellcycle_methods
+    - cellcycle_code
+    - st_pert_config
+  comparison_features:
+    feature_set: Curated
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: The intervention is a cytokine treatment and scoring uses Tirosh 2016 S-phase and G2/M-phase marker gene
+        sets.
+    details: Canonical Tirosh 2016 S-phase and G2/M-phase marker genes mapped to discrete cell-cycle phase labels (G1,
+      S, G2/M).
+  feature_weighting:
+    weighting: uniform
+  metric_family: joint_distribution
+  metric_reported: Cell cycle
+  metric_canonical: cell_label_accuracy
+  ranking_equivalence_family: cell-label-accuracy
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 1000
+    details: _cellcycle.py#L383-L391 returns NaN unless n_cells_true == n_cells_recon (intended for paired end-to-end
+      cells); however, in CellFlow latent shift eval_cf.py#L326-L378,L404-L410 independently samples X_true_sub and
+      X_pred (no 1-to-1 cell correspondence) and slices both to equal length n_eval <= 1,000, bypassing the NaN guard,
+      while STATE's st_pert.py is absent from ReconEval@ec515810.
+    evidence:
+    - cellcycle_code
+    - st_pert_config
+    - eval_cf_subsampling
+    - arrays
+    - eval_st_driver
+    confidence: uncertain
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - cellcycle_code
+    - energy_radar_axes
+    - st_pert_config
+    - eval_cf_subsampling
+    - arrays
+    - eval_st_driver
+    - base_eval_defaults
+    - fig4_frozen_csv
+    discrepancy:
+      kinds:
+      - formula_bug
+      ranking_impact: changes_rankings
+      evidence:
+      - cellcycle_methods
+      - cellcycle_code
+      - eval_cf_subsampling
+      - arrays
+      summary: Manuscript Methods (54ff69c3:L302-L305) defines Cell cycle as paired cell-level phase agreement, and
+        _cellcycle.py#L383-L391 returns NaN unless n_cells_true == n_cells_recon; however, latent-shift evaluation
+        (eval_cf.py#L326-L378,L404-L410) independently samples X_pred and X_true_sub and slices both to [:n_eval],
+        defeating the NaN guard and scoring phase agreement across unpaired random cell pairs (while STATE's st_pert.py
+        is absent from ReconEval@ec515810).
+    details: _cellcycle.py#L375-L395 computes proportion_same_phase as row-wise agreement of scanpy.tl.score_genes_cell_cycle
+      phase labels when n_cells_true == n_cells_recon, which eval_cf.py forces via unpaired equal-length slicing;
+      st_pert.py is absent from the public release.
+  confidence: uncertain
+  evidence:
+  - task
+  - split
+  - features
+  - radar
+  - cellcycle_methods
+  - cellcycle_code
+  - energy_radar_axes
+  - st_pert_config
+  - eval_cf_subsampling
+  - arrays
+  - eval_st_driver
+  - base_eval_defaults
+  - fig4_frozen_csv
+  details: Manuscript defines Cell cycle as the proportion of paired cells whose discrete G1, S, or G2/M cell-cycle
+    phase assignment matches between observed and reconstructed cells; in latent shift eval_cf.py slices independently
+    sampled unpaired cell clouds to equal length [:n_eval], while STATE's st_pert.py is absent.
 reporting_pipelines:
 - id: r2_radar_by_downstream_model
   label: Per-model R² radar axis
@@ -688,9 +1556,14 @@ reporting_pipelines:
   - radar
   - state_scale
   - cellflow_scale
-  confidence: explicit
+  - eval_st_driver
+  - base_eval_defaults
+  - fig4_frozen_csv
+  confidence: uncertain
   details: Apply the same sequence separately for STATE in Figure 4d and CellFlow in Figure 4g. Their displayed
-    model sets define separate numeric scales.
+    model sets define separate numeric scales; base_eval_st.yaml and base_eval_cf.yaml default to test_fraction=1.0,
+    train_fraction=0.10, and no_ctrl=false (without CLI overrides or regenerate_summary_csvs.py), and fig4_clean.ipynb
+    consumes unreleased ../frozen/figs/decoder_only_{st,cf}.csv files while st_pert.py is absent.
 - id: logfc_spearman_radar_by_downstream_model
   label: Per-model reported LogFC Spearman radar axis
   inputs:
@@ -739,9 +1612,14 @@ reporting_pipelines:
   - cellflow_scale
   - state_shift_axes
   - cellflow_shift_axes
-  confidence: explicit
+  - eval_st_driver
+  - base_eval_defaults
+  - fig4_frozen_csv
+  confidence: uncertain
   details: Apply the same sequence separately for STATE in Figure 4d and CellFlow in Figure 4g. Their displayed
-    model sets define separate numeric scales.
+    model sets define separate numeric scales; base_eval_st.yaml and base_eval_cf.yaml default to test_fraction=1.0,
+    train_fraction=0.10, and no_ctrl=false (without CLI overrides or regenerate_summary_csvs.py), and fig4_clean.ipynb
+    consumes unreleased ../frozen/figs/decoder_only_{st,cf}.csv files while st_pert.py is absent.
 - id: deg_dice_radar_by_downstream_model
   label: Per-model DEG Dice@100 radar axis
   inputs:
@@ -790,6 +1668,232 @@ reporting_pipelines:
   - cellflow_scale
   - state_shift_axes
   - cellflow_shift_axes
-  confidence: explicit
+  - eval_st_driver
+  - base_eval_defaults
+  - fig4_frozen_csv
+  confidence: uncertain
   details: Apply the same sequence separately for STATE in Figure 4d and CellFlow in Figure 4g. Their displayed
-    model sets define separate numeric scales.
+    model sets define separate numeric scales; base_eval_st.yaml and base_eval_cf.yaml default to test_fraction=1.0,
+    train_fraction=0.10, and no_ctrl=false (without CLI overrides or regenerate_summary_csvs.py), and fig4_clean.ipynb
+    consumes unreleased ../frozen/figs/decoder_only_{st,cf}.csv files while st_pert.py is absent.
+- id: energy_distance_radar_by_downstream_model
+  label: Per-model 50-PC energy distance radar axis
+  inputs:
+  - energy_distance
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - sampling
+    confidence: explicit
+    details: Average condition scores within the sampled evaluation set; the unit is a donor, cell-type and cytokine
+      combination.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - sampling
+    confidence: explicit
+    details: Average over five evaluation seeds. The paper reports 5% subsampling.
+  - operation: baseline_normalization
+    reference_scope:
+    - metric
+    - other
+    negative_reference: other
+    positive_reference: other
+    formula: fraction_of_reference_gap
+    orientation: higher_is_better
+    clipping: none
+    invalid_case_handling: other
+    details: Within each radar panel separately, use the displayed models’ minimum minus 0.1 times their range and
+      maximum plus 0.1 times their range as anchors, and invert energy_distance via 1 - n (higher_is_better=False
+      in fig4_clean.ipynb) so the normalized radar score is higher-is-better.
+    evidence:
+    - radar
+    - state_scale
+    - cellflow_scale
+    - energy_radar_axes
+    confidence: code_backed
+  evidence:
+  - sampling
+  - radar
+  - state_scale
+  - cellflow_scale
+  - energy_radar_axes
+  - eval_st_driver
+  - base_eval_defaults
+  - fig4_frozen_csv
+  confidence: uncertain
+  details: Apply the same sequence separately for STATE in Figure 4d and CellFlow in Figure 4g; base_eval_st.yaml
+    and base_eval_cf.yaml default to test_fraction=1.0, train_fraction=0.10, and no_ctrl=false (without CLI overrides
+    or regenerate_summary_csvs.py), and fig4_clean.ipynb consumes unreleased ../frozen/figs/decoder_only_{st,cf}.csv
+    files while st_pert.py is absent.
+- id: cytokine_spearman_radar_by_downstream_model
+  label: Per-model cytokine activity Spearman radar axis
+  inputs:
+  - cytokine_spearman
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - sampling
+    confidence: explicit
+    details: Average condition scores within the sampled evaluation set; the unit is a donor, cell-type and cytokine
+      combination.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - sampling
+    confidence: explicit
+    details: Average over five evaluation seeds. The paper reports 5% subsampling.
+  - operation: baseline_normalization
+    reference_scope:
+    - metric
+    - other
+    negative_reference: other
+    positive_reference: other
+    formula: fraction_of_reference_gap
+    orientation: higher_is_better
+    clipping: none
+    invalid_case_handling: other
+    details: Within each radar panel separately, use the displayed models’ minimum minus 0.1 times their range and
+      maximum plus 0.1 times their range as anchors.
+    evidence:
+    - radar
+    - state_scale
+    - cellflow_scale
+    - energy_radar_axes
+    confidence: code_backed
+  evidence:
+  - sampling
+  - radar
+  - state_scale
+  - cellflow_scale
+  - energy_radar_axes
+  - eval_st_driver
+  - base_eval_defaults
+  - fig4_frozen_csv
+  confidence: uncertain
+  details: Apply the same sequence separately for STATE in Figure 4d and CellFlow in Figure 4g; base_eval_st.yaml
+    and base_eval_cf.yaml default to test_fraction=1.0, train_fraction=0.10, and no_ctrl=false (without CLI overrides
+    or regenerate_summary_csvs.py), and fig4_clean.ipynb consumes unreleased ../frozen/figs/decoder_only_{st,cf}.csv
+    files while st_pert.py is absent.
+- id: pathway_spearman_radar_by_downstream_model
+  label: Per-model PROGENy pathway Spearman radar axis
+  inputs:
+  - pathway_spearman
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - sampling
+    confidence: explicit
+    details: Average condition scores within the sampled evaluation set; the unit is a donor, cell-type and cytokine
+      combination.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - sampling
+    confidence: explicit
+    details: Average over five evaluation seeds. The paper reports 5% subsampling.
+  - operation: baseline_normalization
+    reference_scope:
+    - metric
+    - other
+    negative_reference: other
+    positive_reference: other
+    formula: fraction_of_reference_gap
+    orientation: higher_is_better
+    clipping: none
+    invalid_case_handling: other
+    details: Within each radar panel separately, use the displayed models’ minimum minus 0.1 times their range and
+      maximum plus 0.1 times their range as anchors.
+    evidence:
+    - radar
+    - state_scale
+    - cellflow_scale
+    - energy_radar_axes
+    confidence: code_backed
+  evidence:
+  - sampling
+  - radar
+  - state_scale
+  - cellflow_scale
+  - energy_radar_axes
+  - eval_st_driver
+  - base_eval_defaults
+  - fig4_frozen_csv
+  confidence: uncertain
+  details: Apply the same sequence separately for STATE in Figure 4d and CellFlow in Figure 4g; base_eval_st.yaml
+    and base_eval_cf.yaml default to test_fraction=1.0, train_fraction=0.10, and no_ctrl=false (without CLI overrides
+    or regenerate_summary_csvs.py), and fig4_clean.ipynb consumes unreleased ../frozen/figs/decoder_only_{st,cf}.csv
+    files while st_pert.py is absent.
+- id: cellcycle_phase_accuracy_radar_by_downstream_model
+  label: Per-model cell-cycle phase accuracy radar axis
+  inputs:
+  - cellcycle_phase_accuracy
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - sampling
+    confidence: explicit
+    details: Average condition scores within the sampled evaluation set; the unit is a donor, cell-type and cytokine
+      combination.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - sampling
+    confidence: explicit
+    details: Average over five evaluation seeds. The paper reports 5% subsampling.
+  - operation: baseline_normalization
+    reference_scope:
+    - metric
+    - other
+    negative_reference: other
+    positive_reference: other
+    formula: fraction_of_reference_gap
+    orientation: higher_is_better
+    clipping: none
+    invalid_case_handling: other
+    details: Within each radar panel separately, use the displayed models’ minimum minus 0.1 times their range and
+      maximum plus 0.1 times their range as anchors.
+    evidence:
+    - radar
+    - state_scale
+    - cellflow_scale
+    - energy_radar_axes
+    confidence: code_backed
+  evidence:
+  - sampling
+  - radar
+  - state_scale
+  - cellflow_scale
+  - energy_radar_axes
+  - eval_st_driver
+  - base_eval_defaults
+  - fig4_frozen_csv
+  confidence: uncertain
+  details: Apply the same sequence separately for STATE in Figure 4d and CellFlow in Figure 4g; base_eval_st.yaml
+    and base_eval_cf.yaml default to test_fraction=1.0, train_fraction=0.10, and no_ctrl=false (without CLI overrides
+    or regenerate_summary_csvs.py), and fig4_clean.ipynb consumes unreleased ../frozen/figs/decoder_only_{st,cf}.csv
+    files while st_pert.py is absent.

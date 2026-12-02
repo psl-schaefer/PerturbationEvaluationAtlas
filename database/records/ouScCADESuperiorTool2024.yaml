@@ -5,20 +5,60 @@ paper:
   record_type: paper
 coverage: complete_direct_response_panel_excluding_ablations_runtime_biological_interpretation_inverse_design_and_unrelated_generation
 contexts:
-- id: reported_response_panel
+- id: sciplex_ood
   datasets:
   - srivatsan2020_sciplex3
-  - schmidt2021_primary_tcell_crispra
-  - wu2023_l008_cd4_crispr
+  dataset_selections:
+    srivatsan2020_sciplex3:
+      subset_scope: selected
+      subset_details: Out-of-distribution (OOD) test set selects one held-out covariate category and its 20 most
+        challenging chemical perturbation types (with 50% cell subsampling in SciplexPrep.ipynb#L313); evaluate_r2
+        filters covariate-perturbation combinations with len(idx) > 30 cells.
   evidence:
   - panel_split_metrics
-  details: Source-labeled Sciplex, Marson, and L008 panels with a covariate-category OOD set and 20 challenging
-    perturbations; five runs.
+  - table2_datasets
+  - sciplex_prep_code
+  details: Sciplex3 chemical OOD evaluation (2,000 HVGs) over five runs; 4:1 train/validation split on remaining
+    data and OOD test evaluation on covariate-perturbation combos with >30 cells.
   intervention_compositions:
-  - genetic: 1
   - chemical: 1
   target_context_data: perturbation_responses_available
-  composition_reporting: pooled
+- id: marson_ood
+  datasets:
+  - schmidt2021_primary_tcell_crispra
+  dataset_selections:
+    schmidt2021_primary_tcell_crispra:
+      subset_scope: selected
+      subset_details: OOD test set selects one held-out covariate category and its 20 most challenging genetic perturbation
+        types; evaluate_r2 filters covariate-perturbation combinations with len(idx) > 30 cells.
+  evidence:
+  - panel_split_metrics
+  - table2_datasets
+  - marson_prep_code
+  - marson_hvg_plus_target_code
+  details: Marson/Schmidt CRISPRa primary T-cell OOD evaluation (2,013 retained genes = 2,000 cell_ranger HVGs
+    unioned with targeted genes) over five runs.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
+- id: l008_ood
+  datasets:
+  - wu2023_l008_cd4_crispr
+  dataset_selections:
+    wu2023_l008_cd4_crispr:
+      subset_scope: selected
+      subset_details: OOD test set selects one held-out covariate category and its 20 most challenging genetic perturbation
+        types; evaluate_r2 filters covariate-perturbation combinations with len(idx) > 30 cells. L008Prep.ipynb
+        is absent from jingfengou/scCADE (main.py#L109 sets input_dim=2048).
+  evidence:
+  - panel_split_metrics
+  - table2_datasets
+  - sccade_main_dims_code
+  details: Wu L008 CD4 CRISPR OOD evaluation (2,048 retained genes per main.py#L109) over five runs; upstream L008
+    preprocessing notebook is omitted from the pinned repository.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
 evidence:
 - id: panel_split_metrics
   source_type: paper
@@ -26,119 +66,527 @@ evidence:
   document_sha256: 0394433d47dbc6591a4c590b2614b8a036b748ea62dd7c946d167768f9805234
   line_start: 80
   line_end: 89
-  locator: Primary manuscript response-evaluation description
-  excerpt: We analyzed 50 differentially expressed genes for each perturbation type
-  interpretation: Defines datasets, OOD selection, R2, top-50 DEG restriction, and five-run mean.
+  locator: Section III.A-B, Datasets and Experiment Settings
+  excerpt: We evaluated scCADE using three datasets Sciplex [25], Marson [26], and L008 [27] ... An out-of-distribution
+    (OOD) set was employed for testing, with the remaining data split into training and validation sets (4:1 ratio).
+    The OOD set is selected by randomly choosing a covariate category and identifying the 20 most challenging perturbation
+    types within it ... We analyzed 50 differentially expressed genes for each perturbation type, calculating R^2
+    for each and averaging these values over five runs.
+  interpretation: Defines the three datasets, OOD selection, all-gene and top-50 DEG R^2 metrics, and five-run
+    mean.
+- id: table2_datasets
+  source_type: paper
+  source_url: https://doi.org/10.1109/BIBM62325.2024.10822339
+  document_sha256: 0394433d47dbc6591a4c590b2614b8a036b748ea62dd7c946d167768f9805234
+  line_start: 123
+  line_end: 133
+  locator: Table II, OOD comparison across three datasets
+  excerpt: 'TABLE II: Comparison of R^2 for six methods in Out-of-Distribution predictions across three datasets.
+    | Sciplex | Marson | L008 | all genes | DE genes'
+  interpretation: Confirms Sciplex, Marson, and L008 OOD R^2 scores (all genes and 50 DE genes) are reported separately
+    per dataset.
 - id: r2_code
   source_type: code
   repo_url: https://github.com/jingfengou/scCADE
   commit: d2d97bddebb073319b2701a8b620c4b2072c2fdb
   file_path: evaluate/evaluate.py
-  permalink: https://github.com/jingfengou/scCADE/blob/d2d97bddebb073319b2701a8b620c4b2072c2fdb/evaluate/evaluate.py#L121-L149
-  excerpt: mean_score_de_mean.append(r2_score(yt_m[de_idx], yp_m[de_idx]))
-  interpretation: Confirms R2 on condition centroids for all genes and supplied DE indices, averaged over evaluated
-    cases.
+  permalink: https://github.com/jingfengou/scCADE/blob/d2d97bddebb073319b2701a8b620c4b2072c2fdb/evaluate/evaluate.py#L94-L150
+  locator: evaluate/evaluate.py lines 94-150 at commit d2d97bd
+  excerpt: "            if len(idx) > min_samples:\n                cov_pert = dataset.cov_pert[idx[0]]\n   \
+    \             de_genes = np.array(dataset.de_genes.get(cov_pert, []))\n                de_idx = np.where(dataset.var_names.isin(de_genes))[0]\
+    \ if de_genes.size > 0 else np.array([])\n                yt = dataset.genes[idx, :]\n                yt_m\
+    \ = yt.mean(0)\n                yp_m = yp.mean(0)\n                mean_score_mean.append(r2_score(yt_m,\
+    \ yp_m))\n                if de_idx.size > 0:\n                    mean_score_de_mean.append(r2_score(yt_m[de_idx],\
+    \ yp_m[de_idx]))\n    return [\n        np.mean(s) if s else -1\n        for s in [\n            mean_score_mean,\
+    \ mean_score_robust,\n            mean_score_de_mean, mean_score_de_robust\n        ]\n    ]"
+  interpretation: Confirms evaluate_r2 computes r2_score on condition centroids for all genes and supplied DE50
+    indices (only for covariate-perturbation combinations with len(idx) > 30) and averages uniformly across evaluated
+    conditions.
+- id: sccade_main_dims_code
+  source_type: code
+  repo_url: https://github.com/jingfengou/scCADE
+  commit: d2d97bddebb073319b2701a8b620c4b2072c2fdb
+  file_path: main.py
+  permalink: https://github.com/jingfengou/scCADE/blob/d2d97bddebb073319b2701a8b620c4b2072c2fdb/main.py#L100-L141
+  locator: main.py lines 100-141 at commit d2d97bd
+  excerpt: "    if args[\"dataset\"] == \"sciplex\":\n        input_dim = 2000\n    elif args[\"dataset\"] ==\
+    \ \"marson\":\n        input_dim = 2013\n    elif args[\"dataset\"] == \"L008\":\n        input_dim = 2048\n\
+    \    train(args, model, datasets, optimizer, device=device, print_every=100,\n              eval_mode=\"native\"\
+    )"
+  interpretation: Confirms dataset feature dimensions (sciplex=2000, marson=2013, L008=2048) and eval_mode='native'
+    selecting evaluate_r2 over evaluate_r2_classic.
+- id: sciplex_prep_code
+  source_type: code
+  repo_url: https://github.com/jingfengou/scCADE
+  commit: d2d97bddebb073319b2701a8b620c4b2072c2fdb
+  file_path: datasets/SciplexPrep.ipynb
+  permalink: https://github.com/jingfengou/scCADE/blob/d2d97bddebb073319b2701a8b620c4b2072c2fdb/datasets/SciplexPrep.ipynb#L312-L340
+  locator: datasets/SciplexPrep.ipynb lines 312-340 at commit d2d97bd
+  excerpt: "   \"source\": [\n    \"sc.pp.subsample(adata, fraction=0.5, random_state=0)\\n\",\n    \"\\n\",\n\
+    \    \"sc.pp.normalize_per_cell(adata)\\n\",\n    \"sc.pp.log1p(adata)\"\n   ]\n    \"sc.pp.highly_variable_genes(adata,\
+    \ n_top_genes=2000, subset=True)\""
+  interpretation: Establishes the complete Sciplex3 preprocessing chain from raw counts (50% cell subsampling,
+    median-total normalize_per_cell, log1p, and 2,000 HVGs).
+- id: marson_prep_code
+  source_type: code
+  repo_url: https://github.com/jingfengou/scCADE
+  commit: d2d97bddebb073319b2701a8b620c4b2072c2fdb
+  file_path: datasets/MarsonPrep.ipynb
+  permalink: https://github.com/jingfengou/scCADE/blob/d2d97bddebb073319b2701a8b620c4b2072c2fdb/datasets/MarsonPrep.ipynb#L1925-L1940
+  locator: datasets/MarsonPrep.ipynb lines 1925-1940 at commit d2d97bd
+  excerpt: "   \"source\": [\n    \"sc.pp.normalize_total(adata)\\n\",\n    \"#adata.layers['counts'] = adata.X.copy()\\\
+    n\",\n    \"sc.pp.log1p(adata)\"\n   ]"
+  interpretation: Establishes Marson raw-to-log preprocessing via sc.pp.normalize_total (median total counts) followed
+    by sc.pp.log1p prior to HVG + target gene unioning.
 - id: marson_hvg_plus_target_code
   source_type: code
   repo_url: https://github.com/jingfengou/scCADE
   commit: d2d97bddebb073319b2701a8b620c4b2072c2fdb
   file_path: datasets/MarsonPrep.ipynb
   permalink: https://github.com/jingfengou/scCADE/blob/d2d97bddebb073319b2701a8b620c4b2072c2fdb/datasets/MarsonPrep.ipynb#L1965-L1978
-  section: Marson HVG plus targeted gene union
+  locator: datasets/MarsonPrep.ipynb lines 1965-1978 at commit d2d97bd
   excerpt: '"sc.pp.highly_variable_genes(adata, n_top_genes=2000, flavor=''cell_ranger'')"
 
     "gene_targeted = [n in adata.obs[''target''].cat.categories for n in adata.var[''name'']]\n",
 
     "adata = adata[:, [a or b for a, b in zip(gene_targeted, adata.var.highly_variable)]]"'
   interpretation: Establishes that the genetic Marson/Schmidt dataset evaluated by scCADE explicitly unions the
-    2,000 cell_ranger HVGs with all perturbed target genes into the saved AnnData matrix scored by evaluate/evaluate.py.
+    2,000 cell_ranger HVGs with all perturbed target genes (2,013 genes total in main.py#L105).
 - id: de50_ranking_code
   source_type: code
   repo_url: https://github.com/jingfengou/scCADE
   commit: d2d97bddebb073319b2701a8b620c4b2072c2fdb
   file_path: utils/data_utils.py
   permalink: https://github.com/jingfengou/scCADE/blob/d2d97bddebb073319b2701a8b620c4b2072c2fdb/utils/data_utils.py#L281-L306
-  section: rank_genes_groups
+  locator: utils/data_utils.py lines 281-306 at commit d2d97bd
   excerpt: "gene_dict = {}\nfor cov_cat in np.unique(adata.obs[reference].values):\n    adata_cov = adata[adata.obs[reference]\
     \ == cov_cat]\n    control_group_cov = (\n        adata_cov[adata_cov.obs[control_key] == 1].obs[groupby].values[0]\n\
     \    )\n    sc.tl.rank_genes_groups(\n        adata_cov,\n        groupby=groupby,\n        reference=control_group_cov,\n\
-    \        rankby_abs=rankby_abs,\n        n_genes=n_genes,\n        method='t-test'\n    )\n    de_genes = pd.DataFrame(adata_cov.uns[\"\
-    rank_genes_groups\"][\"names\"])\n    for group in de_genes:\n        gene_dict[group] = de_genes[group].tolist()\n\
-    adata.uns[key_added] = gene_dict"
-  interpretation: Confirms that the top-50 DEG sets used by evaluate/evaluate.py are generated directly by Scanpy
-    rank_genes_groups (method='t-test', rankby_abs=True, n_genes=50) without excluding or force-including perturbed
-    target genes.
+    \        rankby_abs=rankby_abs,\n        n_genes=n_genes,\n        method='t-test'\n    )\n    de_genes\
+    \ = pd.DataFrame(adata_cov.uns[\"rank_genes_groups\"][\"names\"])\n    for group in de_genes:\n        gene_dict[group]\
+    \ = de_genes[group].tolist()\n    adata.uns[key_added] = gene_dict"
+  interpretation: Confirms top-50 DEG sets used by evaluate/evaluate.py are generated by Scanpy rank_genes_groups
+    (method='t-test', rankby_abs=True, n_genes=50) without excluding or force-including perturbed target genes.
 protocols:
-- id: r2_all
+- id: r2_all_sciplex
   contexts:
-  - reported_response_panel
+  - sciplex_ood
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+        value: null
+      evidence:
+      - sciplex_prep_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - sciplex_prep_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - r2_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - panel_split_metrics
-    details: Unreported preprocessing or implementation choices remain explicit uncertainty.
+    - sciplex_prep_code
+    - r2_code
+    details: SciplexPrep.ipynb normalizes raw counts with sc.pp.normalize_per_cell (median input total), applies
+      sc.pp.log1p, selects 2,000 HVGs, and evaluate_r2 averages single cells per OOD covariate-perturbation pair.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - r2_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - panel_split_metrics
-    details: Unreported preprocessing or implementation choices remain explicit uncertainty.
+    - sciplex_prep_code
+    - r2_code
+    details: scCADE predicts counterfactual single cells in log-normalized expression space and evaluate_r2 averages
+      them via yp.mean(0).
   comparison_features:
     feature_set: All
-    details: The source-reported evaluation feature universe is retained.
+    feature_universe_set: HVG
+    feature_universe_k: 2000
+    feature_universe_ranking: expression_variance
+    details: All 2,000 HVGs retained in sciplex_prepped.h5ad (SciplexPrep.ipynb#L338, main.py#L101).
+    target_gene_policy:
+      policy: not_applicable
+      confidence: code_backed
+      evidence:
+      - table2_datasets
+      - sciplex_prep_code
+      details: sci-Plex3 evaluates small-molecule chemical perturbations, which have no endogenous genetic target
+        gene.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: R2, all genes (Sciplex)
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - r2_code
+    - sciplex_prep_code
+    - sccade_main_dims_code
+    details: Verified in jingfengou/scCADE evaluate/evaluate.py#L94-L150 and datasets/SciplexPrep.ipynb (2,000 HVGs,
+      >30-cell condition filter, r2_score on pseudobulk centroids).
+  evidence:
+  - panel_split_metrics
+  - table2_datasets
+  - r2_code
+  - sciplex_prep_code
+  - sccade_main_dims_code
+  confidence: code_backed
+  details: Condition-level R^2 between observed and predicted pseudobulk expression across all 2,000 retained Sciplex3
+    HVGs (Table II).
+- id: r2_top50_de_sciplex
+  contexts:
+  - sciplex_ood
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+        value: null
+      evidence:
+      - sciplex_prep_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - sciplex_prep_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - r2_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - sciplex_prep_code
+    - r2_code
+    details: SciplexPrep.ipynb normalizes raw counts with sc.pp.normalize_per_cell, applies sc.pp.log1p, selects
+      2,000 HVGs, and evaluate_r2 averages single cells on the top-50 DE slice.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - r2_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - sciplex_prep_code
+    - r2_code
+    details: scCADE predicts counterfactual single cells in log-normalized expression space and evaluate_r2 averages
+      them via yp.mean(0)[de_idx].
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    feature_universe_set: HVG
+    feature_universe_k: 2000
+    feature_universe_ranking: expression_variance
+    k: 50
+    de_definition:
+      method: t_test
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 50
+      top_k_rule: fixed
+      details: utils/data_utils.py invokes Scanpy sc.tl.rank_genes_groups(..., method='t-test', rankby_abs=True,
+        n_genes=50) with Scanpy's default corr_method='benjamini-hochberg', taking the top 50 genes from rank_genes_groups['names']
+        ranked by absolute t-statistic without thresholding pvals_adj.
+    details: Covariate-specific top 50 DEGs ranked by Scanpy t-test within the 2,000-HVG Sciplex universe.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: code_backed
+      evidence:
+      - table2_datasets
+      - sciplex_prep_code
+      details: sci-Plex3 evaluates small-molecule chemical perturbations, which have no endogenous genetic target
+        gene.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: R2, 50 DE genes (Sciplex)
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - r2_code
+    - de50_ranking_code
+    - sciplex_prep_code
+    details: Verified in evaluate/evaluate.py#L94-L150 and utils/data_utils.py#L281-L306 (top-50 Scanpy t-test DEGs,
+      >30-cell filter, r2_score on pseudobulk centroids).
+  evidence:
+  - panel_split_metrics
+  - table2_datasets
+  - r2_code
+  - de50_ranking_code
+  - sciplex_prep_code
+  confidence: code_backed
+  details: Condition-level R^2 between observed and predicted pseudobulk expression across the top 50 DEGs on Sciplex3
+    (Table II).
+- id: r2_all_marson
+  contexts:
+  - marson_ood
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+        value: null
+      evidence:
+      - marson_prep_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - marson_prep_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - r2_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - marson_prep_code
+    - marson_hvg_plus_target_code
+    - r2_code
+    details: MarsonPrep.ipynb normalizes raw counts with sc.pp.normalize_total (median input total), applies sc.pp.log1p,
+      unions 2,000 cell_ranger HVGs with targeted genes (2,013 total), and evaluate_r2 averages single cells per
+      OOD condition.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - r2_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - marson_prep_code
+    - r2_code
+    details: scCADE predicts counterfactual single cells in log-normalized expression space and evaluate_r2 averages
+      them via yp.mean(0).
+  comparison_features:
+    feature_set: All
+    details: Unions 2,000 cell_ranger HVGs with all perturbed target genes into marson_prepped.h5ad (2,013 genes
+      total per main.py#L105).
     target_gene_policy:
       policy: force_include_target
       confidence: code_backed
       evidence:
       - r2_code
       - marson_hvg_plus_target_code
-      details: In datasets/MarsonPrep.ipynb (lines 1965-1978), the genetic Marson/Schmidt dataset explicitly unions
-        the 2,000 cell_ranger HVGs with all targeted genes ([a or b for a, b in zip(gene_targeted, adata.var.highly_variable)])
-        into marson_prepped.h5ad, and evaluate/evaluate.py (lines 121-149) scores r2_score(yt_m, yp_m) over that
-        complete matrix. The sciPlex3 chemical context has no genetic target gene and uses 2,000 HVGs.
+      details: datasets/MarsonPrep.ipynb#L1965-L1978 explicitly unions 2,000 cell_ranger HVGs with all targeted
+        genes ([a or b for a, b in zip(gene_targeted, adata.var.highly_variable)]), and evaluate_r2 scores all 2,013
+        columns.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: R2, all genes
+  metric_reported: R2, all genes (Marson)
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - r2_code
+    - marson_prep_code
+    - marson_hvg_plus_target_code
+    - sccade_main_dims_code
+    details: Verified in evaluate/evaluate.py#L94-L150 and datasets/MarsonPrep.ipynb (2,013 genes with target genes
+      force-included, >30-cell filter, r2_score on pseudobulk centroids).
   evidence:
   - panel_split_metrics
+  - table2_datasets
   - r2_code
+  - marson_prep_code
+  - marson_hvg_plus_target_code
   confidence: code_backed
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; excluded analyses are
-    outside the declared coverage.
-- id: r2_top50_de
+  details: Condition-level R^2 between observed and predicted pseudobulk expression across all 2,013 retained Marson
+    genes (Table II).
+- id: r2_top50_de_marson
   contexts:
-  - reported_response_panel
+  - marson_ood
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+        value: null
+      evidence:
+      - marson_prep_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - marson_prep_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - r2_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - marson_prep_code
+    - marson_hvg_plus_target_code
+    - r2_code
+    details: MarsonPrep.ipynb normalizes raw counts with sc.pp.normalize_total, applies sc.pp.log1p, unions 2,000
+      HVGs with target genes, and evaluate_r2 averages single cells on the top-50 DE slice.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - r2_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - marson_prep_code
+    - r2_code
+    details: scCADE predicts counterfactual single cells in log-normalized expression space and evaluate_r2 averages
+      them via yp.mean(0)[de_idx].
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    k: 50
+    de_definition:
+      method: t_test
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 50
+      top_k_rule: fixed
+      details: utils/data_utils.py invokes Scanpy sc.tl.rank_genes_groups(..., method='t-test', rankby_abs=True,
+        n_genes=50) with Scanpy's default corr_method='benjamini-hochberg', taking the top 50 genes from rank_genes_groups['names']
+        ranked by absolute t-statistic without thresholding pvals_adj.
+    details: Covariate-specific top 50 DEGs ranked by Scanpy t-test within the 2,013-gene Marson universe.
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - r2_code
+      - de50_ranking_code
+      details: utils/data_utils.py#L281-L306 ranks top 50 DEGs via Scanpy t-test and evaluate_r2 scores r2_score(yt_m[de_idx],
+        yp_m[de_idx]) without excluding or force-including perturbed target genes inside the top-50 set.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: R2, 50 DE genes (Marson)
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - r2_code
+    - de50_ranking_code
+    - marson_prep_code
+    details: Verified in evaluate/evaluate.py#L94-L150 and utils/data_utils.py#L281-L306 (top-50 Scanpy t-test DEGs,
+      >30-cell filter, r2_score on pseudobulk centroids).
+  evidence:
+  - panel_split_metrics
+  - table2_datasets
+  - r2_code
+  - de50_ranking_code
+  - marson_prep_code
+  confidence: code_backed
+  details: Condition-level R^2 between observed and predicted pseudobulk expression across the top 50 DEGs on Marson
+    (Table II).
+- id: r2_all_l008
+  contexts:
+  - l008_ood
   observed_representation:
     input_state:
       population: SC
@@ -149,13 +597,19 @@ protocols:
       group_by:
       - context
       - perturbation
+      evidence:
+      - r2_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - panel_split_metrics
-    details: Unreported preprocessing or implementation choices remain explicit uncertainty.
+    - sccade_main_dims_code
+    - r2_code
+    details: L008Prep.ipynb is absent from jingfengou/scCADE (main.py#L109 only exposes input_dim=2048), so raw-to-matrix
+      normalization and HVG+target unioning cannot be verified for L008; evaluate_r2 averages single cells per
+      OOD condition.
   predicted_representation:
     input_state:
       population: SC
@@ -166,58 +620,322 @@ protocols:
       group_by:
       - context
       - perturbation
+      evidence:
+      - r2_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - panel_split_metrics
-    details: Unreported preprocessing or implementation choices remain explicit uncertainty.
+    - sccade_main_dims_code
+    - r2_code
+    details: Predicted single cells share the partial L008 input scale; evaluate_r2 averages them via yp.mean(0).
   comparison_features:
-    feature_set: DEG
-    feature_ranking_basis: effect
-    k: 50
-    de_definition:
-      method: t_test
-      reference_population: control
-      multiple_testing: benjamini_hochberg
-      evidence_basis: effect_size
-      evaluated_object: continuous_evidence
-      thresholds: []
-      applies_to: observed
-      ranking_basis: effect
-      top_k: 50
-      top_k_rule: fixed
-      details: utils/data_utils.py invokes Scanpy sc.tl.rank_genes_groups(..., method='t-test', rankby_abs=rankby_abs,
-        n_genes=n_genes) with Scanpy's default corr_method='benjamini-hochberg', taking the top 50 genes from rank_genes_groups['names']
-        (ranked by absolute t-statistic without thresholding pvals_adj).
-    details: The source-reported evaluation feature universe is retained.
+    feature_set: All
+    details: main.py#L109 sets input_dim=2048 for L008; exact gene selection / target union script (L008Prep.ipynb)
+      is missing from jingfengou/scCADE.
     target_gene_policy:
-      policy: ordinary
-      confidence: code_backed
+      policy: unspecified
+      confidence: uncertain
       evidence:
-      - r2_code
-      - de50_ranking_code
-      details: In utils/data_utils.py (lines 281-306), rank_genes_groups selects the covariate-specific top-50 DEGs
-        via sc.tl.rank_genes_groups(..., n_genes=50, rankby_abs=True, method='t-test'), and evaluate/evaluate.py
-        (lines 96-149) evaluates r2_score(yt_m[de_idx], yp_m[de_idx]) directly without dropping or force-including
-        perturbed target genes in the top-50 DEG set. The sciPlex3 chemical context has no genetic target gene.
+      - panel_split_metrics
+      - sccade_main_dims_code
+      details: main.py#L109 specifies input_dim=2048 (>2,000 HVGs) for L008, suggesting extra targeted genes analogous
+        to MarsonPrep.ipynb, but L008Prep.ipynb is absent from the repository.
+      unresolved_reason: jingfengou/scCADE omits datasets/L008Prep.ipynb, so L008 target-gene inclusion/exclusion
+        during H5AD construction cannot be directly verified from code.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: R2, 50 DE genes
+  metric_reported: R2, all genes (L008)
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - r2_code
+    - sccade_main_dims_code
+    details: evaluate_r2 (evaluate/evaluate.py#L94-L150) is shared across all datasets and verified for L008 R^2
+      computation (>30-cell filter, r2_score on centroids), while L008Prep.ipynb is absent from the repository.
   evidence:
   - panel_split_metrics
+  - table2_datasets
+  - r2_code
+  - sccade_main_dims_code
+  confidence: code_backed
+  details: Condition-level R^2 between observed and predicted pseudobulk expression across all 2,048 retained L008
+    genes (Table II).
+- id: r2_top50_de_l008
+  contexts:
+  - l008_ood
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - r2_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - panel_split_metrics
+    - sccade_main_dims_code
+    - r2_code
+    details: L008Prep.ipynb is absent from jingfengou/scCADE (main.py#L109 sets input_dim=2048), leaving pre-matrix
+      L008 normalization partial; evaluate_r2 averages single cells on the top-50 DE slice.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - r2_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - panel_split_metrics
+    - sccade_main_dims_code
+    - r2_code
+    details: Predicted single cells share the partial L008 input scale; evaluate_r2 averages them via yp.mean(0)[de_idx].
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    k: 50
+    de_definition:
+      method: t_test
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 50
+      top_k_rule: fixed
+      details: utils/data_utils.py invokes Scanpy sc.tl.rank_genes_groups(..., method='t-test', rankby_abs=True,
+        n_genes=50) with Scanpy's default corr_method='benjamini-hochberg', assuming L008 H5AD invokes the same
+        helper as SciplexPrep and MarsonPrep.
+    details: Covariate-specific top 50 DEGs within the 2,048-gene L008 matrix; L008Prep.ipynb is absent from the
+      repository.
+    target_gene_policy:
+      policy: unspecified
+      confidence: uncertain
+      evidence:
+      - panel_split_metrics
+      - de50_ranking_code
+      - sccade_main_dims_code
+      details: Although utils/data_utils.py#L281-L306 provides rank_genes_groups without target filtering, L008Prep.ipynb
+        is absent so whether L008 pre-filtered or overrode target genes before/during DE selection is unverified.
+      unresolved_reason: jingfengou/scCADE omits datasets/L008Prep.ipynb, preventing direct code verification of
+        how L008's de_genes dictionary and target genes were constructed.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: R2, 50 DE genes (L008)
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - r2_code
+    - de50_ranking_code
+    - sccade_main_dims_code
+    details: evaluate_r2 (evaluate/evaluate.py#L94-L150) is verified for L008 top-50 DE R^2 scoring, while L008Prep.ipynb
+      is absent from the repository.
+  evidence:
+  - panel_split_metrics
+  - table2_datasets
   - r2_code
   - de50_ranking_code
+  - sccade_main_dims_code
   confidence: code_backed
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; excluded analyses are
-    outside the declared coverage.
-reporting_pipelines: []
+  details: Condition-level R^2 between observed and predicted pseudobulk expression across the top 50 DEGs on L008
+    (Table II).
+reporting_pipelines:
+- id: r2_all_sciplex__reported
+  label: Reported R2, all genes (Sciplex)
+  inputs:
+  - r2_all_sciplex
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - r2_code
+    confidence: code_backed
+    details: Equal-weight mean across OOD covariate-perturbation combinations with len(idx) > 30 cells (evaluate_r2).
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - panel_split_metrics
+    - table2_datasets
+    confidence: explicit
+    details: Arithmetic mean across 5 independent runs (Table II).
+  evidence:
+  - panel_split_metrics
+  - table2_datasets
+  - r2_code
+  confidence: code_backed
+- id: r2_top50_de_sciplex__reported
+  label: Reported R2, 50 DE genes (Sciplex)
+  inputs:
+  - r2_top50_de_sciplex
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - r2_code
+    confidence: code_backed
+    details: Equal-weight mean across OOD covariate-perturbation combinations with len(idx) > 30 cells (evaluate_r2).
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - panel_split_metrics
+    - table2_datasets
+    confidence: explicit
+    details: Arithmetic mean across 5 independent runs (Table II).
+  evidence:
+  - panel_split_metrics
+  - table2_datasets
+  - r2_code
+  confidence: code_backed
+- id: r2_all_marson__reported
+  label: Reported R2, all genes (Marson)
+  inputs:
+  - r2_all_marson
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - r2_code
+    confidence: code_backed
+    details: Equal-weight mean across OOD covariate-perturbation combinations with len(idx) > 30 cells (evaluate_r2).
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - panel_split_metrics
+    - table2_datasets
+    confidence: explicit
+    details: Arithmetic mean across 5 independent runs (Table II).
+  evidence:
+  - panel_split_metrics
+  - table2_datasets
+  - r2_code
+  confidence: code_backed
+- id: r2_top50_de_marson__reported
+  label: Reported R2, 50 DE genes (Marson)
+  inputs:
+  - r2_top50_de_marson
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - r2_code
+    confidence: code_backed
+    details: Equal-weight mean across OOD covariate-perturbation combinations with len(idx) > 30 cells (evaluate_r2).
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - panel_split_metrics
+    - table2_datasets
+    confidence: explicit
+    details: Arithmetic mean across 5 independent runs (Table II).
+  evidence:
+  - panel_split_metrics
+  - table2_datasets
+  - r2_code
+  confidence: code_backed
+- id: r2_all_l008__reported
+  label: Reported R2, all genes (L008)
+  inputs:
+  - r2_all_l008
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - r2_code
+    confidence: code_backed
+    details: Equal-weight mean across OOD covariate-perturbation combinations with len(idx) > 30 cells (evaluate_r2).
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - panel_split_metrics
+    - table2_datasets
+    confidence: explicit
+    details: Arithmetic mean across 5 independent runs (Table II).
+  evidence:
+  - panel_split_metrics
+  - table2_datasets
+  - r2_code
+  confidence: code_backed
+- id: r2_top50_de_l008__reported
+  label: Reported R2, 50 DE genes (L008)
+  inputs:
+  - r2_top50_de_l008
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - r2_code
+    confidence: code_backed
+    details: Equal-weight mean across OOD covariate-perturbation combinations with len(idx) > 30 cells (evaluate_r2).
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - panel_split_metrics
+    - table2_datasets
+    confidence: explicit
+    details: Arithmetic mean across 5 independent runs (Table II).
+  evidence:
+  - panel_split_metrics
+  - table2_datasets
+  - r2_code
+  confidence: code_backed

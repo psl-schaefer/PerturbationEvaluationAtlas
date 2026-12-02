@@ -8,10 +8,20 @@ contexts:
 - id: norman_spectra_unseen_single_gene
   datasets:
   - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: Evaluates Norman et al. (2019) single-gene CRISPRa perturbations across SPECTRA
+        splits (s = 0.0..0.7); HVG MSE uses 105 single-gene perturbations, whereas top-20 DEG MSE
+        restricts to the 83 single-gene perturbations with at least 300 cells and significant E-test
+        statistics (Appendix F; diff_exp_refactored.ipynb).
   evidence:
   - task_and_split
+  - top20_selection
+  - released_deg_sig_perts
   details: The 105 Norman single-gene CRISPRa perturbations are partitioned into train and test subgraphs at SPECTRA
-    sparsification probabilities 0.0 through 0.7; higher sparsification reduces train-test response similarity while
+    sparsification probabilities 0.0 through 0.7 (83 perturbations with >=300 cells and significant E-test
+    statistics for top-20 DEG evaluation); higher sparsification reduces train-test response similarity while
     also changing split size and perturbation-strength balance.
   intervention_compositions:
   - genetic: 1
@@ -223,6 +233,134 @@ evidence:
     \ delta_auspc_ste"
   interpretation: The released reporting notebook computes both baseline and model AUSPC by trapezoidal integration
     and subtracts model from baseline, making larger Delta AUSPC better.
+- id: appendix_g1_hvg_count
+  source_type: supplement
+  source_url: https://doi.org/10.1101/2024.10.02.616248
+  document_sha256: 6b2bece4c88bdd6e93a92d6cf220abfb03a43b18e5a024347c5bff71ce5dd763
+  line_start: 651
+  line_end: 651
+  locator: Appendix G.1, contextual alignment
+  excerpt: Additionally, we filter the data to include the same set of 2,061 highly variable genes that are used in
+    the fine-tuning process (see Appendix A.2).
+  interpretation: Explicitly records that the fine-tuning and evaluation matrix contains 2,061 genes rather than
+    exactly 2,000 HVGs because missing perturbation target genes are unioned into the HVG set.
+- id: released_mean_predictor
+  source_type: code
+  repo_url: https://github.com/aaronwtr/PertEval
+  commit: d40952442a48aa791788d1b54ab0727ff29054bd
+  file_path: src/models/components/predictors.py
+  permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/src/models/components/predictors.py#L39-L45
+  excerpt: "class MeanExpression(torch.nn.Module):\n    def __init__(self):\n        super().__init__()\n\n    def\
+    \ forward(self, x: torch.Tensor) -> torch.Tensor:\n        mean_expr = torch.mean(x[:, :x.shape[1] // 2], dim=0)\n\
+    \        return mean_expr - x[:, :x.shape[1] // 2]"
+  interpretation: Confirms the baseline MeanExpression predictor and MLP perturbation predictors directly output the
+    predicted delta effect in log1p-normalized expression space without evaluation-time count normalization or
+    control subtraction.
+- id: released_deg_hvg_universe
+  source_type: code
+  repo_url: https://github.com/aaronwtr/PertEval
+  commit: d40952442a48aa791788d1b54ab0727ff29054bd
+  file_path: notebooks/preprocessing/diff_exp_refactored.ipynb
+  permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/notebooks/preprocessing/diff_exp_refactored.ipynb#L73-L102
+  excerpt: "def preprocess_adata(adata, min_gene_counts=None, min_cell_counts=None, no_highly_var=2000):\n    sc.pp.normalize_total(adata,\
+    \ inplace=True)\n    sc.pp.log1p(adata)\n    sc.pp.highly_variable_genes(adata, n_top_genes=no_highly_var)\n  \
+    \  highly_variable_genes = adata.var_names[adata.var['highly_variable']]\n    adata = adata[:, highly_variable_genes]\n\
+    \    return adata"
+  interpretation: Shows that differential-expression gene discovery for the top-20 DEG subset operates inside the
+    2,000-HVG feature universe selected by expression variance.
+- id: released_deg_sig_perts
+  source_type: code
+  repo_url: https://github.com/aaronwtr/PertEval
+  commit: d40952442a48aa791788d1b54ab0727ff29054bd
+  file_path: notebooks/preprocessing/diff_exp_refactored.ipynb
+  permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/notebooks/preprocessing/diff_exp_refactored.ipynb#L171-L189
+  excerpt: "adata = ad.read_h5ad(\"../data/norman_2019_raw.h5ad\")\nperturbations_of_interest = load_significant_perts(\"\
+    etest_results_single_perts.csv\")\nlen(perturbations_of_interest)\n83"
+  interpretation: Establishes that top-20 DEG evaluation filters the 105 Norman single-gene perturbations down to
+    83 perturbations passing E-test significance and cell-count thresholds.
+- id: released_seed_config
+  source_type: code
+  repo_url: https://github.com/aaronwtr/PertEval
+  commit: d40952442a48aa791788d1b54ab0727ff29054bd
+  file_path: configs/data/perturb.yaml
+  permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/configs/data/perturb.yaml#L6-L10
+  excerpt: "spectra_parameters:\n  'number_repeats': 3\n  'random_seed': [42, 44, 46]\n  'sparsification_step': 0.1"
+  interpretation: Documents the three random seeds (42, 44, 46) and 0.1 sparsification grid step across which
+    SPECTRA splits are repeated and averaged.
+- id: released_individual_mse_grouping
+  source_type: code
+  repo_url: https://github.com/aaronwtr/PertEval
+  commit: d40952442a48aa791788d1b54ab0727ff29054bd
+  file_path: notebooks/plots/individual_perturbation_results.ipynb
+  permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/notebooks/plots/individual_perturbation_results.ipynb#L143-L153
+  excerpt: "def process_dataframe(df, groupby_cols):\n    df = df.dropna(subset=['test/mse'])\n    grouped_df = df.groupby(groupby_cols)['test/mse'].agg(['mean',\
+    \ 'std']).reset_index().dropna()\n    grouped_df.rename(columns={'mean': 'mean_test_mse', 'std': 'ste_test_mse'},\
+    \ inplace=True)\n    grouped_df['ste_test_mse'] = grouped_df['ste_test_mse'] / np.sqrt(3)\n    return grouped_df"
+  interpretation: Shows per-split top-20 DEG test/mse values are averaged across the three random seeds before
+    AUSPC trapezoidal integration.
+- id: released_individual_auspc_loop
+  source_type: code
+  repo_url: https://github.com/aaronwtr/PertEval
+  commit: d40952442a48aa791788d1b54ab0727ff29054bd
+  file_path: notebooks/plots/individual_perturbation_results.ipynb
+  permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/notebooks/plots/individual_perturbation_results.ipynb#L1806-L1814
+  excerpt: "s = sorted([float(s) for s in df_mean_ind_grouped['data.split'].unique()])\nfor model_name, df_model\
+    \ in models.items():\n    phi_m = df_model['mean_test_mse']\n    model_test_ste = df_model['ste_test_mse']\n\
+    \    auspc, ste = trapezoidal_auspc(phi_m, s, model_test_ste)"
+  interpretation: Confirms top-20 DEG AUSPC is computed by trapezoidal integration over the seed-averaged mean_test_mse
+    curve across sparsification probabilities.
+- id: released_individual_delta_auspc
+  source_type: code
+  repo_url: https://github.com/aaronwtr/PertEval
+  commit: d40952442a48aa791788d1b54ab0727ff29054bd
+  file_path: notebooks/plots/individual_perturbation_results.ipynb
+  permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/notebooks/plots/individual_perturbation_results.ipynb#L2482-L2485
+  excerpt: "delta_auspc_agg = auspc_agg.copy()\ndelta_auspc_agg['mean_delta_auspc'] = auspc_agg.loc[auspc_agg['model']\
+    \ == 'mean', 'mean_auspc'].values[0] - delta_auspc_agg['mean_auspc']"
+  interpretation: Confirms Delta AUSPC subtracts each model's seed- and split-aggregated AUSPC from the MeanExpression
+    baseline AUSPC.
+- id: released_deg_inference_config
+  source_type: code
+  repo_url: https://github.com/aaronwtr/PertEval
+  commit: d40952442a48aa791788d1b54ab0727ff29054bd
+  file_path: configs/experiment/mlp_norman_inference.yaml
+  permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/configs/experiment/mlp_norman_inference.yaml#L20-L26
+  excerpt: "  data_name: \"norman_1\"\n  data_type: \"raw_expression\"\n  deg_eval: true\n  eval_pert: 'AHR'\n\
+    \  split: 0.0\n  replicate: 0\n  fm: \"mean\""
+  interpretation: Confirms top-20 DEG inference evaluates one single-gene perturbation (eval_pert) per inference
+    job per split and replicate rather than pooling all 83 perturbations into one DataLoader pass.
+- id: released_gene_count_filter
+  source_type: code
+  repo_url: https://github.com/aaronwtr/PertEval
+  commit: d40952442a48aa791788d1b54ab0727ff29054bd
+  file_path: src/data/perturb_dataset.py
+  permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/src/data/perturb_dataset.py#L118-L122
+  excerpt: "    def preprocess_and_featurise_norman(self, adata):\n        nonzero_genes = (adata.X.sum(axis=0)\
+    \ > 5).A1\n        filtered_adata = adata[:, nonzero_genes]"
+  interpretation: Shows raw counts undergo gene filtering (total count sum > 5) in preprocess_and_featurise_norman
+    prior to normalize_total and log1p.
+- id: released_deg_min_counts_call
+  source_type: code
+  repo_url: https://github.com/aaronwtr/PertEval
+  commit: d40952442a48aa791788d1b54ab0727ff29054bd
+  file_path: notebooks/preprocessing/diff_exp_refactored.ipynb
+  permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/notebooks/preprocessing/diff_exp_refactored.ipynb#L206-L212
+  excerpt: "    \"format_norman(adata)\\n\",\n    \"\\n\",\n    \"adata_pp = preprocess_adata(adata, min_gene_counts=5,\
+    \ min_cell_counts=None, no_highly_var=2000)\\n\",\n    \"deg_df = get_degs_for_adata(adata_pp, perturbations_of_interest,\
+    \ group_by_col='condition', reference='ctrl')\\n\",\n    \"res = get_pert_gene_dict(deg_df, 20)\""
+  interpretation: Confirms the top-20 DEG preprocessing notebook invokes preprocess_adata with min_gene_counts=5
+    before normalize_total, log1p, and 2,000-HVG selection.
+- id: released_individual_mse_call
+  source_type: code
+  repo_url: https://github.com/aaronwtr/PertEval
+  commit: d40952442a48aa791788d1b54ab0727ff29054bd
+  file_path: notebooks/plots/individual_perturbation_results.ipynb
+  permalink: https://github.com/aaronwtr/PertEval/blob/d40952442a48aa791788d1b54ab0727ff29054bd/notebooks/plots/individual_perturbation_results.ipynb#L698-L705
+  excerpt: "df_mean_ind_grouped = process_dataframe(df_mean_ind, ['data.fm', 'data.split'])\ndf_raw_ind_grouped\
+    \ = process_dataframe(df_raw_ind, ['data.fm', 'data.split'])\ndf_uce_ind_grouped = process_dataframe(df_uce_ind,\
+    \ ['data.fm', 'data.split'])"
+  interpretation: Confirms individual perturbation test/mse tables (83 perturbations x 3 replicates) are grouped
+    by ['data.fm', 'data.split'], averaging equally across perturbations and seeds before AUSPC integration.
 protocols:
 - id: mse_hvg2000
   contexts:
@@ -233,6 +371,14 @@ protocols:
       space: GEX
       expression_scale: counts
     steps:
+    - operation: other
+      details: Filters raw expression genes with total count sum > 5 (nonzero_genes = (adata.X.sum(axis=0) > 5).A1
+        in src/data/perturb_dataset.py#L119; min_gene_counts=5 via sc.pp.filter_genes in notebooks/preprocessing/diff_exp_refactored.ipynb#L81-L82,L209)
+        prior to total-count normalization and log1p.
+      evidence:
+      - released_gene_count_filter
+      - released_deg_hvg_universe
+      - released_deg_min_counts_call
     - operation: normalize_counts
       method: total_count
       target:
@@ -260,56 +406,88 @@ protocols:
     evidence:
     - preprocessing
     - effect_object
+    - released_gene_count_filter
     - released_preprocessing_pairing
     - released_effect_target
-    details: Raw Norman-2019 single-cell counts are normalized per cell to the median total count (sc.pp.normalize_total
-      default), natural log1p-transformed, and paired with an independently sampled 500-control-cell pseudobulk
-      subtracted from each perturbed cell (pert_effect = y - input_expr).
+    details: Raw Norman-2019 single-cell counts are first filtered to genes with total count sum > 5 (src/data/perturb_dataset.py#L119),
+      normalized per cell to the median total count (sc.pp.normalize_total default), natural log1p-transformed,
+      and paired with an independently sampled 500-control-cell pseudobulk subtracted from each perturbed cell
+      (pert_effect = y - input_expr).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - effect_object
     - released_effect_target
-    details: MLP heads trained on heterogeneous foundation-model cell embeddings (and baseline models) directly
-      predict the log-scale perturbation effect delta without count normalization or evaluation-time control subtraction.
+    - released_mean_predictor
+    details: MLP heads trained on heterogeneous foundation-model cell embeddings (and MeanExpression baseline)
+      directly output the predicted log-scale perturbation effect delta (preds = self.forward(x)) without
+      count normalization or evaluation-time control subtraction.
   comparison_features:
     feature_set: HVG
     k: 2000
-    details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing from that
-      HVG set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.
+    details: The paper reports 2,000 HVGs in Appendix A.2, while Appendix G.1 explicitly records 2,061 HVGs in
+      fine-tuning because released preprocessing unions perturbation targets missing from that 2,000-HVG set
+      into the executed feature matrix.
     target_gene_policy:
       policy: force_include_target
       confidence: code_backed
       evidence:
+      - appendix_g1_hvg_count
       - released_preprocessing_pairing
       - released_hvg_mse
-      details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing from that
-        HVG set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.; the union
-        is the actual evaluated feature matrix, not only a model-input vocabulary.
+      details: Supplement Appendix A.2 reports 2,000 HVGs, whereas Appendix G.1 reports 2,061 HVGs because released
+        preprocessing unions perturbation targets missing from the 2,000-HVG set into the actual evaluated
+        feature matrix rather than only into a model-input vocabulary.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: not_applicable
+    confidence: code_backed
+    evidence:
+    - effect_object
+    - released_hvg_mse
+    details: Paired cell-level perturbation-effect MSE (each perturbed cell paired with a 500-control-cell pseudobulk);
+      unpaired two-sample cell-count matching does not apply.
   metric_family: joint_distribution
   metric_reported: MSE across 2,000 HVGs
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_cell
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_level
+    pairing: observed_only
+    sampling: fixed_count
+    sample_size: 500
+    confidence: code_backed
+    evidence:
+    - effect_object
+    - released_preprocessing_pairing
+    - released_effect_target
+    details: one independently sampled 500-control-cell pseudobulk matched to each perturbed target cell
   code_review:
     outcome: code_evidence_linked
     evidence:
+    - released_gene_count_filter
     - released_preprocessing_pairing
     - released_effect_target
+    - released_mean_predictor
     - released_hvg_mse
-    details: Publication-era code applies log1p once, forms paired perturbation effects, and computes full-matrix
-      MSE. The executed feature matrix may exceed the paper-labeled 2,000 HVGs because missing perturbation targets
-      are unioned into it.
+    details: Publication-era code filters genes with sum > 5, applies normalize_total and log1p once, forms paired
+      perturbation effects, and computes full-matrix MSE. The executed feature matrix contains 2,061 genes rather
+      than the paper-labeled 2,000 HVGs because missing perturbation targets are unioned into it (confirmed in
+      Appendix G.1).
     discrepancy:
       kinds:
       - feature_selection_mismatch
@@ -317,22 +495,26 @@ protocols:
       ranking_impact: changes_rankings
       evidence:
       - preprocessing
+      - appendix_g1_hvg_count
       - released_preprocessing_pairing
-      summary: Supplement specifies evaluating on the top 2,000 HVGs, whereas pinned preprocessing unions missing
-        perturbation target genes back into the scored expression matrix, expanding the feature panel with target
-        genes and potentially changing model rankings.
+      summary: Appendix A.2 specifies evaluating on the top 2,000 HVGs, whereas pinned preprocessing unions missing
+        perturbation target genes back into the scored expression matrix (matching the 2,061 HVGs recorded in
+        Appendix G.1), expanding the feature panel with target genes and potentially changing model rankings.
   evidence:
   - task_and_split
   - effect_object
   - metric_and_auc
   - preprocessing
+  - appendix_g1_hvg_count
+  - released_gene_count_filter
   - released_preprocessing_pairing
   - released_effect_target
+  - released_mean_predictor
   - released_hvg_mse
   confidence: code_backed
-  reference_details: one independently sampled 500-control-cell pseudobulk matched to each perturbed target cell
-  details: Version 1 uses the closest SC/joint label, but this is paired cell-level effect reconstruction rather
-    than a two-sample distribution distance; the missing distinction is logged for version 2.
+  details: Paired cell-level perturbation-effect MSE comparing each held-out perturbed cell's predicted log-scale
+    delta against the observed measured-minus-control difference (pert_effect = y - input_expr) across the
+    evaluated gene panel.
 - id: mse_top20_degs
   contexts:
   - norman_spectra_unseen_single_gene
@@ -342,6 +524,14 @@ protocols:
       space: GEX
       expression_scale: counts
     steps:
+    - operation: other
+      details: Filters raw expression genes with total count sum > 5 (nonzero_genes = (adata.X.sum(axis=0) > 5).A1
+        in src/data/perturb_dataset.py#L119; min_gene_counts=5 via sc.pp.filter_genes in notebooks/preprocessing/diff_exp_refactored.ipynb#L81-L82,L209)
+        prior to total-count normalization and log1p.
+      evidence:
+      - released_gene_count_filter
+      - released_deg_hvg_universe
+      - released_deg_min_counts_call
     - operation: normalize_counts
       method: total_count
       target:
@@ -369,31 +559,40 @@ protocols:
     evidence:
     - preprocessing
     - effect_object
+    - released_gene_count_filter
     - released_preprocessing_pairing
     - released_effect_target
-    details: Raw Norman-2019 single-cell counts are normalized per cell to the median total count (sc.pp.normalize_total
-      default), natural log1p-transformed, and paired with an independently sampled 500-control-cell pseudobulk
-      subtracted from each perturbed cell (pert_effect = y - input_expr).
+    details: Raw Norman-2019 single-cell counts are first filtered to genes with total count sum > 5 (src/data/perturb_dataset.py#L119),
+      normalized per cell to the median total count (sc.pp.normalize_total default), natural log1p-transformed,
+      and paired with an independently sampled 500-control-cell pseudobulk subtracted from each perturbed cell
+      (pert_effect = y - input_expr).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - effect_object
     - released_effect_target
-    details: MLP heads trained on heterogeneous foundation-model cell embeddings (and baseline models) directly
-      predict the log-scale perturbation effect delta without count normalization or evaluation-time control subtraction.
+    - released_mean_predictor
+    details: MLP heads trained on heterogeneous foundation-model cell embeddings (and MeanExpression baseline)
+      directly output the predicted log-scale perturbation effect delta (preds = self.forward(x)) without
+      count normalization or evaluation-time control subtraction.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: Observed perturbation-versus-control genes with BH-adjusted p-value at most 0.05, ordered by descending
-      absolute Wilcoxon score and truncated to at most 20 genes.
+    feature_universe_set: HVG
+    feature_universe_k: 2000
+    feature_universe_ranking: expression_variance
+    details: Observed perturbation-versus-control genes discovered within the 2,000-HVG universe (diff_exp_refactored.ipynb)
+      with BH-adjusted p-value at most 0.05, ordered by descending absolute Wilcoxon score and truncated to at
+      most 20 genes.
     k: 20
     de_definition:
       method: wilcoxon_mann_whitney
@@ -425,515 +624,77 @@ protocols:
         targets[:, de_idx] without target-specific inclusion or exclusion overrides in the top-20 DEG subset.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: not_applicable
+    confidence: code_backed
+    evidence:
+    - effect_object
+    - released_deg_mse
+    details: Paired cell-level perturbation-effect MSE on top-20 DEGs; unpaired two-sample cell-count matching does
+      not apply.
   metric_family: joint_distribution
   metric_reported: MSE across top 20 DEGs
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_cell
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_level
+    pairing: observed_only
+    sampling: fixed_count
+    sample_size: 500
+    confidence: code_backed
+    evidence:
+    - effect_object
+    - released_preprocessing_pairing
+    - released_effect_target
+    details: one independently sampled 500-control-cell pseudobulk matched to each perturbed target cell
   code_review:
     outcome: code_evidence_linked
     evidence:
+    - released_gene_count_filter
+    - released_deg_min_counts_call
     - released_preprocessing_pairing
     - released_effect_target
+    - released_mean_predictor
     - released_deg_mse
+    - released_deg_inference_config
+    - released_deg_hvg_universe
+    - released_deg_sig_perts
     - released_top20_selection
     - released_scanpy_version
     - scanpy_bh_default
     - scanpy_bh_implementation
-    details: Publication-era code applies log1p once, forms paired perturbation effects, and subsets both tensors
-      to observed-DE indices before MSE. The released preprocessing notebook constructs those indices using a BH-adjusted
-      p-value cutoff and absolute Wilcoxon-score ranking.
+    details: Publication-era code filters genes with sum > 5 (min_gene_counts=5), applies normalize_total and
+      log1p once, forms paired perturbation effects, and subsets both tensors to observed-DE indices per single-perturbation
+      eval_pert job before MSE. The released preprocessing notebook constructs those indices within the 2,000-HVG
+      universe for the 83 E-test-significant perturbations using a BH-adjusted p-value cutoff and absolute Wilcoxon-score
+      ranking.
   evidence:
   - task_and_split
   - effect_object
   - metric_and_auc
   - preprocessing
   - top20_selection
+  - released_gene_count_filter
+  - released_deg_min_counts_call
   - released_preprocessing_pairing
   - released_effect_target
+  - released_mean_predictor
   - released_deg_mse
+  - released_deg_inference_config
+  - released_deg_hvg_universe
+  - released_deg_sig_perts
   - released_top20_selection
   - released_scanpy_version
   - scanpy_bh_default
   - scanpy_bh_implementation
   confidence: code_backed
-  reference_details: one independently sampled 500-control-cell pseudobulk matched to each perturbed target cell
-  details: Version 1 uses the closest SC/joint label, but this is paired cell-level effect reconstruction rather
-    than a two-sample distribution distance; the missing distinction is logged for version 2.
-- id: auspc_hvg2000
-  contexts:
-  - norman_spectra_unseen_single_gene
-  observed_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - preprocessing
-      - released_preprocessing_pairing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - preprocessing
-      - released_preprocessing_pairing
-    - operation: subtract_reference
-      reference_population: control
-      details: one independently sampled 500-control-cell pseudobulk matched to each perturbed target cell
-      evidence:
-      - effect_object
-      - released_preprocessing_pairing
-      - released_effect_target
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: complete
-    evidence:
-    - preprocessing
-    - effect_object
-    - released_preprocessing_pairing
-    - released_effect_target
-    details: Raw Norman-2019 single-cell counts are normalized per cell to the median total count (sc.pp.normalize_total
-      default), natural log1p-transformed, and paired with an independently sampled 500-control-cell pseudobulk
-      subtracted from each perturbed cell (pert_effect = y - input_expr).
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: log_expression
-    steps: []
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: partial
-    evidence:
-    - effect_object
-    - released_effect_target
-    details: MLP heads trained on heterogeneous foundation-model cell embeddings (and baseline models) directly
-      predict the log-scale perturbation effect delta without count normalization or evaluation-time control subtraction.
-  comparison_features:
-    feature_set: HVG
-    k: 2000
-    details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing from that
-      HVG set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.
-    target_gene_policy:
-      policy: force_include_target
-      confidence: code_backed
-      evidence:
-      - released_preprocessing_pairing
-      - released_hvg_mse
-      details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing from that
-        HVG set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.; the union
-        is the actual evaluated feature matrix, not only a model-input vocabulary.
-  feature_weighting:
-    weighting: uniform
-  metric_family: joint_distribution
-  metric_reported: AUSPC across 2,000 HVGs
-  metric_canonical: mse
-  ranking_equivalence_family: squared-error
-  reference_population: control
-  code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - released_preprocessing_pairing
-    - released_effect_target
-    - released_hvg_mse
-    details: Publication-era code establishes the underlying full-matrix MSE. AUSPC itself is a ReportingPipeline
-      reduction documented by released_auspc, not a distinct atomic metric implementation.
-    discrepancy:
-      kinds:
-      - feature_selection_mismatch
-      - target_policy_mismatch
-      ranking_impact: changes_rankings
-      evidence:
-      - preprocessing
-      - released_preprocessing_pairing
-      summary: Supplement specifies evaluating on the top 2,000 HVGs, whereas pinned preprocessing unions missing
-        perturbation target genes back into the scored expression matrix, expanding the feature panel with target
-        genes and potentially changing model rankings.
-  evidence:
-  - task_and_split
-  - effect_object
-  - metric_and_auc
-  - preprocessing
-  - auspc_reduction
-  - released_preprocessing_pairing
-  - released_effect_target
-  - released_hvg_mse
-  confidence: code_backed
-  reference_details: one independently sampled 500-control-cell pseudobulk matched to each perturbed target cell
-  details: Version 1 uses the closest SC/joint label, but this is paired cell-level effect reconstruction rather
-    than a two-sample distribution distance; the missing distinction is logged for version 2.
-- id: auspc_top20_degs
-  contexts:
-  - norman_spectra_unseen_single_gene
-  observed_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - preprocessing
-      - released_preprocessing_pairing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - preprocessing
-      - released_preprocessing_pairing
-    - operation: subtract_reference
-      reference_population: control
-      details: one independently sampled 500-control-cell pseudobulk matched to each perturbed target cell
-      evidence:
-      - effect_object
-      - released_preprocessing_pairing
-      - released_effect_target
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: complete
-    evidence:
-    - preprocessing
-    - effect_object
-    - released_preprocessing_pairing
-    - released_effect_target
-    details: Raw Norman-2019 single-cell counts are normalized per cell to the median total count (sc.pp.normalize_total
-      default), natural log1p-transformed, and paired with an independently sampled 500-control-cell pseudobulk
-      subtracted from each perturbed cell (pert_effect = y - input_expr).
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: log_expression
-    steps: []
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: partial
-    evidence:
-    - effect_object
-    - released_effect_target
-    details: MLP heads trained on heterogeneous foundation-model cell embeddings (and baseline models) directly
-      predict the log-scale perturbation effect delta without count normalization or evaluation-time control subtraction.
-  comparison_features:
-    feature_set: DEG
-    feature_ranking_basis: significance
-    details: Observed perturbation-versus-control genes with BH-adjusted p-value at most 0.05, ordered by descending
-      absolute Wilcoxon score and truncated to at most 20 genes.
-    k: 20
-    de_definition:
-      method: wilcoxon_mann_whitney
-      reference_population: control
-      multiple_testing: benjamini_hochberg
-      evidence_basis: mixed
-      evaluated_object: top_k_set
-      thresholds:
-      - quantity: adjusted_p_value
-        operator: lte
-        value: 0.05
-      threshold_combination: all
-      applies_to: observed
-      ranking_basis: test_statistic
-      ranking_direction: descending
-      top_k: 20
-      top_k_rule: fixed
-      details: Scanpy Wilcoxon p-values are BH-adjusted; eligible genes are ranked by descending absolute Wilcoxon
-        score and nlargest requests 20, returning fewer if fewer genes pass the adjusted-p-value threshold.
-    target_gene_policy:
-      policy: ordinary
-      confidence: code_backed
-      evidence:
-      - released_deg_mse
-      - released_top20_selection
-      details: In notebooks/preprocessing/diff_exp_refactored.ipynb (lines 117-157) and src/models/prediction_module.py
-        (lines 112-119), per-perturbation top-20 DEGs are selected from Scanpy Wilcoxon results (pvals_adj <= 0.05,
-        ordered by descending abs_scores via df.nlargest(20, 'abs_scores')) and sliced via preds[:, de_idx] and
-        targets[:, de_idx] without target-specific inclusion or exclusion overrides in the top-20 DEG subset.
-  feature_weighting:
-    weighting: uniform
-  metric_family: joint_distribution
-  metric_reported: AUSPC across top 20 DEGs
-  metric_canonical: mse
-  ranking_equivalence_family: squared-error
-  reference_population: control
-  code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - released_preprocessing_pairing
-    - released_effect_target
-    - released_deg_mse
-    - released_top20_selection
-    - released_scanpy_version
-    - scanpy_bh_default
-    - scanpy_bh_implementation
-    details: Publication-era code establishes the observed-DE-index-restricted MSE. AUSPC is a ReportingPipeline
-      reduction documented by released_auspc; released_top20_selection and the pinned Scanpy dependency establish
-      the top-20 construction.
-  evidence:
-  - task_and_split
-  - effect_object
-  - metric_and_auc
-  - preprocessing
-  - top20_selection
-  - auspc_reduction
-  - released_preprocessing_pairing
-  - released_effect_target
-  - released_deg_mse
-  - released_top20_selection
-  - released_scanpy_version
-  - scanpy_bh_default
-  - scanpy_bh_implementation
-  confidence: code_backed
-  reference_details: one independently sampled 500-control-cell pseudobulk matched to each perturbed target cell
-  details: Version 1 uses the closest SC/joint label, but this is paired cell-level effect reconstruction rather
-    than a two-sample distribution distance; the missing distinction is logged for version 2.
-- id: delta_auspc_hvg2000
-  contexts:
-  - norman_spectra_unseen_single_gene
-  observed_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - preprocessing
-      - released_preprocessing_pairing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - preprocessing
-      - released_preprocessing_pairing
-    - operation: subtract_reference
-      reference_population: control
-      details: one independently sampled 500-control-cell pseudobulk matched to each perturbed target cell
-      evidence:
-      - effect_object
-      - released_preprocessing_pairing
-      - released_effect_target
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: complete
-    evidence:
-    - preprocessing
-    - effect_object
-    - released_preprocessing_pairing
-    - released_effect_target
-    details: Raw Norman-2019 single-cell counts are normalized per cell to the median total count (sc.pp.normalize_total
-      default), natural log1p-transformed, and paired with an independently sampled 500-control-cell pseudobulk
-      subtracted from each perturbed cell (pert_effect = y - input_expr).
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: log_expression
-    steps: []
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: partial
-    evidence:
-    - effect_object
-    - released_effect_target
-    details: MLP heads trained on heterogeneous foundation-model cell embeddings (and baseline models) directly
-      predict the log-scale perturbation effect delta without count normalization or evaluation-time control subtraction.
-  comparison_features:
-    feature_set: HVG
-    k: 2000
-    details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing from that
-      HVG set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.
-    target_gene_policy:
-      policy: force_include_target
-      confidence: code_backed
-      evidence:
-      - released_preprocessing_pairing
-      - released_hvg_mse
-      details: The paper reports 2,000 HVGs. Released preprocessing unions perturbation targets missing from that
-        HVG set into the executed feature matrix, so an exact code run can contain more than 2,000 genes.; the union
-        is the actual evaluated feature matrix, not only a model-input vocabulary.
-  feature_weighting:
-    weighting: uniform
-  metric_family: joint_distribution
-  metric_reported: Delta AUSPC across 2,000 HVGs
-  metric_canonical: mse
-  ranking_equivalence_family: squared-error
-  reference_population: control
-  code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - released_preprocessing_pairing
-    - released_effect_target
-    - released_hvg_mse
-    details: Publication-era code establishes the underlying full-matrix MSE. Delta AUSPC is a ReportingPipeline
-      reduction documented by released_auspc and released_delta_auspc, not a distinct atomic metric implementation.
-    discrepancy:
-      kinds:
-      - feature_selection_mismatch
-      - target_policy_mismatch
-      ranking_impact: changes_rankings
-      evidence:
-      - preprocessing
-      - released_preprocessing_pairing
-      summary: Supplement specifies evaluating on the top 2,000 HVGs, whereas pinned preprocessing unions missing
-        perturbation target genes back into the scored expression matrix, expanding the feature panel with target
-        genes and potentially changing model rankings.
-  evidence:
-  - task_and_split
-  - effect_object
-  - metric_and_auc
-  - preprocessing
-  - auspc_reduction
-  - released_preprocessing_pairing
-  - released_effect_target
-  - released_hvg_mse
-  confidence: code_backed
-  reference_details: one independently sampled 500-control-cell pseudobulk matched to each perturbed target cell
-  details: Version 1 uses the closest SC/joint label, but this is paired cell-level effect reconstruction rather
-    than a two-sample distribution distance; the missing distinction is logged for version 2.
-- id: delta_auspc_top20_degs
-  contexts:
-  - norman_spectra_unseen_single_gene
-  observed_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - preprocessing
-      - released_preprocessing_pairing
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - preprocessing
-      - released_preprocessing_pairing
-    - operation: subtract_reference
-      reference_population: control
-      details: one independently sampled 500-control-cell pseudobulk matched to each perturbed target cell
-      evidence:
-      - effect_object
-      - released_preprocessing_pairing
-      - released_effect_target
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: complete
-    evidence:
-    - preprocessing
-    - effect_object
-    - released_preprocessing_pairing
-    - released_effect_target
-    details: Raw Norman-2019 single-cell counts are normalized per cell to the median total count (sc.pp.normalize_total
-      default), natural log1p-transformed, and paired with an independently sampled 500-control-cell pseudobulk
-      subtracted from each perturbed cell (pert_effect = y - input_expr).
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: log_expression
-    steps: []
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: partial
-    evidence:
-    - effect_object
-    - released_effect_target
-    details: MLP heads trained on heterogeneous foundation-model cell embeddings (and baseline models) directly
-      predict the log-scale perturbation effect delta without count normalization or evaluation-time control subtraction.
-  comparison_features:
-    feature_set: DEG
-    feature_ranking_basis: significance
-    details: Observed perturbation-versus-control genes with BH-adjusted p-value at most 0.05, ordered by descending
-      absolute Wilcoxon score and truncated to at most 20 genes.
-    k: 20
-    de_definition:
-      method: wilcoxon_mann_whitney
-      reference_population: control
-      multiple_testing: benjamini_hochberg
-      evidence_basis: mixed
-      evaluated_object: top_k_set
-      thresholds:
-      - quantity: adjusted_p_value
-        operator: lte
-        value: 0.05
-      threshold_combination: all
-      applies_to: observed
-      ranking_basis: test_statistic
-      ranking_direction: descending
-      top_k: 20
-      top_k_rule: fixed
-      details: Scanpy Wilcoxon p-values are BH-adjusted; eligible genes are ranked by descending absolute Wilcoxon
-        score and nlargest requests 20, returning fewer if fewer genes pass the adjusted-p-value threshold.
-    target_gene_policy:
-      policy: ordinary
-      confidence: code_backed
-      evidence:
-      - released_deg_mse
-      - released_top20_selection
-      details: In notebooks/preprocessing/diff_exp_refactored.ipynb (lines 117-157) and src/models/prediction_module.py
-        (lines 112-119), per-perturbation top-20 DEGs are selected from Scanpy Wilcoxon results (pvals_adj <= 0.05,
-        ordered by descending abs_scores via df.nlargest(20, 'abs_scores')) and sliced via preds[:, de_idx] and
-        targets[:, de_idx] without target-specific inclusion or exclusion overrides in the top-20 DEG subset.
-  feature_weighting:
-    weighting: uniform
-  metric_family: joint_distribution
-  metric_reported: Delta AUSPC across top 20 DEGs
-  metric_canonical: mse
-  ranking_equivalence_family: squared-error
-  reference_population: control
-  code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - released_preprocessing_pairing
-    - released_effect_target
-    - released_deg_mse
-    - released_top20_selection
-    - released_scanpy_version
-    - scanpy_bh_default
-    - scanpy_bh_implementation
-    details: Publication-era code establishes the observed-DE-index-restricted MSE. Delta AUSPC is a ReportingPipeline
-      reduction documented by released_auspc and released_delta_auspc; released_top20_selection and the pinned Scanpy
-      dependency establish the top-20 construction.
-  evidence:
-  - task_and_split
-  - effect_object
-  - metric_and_auc
-  - preprocessing
-  - top20_selection
-  - auspc_reduction
-  - released_preprocessing_pairing
-  - released_effect_target
-  - released_deg_mse
-  - released_top20_selection
-  - released_scanpy_version
-  - scanpy_bh_default
-  - scanpy_bh_implementation
-  confidence: code_backed
-  reference_details: one independently sampled 500-control-cell pseudobulk matched to each perturbed target cell
-  details: Version 1 uses the closest SC/joint label, but this is paired cell-level effect reconstruction rather
-    than a two-sample distribution distance; the missing distinction is logged for version 2.
+  details: Paired cell-level perturbation-effect MSE comparing each held-out perturbed cell's predicted log-scale
+    delta against the observed measured-minus-control difference (pert_effect = y - input_expr) across per-perturbation
+    top-20 DEGs.
 reporting_pipelines:
 - id: mse_hvg2000__reported
   label: Reported MSE across 2,000 HVGs
@@ -942,25 +703,31 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
-    unit: perturbation
+    unit: other
     function: mean
     weight_source: uniform
     evidence:
     - metric_and_auc
-    confidence: inferred
-    details: MSE averages paired cell-by-gene squared residuals within each held-out split; the paper does not separately
-      expose cell and perturbation reducers.
+    - released_hvg_mse
+    confidence: code_backed
+    details: PyTorch Lightning test/mse epoch metric (torchmetrics.MeanSquaredError) averages squared residuals
+      across all held-out perturbed cell-by-gene entries within each split and seed.
   - operation: aggregation
     unit: seed
     function: mean
     weight_source: uniform
     evidence:
     - metric_and_auc
-    confidence: explicit
-    details: Tables report the mean over three experiments at every sparsification probability.
+    - released_seed_config
+    - released_auspc
+    confidence: code_backed
+    details: Averages test/mse across the three SPECTRA random seeds (42, 44, 46) at each sparsification probability.
   evidence:
   - metric_and_auc
-  confidence: explicit
+  - released_hvg_mse
+  - released_seed_config
+  - released_auspc
+  confidence: code_backed
 - id: mse_top20_degs__reported
   label: Reported MSE across top 20 DEGs
   inputs:
@@ -968,31 +735,76 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_and_auc
+    - released_deg_mse
+    - released_deg_inference_config
+    confidence: code_backed
+    details: PyTorch Lightning test/mse epoch metric averages squared residuals across held-out perturbed cell-by-top-20-DEG
+      entries for one evaluated single-gene perturbation (eval_pert) per inference job, split, and seed.
+  - operation: aggregation
     unit: perturbation
     function: mean
     weight_source: uniform
     evidence:
     - metric_and_auc
-    confidence: inferred
-    details: MSE averages paired cell-by-gene squared residuals within each held-out split; the paper does not separately
-      expose cell and perturbation reducers.
+    - released_deg_sig_perts
+    - released_deg_inference_config
+    - released_individual_mse_grouping
+    - released_individual_mse_call
+    confidence: code_backed
+    details: Equal mean across the 83 E-test-significant single-gene perturbations via process_dataframe(df_mean_ind,
+      ['data.fm', 'data.split']) in notebooks/plots/individual_perturbation_results.ipynb#L143-L153,L699.
   - operation: aggregation
     unit: seed
     function: mean
     weight_source: uniform
     evidence:
     - metric_and_auc
-    confidence: explicit
-    details: Tables report the mean over three experiments at every sparsification probability.
+    - released_seed_config
+    - released_individual_mse_grouping
+    - released_individual_mse_call
+    confidence: code_backed
+    details: process_dataframe averages test/mse across the three SPECTRA random seeds (42, 44, 46) at each sparsification
+      probability (with ste = std / sqrt(3)).
   evidence:
   - metric_and_auc
-  confidence: explicit
+  - released_deg_mse
+  - released_deg_sig_perts
+  - released_deg_inference_config
+  - released_seed_config
+  - released_individual_mse_grouping
+  - released_individual_mse_call
+  confidence: code_backed
 - id: auspc_hvg2000__reported
   label: Reported AUSPC across 2,000 HVGs
   inputs:
-  - auspc_hvg2000
+  - mse_hvg2000
   status: encoded
   steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_and_auc
+    - released_hvg_mse
+    confidence: code_backed
+    details: PyTorch Lightning test/mse epoch metric averages squared residuals across all held-out cell-by-gene
+      entries within each split and seed.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_and_auc
+    - released_seed_config
+    - released_auspc
+    confidence: code_backed
+    details: Averages split-level test/mse over the three SPECTRA random seeds (42, 44, 46) prior to integration.
   - operation: aggregation
     unit: context
     function: other
@@ -1001,29 +813,57 @@ reporting_pipelines:
     - metric_and_auc
     - auspc_reduction
     - released_auspc
-    confidence: explicit
-    details: Trapezoidal integral of split-level MSE over s=0.0,0.1,...,0.7; adjacent endpoints receive half weight
-      and interior points full weight through the standard trapezoidal rule.
-  - operation: aggregation
-    unit: fold
-    function: mean
-    weight_source: uniform
-    evidence:
-    - metric_and_auc
-    - released_auspc
-    confidence: explicit
-    details: Mean AUSPC over three experiments; uncertainty is propagated from split-level MSE errors.
+    confidence: code_backed
+    details: Trapezoidal integral (sklearn.metrics.auc / np.trapz) of the seed-averaged MSE curve over s=0.0,0.1,...,0.7.
   evidence:
   - auspc_reduction
   - metric_and_auc
+  - released_hvg_mse
+  - released_seed_config
   - released_auspc
   confidence: code_backed
 - id: auspc_top20_degs__reported
   label: Reported AUSPC across top 20 DEGs
   inputs:
-  - auspc_top20_degs
+  - mse_top20_degs
   status: encoded
   steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_and_auc
+    - released_deg_mse
+    - released_deg_inference_config
+    confidence: code_backed
+    details: PyTorch Lightning test/mse epoch metric averages squared residuals across held-out perturbed cell-by-top-20-DEG
+      entries for one evaluated single-gene perturbation (eval_pert) per inference job, split, and seed.
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_and_auc
+    - released_deg_sig_perts
+    - released_deg_inference_config
+    - released_individual_mse_grouping
+    - released_individual_mse_call
+    confidence: code_backed
+    details: Equal mean across the 83 E-test-significant single-gene perturbations via process_dataframe(df_mean_ind,
+      ['data.fm', 'data.split']) in notebooks/plots/individual_perturbation_results.ipynb#L143-L153,L699.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_and_auc
+    - released_seed_config
+    - released_individual_mse_grouping
+    - released_individual_mse_call
+    confidence: code_backed
+    details: process_dataframe averages split-level test/mse over the three SPECTRA random seeds (42, 44, 46) prior
+      to integration.
   - operation: aggregation
     unit: context
     function: other
@@ -1031,30 +871,47 @@ reporting_pipelines:
     evidence:
     - metric_and_auc
     - auspc_reduction
-    - released_auspc
-    confidence: explicit
-    details: Trapezoidal integral of split-level MSE over s=0.0,0.1,...,0.7; adjacent endpoints receive half weight
-      and interior points full weight through the standard trapezoidal rule.
-  - operation: aggregation
-    unit: fold
-    function: mean
-    weight_source: uniform
-    evidence:
-    - metric_and_auc
-    - released_auspc
-    confidence: explicit
-    details: Mean AUSPC over three experiments; uncertainty is propagated from split-level MSE errors.
+    - released_individual_auspc_loop
+    confidence: code_backed
+    details: Trapezoidal integral (np.trapz via trapezoidal_auspc) of the perturbation- and seed-averaged top-20
+      DEG MSE curve over s=0.0,0.1,...,0.7.
   evidence:
   - auspc_reduction
   - metric_and_auc
-  - released_auspc
+  - released_deg_mse
+  - released_deg_sig_perts
+  - released_deg_inference_config
+  - released_seed_config
+  - released_individual_mse_grouping
+  - released_individual_mse_call
+  - released_individual_auspc_loop
   confidence: code_backed
 - id: delta_auspc_hvg2000__reported
   label: Reported Delta AUSPC across 2,000 HVGs
   inputs:
-  - delta_auspc_hvg2000
+  - mse_hvg2000
   status: encoded
   steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_and_auc
+    - released_hvg_mse
+    confidence: code_backed
+    details: PyTorch Lightning test/mse epoch metric averages squared residuals across all held-out cell-by-gene
+      entries within each split and seed.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_and_auc
+    - released_seed_config
+    - released_auspc
+    confidence: code_backed
+    details: Averages split-level test/mse over the three SPECTRA random seeds (42, 44, 46) prior to integration.
   - operation: aggregation
     unit: context
     function: other
@@ -1064,8 +921,8 @@ reporting_pipelines:
     - auspc_reduction
     - released_auspc
     - released_delta_auspc
-    confidence: explicit
-    details: Trapezoidal integral of model MSE over s=0.0,...,0.7.
+    confidence: code_backed
+    details: Trapezoidal integral of the seed-averaged model MSE over s=0.0,...,0.7.
   - operation: baseline_normalization
     reference_scope:
     - dataset
@@ -1078,30 +935,61 @@ reporting_pipelines:
     - metric_and_auc
     - auspc_reduction
     - released_delta_auspc
-    confidence: explicit
-    details: Mean-expression-baseline AUSPC minus model AUSPC; the reference is a no-change-like mean-expression
-      predictor and the sign is chosen so improvement is positive.
-  - operation: aggregation
-    unit: seed
-    function: mean
-    weight_source: uniform
-    evidence:
-    - metric_and_auc
-    - released_auspc
-    confidence: explicit
-    details: Mean Delta AUSPC over three experiments.
+    - released_individual_delta_auspc
+    confidence: code_backed
+    details: MeanExpression-baseline AUSPC minus model AUSPC (delta_auspc_agg); larger positive values indicate
+      better performance over the mean-expression baseline.
   evidence:
   - auspc_reduction
   - metric_and_auc
+  - released_hvg_mse
+  - released_seed_config
   - released_auspc
   - released_delta_auspc
+  - released_individual_delta_auspc
   confidence: code_backed
 - id: delta_auspc_top20_degs__reported
   label: Reported Delta AUSPC across top 20 DEGs
   inputs:
-  - delta_auspc_top20_degs
+  - mse_top20_degs
   status: encoded
   steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_and_auc
+    - released_deg_mse
+    - released_deg_inference_config
+    confidence: code_backed
+    details: PyTorch Lightning test/mse epoch metric averages squared residuals across held-out perturbed cell-by-top-20-DEG
+      entries for one evaluated single-gene perturbation (eval_pert) per inference job, split, and seed.
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_and_auc
+    - released_deg_sig_perts
+    - released_deg_inference_config
+    - released_individual_mse_grouping
+    - released_individual_mse_call
+    confidence: code_backed
+    details: Equal mean across the 83 E-test-significant single-gene perturbations via process_dataframe(df_mean_ind,
+      ['data.fm', 'data.split']) in notebooks/plots/individual_perturbation_results.ipynb#L143-L153,L699.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metric_and_auc
+    - released_seed_config
+    - released_individual_mse_grouping
+    - released_individual_mse_call
+    confidence: code_backed
+    details: process_dataframe averages split-level test/mse over the three SPECTRA random seeds (42, 44, 46) prior
+      to integration.
   - operation: aggregation
     unit: context
     function: other
@@ -1109,10 +997,10 @@ reporting_pipelines:
     evidence:
     - metric_and_auc
     - auspc_reduction
-    - released_auspc
+    - released_individual_auspc_loop
     - released_delta_auspc
-    confidence: explicit
-    details: Trapezoidal integral of model MSE over s=0.0,...,0.7.
+    confidence: code_backed
+    details: Trapezoidal integral of the perturbation- and seed-averaged top-20 DEG model MSE over s=0.0,...,0.7.
   - operation: baseline_normalization
     reference_scope:
     - dataset
@@ -1125,21 +1013,20 @@ reporting_pipelines:
     - metric_and_auc
     - auspc_reduction
     - released_delta_auspc
-    confidence: explicit
-    details: Mean-expression-baseline AUSPC minus model AUSPC; the reference is a no-change-like mean-expression
-      predictor and the sign is chosen so improvement is positive.
-  - operation: aggregation
-    unit: seed
-    function: mean
-    weight_source: uniform
-    evidence:
-    - metric_and_auc
-    - released_auspc
-    confidence: explicit
-    details: Mean Delta AUSPC over three experiments.
+    - released_individual_delta_auspc
+    confidence: code_backed
+    details: MeanExpression-baseline AUSPC minus model AUSPC (delta_auspc_agg); larger positive values indicate
+      better performance over the mean-expression baseline.
   evidence:
   - auspc_reduction
   - metric_and_auc
-  - released_auspc
+  - released_deg_mse
+  - released_deg_sig_perts
+  - released_deg_inference_config
+  - released_seed_config
+  - released_individual_mse_grouping
+  - released_individual_mse_call
+  - released_individual_auspc_loop
   - released_delta_auspc
+  - released_individual_delta_auspc
   confidence: code_backed

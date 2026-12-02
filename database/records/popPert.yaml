@@ -3,7 +3,7 @@ paper:
   citekey: popPert
   role: model_paper
   record_type: paper
-coverage: complete_main_eight_metric_panel; model_ablation_and_alternative_Norman_ZINB_representation_excluded
+coverage: complete_main_eight_metric_panel; model_ablation_and_alternative_Norman_ZINB_representation_Table_A2_excluded
 contexts:
 - id: adamson_unseen_gene
   datasets:
@@ -29,26 +29,39 @@ contexts:
   - nadig2025_jurkat
   - replogle2022_k562_essential
   - replogle2022_rpe1_essential
+  dataset_selections:
+    nadig2025_hepg2:
+      subset_scope: selected
+      subset_details: HepG2 contains 887 training, 60 validation, and 373 held-out test perturbations plus HepG2
+        control cells in training on 2,000 HVGs.
+    nadig2025_jurkat:
+      subset_scope: complete
+      subset_details: All Jurkat perturbations and control cells are retained for training on 2,000 HVGs.
+    replogle2022_k562_essential:
+      subset_scope: complete
+      subset_details: All K562 perturbations and control cells are retained for training on 2,000 HVGs.
+    replogle2022_rpe1_essential:
+      subset_scope: complete
+      subset_details: All RPE1 perturbations and control cells are retained for training on 2,000 HVGs.
   evidence:
   - dataset_splits
-  details: The combined four-screen benchmark retains Jurkat, K562, and RPE1 for training and holds out 373 HepG2
-    perturbation conditions completely; neither their cells nor those HepG2 perturbation conditions optimize the
-    model.
+  - poppert_preprocess_split_code
+  - poppert_replogle_split_config
+  details: The combined four-screen benchmark retains all Jurkat, K562, and RPE1 perturbations plus controls for
+    training and splits HepG2 into 887 training, 60 validation, and 373 held-out test perturbations (with HepG2
+    controls retained in training) on 2,000 HVGs; only the 373 held-out HepG2 test perturbations are excluded from
+    model optimization.
   intervention_compositions:
   - genetic: 1
-  target_context_data: no_target_context_data
+  target_context_data: perturbation_responses_available
 - id: sciplex3_unseen_drugs
   datasets:
   - srivatsan2020_sciplex3
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      subset_ids:
-      - a549
-      - k562
-      - mcf7
-      additional_subset_details: Nine drugs are excluded from training in A549, K562, and MCF7 and evaluated zero-shot
-        on a fixed 2,000-HVG panel.
+      subset_details: Nine drugs are excluded from training in A549, K562, and MCF7 and evaluated zero-shot on a
+        fixed 2,000-HVG panel.
   evidence:
   - dataset_splits
   details: Nine drugs are excluded from training in A549, K562, and MCF7 and evaluated zero-shot on a fixed 2,000-HVG
@@ -242,6 +255,172 @@ evidence:
     "fdr": fdr,'
   interpretation: Confirms pdex>=0.2.5 computes FDR via scipy.stats.false_discovery_control (default method='bh',
     Benjamini-Hochberg).
+- id: code_poppert_inference_nsamples
+  source_type: code
+  repo_url: https://github.com/whd1125/PopPert
+  commit: f112db125f1358fef51e47efa57d08b1f1d25fa5
+  file_path: run.sh
+  permalink: https://github.com/whd1125/PopPert/blob/f112db125f1358fef51e47efa57d08b1f1d25fa5/run.sh#L48-L49
+  excerpt: 'N_SAMPLES_EVAL=512
+
+    N_SAMPLES_LOSS="${N_SAMPLES_LOSS:-256}"'
+  interpretation: Documents that PopPert's own pipeline run.sh generates N_SAMPLES_EVAL=512 predicted cells per
+    perturbation via inference.py (while tools/compute_de_emd.py evaluates all benchmarked models without subsampling
+    for EMD).
+- id: code_poppert_subsample_def
+  source_type: code
+  repo_url: https://github.com/whd1125/PopPert
+  commit: f112db125f1358fef51e47efa57d08b1f1d25fa5
+  file_path: tools/compute_de_emd.py
+  permalink: https://github.com/whd1125/PopPert/blob/f112db125f1358fef51e47efa57d08b1f1d25fa5/tools/compute_de_emd.py#L53-L57
+  excerpt: "def subsample(X, max_cells):\n    if X.shape[0] <= max_cells:\n        return X\n    rng = np.random.default_rng(42)\n\
+    \    return X[rng.choice(X.shape[0], size=max_cells, replace=False)]"
+  interpretation: Proves tools/compute_de_emd.py subsample() independently caps each group at max_cells=2000 without
+    replacement when X.shape[0] > max_cells.
+- id: supp_control_batch_pairing
+  source_type: supplement
+  source_url: https://doi.org/10.48550/arXiv.2609.01357
+  document_sha256: b4d4800b7fabf05d5a283e678031b567a8ca1c3d698e784a14c54bc38077c8e1
+  line_start: 335
+  line_end: 335
+  locator: Supplement A.2, Population-level State Construction (Training Data Construction)
+  excerpt: Training Data Construction. Every target distribution batch is paired with one compatible, pre-fitted
+    control batch. Compatibility is determined by cell line for genetic perturbations and by the corresponding
+    cell-type field for chemical perturbations. When several compatible controls are available, one is sampled using
+    the dataset random generator. The same rule is applied at inference. Thus, PopPert predicts relative to a matched
+    empirical control distribution; it does not pool all controls into a single prototype and does not average mixture
+    parameters across batches.
+  interpretation: Supplement A.2 claims PopPert pairs each target batch with a compatible cell-line/cell-type control
+    batch at inference rather than pooling controls globally.
+- id: supp_celleval_control_delta
+  source_type: supplement
+  source_url: https://doi.org/10.48550/arXiv.2609.01357
+  document_sha256: b4d4800b7fabf05d5a283e678031b567a8ca1c3d698e784a14c54bc38077c8e1
+  line_start: 491
+  line_end: 494
+  locator: Supplement C, Evaluation Metrics (CELL-EVAL)
+  excerpt: '\Delta_{p g}^{a}=\bar{x}_{p g}^{a}-\bar{x}_{\mathrm{ctrl}, g}^{a} .
+
+    Thus, the predicted effect uses the predicted control and the real effect uses the observed control. CELL-EVAL
+    computes DE statistics with PDEX, using the designated control condition as the reference. Integer-valued inputs
+    are normalized to the median library size and transformed with \log (1+x); already log-normalized inputs are used
+    unchanged. The DE analysis returns a log-fold change and an FDR-adjusted q value for every perturbation-gene
+    pair.'
+  interpretation: Supplement C states CELL-EVAL computes predicted effects relative to the predicted control and real
+    effects relative to the observed control, skipping norm-log when inputs are already log-normalized.
+- id: poppert_preprocess_split_code
+  source_type: code
+  repo_url: https://github.com/whd1125/PopPert
+  commit: f112db125f1358fef51e47efa57d08b1f1d25fa5
+  file_path: preprocess.py
+  permalink: https://github.com/whd1125/PopPert/blob/f112db125f1358fef51e47efa57d08b1f1d25fa5/preprocess.py#L163-L176
+  excerpt: "    if is_control:\n        return 'train'\n\n    if split_method == 'explicit':\n        if cell_line\
+    \ == controlled_line:\n            groups = split_groups.get(cell_line, {})\n            if gene_str in groups.get('val',\
+    \ set()):\n                return 'val'\n            elif gene_str in groups.get('test', set()):\n          \
+    \      return 'test'\n            else:\n                return 'train'\n        else:\n            return 'train'"
+  interpretation: Verifies preprocess.py assigns all control cells and non-controlled cell-line perturbations to
+    train, and splits only the controlled cell line (hepg2) into train/val/test.
+- id: poppert_replogle_split_config
+  source_type: code
+  repo_url: https://github.com/whd1125/PopPert
+  commit: f112db125f1358fef51e47efa57d08b1f1d25fa5
+  file_path: configs/replogle.toml
+  permalink: https://github.com/whd1125/PopPert/blob/f112db125f1358fef51e47efa57d08b1f1d25fa5/configs/replogle.toml#L6-L20
+  excerpt: "[hepg2]\nval = [\n    \"ALG11\", \"ANAPC1\", \"ASCC3\", \"ATP6V1G1\", \"C9orf78\", \"CABIN1\",\n  \
+    \  \"CCDC115\", \"CEP85\", \"CSNK2B\", \"CYREN\", \"DCTN1\", \"DCTN6\",\n    \"DERL2\", \"DESI1\", \"DHX36\",\
+    \ \"DNTTIP2\", \"E4F1\", \"GINS4\",\n    \"GNL3\", \"HMGCS1\", \"HNRNPH1\", \"INTS13\", \"LAMTOR4\", \"MRGBP\",\n\
+    \    \"MRPL36\", \"NAA10\", \"NDC1\", \"NDUFA3\", \"NDUFS3\", \"NFKBIE\",\n    \"NFRKB\", \"NOC4L\", \"NOL10\",\
+    \ \"NPLOC4\", \"NUP85\", \"PABPC4\",\n    \"PITRM1\", \"POLR2G\", \"POLR3K\", \"PPAN\", \"PRDM4\", \"RFC4\",\n\
+    \    \"RPA3\", \"RTCB\", \"SLC1A5\", \"SMN2\", \"SPG7\", \"SRSF7\",\n    \"STAT5B\", \"TAF5\", \"TERF2\", \"THAP1\",\
+    \ \"TP53RK\", \"TRAIP\",\n    \"TRAPPC8\", \"TUBD1\", \"UCHL5\", \"WDR77\", \"ZC3H4\", \"ZCCHC9\",\n]\ntest = [\n\
+    \    \"ABCB7\", \"ABHD11\", \"ACTR1B\", \"ACTR8\", \"AGBL5\", \"AIFM1\","
+  interpretation: Verifies configs/replogle.toml defines explicit HepG2 val and test perturbation lists (60 val and 373
+    test genes across lines 7-83) while all remaining HepG2 perturbations stay in training.
+- id: poppert_preprocess_load_h5ad_code
+  source_type: code
+  repo_url: https://github.com/whd1125/PopPert
+  commit: f112db125f1358fef51e47efa57d08b1f1d25fa5
+  file_path: preprocess.py
+  permalink: https://github.com/whd1125/PopPert/blob/f112db125f1358fef51e47efa57d08b1f1d25fa5/preprocess.py#L276-L295
+  excerpt: "    print(f\"Loading h5ad: {h5ad_path}\")\n    adata = anndata.read_h5ad(h5ad_path)\n    print(f\"  Shape:\
+    \ {adata.shape}\")\n    with open(vocab_path, 'r') as f:\n        gene_to_idx = json.load(f)\n    valid_genes = set(gene_to_idx.keys())\n\
+    \    if 'highly_variable' in adata.var.columns:\n        hvg_mask = adata.var['highly_variable']\n        hvg_genes\
+    \ = adata.var_names[hvg_mask].tolist()\n    else:\n        n_select = min(n_hvg, adata.shape[1])\n        sc.pp.highly_variable_genes(adata,\
+    \ n_top_genes=n_select, subset=False)"
+  interpretation: Verifies preprocess.py reads already-preprocessed adata.X directly from the input .h5ad without
+    performing library-size normalization or log1p transformation inside PopPert.
+- id: poppert_inference_nsamples_default
+  source_type: code
+  repo_url: https://github.com/whd1125/PopPert
+  commit: f112db125f1358fef51e47efa57d08b1f1d25fa5
+  file_path: inference.py
+  permalink: https://github.com/whd1125/PopPert/blob/f112db125f1358fef51e47efa57d08b1f1d25fa5/inference.py#L86-L88
+  excerpt: "    parser.add_argument(\"--save_dir\", type=str, default=None, help=\"Output directory for inference results\"\
+    )\n    parser.add_argument(\"--n_samples\", type=int, default=500, help=\"Cells to sample per perturbation\")"
+  interpretation: Documents that inference.py defaults --n_samples to 500 when not overridden by run.sh
+    (N_SAMPLES_EVAL=512).
+- id: poppert_inference_drug_ctrl_code
+  source_type: code
+  repo_url: https://github.com/whd1125/PopPert
+  commit: f112db125f1358fef51e47efa57d08b1f1d25fa5
+  file_path: inference.py
+  permalink: https://github.com/whd1125/PopPert/blob/f112db125f1358fef51e47efa57d08b1f1d25fa5/inference.py#L436-L481
+  excerpt: "    ctrl_indices_all = np.where(ctrl_mask.values)[0]\n    rng = np.random.RandomState(42)\n    n_ctrl =\
+    \ min(len(ctrl_indices_all), 2000)\n    ctrl_idx = rng.choice(ctrl_indices_all, n_ctrl, replace=(len(ctrl_indices_all)\
+    \ < n_ctrl))\n    ctrl_X = adata[ctrl_idx].X\n    pred_X_list.append(ctrl_X)\n    real_X_list.append(ctrl_X)\n\
+    \    for _ in range(n_ctrl):\n        pred_obs_list.append({'condition': ctrl_val, 'target_gene': ctrl_val, 'is_control':\
+    \ True})\n        real_obs_list.append({'condition': ctrl_val, 'target_gene': ctrl_val, 'is_control': True})"
+  interpretation: Proves drug-mode inference samples a single unstratified pool of min(n_ctrl, 2000) observed controls
+    (seed 42) and writes identical ctrl_X to both inference_pred.h5ad and inference_real.h5ad.
+- id: poppert_inference_drug_log1p_code
+  source_type: code
+  repo_url: https://github.com/whd1125/PopPert
+  commit: f112db125f1358fef51e47efa57d08b1f1d25fa5
+  file_path: inference.py
+  permalink: https://github.com/whd1125/PopPert/blob/f112db125f1358fef51e47efa57d08b1f1d25fa5/inference.py#L539-L548
+  excerpt: "                samples = sample_from_params(preds, args.n_samples, truncated=truncated)\n        pred_X\
+    \ = samples.squeeze(0).cpu().numpy().T  \n        pred_X = np.minimum(pred_X, 14.9) if truncated else np.clip(pred_X,\
+    \ 0, 14.9)\n        if args.value_floor > 0:\n            pred_X[pred_X < args.value_floor] = args.value_floor\n\
+    \        pred_X_list.append(pred_X)"
+  interpretation: Proves drug-mode inference outputs samples directly in log1p expression space (clipped to [0, 14.9]).
+- id: poppert_inference_ctrl_pool_code
+  source_type: code
+  repo_url: https://github.com/whd1125/PopPert
+  commit: f112db125f1358fef51e47efa57d08b1f1d25fa5
+  file_path: inference.py
+  permalink: https://github.com/whd1125/PopPert/blob/f112db125f1358fef51e47efa57d08b1f1d25fa5/inference.py#L752-L780
+  excerpt: "    rng = np.random.RandomState(42)\n    n_ctrl = min(len(ctrl_indices), 2000)\n    ctrl_idx = rng.choice(ctrl_indices,\
+    \ n_ctrl,\n                        replace=(len(ctrl_indices) < n_ctrl))\n    ctrl_X = adata[ctrl_idx].X\n  \
+    \  pred_X_list.append(ctrl_X)\n    real_X_list.append(ctrl_X)\n    for _ in range(n_ctrl):\n        pred_obs_list.append({'condition':\
+    \ ctrl_val, 'target_gene': ctrl_val, 'is_control': True})\n        real_obs_list.append({'condition': ctrl_val,\
+    \ 'target_gene': ctrl_val, 'is_control': True})"
+  interpretation: Proves genetic-mode inference samples a single unstratified pool of min(n_ctrl, 2000) observed controls
+    (seed 42) across cell lines and writes identical ctrl_X to both inference_pred.h5ad and inference_real.h5ad.
+- id: poppert_inference_log1p_output_code
+  source_type: code
+  repo_url: https://github.com/whd1125/PopPert
+  commit: f112db125f1358fef51e47efa57d08b1f1d25fa5
+  file_path: inference.py
+  permalink: https://github.com/whd1125/PopPert/blob/f112db125f1358fef51e47efa57d08b1f1d25fa5/inference.py#L835-L846
+  excerpt: "            if 's' in preds and A_common is not None:\n                samples = sample_from_copula(preds,\
+    \ A_common, args.n_samples, psi=psi_common,\n                                             truncated=truncated)\n\
+    \            else:\n                samples = sample_from_params(preds, args.n_samples, truncated=truncated)\n\
+    \            pred_X = samples.squeeze(0).cpu().numpy().T\n        pred_X = np.minimum(pred_X, 14.9) if truncated\
+    \ else np.clip(pred_X, 0, 14.9)\n        if args.value_floor > 0:\n            pred_X[pred_X < args.value_floor]\
+    \ = args.value_floor"
+  interpretation: Proves genetic-mode inference emits generated cell samples directly in log1p expression space
+    (clipped to [0, 14.9]).
+- id: cell_eval_v082_normlog_code
+  source_type: code
+  repo_url: https://github.com/ArcInstitute/cell-eval
+  commit: 6928cf8bd7a706040ccfd13119e4085726dee64a
+  file_path: src/cell_eval/_evaluator.py
+  permalink: https://github.com/ArcInstitute/cell-eval/blob/6928cf8bd7a706040ccfd13119e4085726dee64a/src/cell_eval/_evaluator.py#L467-L501
+  excerpt: "def _convert_to_normlog(\n    adata: ad.AnnData,\n    which: str | None = None,\n    allow_discrete: bool =\
+    \ False,\n):\n    if guess_is_lognorm(adata=adata, validate=not allow_discrete):\n        return\n    if allow_discrete:\n\
+    \        return\n    sc.pp.normalize_total(adata=adata, inplace=True)  # normalize to median\n    sc.pp.log1p(adata)"
+  interpretation: Verifies cell-eval v0.8.2 skips normalization when inputs are already log-normalized and otherwise
+    applies median library-size normalization (sc.pp.normalize_total with target_sum=None) followed by log1p.
 protocols:
 - id: overlap_at_100
   contexts:
@@ -258,17 +437,23 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
       - dataset_splits
       - metric_definitions
-      details: The source states count normalization but does not provide a controlled target.
+      - poppert_preprocess_load_h5ad_code
+      - cell_eval_v082_normlog_code
+      details: Main experiments load pre-normalized log1p .h5ad files whose upstream library-size target is unspecified
+        (Supplement A.2); cell-eval v0.8.2 leaves already log-normalized inputs unchanged and falls back to median
+        library-size normalization + log1p only for integer counts.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - dataset_splits
       - metric_definitions
+      - supp_celleval_control_delta
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -278,39 +463,32 @@ protocols:
     evidence:
     - dataset_splits
     - metric_definitions
-    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels;
-      CELL-EVAL separately constructs observed and predicted control-referenced effects for DE and Pearson protocols
+    - poppert_preprocess_load_h5ad_code
+    - cell_eval_v082_normlog_code
+    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels; cell-eval
+      v0.8.2 skips normalization on log1p inputs (or applies median-total + log1p on integer counts) and invokes pdex
+      (per-perturbation Mann-Whitney U + Benjamini-Hochberg FDR).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_splits
-      - metric_definitions
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_splits
-      - metric_definitions
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - dataset_splits
     - metric_definitions
-    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels;
-      CELL-EVAL separately constructs observed and predicted control-referenced effects for DE and Pearson protocols
+    - poppert_inference_log1p_output_code
+    - poppert_inference_drug_log1p_code
+    - cell_eval_v082_normlog_code
+    details: PopPert inference.py emits predicted single-cell profiles directly in log1p space (run.sh sets
+      N_SAMPLES_EVAL=512 while inference.py defaults --n_samples=500); cell-eval v0.8.2 leaves log1p inputs unchanged
+      and invokes pdex.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -329,12 +507,12 @@ protocols:
         value: 0.05
       ranking_direction: descending
       threshold_combination: all
-      applies_to: observed
+      applies_to: both
       ranking_basis: effect_size
       top_k: 100
       top_k_rule: fixed
       details: observed and predicted PDEX DE genes with FDR-adjusted q<0.05, independently ranked by absolute log
-        fold change
+        fold change; effective cutoff is k_eff = min(100, #real_sig)
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -348,15 +526,61 @@ protocols:
   metric_reported: Overlap@100
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    sampling: fixed_count
+    sample_size: 2000
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - benchmark_panel
+    - dataset_splits
+    - de_metric_definitions
+    - metric_definitions
+    - supp_control_batch_pairing
+    - supp_celleval_control_delta
+    - poppert_run_celleval_code
+    - poppert_inference_ctrl_pool_code
+    - poppert_inference_drug_ctrl_code
+    - cell_eval_v082_version
+    - cell_eval_v082_overlap_code
+    - cell_eval_v082_runner_code
+    - cell_eval_v082_pdex_call_code
+    - pdex_v025_mwu_code
+    - pdex_v025_fdr_code
+    details: For PopPert itself, inference.py draws a single unstratified global pool of min(n_ctrl, 2000) observed
+      control cells (seed 42, capped at 2,000) across cell lines/types and writes identical ctrl_X to both
+      inference_real.h5ad and inference_pred.h5ad (shared_observed); third-party baselines that emit generated controls
+      into inference_pred.h5ad instead induce separate_predicted controls under cell-eval.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - poppert_run_celleval_code
+    - poppert_inference_ctrl_pool_code
+    - poppert_inference_drug_ctrl_code
+    - poppert_inference_log1p_output_code
+    - poppert_inference_drug_log1p_code
     - cell_eval_v082_version
     - cell_eval_v082_overlap_code
     - cell_eval_v082_runner_code
-    details: Pinned to whd1125/PopPert run.sh invoking ArcInstitute/cell-eval v0.8.2.
+    details: Pinned to whd1125/PopPert run.sh invoking ArcInstitute/cell-eval v0.8.2 (pdex>=0.2.5 per-perturbation BH
+      FDR; run.sh N_SAMPLES_EVAL=512 vs inference.py --n_samples default 500).
+    discrepancy:
+      kinds:
+      - reference_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - supp_control_batch_pairing
+      - supp_celleval_control_delta
+      - poppert_inference_ctrl_pool_code
+      - poppert_inference_drug_ctrl_code
+      summary: Supplement A.2 states PopPert pairs each target batch with a compatible cell-line/cell-type control batch
+        and Supplement C states predicted effects use predicted controls, whereas inference.py samples an unstratified
+        global pool of up to 2,000 observed control cells (seed 42) and copies it identically into both
+        inference_real.h5ad and inference_pred.h5ad; third-party baselines generating their own controls use separate
+        predicted controls while PopPert uses shared observed controls, potentially changing model rankings.
   evidence:
   - benchmark_panel
   - dataset_splits
@@ -370,7 +594,6 @@ protocols:
   - pdex_v025_mwu_code
   - pdex_v025_fdr_code
   confidence: code_backed
-  reference_details: separate observed and predicted control pseudobulks
   details: Intersect significant observed and predicted lists after truncating both to min(100, number of observed
     significant DEGs), then divide by that truth-set-sized cutoff; zero when the observed list is empty.
   de_definition:
@@ -409,17 +632,23 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
       - dataset_splits
       - metric_definitions
-      details: The source states count normalization but does not provide a controlled target.
+      - poppert_preprocess_load_h5ad_code
+      - cell_eval_v082_normlog_code
+      details: Main experiments load pre-normalized log1p .h5ad files whose upstream library-size target is unspecified
+        (Supplement A.2); cell-eval v0.8.2 leaves already log-normalized inputs unchanged and falls back to median
+        library-size normalization + log1p only for integer counts.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - dataset_splits
       - metric_definitions
+      - supp_celleval_control_delta
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -429,39 +658,32 @@ protocols:
     evidence:
     - dataset_splits
     - metric_definitions
-    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels;
-      CELL-EVAL separately constructs observed and predicted control-referenced effects for DE and Pearson protocols
+    - poppert_preprocess_load_h5ad_code
+    - cell_eval_v082_normlog_code
+    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels; cell-eval
+      v0.8.2 skips normalization on log1p inputs (or applies median-total + log1p on integer counts) and invokes pdex
+      (per-perturbation Mann-Whitney U + Benjamini-Hochberg FDR).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_splits
-      - metric_definitions
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_splits
-      - metric_definitions
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - dataset_splits
     - metric_definitions
-    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels;
-      CELL-EVAL separately constructs observed and predicted control-referenced effects for DE and Pearson protocols
+    - poppert_inference_log1p_output_code
+    - poppert_inference_drug_log1p_code
+    - cell_eval_v082_normlog_code
+    details: PopPert inference.py emits predicted single-cell profiles directly in log1p space (run.sh sets
+      N_SAMPLES_EVAL=512 while inference.py defaults --n_samples=500); cell-eval v0.8.2 leaves log1p inputs unchanged
+      and invokes pdex.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
@@ -480,12 +702,12 @@ protocols:
         value: 0.05
       ranking_direction: descending
       threshold_combination: all
-      applies_to: observed
+      applies_to: both
       ranking_basis: effect_size
       top_k: 200
       top_k_rule: fixed
       details: observed and predicted PDEX DE genes with FDR-adjusted q<0.05, independently ranked by absolute log
-        fold change
+        fold change; effective cutoff is k_eff = min(200, #real_sig)
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -499,15 +721,61 @@ protocols:
   metric_reported: Overlap@200
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    sampling: fixed_count
+    sample_size: 2000
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - benchmark_panel
+    - dataset_splits
+    - de_metric_definitions
+    - metric_definitions
+    - supp_control_batch_pairing
+    - supp_celleval_control_delta
+    - poppert_run_celleval_code
+    - poppert_inference_ctrl_pool_code
+    - poppert_inference_drug_ctrl_code
+    - cell_eval_v082_version
+    - cell_eval_v082_overlap_code
+    - cell_eval_v082_runner_code
+    - cell_eval_v082_pdex_call_code
+    - pdex_v025_mwu_code
+    - pdex_v025_fdr_code
+    details: For PopPert itself, inference.py draws a single unstratified global pool of min(n_ctrl, 2000) observed
+      control cells (seed 42, capped at 2,000) across cell lines/types and writes identical ctrl_X to both
+      inference_real.h5ad and inference_pred.h5ad (shared_observed); third-party baselines that emit generated controls
+      into inference_pred.h5ad instead induce separate_predicted controls under cell-eval.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - poppert_run_celleval_code
+    - poppert_inference_ctrl_pool_code
+    - poppert_inference_drug_ctrl_code
+    - poppert_inference_log1p_output_code
+    - poppert_inference_drug_log1p_code
     - cell_eval_v082_version
     - cell_eval_v082_overlap_code
     - cell_eval_v082_runner_code
-    details: Pinned to whd1125/PopPert run.sh invoking ArcInstitute/cell-eval v0.8.2.
+    details: Pinned to whd1125/PopPert run.sh invoking ArcInstitute/cell-eval v0.8.2 (pdex>=0.2.5 per-perturbation BH
+      FDR; run.sh N_SAMPLES_EVAL=512 vs inference.py --n_samples default 500).
+    discrepancy:
+      kinds:
+      - reference_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - supp_control_batch_pairing
+      - supp_celleval_control_delta
+      - poppert_inference_ctrl_pool_code
+      - poppert_inference_drug_ctrl_code
+      summary: Supplement A.2 states PopPert pairs each target batch with a compatible cell-line/cell-type control batch
+        and Supplement C states predicted effects use predicted controls, whereas inference.py samples an unstratified
+        global pool of up to 2,000 observed control cells (seed 42) and copies it identically into both
+        inference_real.h5ad and inference_pred.h5ad; third-party baselines generating their own controls use separate
+        predicted controls while PopPert uses shared observed controls, potentially changing model rankings.
   evidence:
   - benchmark_panel
   - dataset_splits
@@ -521,7 +789,6 @@ protocols:
   - pdex_v025_mwu_code
   - pdex_v025_fdr_code
   confidence: code_backed
-  reference_details: separate observed and predicted control pseudobulks
   details: The same truth-set-sized significant-DEG overlap with a maximum cutoff of 200.
   de_definition:
     method: wilcoxon_mann_whitney
@@ -558,17 +825,23 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
       - dataset_splits
       - metric_definitions
-      details: The source states count normalization but does not provide a controlled target.
+      - poppert_preprocess_load_h5ad_code
+      - cell_eval_v082_normlog_code
+      details: Main experiments load pre-normalized log1p .h5ad files whose upstream library-size target is unspecified
+        (Supplement A.2); cell-eval v0.8.2 leaves already log-normalized inputs unchanged and falls back to median
+        library-size normalization + log1p only for integer counts.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - dataset_splits
       - metric_definitions
+      - supp_celleval_control_delta
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
@@ -578,44 +851,37 @@ protocols:
     evidence:
     - dataset_splits
     - metric_definitions
-    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels;
-      CELL-EVAL separately constructs observed and predicted control-referenced effects for DE and Pearson protocols
+    - poppert_preprocess_load_h5ad_code
+    - cell_eval_v082_normlog_code
+    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels; cell-eval
+      v0.8.2 skips normalization on log1p inputs (or applies median-total + log1p on integer counts) and invokes pdex
+      (per-perturbation Mann-Whitney U + Benjamini-Hochberg FDR).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_splits
-      - metric_definitions
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_splits
-      - metric_definitions
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - dataset_splits
     - metric_definitions
-    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels;
-      CELL-EVAL separately constructs observed and predicted control-referenced effects for DE and Pearson protocols
+    - poppert_inference_log1p_output_code
+    - poppert_inference_drug_log1p_code
+    - cell_eval_v082_normlog_code
+    details: PopPert inference.py emits predicted single-cell profiles directly in log1p space (run.sh sets
+      N_SAMPLES_EVAL=512 while inference.py defaults --n_samples=500); cell-eval v0.8.2 leaves log1p inputs unchanged
+      and invokes pdex.
   comparison_features:
     feature_set: DEG
-    feature_ranking_basis: effect
-    details: observed and predicted PDEX DE genes with FDR-adjusted q<0.05, independently ranked by absolute log
-      fold change
+    feature_ranking_basis: significance
+    details: observed PDEX DE binary calls at FDR-adjusted q<0.05 evaluated against continuous predicted -log10(clipped
+      q) scores across all retained genes
     de_definition:
       method: wilcoxon_mann_whitney
       reference_population: control
@@ -629,9 +895,9 @@ protocols:
       ranking_direction: descending
       threshold_combination: all
       applies_to: observed
-      ranking_basis: effect_size
-      details: observed and predicted PDEX DE genes with FDR-adjusted q<0.05, independently ranked by absolute log
-        fold change
+      ranking_basis: adjusted_p_value
+      details: observed PDEX DE genes with FDR-adjusted q<0.05 define binary labels, scored against continuous
+        -log10(clipped pred FDR)
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -645,15 +911,61 @@ protocols:
   metric_reported: PR-AUC
   metric_canonical: average_precision
   ranking_equivalence_family: average-precision
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    sampling: fixed_count
+    sample_size: 2000
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - benchmark_panel
+    - dataset_splits
+    - de_metric_definitions
+    - metric_definitions
+    - supp_control_batch_pairing
+    - supp_celleval_control_delta
+    - poppert_run_celleval_code
+    - poppert_inference_ctrl_pool_code
+    - poppert_inference_drug_ctrl_code
+    - cell_eval_v082_version
+    - cell_eval_v082_prauc_code
+    - cell_eval_v082_runner_code
+    - cell_eval_v082_pdex_call_code
+    - pdex_v025_mwu_code
+    - pdex_v025_fdr_code
+    details: For PopPert itself, inference.py draws a single unstratified global pool of min(n_ctrl, 2000) observed
+      control cells (seed 42, capped at 2,000) across cell lines/types and writes identical ctrl_X to both
+      inference_real.h5ad and inference_pred.h5ad (shared_observed); third-party baselines that emit generated controls
+      into inference_pred.h5ad instead induce separate_predicted controls under cell-eval.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - poppert_run_celleval_code
+    - poppert_inference_ctrl_pool_code
+    - poppert_inference_drug_ctrl_code
+    - poppert_inference_log1p_output_code
+    - poppert_inference_drug_log1p_code
     - cell_eval_v082_version
     - cell_eval_v082_prauc_code
     - cell_eval_v082_runner_code
-    details: Pinned to whd1125/PopPert run.sh invoking ArcInstitute/cell-eval v0.8.2.
+    details: Pinned to whd1125/PopPert run.sh invoking ArcInstitute/cell-eval v0.8.2 (pdex>=0.2.5 per-perturbation BH
+      FDR; run.sh N_SAMPLES_EVAL=512 vs inference.py --n_samples default 500).
+    discrepancy:
+      kinds:
+      - reference_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - supp_control_batch_pairing
+      - supp_celleval_control_delta
+      - poppert_inference_ctrl_pool_code
+      - poppert_inference_drug_ctrl_code
+      summary: Supplement A.2 states PopPert pairs each target batch with a compatible cell-line/cell-type control batch
+        and Supplement C states predicted effects use predicted controls, whereas inference.py samples an unstratified
+        global pool of up to 2,000 observed control cells (seed 42) and copies it identically into both
+        inference_real.h5ad and inference_pred.h5ad; third-party baselines generating their own controls use separate
+        predicted controls while PopPert uses shared observed controls, potentially changing model rankings.
   evidence:
   - benchmark_panel
   - dataset_splits
@@ -667,7 +979,6 @@ protocols:
   - pdex_v025_mwu_code
   - pdex_v025_fdr_code
   confidence: code_backed
-  reference_details: separate observed and predicted control pseudobulks
   details: Per perturbation, observed q<0.05 calls define binary gene labels and -log10(clipped predicted q) ranks
     all retained genes; reported PR-AUC is average precision.
   de_definition:
@@ -675,19 +986,17 @@ protocols:
     reference_population: control
     multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
-    evaluated_object: signed_classes
+    evaluated_object: binary_calls
     thresholds:
     - quantity: adjusted_p_value
       operator: lt
       value: 0.05
     ranking_direction: descending
     threshold_combination: all
-    ranking_basis: effect_size
-    applies_to: both
-    ranking_details: observed and predicted PDEX DE genes with FDR-adjusted q<0.05, independently ranked by absolute
-      log fold change
-    details: observed and predicted PDEX DE genes with FDR-adjusted q<0.05, independently ranked by absolute log
-      fold change Per perturbation, observed q<0.05 calls define binary gene labels and -log10(clipped predicted
+    ranking_basis: adjusted_p_value
+    applies_to: observed
+    ranking_details: -log10(clipped predicted FDR) ranks all retained genes against observed q<0.05 binary calls
+    details: Per perturbation, observed q<0.05 calls define binary gene labels (fdr<0.05) and -log10(clipped predicted
       q) ranks all retained genes; reported PR-AUC is average precision.
 - id: pearson_delta
   contexts:
@@ -704,24 +1013,30 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
       - dataset_splits
       - metric_definitions
-      details: The source states count normalization but does not provide a controlled target.
+      - poppert_preprocess_load_h5ad_code
+      - cell_eval_v082_normlog_code
+      details: Main experiments load pre-normalized log1p .h5ad files whose upstream library-size target is unspecified
+        (Supplement A.2); cell-eval v0.8.2 leaves already log-normalized inputs unchanged and falls back to median
+        library-size normalization + log1p only for integer counts.
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - dataset_splits
       - metric_definitions
+      - supp_celleval_control_delta
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
     - operation: subtract_reference
       reference_population: control
-      details: separate observed and predicted control pseudobulks
+      details: subtracts observed control pseudobulk from observed perturbation pseudobulk
     output:
       population: PBULK
       space: GEX
@@ -729,44 +1044,38 @@ protocols:
     evidence:
     - dataset_splits
     - metric_definitions
-    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels;
-      CELL-EVAL separately constructs observed and predicted control-referenced effects for DE and Pearson protocols
+    - poppert_preprocess_load_h5ad_code
+    - cell_eval_v082_normlog_code
+    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels; cell-eval
+      v0.8.2 skips normalization on log1p inputs (or applies median-total + log1p on integer counts) before pseudobulk
+      subtraction.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_splits
-      - metric_definitions
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_splits
-      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
     - operation: subtract_reference
       reference_population: control
-      details: separate observed and predicted control pseudobulks
+      details: for PopPert itself, subtracts the shared observed control pool written into inference_pred.h5ad;
+        third-party baselines that output generated controls subtract their own predicted control pseudobulks
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - dataset_splits
     - metric_definitions
-    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels;
-      CELL-EVAL separately constructs observed and predicted control-referenced effects for DE and Pearson protocols
+    - poppert_inference_log1p_output_code
+    - poppert_inference_drug_log1p_code
+    - cell_eval_v082_normlog_code
+    details: PopPert inference.py emits predicted single-cell profiles directly in log1p space (run.sh sets
+      N_SAMPLES_EVAL=512 while inference.py defaults --n_samples=500); cell-eval v0.8.2 skips normalization and computes
+      pseudobulk control deltas.
   comparison_features:
     feature_set: HVG
     details: fixed training-preprocessed panel of 5,000 genes for Adamson/Norman and 2,000 genes for the combined-screen/sci-Plex3
@@ -785,15 +1094,57 @@ protocols:
   metric_reported: Pearson-Delta
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    sampling: fixed_count
+    sample_size: 2000
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - benchmark_panel
+    - dataset_splits
+    - metric_definitions
+    - supp_control_batch_pairing
+    - supp_celleval_control_delta
+    - poppert_run_celleval_code
+    - poppert_inference_ctrl_pool_code
+    - poppert_inference_drug_ctrl_code
+    - cell_eval_v082_version
+    - cell_eval_v082_expression_code
+    - cell_eval_v082_runner_code
+    details: For PopPert itself, inference.py draws a single unstratified global pool of min(n_ctrl, 2000) observed
+      control cells (seed 42, capped at 2,000) across cell lines/types and writes identical ctrl_X to both
+      inference_real.h5ad and inference_pred.h5ad (shared_observed); third-party baselines that emit generated controls
+      into inference_pred.h5ad instead induce separate_predicted controls under cell-eval.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - poppert_run_celleval_code
+    - poppert_inference_ctrl_pool_code
+    - poppert_inference_drug_ctrl_code
+    - poppert_inference_log1p_output_code
+    - poppert_inference_drug_log1p_code
     - cell_eval_v082_version
     - cell_eval_v082_expression_code
     - cell_eval_v082_runner_code
-    details: Pinned to whd1125/PopPert run.sh invoking ArcInstitute/cell-eval v0.8.2.
+    details: Pinned to whd1125/PopPert run.sh invoking ArcInstitute/cell-eval v0.8.2 (run.sh N_SAMPLES_EVAL=512 vs
+      inference.py --n_samples default 500).
+    discrepancy:
+      kinds:
+      - reference_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - supp_control_batch_pairing
+      - supp_celleval_control_delta
+      - poppert_inference_ctrl_pool_code
+      - poppert_inference_drug_ctrl_code
+      summary: Supplement A.2 states PopPert pairs each target batch with a compatible cell-line/cell-type control batch
+        and Supplement C states predicted effects use predicted controls, whereas inference.py samples an unstratified
+        global pool of up to 2,000 observed control cells (seed 42) and copies it identically into both
+        inference_real.h5ad and inference_pred.h5ad; third-party baselines generating their own controls use separate
+        predicted controls while PopPert uses shared observed controls, potentially changing model rankings.
   evidence:
   - benchmark_panel
   - dataset_splits
@@ -803,7 +1154,6 @@ protocols:
   - cell_eval_v082_expression_code
   - cell_eval_v082_runner_code
   confidence: code_backed
-  reference_details: separate observed and predicted control pseudobulks
   details: Pearson across the complete retained gene panel between observed and predicted pseudobulk effects, each
     centered to its own control pseudobulk.
 - id: perturbed_pseudobulk_mae
@@ -821,11 +1171,16 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
       - dataset_splits
       - metric_definitions
-      details: The source states count normalization but does not provide a controlled target.
+      - poppert_preprocess_load_h5ad_code
+      - cell_eval_v082_normlog_code
+      details: Main experiments load pre-normalized log1p .h5ad files whose upstream library-size target is unspecified
+        (Supplement A.2); cell-eval v0.8.2 leaves already log-normalized inputs unchanged and falls back to median
+        library-size normalization + log1p only for integer counts.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -843,28 +1198,17 @@ protocols:
     evidence:
     - dataset_splits
     - metric_definitions
-    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels;
-      CELL-EVAL separately constructs observed and predicted control-referenced effects for DE and Pearson protocols
+    - poppert_preprocess_load_h5ad_code
+    - cell_eval_v082_normlog_code
+    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels; cell-eval
+      v0.8.2 skips normalization on log1p inputs (or applies median-total + log1p on integer counts) before pseudobulk
+      averaging.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_splits
-      - metric_definitions
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_splits
-      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -872,12 +1216,16 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - dataset_splits
     - metric_definitions
-    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels;
-      CELL-EVAL separately constructs observed and predicted control-referenced effects for DE and Pearson protocols
+    - poppert_inference_log1p_output_code
+    - poppert_inference_drug_log1p_code
+    - cell_eval_v082_normlog_code
+    details: PopPert inference.py emits predicted single-cell profiles directly in log1p space (run.sh sets
+      N_SAMPLES_EVAL=512 while inference.py defaults --n_samples=500); cell-eval v0.8.2 skips normalization and averages
+      across predicted cells per perturbation.
   comparison_features:
     feature_set: HVG
     details: fixed training-preprocessed panel of 5,000 genes for Adamson/Norman and 2,000 genes for the combined-screen/sci-Plex3
@@ -896,6 +1244,7 @@ protocols:
   metric_reported: MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -931,11 +1280,16 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
       - dataset_splits
       - metric_definitions
-      details: The source states count normalization but does not provide a controlled target.
+      - poppert_preprocess_load_h5ad_code
+      - cell_eval_v082_normlog_code
+      details: Main experiments load pre-normalized log1p .h5ad files whose upstream library-size target is unspecified
+        (Supplement A.2); cell-eval v0.8.2 leaves already log-normalized inputs unchanged and falls back to median
+        library-size normalization + log1p only for integer counts.
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -953,28 +1307,17 @@ protocols:
     evidence:
     - dataset_splits
     - metric_definitions
-    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels;
-      CELL-EVAL separately constructs observed and predicted control-referenced effects for DE and Pearson protocols
+    - poppert_preprocess_load_h5ad_code
+    - cell_eval_v082_normlog_code
+    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels; cell-eval
+      v0.8.2 skips normalization on log1p inputs (or applies median-total + log1p on integer counts) before pseudobulk
+      averaging.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_splits
-      - metric_definitions
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_splits
-      - metric_definitions
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -982,12 +1325,16 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - dataset_splits
     - metric_definitions
-    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels;
-      CELL-EVAL separately constructs observed and predicted control-referenced effects for DE and Pearson protocols
+    - poppert_inference_log1p_output_code
+    - poppert_inference_drug_log1p_code
+    - cell_eval_v082_normlog_code
+    details: PopPert inference.py emits predicted single-cell profiles directly in log1p space (run.sh sets
+      N_SAMPLES_EVAL=512 while inference.py defaults --n_samples=500); cell-eval v0.8.2 skips normalization and averages
+      across predicted cells per perturbation.
   comparison_features:
     feature_set: HVG
     details: fixed training-preprocessed panel of 5,000 genes for Adamson/Norman and 2,000 genes for the combined-screen/sci-Plex3
@@ -1006,6 +1353,7 @@ protocols:
   metric_reported: MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1041,11 +1389,14 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
       - dataset_splits
       - metric_definitions
-      details: The source states count normalization but does not provide a controlled target.
+      - poppert_preprocess_load_h5ad_code
+      details: Main experiments load pre-normalized log1p .h5ad files whose upstream library-size target is unspecified
+        (Supplement A.2).
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -1059,37 +1410,28 @@ protocols:
     evidence:
     - dataset_splits
     - metric_definitions
+    - poppert_preprocess_load_h5ad_code
     details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels;
-      CELL-EVAL separately constructs observed and predicted control-referenced effects for DE and Pearson protocols
+      tools/compute_de_emd.py operates directly on inference_real.h5ad log1p matrices.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_splits
-      - metric_definitions
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_splits
-      - metric_definitions
+      expression_scale: log_expression
+    steps: []
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - dataset_splits
     - metric_definitions
-    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels;
-      CELL-EVAL separately constructs observed and predicted control-referenced effects for DE and Pearson protocols
+    - poppert_inference_log1p_output_code
+    - poppert_inference_drug_log1p_code
+    - poppert_emd_edist_code
+    details: PopPert inference.py emits predicted single-cell profiles directly in log1p space (run.sh sets
+      N_SAMPLES_EVAL=512 while inference.py defaults --n_samples=500); tools/compute_de_emd.py reads
+      inference_pred.h5ad directly without additional normalization.
   comparison_features:
     feature_set: HVG
     details: fixed training-preprocessed panel of 5,000 genes for Adamson/Norman and 2,000 genes for the combined-screen/sci-Plex3
@@ -1104,10 +1446,21 @@ protocols:
       details: Pinned implementation retains all HVG/DE genes without removing perturbed target genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: no_subsampling
+    details: tools/compute_de_emd.py passes full predicted and observed cell matrices per perturbation (for groups
+      with >=5 cells on both sides) directly to scipy.stats.wasserstein_distance with no cell subsampling or count-matching
+      across all benchmarked models.
+    evidence:
+    - poppert_emd_edist_code
+    - code_poppert_inference_nsamples
+    - poppert_inference_nsamples_default
+    confidence: code_backed
   metric_family: marginal_distribution
   metric_reported: gene-averaged Earth Mover's Distance
   metric_canonical: mean_marginal_wasserstein_1
   ranking_equivalence_family: mean-marginal-wasserstein-1
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1137,11 +1490,14 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
       - dataset_splits
       - metric_definitions
-      details: The source states count normalization but does not provide a controlled target.
+      - poppert_preprocess_load_h5ad_code
+      details: Main experiments load pre-normalized log1p .h5ad files whose upstream library-size target is unspecified
+        (Supplement A.2).
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -1150,8 +1506,10 @@ protocols:
       - metric_definitions
     - operation: embed
       target_space: PCA
-      method: perturbation-specific 100-component PCA (min(100, n_cells-1, n_genes)) jointly fitted to up to 2,000
-        subsampled observed and predicted cells over the complete retained gene panel
+      method: pca
+      fit_scope: pooled_observed_and_predicted
+      details: Perturbation-specific up-to-100-component PCA (min(100, n_cells - 1, n_genes)) jointly fitted to
+        up to 2,000 subsampled observed and predicted cells over the complete retained gene panel.
       evidence:
       - poppert_emd_edist_code
     output:
@@ -1161,43 +1519,36 @@ protocols:
     evidence:
     - dataset_splits
     - metric_definitions
+    - poppert_preprocess_load_h5ad_code
     details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels;
-      CELL-EVAL separately constructs observed and predicted control-referenced effects for DE and Pearson protocols
+      tools/compute_de_emd.py operates directly on inference_real.h5ad log1p matrices before PCA fitting.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - dataset_splits
-      - metric_definitions
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - dataset_splits
-      - metric_definitions
     - operation: embed
       target_space: PCA
-      method: perturbation-specific 100-component PCA (min(100, n_cells-1, n_genes)) jointly fitted to up to 2,000
-        subsampled observed and predicted cells over the complete retained gene panel
+      method: pca
+      fit_scope: pooled_observed_and_predicted
+      details: Perturbation-specific up-to-100-component PCA (min(100, n_cells - 1, n_genes)) jointly fitted to
+        up to 2,000 subsampled observed and predicted cells over the complete retained gene panel.
       evidence:
       - poppert_emd_edist_code
     output:
       population: SC
       space: PCA
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - dataset_splits
     - metric_definitions
-    details: Main experiments use library-size-normalized log1p expression on fixed 2,000- or 5,000-HVG panels;
-      CELL-EVAL separately constructs observed and predicted control-referenced effects for DE and Pearson protocols
+    - poppert_inference_log1p_output_code
+    - poppert_inference_drug_log1p_code
+    - poppert_emd_edist_code
+    details: PopPert inference.py emits predicted single-cell profiles directly in log1p space (run.sh sets
+      N_SAMPLES_EVAL=512 while inference.py defaults --n_samples=500); tools/compute_de_emd.py reads
+      inference_pred.h5ad directly without additional normalization before PCA fitting.
   comparison_features:
     feature_set: HVG
     details: fixed training-preprocessed panel of 5,000 genes for Adamson/Norman and 2,000 genes for the combined-screen/sci-Plex3
@@ -1212,10 +1563,21 @@ protocols:
       details: Pinned implementation retains all HVG/DE genes without removing perturbed target genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: independent_cap
+    n_cells: 2000
+    details: tools/compute_de_emd.py independently caps predicted and observed cells per perturbation at at most
+      MAX_CELLS_PERT=2,000 without replacement via subsample() (seed 42, requiring >=5 cells per group) without
+      equalizing counts below 2,000 before joint 100-PC energy distance.
+    evidence:
+    - poppert_emd_edist_code
+    - code_poppert_subsample_def
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: Energy Distance
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked

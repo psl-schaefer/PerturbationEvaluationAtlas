@@ -11,8 +11,23 @@ contexts:
   - nadig2025_jurkat
   - replogle2022_k562_essential
   - replogle2022_rpe1_essential
+  dataset_selections:
+    nadig2025_hepg2:
+      subset_scope: selected
+      subset_details: HepG2 essential-gene CRISPRi screen excluding perturbations absent from the GEARS Gene Ontology graph (15/2,057 or 20/2,393 excluded across screens).
+    nadig2025_jurkat:
+      subset_scope: selected
+      subset_details: Jurkat essential-gene CRISPRi screen excluding perturbations absent from the GEARS Gene Ontology graph.
+    replogle2022_k562_essential:
+      subset_scope: selected
+      subset_details: Both full K562 essential-gene CRISPRi screen (excluding GO-missing perturbations) and GEARS-curated 5,000-HVG strong-perturbation subset (1,087-1,534 perturbations).
+    replogle2022_rpe1_essential:
+      subset_scope: selected
+      subset_details: Both full RPE1 essential-gene CRISPRi screen (excluding GO-missing perturbations) and GEARS-curated 5,000-HVG strong-perturbation subset (1,087-1,534 perturbations).
+  split_provenance: Five independent random perturbation splits (seeds 1-5) with 75% training (10% of training held out for validation) and 25% testing.
   evidence:
   - evaluation_design
+  - go_exclusion_and_splits
   details: Independent 75/25 perturbation splits repeated five times within each screen. K562 and RPE1 are additionally
     reported on processed strong-perturbation/5,000-HVG subsets of the same source screens.
   intervention_compositions:
@@ -24,8 +39,24 @@ contexts:
   - nadig2025_jurkat
   - replogle2022_k562_essential
   - replogle2022_rpe1_essential
+  dataset_selections:
+    nadig2025_hepg2:
+      subset_scope: selected
+      subset_details: Restricted to 6,641 genes shared across all four screens and perturbations present in the GEARS Gene Ontology graph.
+    nadig2025_jurkat:
+      subset_scope: selected
+      subset_details: Restricted to 6,641 genes shared across all four screens and perturbations present in the GEARS Gene Ontology graph.
+    replogle2022_k562_essential:
+      subset_scope: selected
+      subset_details: Restricted to 6,641 genes shared across all four screens and perturbations present in the GEARS Gene Ontology graph.
+    replogle2022_rpe1_essential:
+      subset_scope: selected
+      subset_details: Restricted to 6,641 genes shared across all four screens and perturbations present in the GEARS Gene Ontology graph.
+  split_provenance: Leave-one-screen-out across 4 cell lines (1 test screen, 1 validation screen, 2 training screens), yielding 12 splits (3 validation-screen choices per test screen).
   evidence:
   - evaluation_design
+  - go_exclusion_and_splits
+  - cross_screen_loader_code
   details: Leave one cell-line screen out for testing, one of the remaining screens for validation, and two for
     training; every held-out screen is evaluated with three validation-screen choices.
   intervention_compositions:
@@ -106,7 +137,7 @@ evidence:
   source_url: https://doi.org/10.1101/2025.10.03.680360
   document_sha256: e3a9cde77fffb9bf6f90a2351f0c0df7acbdf3f2da29ba2bdb2e8c9168e5e88c
   line_start: 438
-  line_end: 482
+  line_end: 510
   locator: Supplementary Tables 1-2
   excerpt: Average AUROC and AUPRC values obtained when predicting perturbations that up- and down-regulate each
     gene ... mean (standard deviation) ... five ... random splits ... Cross-dataset ... mean (standard deviation)
@@ -166,8 +197,36 @@ evidence:
   locator: pertdata.py lines 289-317 at commit bfb96d8
   excerpt: self.adata.X = self.adata.X/self.adata.X.sum(axis=-1,keepdims=True); self.adata.X = self.adata.X*1e5;
     self.adata.X = np.log2(self.adata.X+1)
-  interpretation: Conflicts with the paper's log1p-TPM description; the shared cross-screen pickle does not expose
-    its upstream per-cell transform in this revision.
+  interpretation: Conflicts with the paper's log1p-TPM description; also filters unstratified screen-wide non-targeting control cells (self.adata.obs['gene'] == 'non-targeting').
+- id: go_exclusion_and_splits
+  source_type: paper
+  source_url: https://doi.org/10.1101/2025.10.03.680360
+  document_sha256: e3a9cde77fffb9bf6f90a2351f0c0df7acbdf3f2da29ba2bdb2e8c9168e5e88c
+  line_start: 360
+  line_end: 387
+  locator: Methods, within-dataset splits, cross-dataset splits, and input features
+  excerpt: 75% of data used for training and the remaining 25% used only for testing. 10% of the training data was then selected randomly as the validation data ... split independently 5 times with random seed in {1, 2, 3, 4, 5} ... Only 6,641 genes included in all 4 datasets were considered ... 12 different data splits ... Perturbations not represented in GO (15 out of 2057 or 20 out of 2393) were excluded throughout
+  interpretation: Establishes the 5-seed 75/25 within-screen split, 12-split cross-screen leave-one-screen-out design over 6,641 shared genes, and GO-missing perturbation exclusions.
+- id: cross_screen_driver_code
+  source_type: code
+  source_url: https://github.com/Jerby-Lab/GARM/blob/bfb96d818c420a9cbb930c0fbebc898cadd946a1/main_GARM_cross.py#L40-L157
+  repo_url: https://github.com/Jerby-Lab/GARM
+  commit: bfb96d818c420a9cbb930c0fbebc898cadd946a1
+  file_path: main_GARM_cross.py
+  permalink: https://github.com/Jerby-Lab/GARM/blob/bfb96d818c420a9cbb930c0fbebc898cadd946a1/main_GARM_cross.py#L40-L157
+  locator: main_GARM_cross.py lines 40-157 at commit bfb96d8
+  excerpt: "pert_data.prepare_split(val=val_name, test=test_name)\nval_Y, val_V, val_perturbs = get_aggregated_data(pert_data,split='val',delta=True)\ntest_Y, test_V, test_perturbs = get_aggregated_data(pert_data,split='test',delta=True)\nmetrics, aggregated_metrics = aggregated_eval_row(preds, y, pert)\nmetrics, aggregated_metrics = aggregated_eval_col(preds, y)"
+  interpretation: Confirms the cross-screen driver evaluates delta=True pre-centered responses using the same aggregated_eval_row and aggregated_eval_col evaluators as main_GARM.py.
+- id: cross_screen_loader_code
+  source_type: code
+  source_url: https://github.com/Jerby-Lab/GARM/blob/bfb96d818c420a9cbb930c0fbebc898cadd946a1/pertdata.py#L99-L148
+  repo_url: https://github.com/Jerby-Lab/GARM
+  commit: bfb96d818c420a9cbb930c0fbebc898cadd946a1
+  file_path: pertdata.py
+  permalink: https://github.com/Jerby-Lab/GARM/blob/bfb96d818c420a9cbb930c0fbebc898cadd946a1/pertdata.py#L99-L148
+  locator: pertdata.py lines 99-148 at commit bfb96d8
+  excerpt: "data_path = os.path.join(self.data_path, 'nadig_replogle_shared_essential_graphs.pkl')\nself.not_in_go_pert = [x for x in self.condition_names if x not in self.pert_names]\ngene_names_path = os.path.join(self.data_path, 'nadig_replogle_shared_genes.npy')\nself.split_data['train'] = np.setdiff1d(datasets, [val, test])\nself.split_data['val'] = [val]\nself.split_data['test'] = [test]"
+  interpretation: Confirms cross-screen loading from pre-pickled nadig_replogle_shared_essential_graphs.pkl over shared genes, GO-missing perturbation exclusion, and 2-train/1-val/1-test screen splits.
 protocols:
 - id: pointwise_mse
   contexts:
@@ -190,8 +249,8 @@ protocols:
       evidence:
       - response_construction
       - evaluation_driver_code
-      details: Matched non-targeting-control condition mean; the paper's prose states the opposite sign, while the
-        released drivers evaluate the same response orientation for truth and prediction.
+      - cross_screen_driver_code
+      details: Unstratified screen-wide non-targeting control mean; L355 prints control - perturbed, whereas L48, Supplementary Tables 1-2, and all released drivers (main_GARM.py, main_GARM_cross.py) evaluate perturbed - control.
     output:
       population: PBULK
       space: GEX
@@ -207,7 +266,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -234,13 +294,26 @@ protocols:
   metric_reported: Pointwise MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_construction
+    - evaluation_driver_code
+    - cross_screen_driver_code
+    - within_screen_preprocessing_code
+    - cross_screen_loader_code
+    details: Unstratified screen-wide non-targeting control pool (pertdata.py#L316-L317 gene == 'non-targeting' and #L759-L761 condition == 'ctrl', or pre-pickled per-screen deltas in cross-screen loader); models output control-centered deltas directly (observed_only, GEARS subtracts the same ctrl_mean). Paper L355 prints control - perturbed whereas drivers evaluate perturbed - control.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - row_evaluator_code
     - response_aggregation_code
     - evaluation_driver_code
+    - cross_screen_driver_code
     discrepancy:
       kinds:
       - preprocessing_mismatch
@@ -250,16 +323,13 @@ protocols:
       - response_construction
       - within_screen_preprocessing_code
       - evaluation_driver_code
-      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) and control-minus-perturbed response
-        sign, whereas pinned pertdata.py normalizes to 1e5 with log2(x+1) and main_GARM.py computes perturbed-minus-control.
-        The nonlinear scale shift (and sign inversion for up/down quantile hit sets) can change relative model rankings.
+      - cross_screen_driver_code
+      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) within-screen (and log2 1p TPM cross-screen, L375) with control-minus-perturbed sign (L355), whereas pinned pertdata.py normalizes within-screen raw datasets to 1e5 with log2(x+1) (and loads GEARS perturb_processed.h5ad for curated_k562/curated_rpe1 and pre-pickled graphs cross-screen) and main_GARM.py/main_GARM_cross.py evaluate perturbed-minus-control. The nonlinear scale shift changes rankings (and sign inversion would invert L48/utils.py#L124-L141 quantile hit labels if taken literally).
   evidence:
   - evaluation_design
   - response_construction
   - cross_screen_design
   confidence: code_backed
-  reference_details: non-targeting-control pseudobulk; the paper stores control minus perturbed response, reversing
-    the conventional delta sign for both truth and prediction
   details: Mean squared error across genes for one held-out perturbation; perturbations are then averaged equally.
 - id: gene_ranking_pearson
   contexts:
@@ -282,8 +352,8 @@ protocols:
       evidence:
       - response_construction
       - evaluation_driver_code
-      details: Matched non-targeting-control condition mean; the paper's prose states the opposite sign, while the
-        released drivers evaluate the same response orientation for truth and prediction.
+      - cross_screen_driver_code
+      details: Unstratified screen-wide non-targeting control mean; L355 prints control - perturbed, whereas L48, Supplementary Tables 1-2, and all released drivers (main_GARM.py, main_GARM_cross.py) evaluate perturbed - control.
     output:
       population: PBULK
       space: GEX
@@ -299,7 +369,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -326,13 +397,26 @@ protocols:
   metric_reported: Average GenR Pearson
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_construction
+    - evaluation_driver_code
+    - cross_screen_driver_code
+    - within_screen_preprocessing_code
+    - cross_screen_loader_code
+    details: Unstratified screen-wide non-targeting control pool (pertdata.py#L316-L317 gene == 'non-targeting' and #L759-L761 condition == 'ctrl', or pre-pickled per-screen deltas in cross-screen loader); models output control-centered deltas directly (observed_only, GEARS subtracts the same ctrl_mean). Paper L355 prints control - perturbed whereas drivers evaluate perturbed - control.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - row_evaluator_code
     - response_aggregation_code
     - evaluation_driver_code
+    - cross_screen_driver_code
     discrepancy:
       kinds:
       - preprocessing_mismatch
@@ -342,17 +426,14 @@ protocols:
       - response_construction
       - within_screen_preprocessing_code
       - evaluation_driver_code
-      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) and control-minus-perturbed response
-        sign, whereas pinned pertdata.py normalizes to 1e5 with log2(x+1) and main_GARM.py computes perturbed-minus-control.
-        The nonlinear scale shift (and sign inversion for up/down quantile hit sets) can change relative model rankings.
+      - cross_screen_driver_code
+      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) within-screen (and log2 1p TPM cross-screen, L375) with control-minus-perturbed sign (L355), whereas pinned pertdata.py normalizes within-screen raw datasets to 1e5 with log2(x+1) (and loads GEARS perturb_processed.h5ad for curated_k562/curated_rpe1 and pre-pickled graphs cross-screen) and main_GARM.py/main_GARM_cross.py evaluate perturbed-minus-control. The nonlinear scale shift changes rankings (and sign inversion would invert L48/utils.py#L124-L141 quantile hit labels if taken literally).
   evidence:
   - evaluation_design
   - response_construction
   - gene_ranking_axis
   - cross_screen_design
   confidence: code_backed
-  reference_details: non-targeting-control pseudobulk; the paper stores control minus perturbed response, reversing
-    the conventional delta sign for both truth and prediction
   details: Within each held-out perturbation, Pearson correlation across expressed genes between predicted and observed
     response vectors.
 - id: gene_ranking_spearman
@@ -376,8 +457,8 @@ protocols:
       evidence:
       - response_construction
       - evaluation_driver_code
-      details: Matched non-targeting-control condition mean; the paper's prose states the opposite sign, while the
-        released drivers evaluate the same response orientation for truth and prediction.
+      - cross_screen_driver_code
+      details: Unstratified screen-wide non-targeting control mean; L355 prints control - perturbed, whereas L48, Supplementary Tables 1-2, and all released drivers (main_GARM.py, main_GARM_cross.py) evaluate perturbed - control.
     output:
       population: PBULK
       space: GEX
@@ -393,7 +474,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -420,13 +502,26 @@ protocols:
   metric_reported: Average GenR Spearman
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_construction
+    - evaluation_driver_code
+    - cross_screen_driver_code
+    - within_screen_preprocessing_code
+    - cross_screen_loader_code
+    details: Unstratified screen-wide non-targeting control pool (pertdata.py#L316-L317 gene == 'non-targeting' and #L759-L761 condition == 'ctrl', or pre-pickled per-screen deltas in cross-screen loader); models output control-centered deltas directly (observed_only, GEARS subtracts the same ctrl_mean). Paper L355 prints control - perturbed whereas drivers evaluate perturbed - control.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - row_evaluator_code
     - response_aggregation_code
     - evaluation_driver_code
+    - cross_screen_driver_code
     discrepancy:
       kinds:
       - preprocessing_mismatch
@@ -436,17 +531,14 @@ protocols:
       - response_construction
       - within_screen_preprocessing_code
       - evaluation_driver_code
-      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) and control-minus-perturbed response
-        sign, whereas pinned pertdata.py normalizes to 1e5 with log2(x+1) and main_GARM.py computes perturbed-minus-control.
-        The nonlinear scale shift (and sign inversion for up/down quantile hit sets) can change relative model rankings.
+      - cross_screen_driver_code
+      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) within-screen (and log2 1p TPM cross-screen, L375) with control-minus-perturbed sign (L355), whereas pinned pertdata.py normalizes within-screen raw datasets to 1e5 with log2(x+1) (and loads GEARS perturb_processed.h5ad for curated_k562/curated_rpe1 and pre-pickled graphs cross-screen) and main_GARM.py/main_GARM_cross.py evaluate perturbed-minus-control. The nonlinear scale shift changes rankings (and sign inversion would invert L48/utils.py#L124-L141 quantile hit labels if taken literally).
   evidence:
   - evaluation_design
   - response_construction
   - gene_ranking_axis
   - cross_screen_design
   confidence: code_backed
-  reference_details: non-targeting-control pseudobulk; the paper stores control minus perturbed response, reversing
-    the conventional delta sign for both truth and prediction
   details: Within each held-out perturbation, Spearman correlation across expressed genes between predicted and
     observed response vectors.
 - id: perturbation_ranking_pearson
@@ -470,8 +562,8 @@ protocols:
       evidence:
       - response_construction
       - evaluation_driver_code
-      details: Matched non-targeting-control condition mean; the paper's prose states the opposite sign, while the
-        released drivers evaluate the same response orientation for truth and prediction.
+      - cross_screen_driver_code
+      details: Unstratified screen-wide non-targeting control mean; L355 prints control - perturbed, whereas L48, Supplementary Tables 1-2, and all released drivers (main_GARM.py, main_GARM_cross.py) evaluate perturbed - control.
     output:
       population: PBULK
       space: GEX
@@ -487,7 +579,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -514,13 +607,26 @@ protocols:
   metric_reported: Average PrtR Pearson
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_conditions_per_feature
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_construction
+    - evaluation_driver_code
+    - cross_screen_driver_code
+    - within_screen_preprocessing_code
+    - cross_screen_loader_code
+    details: Unstratified screen-wide non-targeting control pool (pertdata.py#L316-L317 gene == 'non-targeting' and #L759-L761 condition == 'ctrl', or pre-pickled per-screen deltas in cross-screen loader); models output control-centered deltas directly (observed_only, GEARS subtracts the same ctrl_mean). Paper L355 prints control - perturbed whereas drivers evaluate perturbed - control.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - column_evaluator_code
     - response_aggregation_code
     - evaluation_driver_code
+    - cross_screen_driver_code
     discrepancy:
       kinds:
       - preprocessing_mismatch
@@ -530,9 +636,8 @@ protocols:
       - response_construction
       - within_screen_preprocessing_code
       - evaluation_driver_code
-      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) and control-minus-perturbed response
-        sign, whereas pinned pertdata.py normalizes to 1e5 with log2(x+1) and main_GARM.py computes perturbed-minus-control.
-        The nonlinear scale shift (and sign inversion for up/down quantile hit sets) can change relative model rankings.
+      - cross_screen_driver_code
+      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) within-screen (and log2 1p TPM cross-screen, L375) with control-minus-perturbed sign (L355), whereas pinned pertdata.py normalizes within-screen raw datasets to 1e5 with log2(x+1) (and loads GEARS perturb_processed.h5ad for curated_k562/curated_rpe1 and pre-pickled graphs cross-screen) and main_GARM.py/main_GARM_cross.py evaluate perturbed-minus-control. The nonlinear scale shift changes rankings (and sign inversion would invert L48/utils.py#L124-L141 quantile hit labels if taken literally).
   evidence:
   - evaluation_design
   - response_construction
@@ -540,10 +645,6 @@ protocols:
   - prtr_reporting
   - cross_screen_design
   confidence: code_backed
-  reference_details: non-targeting-control pseudobulk; the paper stores control minus perturbed response, reversing
-    the conventional delta sign for both truth and prediction
-  cross_perturbation_group: effect_size
-  cross_perturbation_method: cross_perturbation_effect_size_agreement
   details: For each gene, Pearson correlation across held-out perturbations between predicted and observed response
     effects, followed by an equal gene mean.
 - id: perturbation_ranking_spearman
@@ -567,8 +668,8 @@ protocols:
       evidence:
       - response_construction
       - evaluation_driver_code
-      details: Matched non-targeting-control condition mean; the paper's prose states the opposite sign, while the
-        released drivers evaluate the same response orientation for truth and prediction.
+      - cross_screen_driver_code
+      details: Unstratified screen-wide non-targeting control mean; L355 prints control - perturbed, whereas L48, Supplementary Tables 1-2, and all released drivers (main_GARM.py, main_GARM_cross.py) evaluate perturbed - control.
     output:
       population: PBULK
       space: GEX
@@ -584,7 +685,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -611,13 +713,26 @@ protocols:
   metric_reported: Average PrtR Spearman
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_conditions_per_feature
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_construction
+    - evaluation_driver_code
+    - cross_screen_driver_code
+    - within_screen_preprocessing_code
+    - cross_screen_loader_code
+    details: Unstratified screen-wide non-targeting control pool (pertdata.py#L316-L317 gene == 'non-targeting' and #L759-L761 condition == 'ctrl', or pre-pickled per-screen deltas in cross-screen loader); models output control-centered deltas directly (observed_only, GEARS subtracts the same ctrl_mean). Paper L355 prints control - perturbed whereas drivers evaluate perturbed - control.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - column_evaluator_code
     - response_aggregation_code
     - evaluation_driver_code
+    - cross_screen_driver_code
     discrepancy:
       kinds:
       - preprocessing_mismatch
@@ -627,9 +742,8 @@ protocols:
       - response_construction
       - within_screen_preprocessing_code
       - evaluation_driver_code
-      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) and control-minus-perturbed response
-        sign, whereas pinned pertdata.py normalizes to 1e5 with log2(x+1) and main_GARM.py computes perturbed-minus-control.
-        The nonlinear scale shift (and sign inversion for up/down quantile hit sets) can change relative model rankings.
+      - cross_screen_driver_code
+      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) within-screen (and log2 1p TPM cross-screen, L375) with control-minus-perturbed sign (L355), whereas pinned pertdata.py normalizes within-screen raw datasets to 1e5 with log2(x+1) (and loads GEARS perturb_processed.h5ad for curated_k562/curated_rpe1 and pre-pickled graphs cross-screen) and main_GARM.py/main_GARM_cross.py evaluate perturbed-minus-control. The nonlinear scale shift changes rankings (and sign inversion would invert L48/utils.py#L124-L141 quantile hit labels if taken literally).
   evidence:
   - evaluation_design
   - response_construction
@@ -637,10 +751,6 @@ protocols:
   - prtr_reporting
   - cross_screen_design
   confidence: code_backed
-  reference_details: non-targeting-control pseudobulk; the paper stores control minus perturbed response, reversing
-    the conventional delta sign for both truth and prediction
-  cross_perturbation_group: effect_size
-  cross_perturbation_method: cross_perturbation_effect_size_agreement
   details: For each gene, Spearman correlation across held-out perturbations between predicted and observed response
     effects, followed by an equal gene mean.
 - id: upregulation_hit_auroc
@@ -664,8 +774,8 @@ protocols:
       evidence:
       - response_construction
       - evaluation_driver_code
-      details: Matched non-targeting-control condition mean; the paper's prose states the opposite sign, while the
-        released drivers evaluate the same response orientation for truth and prediction.
+      - cross_screen_driver_code
+      details: Unstratified screen-wide non-targeting control mean; L355 prints control - perturbed, whereas L48, Supplementary Tables 1-2, and all released drivers (main_GARM.py, main_GARM_cross.py) evaluate perturbed - control.
     output:
       population: PBULK
       space: GEX
@@ -681,7 +791,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -692,8 +803,8 @@ protocols:
     details: Evaluation receives the model's already control-centered condition-level response vector; no cell-level
       normalization or cell-mean operation is executed in the evaluator.
   comparison_features:
-    feature_set: Other
-    details: held-out perturbations ranked separately for every gene by predicted response effect
+    feature_set: All
+    details: All retained genes; for each gene independently, held-out perturbations are ranked by predicted response effect.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -709,13 +820,26 @@ protocols:
   metric_reported: PrtR AUROC (up)
   metric_canonical: auroc
   ranking_equivalence_family: auroc
+  comparison_axis: across_conditions_per_feature
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_construction
+    - evaluation_driver_code
+    - cross_screen_driver_code
+    - within_screen_preprocessing_code
+    - cross_screen_loader_code
+    details: Unstratified screen-wide non-targeting control pool (pertdata.py#L316-L317 gene == 'non-targeting' and #L759-L761 condition == 'ctrl', or pre-pickled per-screen deltas in cross-screen loader); models output control-centered deltas directly (observed_only, GEARS subtracts the same ctrl_mean). Paper L355 prints control - perturbed whereas drivers evaluate perturbed - control.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - column_evaluator_code
     - response_aggregation_code
     - evaluation_driver_code
+    - cross_screen_driver_code
     discrepancy:
       kinds:
       - preprocessing_mismatch
@@ -725,16 +849,13 @@ protocols:
       - response_construction
       - within_screen_preprocessing_code
       - evaluation_driver_code
-      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) and control-minus-perturbed response
-        sign, whereas pinned pertdata.py normalizes to 1e5 with log2(x+1) and main_GARM.py computes perturbed-minus-control.
-        The nonlinear scale shift (and sign inversion for up/down quantile hit sets) can change relative model rankings.
+      - cross_screen_driver_code
+      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) within-screen (and log2 1p TPM cross-screen, L375) with control-minus-perturbed sign (L355), whereas pinned pertdata.py normalizes within-screen raw datasets to 1e5 with log2(x+1) (and loads GEARS perturb_processed.h5ad for curated_k562/curated_rpe1 and pre-pickled graphs cross-screen) and main_GARM.py/main_GARM_cross.py evaluate perturbed-minus-control. The nonlinear scale shift changes rankings (and sign inversion would invert L48/utils.py#L124-L141 quantile hit labels if taken literally).
   evidence:
   - evaluation_design
   - response_construction
   - hit_retrieval_reporting
   confidence: code_backed
-  reference_details: non-targeting-control pseudobulk; the paper stores control minus perturbed response, reversing
-    the conventional delta sign for both truth and prediction
   cross_perturbation_group: hit_retrieval
   cross_perturbation_method: perturbation_hit_retrieval
   hit_target: other
@@ -768,8 +889,8 @@ protocols:
       evidence:
       - response_construction
       - evaluation_driver_code
-      details: Matched non-targeting-control condition mean; the paper's prose states the opposite sign, while the
-        released drivers evaluate the same response orientation for truth and prediction.
+      - cross_screen_driver_code
+      details: Unstratified screen-wide non-targeting control mean; L355 prints control - perturbed, whereas L48, Supplementary Tables 1-2, and all released drivers (main_GARM.py, main_GARM_cross.py) evaluate perturbed - control.
     output:
       population: PBULK
       space: GEX
@@ -785,7 +906,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -796,8 +918,8 @@ protocols:
     details: Evaluation receives the model's already control-centered condition-level response vector; no cell-level
       normalization or cell-mean operation is executed in the evaluator.
   comparison_features:
-    feature_set: Other
-    details: held-out perturbations ranked separately for every gene by predicted response effect
+    feature_set: All
+    details: All retained genes; for each gene independently, held-out perturbations are ranked by predicted response effect.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -813,13 +935,26 @@ protocols:
   metric_reported: PrtR AUPRC (up)
   metric_canonical: average_precision
   ranking_equivalence_family: average-precision
+  comparison_axis: across_conditions_per_feature
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_construction
+    - evaluation_driver_code
+    - cross_screen_driver_code
+    - within_screen_preprocessing_code
+    - cross_screen_loader_code
+    details: Unstratified screen-wide non-targeting control pool (pertdata.py#L316-L317 gene == 'non-targeting' and #L759-L761 condition == 'ctrl', or pre-pickled per-screen deltas in cross-screen loader); models output control-centered deltas directly (observed_only, GEARS subtracts the same ctrl_mean). Paper L355 prints control - perturbed whereas drivers evaluate perturbed - control.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - column_evaluator_code
     - response_aggregation_code
     - evaluation_driver_code
+    - cross_screen_driver_code
     discrepancy:
       kinds:
       - preprocessing_mismatch
@@ -829,16 +964,13 @@ protocols:
       - response_construction
       - within_screen_preprocessing_code
       - evaluation_driver_code
-      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) and control-minus-perturbed response
-        sign, whereas pinned pertdata.py normalizes to 1e5 with log2(x+1) and main_GARM.py computes perturbed-minus-control.
-        The nonlinear scale shift (and sign inversion for up/down quantile hit sets) can change relative model rankings.
+      - cross_screen_driver_code
+      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) within-screen (and log2 1p TPM cross-screen, L375) with control-minus-perturbed sign (L355), whereas pinned pertdata.py normalizes within-screen raw datasets to 1e5 with log2(x+1) (and loads GEARS perturb_processed.h5ad for curated_k562/curated_rpe1 and pre-pickled graphs cross-screen) and main_GARM.py/main_GARM_cross.py evaluate perturbed-minus-control. The nonlinear scale shift changes rankings (and sign inversion would invert L48/utils.py#L124-L141 quantile hit labels if taken literally).
   evidence:
   - evaluation_design
   - response_construction
   - hit_retrieval_reporting
   confidence: code_backed
-  reference_details: non-targeting-control pseudobulk; the paper stores control minus perturbed response, reversing
-    the conventional delta sign for both truth and prediction
   cross_perturbation_group: hit_retrieval
   cross_perturbation_method: perturbation_hit_retrieval
   hit_target: other
@@ -872,8 +1004,8 @@ protocols:
       evidence:
       - response_construction
       - evaluation_driver_code
-      details: Matched non-targeting-control condition mean; the paper's prose states the opposite sign, while the
-        released drivers evaluate the same response orientation for truth and prediction.
+      - cross_screen_driver_code
+      details: Unstratified screen-wide non-targeting control mean; L355 prints control - perturbed, whereas L48, Supplementary Tables 1-2, and all released drivers (main_GARM.py, main_GARM_cross.py) evaluate perturbed - control.
     output:
       population: PBULK
       space: GEX
@@ -889,7 +1021,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -900,8 +1033,8 @@ protocols:
     details: Evaluation receives the model's already control-centered condition-level response vector; no cell-level
       normalization or cell-mean operation is executed in the evaluator.
   comparison_features:
-    feature_set: Other
-    details: held-out perturbations ranked separately for every gene by predicted response effect
+    feature_set: All
+    details: All retained genes; for each gene independently, held-out perturbations are ranked by predicted response effect.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -917,13 +1050,26 @@ protocols:
   metric_reported: PrtR AUROC (down)
   metric_canonical: auroc
   ranking_equivalence_family: auroc
+  comparison_axis: across_conditions_per_feature
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_construction
+    - evaluation_driver_code
+    - cross_screen_driver_code
+    - within_screen_preprocessing_code
+    - cross_screen_loader_code
+    details: Unstratified screen-wide non-targeting control pool (pertdata.py#L316-L317 gene == 'non-targeting' and #L759-L761 condition == 'ctrl', or pre-pickled per-screen deltas in cross-screen loader); models output control-centered deltas directly (observed_only, GEARS subtracts the same ctrl_mean). Paper L355 prints control - perturbed whereas drivers evaluate perturbed - control.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - column_evaluator_code
     - response_aggregation_code
     - evaluation_driver_code
+    - cross_screen_driver_code
     discrepancy:
       kinds:
       - preprocessing_mismatch
@@ -933,16 +1079,13 @@ protocols:
       - response_construction
       - within_screen_preprocessing_code
       - evaluation_driver_code
-      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) and control-minus-perturbed response
-        sign, whereas pinned pertdata.py normalizes to 1e5 with log2(x+1) and main_GARM.py computes perturbed-minus-control.
-        The nonlinear scale shift (and sign inversion for up/down quantile hit sets) can change relative model rankings.
+      - cross_screen_driver_code
+      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) within-screen (and log2 1p TPM cross-screen, L375) with control-minus-perturbed sign (L355), whereas pinned pertdata.py normalizes within-screen raw datasets to 1e5 with log2(x+1) (and loads GEARS perturb_processed.h5ad for curated_k562/curated_rpe1 and pre-pickled graphs cross-screen) and main_GARM.py/main_GARM_cross.py evaluate perturbed-minus-control. The nonlinear scale shift changes rankings (and sign inversion would invert L48/utils.py#L124-L141 quantile hit labels if taken literally).
   evidence:
   - evaluation_design
   - response_construction
   - hit_retrieval_reporting
   confidence: code_backed
-  reference_details: non-targeting-control pseudobulk; the paper stores control minus perturbed response, reversing
-    the conventional delta sign for both truth and prediction
   cross_perturbation_group: hit_retrieval
   cross_perturbation_method: perturbation_hit_retrieval
   hit_target: other
@@ -976,8 +1119,8 @@ protocols:
       evidence:
       - response_construction
       - evaluation_driver_code
-      details: Matched non-targeting-control condition mean; the paper's prose states the opposite sign, while the
-        released drivers evaluate the same response orientation for truth and prediction.
+      - cross_screen_driver_code
+      details: Unstratified screen-wide non-targeting control mean; L355 prints control - perturbed, whereas L48, Supplementary Tables 1-2, and all released drivers (main_GARM.py, main_GARM_cross.py) evaluate perturbed - control.
     output:
       population: PBULK
       space: GEX
@@ -993,7 +1136,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -1004,8 +1148,8 @@ protocols:
     details: Evaluation receives the model's already control-centered condition-level response vector; no cell-level
       normalization or cell-mean operation is executed in the evaluator.
   comparison_features:
-    feature_set: Other
-    details: held-out perturbations ranked separately for every gene by predicted response effect
+    feature_set: All
+    details: All retained genes; for each gene independently, held-out perturbations are ranked by predicted response effect.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -1021,13 +1165,26 @@ protocols:
   metric_reported: PrtR AUPRC (down)
   metric_canonical: average_precision
   ranking_equivalence_family: average-precision
+  comparison_axis: across_conditions_per_feature
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_construction
+    - evaluation_driver_code
+    - cross_screen_driver_code
+    - within_screen_preprocessing_code
+    - cross_screen_loader_code
+    details: Unstratified screen-wide non-targeting control pool (pertdata.py#L316-L317 gene == 'non-targeting' and #L759-L761 condition == 'ctrl', or pre-pickled per-screen deltas in cross-screen loader); models output control-centered deltas directly (observed_only, GEARS subtracts the same ctrl_mean). Paper L355 prints control - perturbed whereas drivers evaluate perturbed - control.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - column_evaluator_code
     - response_aggregation_code
     - evaluation_driver_code
+    - cross_screen_driver_code
     discrepancy:
       kinds:
       - preprocessing_mismatch
@@ -1037,16 +1194,13 @@ protocols:
       - response_construction
       - within_screen_preprocessing_code
       - evaluation_driver_code
-      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) and control-minus-perturbed response
-        sign, whereas pinned pertdata.py normalizes to 1e5 with log2(x+1) and main_GARM.py computes perturbed-minus-control.
-        The nonlinear scale shift (and sign inversion for up/down quantile hit sets) can change relative model rankings.
+      - cross_screen_driver_code
+      summary: Paper specifies natural-log log1p-transformed TPM (1e6 scale) within-screen (and log2 1p TPM cross-screen, L375) with control-minus-perturbed sign (L355), whereas pinned pertdata.py normalizes within-screen raw datasets to 1e5 with log2(x+1) (and loads GEARS perturb_processed.h5ad for curated_k562/curated_rpe1 and pre-pickled graphs cross-screen) and main_GARM.py/main_GARM_cross.py evaluate perturbed-minus-control. The nonlinear scale shift changes rankings (and sign inversion would invert L48/utils.py#L124-L141 quantile hit labels if taken literally).
   evidence:
   - evaluation_design
   - response_construction
   - hit_retrieval_reporting
   confidence: code_backed
-  reference_details: non-targeting-control pseudobulk; the paper stores control minus perturbed response, reversing
-    the conventional delta sign for both truth and prediction
   cross_perturbation_group: hit_retrieval
   cross_perturbation_method: perturbation_hit_retrieval
   hit_target: other
@@ -1078,11 +1232,15 @@ reporting_pipelines:
     function: mean
     weight_source: uniform
     evidence:
+    - evaluation_design
+    - response_construction
     - cross_screen_design
     confidence: explicit
     details: Report mean and standard deviation across five within-screen perturbation splits or three validation-screen
       choices for each held-out cross-screen context.
   evidence:
+  - evaluation_design
+  - response_construction
   - cross_screen_design
   confidence: explicit
 - id: gene_ranking_pearson__reported
@@ -1097,7 +1255,8 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - gene_ranking_axis
-    confidence: explicit
+    - row_evaluator_code
+    confidence: code_backed
     details: Compute correlation across genes separately for every held-out perturbation and average perturbations
       equally.
   - operation: aggregation
@@ -1105,10 +1264,14 @@ reporting_pipelines:
     function: mean
     weight_source: uniform
     evidence:
+    - evaluation_design
+    - response_construction
     - cross_screen_design
     confidence: explicit
     details: Average five within-screen splits or three cross-screen validation choices.
   evidence:
+  - evaluation_design
+  - response_construction
   - cross_screen_design
   - gene_ranking_axis
   confidence: explicit
@@ -1124,7 +1287,8 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - gene_ranking_axis
-    confidence: explicit
+    - row_evaluator_code
+    confidence: code_backed
     details: Compute correlation across genes separately for every held-out perturbation and average perturbations
       equally.
   - operation: aggregation
@@ -1132,10 +1296,14 @@ reporting_pipelines:
     function: mean
     weight_source: uniform
     evidence:
+    - evaluation_design
+    - response_construction
     - cross_screen_design
     confidence: explicit
     details: Average five within-screen splits or three cross-screen validation choices.
   evidence:
+  - evaluation_design
+  - response_construction
   - cross_screen_design
   - gene_ranking_axis
   confidence: explicit
@@ -1146,26 +1314,31 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
-    unit: other
+    unit: gene
     function: mean
     weight_source: uniform
     evidence:
     - prtr_reporting
-    confidence: explicit
-    details: Compute correlation across held-out perturbations separately for every expressed gene and average genes
-      equally.
+    - column_evaluator_code
+    confidence: code_backed
+    details: Compute correlation across held-out perturbations separately for every expressed gene and average valid non-NaN genes equally (utils.py#L176).
   - operation: aggregation
     unit: fold
     function: mean
     weight_source: uniform
     evidence:
+    - evaluation_design
+    - response_construction
     - cross_screen_design
     confidence: explicit
     details: Average five within-screen splits or three cross-screen validation choices.
   evidence:
+  - evaluation_design
+  - response_construction
   - cross_screen_design
   - prtr_reporting
-  confidence: explicit
+  - column_evaluator_code
+  confidence: code_backed
 - id: perturbation_ranking_spearman__reported
   label: Reported Average PrtR Spearman
   inputs:
@@ -1173,26 +1346,31 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
-    unit: other
+    unit: gene
     function: mean
     weight_source: uniform
     evidence:
     - prtr_reporting
-    confidence: explicit
-    details: Compute correlation across held-out perturbations separately for every expressed gene and average genes
-      equally.
+    - column_evaluator_code
+    confidence: code_backed
+    details: Compute correlation across held-out perturbations separately for every expressed gene and average valid non-NaN genes equally (utils.py#L177).
   - operation: aggregation
     unit: fold
     function: mean
     weight_source: uniform
     evidence:
+    - evaluation_design
+    - response_construction
     - cross_screen_design
     confidence: explicit
     details: Average five within-screen splits or three cross-screen validation choices.
   evidence:
+  - evaluation_design
+  - response_construction
   - cross_screen_design
   - prtr_reporting
-  confidence: explicit
+  - column_evaluator_code
+  confidence: code_backed
 - id: upregulation_hit_auroc__reported
   label: Reported PrtR AUROC (up)
   inputs:
@@ -1200,24 +1378,30 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
-    unit: other
+    unit: gene
     function: mean
     weight_source: uniform
     evidence:
     - hit_retrieval_reporting
-    confidence: explicit
-    details: Compute the retrieval metric independently for every expressed gene and average genes equally.
+    - column_evaluator_code
+    confidence: code_backed
+    details: Compute the retrieval metric independently for every expressed gene and average non-NaN genes equally (np.nanmean, utils.py#L178).
   - operation: aggregation
     unit: fold
     function: mean
     weight_source: uniform
     evidence:
+    - evaluation_design
+    - response_construction
     - hit_retrieval_reporting
     confidence: explicit
     details: Average five within-screen splits or three cross-screen validation choices.
   evidence:
+  - evaluation_design
+  - response_construction
   - hit_retrieval_reporting
-  confidence: explicit
+  - column_evaluator_code
+  confidence: code_backed
 - id: upregulation_hit_auprc__reported
   label: Reported PrtR AUPRC (up)
   inputs:
@@ -1225,24 +1409,30 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
-    unit: other
+    unit: gene
     function: mean
     weight_source: uniform
     evidence:
     - hit_retrieval_reporting
-    confidence: explicit
-    details: Compute the retrieval metric independently for every expressed gene and average genes equally.
+    - column_evaluator_code
+    confidence: code_backed
+    details: Compute the retrieval metric independently for every expressed gene and average non-NaN genes equally (np.nanmean, utils.py#L179).
   - operation: aggregation
     unit: fold
     function: mean
     weight_source: uniform
     evidence:
+    - evaluation_design
+    - response_construction
     - hit_retrieval_reporting
     confidence: explicit
     details: Average five within-screen splits or three cross-screen validation choices.
   evidence:
+  - evaluation_design
+  - response_construction
   - hit_retrieval_reporting
-  confidence: explicit
+  - column_evaluator_code
+  confidence: code_backed
 - id: downregulation_hit_auroc__reported
   label: Reported PrtR AUROC (down)
   inputs:
@@ -1250,24 +1440,30 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
-    unit: other
+    unit: gene
     function: mean
     weight_source: uniform
     evidence:
     - hit_retrieval_reporting
-    confidence: explicit
-    details: Compute the retrieval metric independently for every expressed gene and average genes equally.
+    - column_evaluator_code
+    confidence: code_backed
+    details: Compute the retrieval metric independently for every expressed gene and average non-NaN genes equally (np.nanmean, utils.py#L180).
   - operation: aggregation
     unit: fold
     function: mean
     weight_source: uniform
     evidence:
+    - evaluation_design
+    - response_construction
     - hit_retrieval_reporting
     confidence: explicit
     details: Average five within-screen splits or three cross-screen validation choices.
   evidence:
+  - evaluation_design
+  - response_construction
   - hit_retrieval_reporting
-  confidence: explicit
+  - column_evaluator_code
+  confidence: code_backed
 - id: downregulation_hit_auprc__reported
   label: Reported PrtR AUPRC (down)
   inputs:
@@ -1275,21 +1471,27 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
-    unit: other
+    unit: gene
     function: mean
     weight_source: uniform
     evidence:
     - hit_retrieval_reporting
-    confidence: explicit
-    details: Compute the retrieval metric independently for every expressed gene and average genes equally.
+    - column_evaluator_code
+    confidence: code_backed
+    details: Compute the retrieval metric independently for every expressed gene and average non-NaN genes equally (np.nanmean, utils.py#L181).
   - operation: aggregation
     unit: fold
     function: mean
     weight_source: uniform
     evidence:
+    - evaluation_design
+    - response_construction
     - hit_retrieval_reporting
     confidence: explicit
     details: Average five within-screen splits or three cross-screen validation choices.
   evidence:
+  - evaluation_design
+  - response_construction
   - hit_retrieval_reporting
-  confidence: explicit
+  - column_evaluator_code
+  confidence: code_backed

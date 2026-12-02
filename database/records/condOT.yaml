@@ -3,7 +3,12 @@ paper:
   citekey: condOT
   role: model_paper
   record_type: paper
-coverage: clean_out_of_sample_dose_and_combination_response_protocols
+coverage: >
+  Out-of-sample Givinostat dose-response (Section 5.1) and Norman unseen genetic-combination (Section 5.3.3)
+  protocols. In-sample seen-condition cell-split benchmarks (Table 1 In-Sample, Section 5.2 cell-line
+  conditioning, Section 5.3.1 known actions, Table 2) are excluded under the prediction-task admission rule,
+  and Section 5.3.2 unknown single-gene actions (BAK1, FOXF1, MAP2K6, MAP4K3) are excluded because their
+  mode-of-action SMACOF embeddings use target-population Wasserstein distances across all single perturbations.
 contexts:
 - id: sciplex_givinostat_unseen_dose
   datasets:
@@ -11,23 +16,30 @@ contexts:
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      additional_subset_details: Givinostat-treated cells at 10, 100, 1,000, and 10,000 nM.
+      subset_details: Givinostat-treated cells at 10, 100, 1,000, and 10,000 nM.
   evidence:
   - dose_task
   details: Givinostat responses at 10, 100, 1,000, and 10,000 nM are evaluated under an out-of-sample dosage design
-    in which the target dose is not available during training.
+    in which the target dose is withheld during training. Section 5.1 states CondOT learns to interpolate perturbation
+    effects from training dosages and Figures 9b/10 and README.md hold out 100 nM (interior), though Table 1
+    does not explicitly confirm whether boundary doses (10 nM and 10,000 nM) were excluded from Out-of-Sample
+    averaging.
   intervention_compositions:
   - chemical: 1
   target_context_data: perturbation_responses_available
-  dose_generalization: position_unspecified
+  dose_generalization: interpolation
 - id: norman_unseen_combination
   datasets:
   - norman2019
   evidence:
   - combination_task
   - norman_preprocessing
-  details: All 92 single perturbations remain in training while the five increasingly difficult splits retain 55,
-    42, 29, 16, or 4 observed combinations and hold out 28, 41, 54, 67, or 79 combinations, respectively.
+  - condot_norman_splits_code
+  details: Appendix D.2 states that all 92 single perturbations remain in training while the five increasingly difficult
+    splits retain 55, 42, 29, 16, or 4 observed combinations and hold out 28, 41, 54, 67, or 79 combinations,
+    respectively. Released bunnech/condot split CSVs (datasets/scrna-norman/split-{1..5}.csv vs split-{1..5}-test.csv)
+    actually contain 91 singletons and omit ZBTB10 from training while evaluating ZBTB10+PTPN12 in split-2..5-test.csv
+    (1/2 singleton support vs 2/2 for remaining combinations), so uniform component support is not assumed.
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
@@ -115,6 +127,41 @@ evidence:
     \ algorithm.\"\"\"\n    loss = SamplesLoss(loss=\"sinkhorn\", p=2, blur=epsilon)\n\n    return loss(x, y)"
   interpretation: Corroborates the p=2 GeomLoss Sinkhorn calculation with default blur 0.1; the repository does
     not expose the final figure/table aggregation.
+- id: condot_ae_decoding_paper
+  source_type: paper
+  source_url: https://doi.org/10.48550/arXiv.2206.14262
+  document_sha256: 888efbe1277240171864bd99515f7c35b2d5e5c7c0ef39f16dc9fdec7cb5e3e9
+  line_start: 550
+  line_end: 550
+  locator: Appendix E.3.4, Projection Module
+  excerpt: The effect of a perturbation effect is then learned on the control particles encoded into a lower dimensional
+    space. Subsequently, we decode the predicted target particles into the original data space ... The results
+    reported in § 5 are based on autoencoder projections and the evaluation metrics are computed on the decoded
+    target particles.
+  interpretation: Establishes that CondOT and ICNN OT operate in a 50-dimensional autoencoder latent space and
+    decode predicted target cells back into log-normalized gene-expression space before computing evaluation metrics.
+- id: condot_transport_code
+  source_type: code
+  repo_url: https://github.com/bunnech/condot
+  commit: 92db755e2e39aae122f6ef041898d66af781bebe
+  file_path: condot/valid/transport.py
+  permalink: https://github.com/bunnech/condot/blob/92db755e2e39aae122f6ef041898d66af781bebe/condot/valid/transport.py#L9-L43
+  excerpt: "def transport(config, model, dataset, condition, return_as=\"anndata\", dosage=None, **kwargs):\n\
+    \    name = config.model.get(\"name\", \"condot\")\n    loader = DataLoader(dataset, batch_size=len(dataset),\
+    \ shuffle=False)\n    inputs = next(iter(loader))\n    if name == \"condot\":\n        outputs = transport_condot(model,\
+    \ (inputs, condition))\n    ...\n    outputs = g.transport(source.requires_grad_(True), condition)"
+  interpretation: Verifies that CondOT transports control inputs directly in the model representation without post-prediction
+    library-size normalization or log1p steps.
+- id: condot_norman_splits_code
+  source_type: code
+  repo_url: https://github.com/bunnech/condot
+  commit: 92db755e2e39aae122f6ef041898d66af781bebe
+  file_path: datasets/scrna-norman/split-2.csv
+  permalink: https://github.com/bunnech/condot/blob/92db755e2e39aae122f6ef041898d66af781bebe/datasets/scrna-norman/split-2.csv#L1-L133
+  excerpt: "KLF1\nKLF1+CEBPA\nPTPN1\nUBASH3A\nMEIS1\nETS2+IGDCC3\nPTPN13\nHK2\nSAMD1\nMAP4K3"
+  interpretation: Released Norman split-2 training list has 133 conditions (91 singletons + 42 combinations); ZBTB10
+    is absent from split-2..5.csv while ZBTB10+PTPN12 appears in split-2..5-test.csv (42 test combinations in
+    split-2-test.csv).
 protocols:
 - id: mmd_rbf_top50_markers
   contexts:
@@ -129,7 +176,8 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
       - sciplex_preprocessing
       - norman_preprocessing
@@ -153,22 +201,8 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - sciplex_preprocessing
-      - norman_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - sciplex_preprocessing
-      - norman_preprocessing
+      expression_scale: log_expression
+    steps: []
     output:
       population: SC
       space: GEX
@@ -176,8 +210,12 @@ protocols:
     evidence:
     - sciplex_preprocessing
     - norman_preprocessing
-    details: library-size normalization and log transformation followed by 1,000 HVGs for sci-Plex or 1,500 HVGs
-      for Norman; evaluation is restricted to perturbation-specific top-50 observed marker genes
+    - condot_ae_decoding_paper
+    - condot_transport_code
+    details: CondOT and ICNN OT encode log1p-normalized control cells via the trained autoencoder, transport in 50-D
+      latent space, and decode predicted target particles directly back into log-normalized 1,000-HVG (sci-Plex)
+      or 1,500-HVG (Norman) expression space without post-prediction normalization or log transformation; remains
+      partial because baseline CPA's exact output scale is not established in the condot repository.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -213,10 +251,24 @@ protocols:
         target genes are retained or excluded in the top-50 marker panel cannot be verified from pinned code.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: unspecified
+    details: Reviewed paper and bunnech/condot repository do not establish cell sample-size handling for the reported
+      top-50 marker-gene evaluations.
+    evidence:
+    - released_mmd_metric
+    confidence: uncertain
+    unresolved_reason: 'Inspected bunnech/condot@92db755e2e (condot/train/train.py#L57-L80, condot/data/cell.py#L250-L253,
+      condot/data/utils.py#L10-L37, condot/valid/transport.py#L9-L34, configs/tasks/sciplex3.yaml, configs/tasks/norman.yaml)
+      and full paper Markdown: in-training validation evaluates equal-sized latent batches of min(min_test_group_size,
+      256) cells (drop_last=True), whereas post-hoc condot/valid/transport.py transports the entire control dataset
+      (batch_size=len(dataset)), and the final decoded top-50 marker-gene evaluation script is absent from the released
+      repository.'
   metric_family: joint_distribution
   metric_reported: MMD
-  metric_canonical: biased_multibandwidth_rbf_mmd_squared
+  metric_canonical: unbiased_multibandwidth_rbf_mmd_squared
   ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -256,7 +308,8 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
       - sciplex_preprocessing
       - norman_preprocessing
@@ -280,22 +333,8 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - sciplex_preprocessing
-      - norman_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - sciplex_preprocessing
-      - norman_preprocessing
+      expression_scale: log_expression
+    steps: []
     output:
       population: SC
       space: GEX
@@ -303,8 +342,12 @@ protocols:
     evidence:
     - sciplex_preprocessing
     - norman_preprocessing
-    details: library-size normalization and log transformation followed by 1,000 HVGs for sci-Plex or 1,500 HVGs
-      for Norman; evaluation is restricted to perturbation-specific top-50 observed marker genes
+    - condot_ae_decoding_paper
+    - condot_transport_code
+    details: CondOT and ICNN OT encode log1p-normalized control cells via the trained autoencoder, transport in 50-D
+      latent space, and decode predicted target particles directly back into log-normalized 1,000-HVG (sci-Plex)
+      or 1,500-HVG (Norman) expression space without post-prediction normalization or log transformation; remains
+      partial because baseline CPA's exact output scale is not established in the condot repository.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -340,10 +383,24 @@ protocols:
         target genes are retained or excluded in the top-50 marker panel cannot be verified from pinned code.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: unspecified
+    details: Reviewed paper and bunnech/condot repository do not establish cell sample-size handling for the reported
+      top-50 marker-gene evaluations.
+    evidence:
+    - released_sinkhorn_metric
+    confidence: uncertain
+    unresolved_reason: 'Inspected bunnech/condot@92db755e2e (condot/train/train.py#L57-L80, condot/data/cell.py#L250-L253,
+      condot/data/utils.py#L10-L37, condot/valid/transport.py#L9-L34, configs/tasks/sciplex3.yaml, configs/tasks/norman.yaml)
+      and full paper Markdown: in-training validation evaluates equal-sized latent batches of min(min_test_group_size,
+      256) cells (drop_last=True), whereas post-hoc condot/valid/transport.py transports the entire control dataset
+      (batch_size=len(dataset)), and the final decoded top-50 marker-gene evaluation script is absent from the released
+      repository.'
   metric_family: joint_distribution
   metric_reported: entropy-regularized Wasserstein distance
   metric_canonical: sinkhorn_distance
   ranking_equivalence_family: sinkhorn-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -383,7 +440,8 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
       - sciplex_preprocessing
       - norman_preprocessing
@@ -414,22 +472,8 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - sciplex_preprocessing
-      - norman_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - sciplex_preprocessing
-      - norman_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -443,9 +487,11 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - sciplex_preprocessing
-    - norman_preprocessing
-    details: library-size normalization and log transformation followed by 1,000 HVGs for sci-Plex or 1,500 HVGs
-      for Norman; evaluation is restricted to perturbation-specific top-50 observed marker genes
+    - condot_ae_decoding_paper
+    - condot_transport_code
+    details: CondOT and ICNN OT decode predicted target cells directly back into log-normalized 1,000-HVG sci-Plex
+      expression space before condition mean aggregation and subtraction of observed unperturbed controls; remains
+      partial because baseline CPA's exact output scale is not established in the condot repository.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -476,11 +522,28 @@ protocols:
   metric_reported: L2 (perturbation signature)
   metric_canonical: l2
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - dose_task
+    - sciplex_preprocessing
+    - metric_definitions
+    details: Appendix E.2 defines PS(nu, mu) = mean(nu) - mean(mu) and PS(nu_hat, mu) = mean(nu_hat) - mean(mu)
+      using the same observed unperturbed control population mu on both sides (observed_only, canceling algebraically
+      to ||mean(nu) - mean(nu_hat)||_2); whether Table 1 stratified controls by cell line or pooled across lines
+      is not verified because the post-hoc decoded evaluation script is absent.
+    unresolved_reason: Public repository bunnech/condot@92db755e2e omits the post-hoc decoded top-50 marker evaluation
+      script for Table 1 (condot/data/cell.py pools controls across cell lines when property=dose, but Table 1
+      stratification is not independently verifiable without the scoring script).
   code_review:
     outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    details: Public evaluation code in bunnech/condot@92db755e2e (and README#L92 link to sibling bunnech/cellot)
+      was inspected, but the available immutable code evidence does not expose the post-hoc decoded L2 perturbation-signature
+      scoring script.
   evidence:
   - dose_task
   - sciplex_preprocessing

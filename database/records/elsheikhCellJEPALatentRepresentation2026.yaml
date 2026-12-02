@@ -21,7 +21,7 @@ contexts:
   dataset_selections:
     adamson2016:
       subset_scope: selected
-      additional_subset_details: GEARS unseen_single. Two-gene conditions in Norman are outside the reported scores.
+      subset_details: GEARS simulation split test set (unseen single-gene perturbations in K562).
 - id: norman2019_unseen_single
   datasets:
   - norman2019
@@ -37,7 +37,8 @@ contexts:
   dataset_selections:
     norman2019:
       subset_scope: selected
-      additional_subset_details: GEARS unseen_single. Two-gene conditions in Norman are outside the reported scores.
+      subset_details: GEARS simulation split unseen_single subset (held-out single-gene perturbations in K562;
+        two-gene combo_seen0, combo_seen1, and combo_seen2 conditions are outside Tables 3-4).
 evidence:
 - id: split
   source_type: paper
@@ -76,7 +77,8 @@ evidence:
   line_start: 622
   line_end: 635
   locator: Appendix D.2, Pearson correlation and aggregation
-  excerpt: by averaging
+  excerpt: Unless otherwise stated, the reported metrics are aggregated across perturbations in the corresponding
+    GEARS test subset (i.e. unseen_single) by averaging rho(x_hat^(p), x^(p)) over p.
   interpretation: For each dataset and selected gene panel, compute an across-gene PCC for each unseen single perturbation
     and average over those perturbations.
 - id: features
@@ -86,7 +88,9 @@ evidence:
   line_start: 639
   line_end: 650
   locator: Appendix D.2, DE and non-dropout sets
-  excerpt: GEARS provides a filtered subset
+  excerpt: For each perturbation p, a set of differentially expressed (DE) genes D_p was identified by comparing
+    the perturbed and control conditions. ... GEARS provides a filtered subset of top-ranked DE genes with dropout-prone
+    genes removed.
   interpretation: One DE panel uses the stored per-condition differential expression genes. The non-dropout variant
     filters before selecting its first 20.
 - id: delta
@@ -96,18 +100,45 @@ evidence:
   line_start: 653
   line_end: 665
   locator: Appendix D.2, delta variants
-  excerpt: control expression reference
+  excerpt: Let x^(ctrl) in R^G denote the control expression reference (as provided by the GEARS pipeline). We
+    define the observed and predicted deltas for perturbation p as Delta x^(p) = x^(p) - x^(ctrl), Delta x_hat^(p)
+    = x_hat^(p) - x^(ctrl).
   interpretation: The same control reference is subtracted from the predicted and the measured profiles in all three
     delta metrics.
 - id: scgpt_pipeline
   source_type: code
+  source_url: https://github.com/bowang-lab/scGPT/blob/cebd6fae655b9c585a4807daa3ac31bb764f06b4/tutorials/Tutorial_Perturbation.ipynb#L1275-L1317
   repo_url: https://github.com/bowang-lab/scGPT
   commit: cebd6fae655b9c585a4807daa3ac31bb764f06b4
   file_path: tutorials/Tutorial_Perturbation.ipynb
-  permalink: https://github.com/bowang-lab/scGPT/blob/cebd6fae655b9c585a4807daa3ac31bb764f06b4/tutorials/Tutorial_Perturbation.ipynb#L1289-L1290
-  excerpt: "\"deeper_res = deeper_analysis(pert_data.adata, test_res)\\n\",\n    \"non_dropout_res = non_dropout_analysis(pert_data.adata,\
-    \ test_res)\\n\","
-  interpretation: The official pipeline calls the two GEARS analyses used for delta and non-dropout readouts.
+  permalink: https://github.com/bowang-lab/scGPT/blob/cebd6fae655b9c585a4807daa3ac31bb764f06b4/tutorials/Tutorial_Perturbation.ipynb#L1275-L1317
+  locator: Tutorial_Perturbation.ipynb lines 1275-1317 at commit cebd6fa
+  excerpt: "    \"test_metrics = compute_perturbation_metrics(\\n\",\n    \"    test_res, pert_data.adata[pert_data.adata.obs[\\\"condition\\\"] == \\\"ctrl\\\"]\\n\",\n    \")\\n\",\n    \"deeper_res = deeper_analysis(pert_data.adata, test_res)\\n\",\n    \"non_dropout_res = non_dropout_analysis(pert_data.adata, test_res)\\n\",\n    \"mean_value = np.mean(subgroup_analysis[name][m])\\n\","
+  interpretation: The official scGPT perturbation tutorial invokes compute_perturbation_metrics (with GEARS
+    compute_metrics commented out), calls GEARS deeper_analysis and non_dropout_analysis, and uniformly averages
+    metrics across each test_subgroup (including unseen_single).
+- id: scgpt_compute_perturbation_metrics
+  source_type: code
+  source_url: https://github.com/bowang-lab/scGPT/blob/cebd6fae655b9c585a4807daa3ac31bb764f06b4/scgpt/utils/util.py#L494-L618
+  repo_url: https://github.com/bowang-lab/scGPT
+  commit: cebd6fae655b9c585a4807daa3ac31bb764f06b4
+  file_path: scgpt/utils/util.py
+  permalink: https://github.com/bowang-lab/scGPT/blob/cebd6fae655b9c585a4807daa3ac31bb764f06b4/scgpt/utils/util.py#L494-L618
+  locator: scgpt/utils/util.py lines 494-618 at commit cebd6fa
+  excerpt: "    mean_ctrl = np.array(ctrl_adata.X.mean(0)).flatten()  # (n_genes,)\n    assert ctrl_adata.X.max() <= 1000, \"gene expression should be log transformed\"\n    true_perturbed = results[\"truth\"]  # (n_cells, n_genes)\n    assert true_perturbed.max() <= 1000, \"gene expression should be log transformed\"\n    true_mean_delta_by_condition = true_mean_perturbed_by_condition - mean_ctrl\n    pred_mean_delta_by_condition = pred_mean_perturbed_by_condition - mean_ctrl\n    de_genes = adata.uns[\"rank_genes_groups_cov_all\"][condition_key]\n    de_genes = de_genes[:top_n]"
+  interpretation: Confirms log-transformed expression inputs, cell-averaging per condition, shared observed
+    control mean subtraction, top-20 GEARS DE gene slicing, and uniform mean aggregation across conditions.
+- id: gears_pertdata_load
+  source_type: code
+  source_url: https://github.com/snap-stanford/GEARS/blob/f374e43e197b295016d80395d7a54ddb81cc6769/gears/pertdata.py#L150-L171
+  repo_url: https://github.com/snap-stanford/GEARS
+  commit: f374e43e197b295016d80395d7a54ddb81cc6769
+  file_path: gears/pertdata.py
+  permalink: https://github.com/snap-stanford/GEARS/blob/f374e43e197b295016d80395d7a54ddb81cc6769/gears/pertdata.py#L150-L171
+  locator: gears/pertdata.py lines 150-171 at commit f374e43
+  excerpt: "        if data_name in ['norman', 'adamson', 'dixit', \n                         'replogle_k562_essential', \n                         'replogle_rpe1_essential']:\n            if data_name == 'norman':\n                url = 'https://dataverse.harvard.edu/api/access/datafile/6154020'\n            elif data_name == 'adamson':\n                url = 'https://dataverse.harvard.edu/api/access/datafile/6154417'\n            adata_path = os.path.join(data_path, 'perturb_processed.h5ad')\n            self.adata = sc.read_h5ad(adata_path)"
+  interpretation: Loads pre-processed perturb_processed.h5ad releases for norman and adamson directly from
+    Harvard Dataverse without executing upstream count normalization in the GEARS loader.
 - id: rank
   source_type: code
   repo_url: https://github.com/snap-stanford/GEARS
@@ -217,7 +248,7 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -229,13 +260,16 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - absolute_score
-    details: Condition mean of single-cell score inputs. The scale of the released score matrices is not independently
-      specified for these panels.
+    - scgpt_compute_perturbation_metrics
+    - gears_pertdata_load
+    details: Condition mean of single-cell log-transformed expression profiles (scgpt/utils/util.py#L495-L498
+      asserts log-transformed inputs; gears/pertdata.py#L150-L171 loads pre-processed Dataverse perturb_processed.h5ad
+      without exposing raw-count normalization parameters).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -247,8 +281,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - absolute_score
-    details: Condition mean of single-cell score inputs. The scale of the released score matrices is not independently
-      specified for these panels.
+    - scgpt_compute_perturbation_metrics
+    details: Condition mean of single-cell log-transformed expression predictions (scgpt/utils/util.py#L495-L509
+      evaluates predicted cells in log-expression scale; Cell-JEPA wrapper code is not separately released).
   comparison_features:
     feature_set: All
     details: All coordinates in the processed test expression matrix.
@@ -257,27 +292,33 @@ protocols:
       confidence: code_backed
       evidence:
       - absolute_score
-      details: GEARS passes the full condition vector to the all-gene scorer. No direct-target mask is applied.
+      - scgpt_compute_perturbation_metrics
+      details: GEARS and scGPT compute_perturbation_metrics pass the full condition vector to the all-gene scorer.
+        No direct-target mask is applied.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Pearson, all genes
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - scgpt_pipeline
+    - scgpt_compute_perturbation_metrics
     - absolute_score
-    details: The article identifies the official upstream scGPT/GEARS evaluation suite. These pinned upstream functions
-      support the score construction. No Cell-JEPA-specific figure-generating revision is specified.
+    details: "The article identifies the official upstream scGPT/GEARS evaluation suite. Tutorial_Perturbation.ipynb#L1278
+      calls compute_perturbation_metrics (with GEARS compute_metrics commented out at #L1277), and Cell-JEPA restricts
+      Norman scoring to unseen_single in Tables 3-4. No Cell-JEPA-specific repository is released."
   evidence:
   - split
   - table3
   - aggregate
   - features
   - scgpt_pipeline
+  - scgpt_compute_perturbation_metrics
   - absolute_score
   confidence: explicit
   details: Table 3 per-condition PCC over all genes.
@@ -289,7 +330,7 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -301,13 +342,16 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - de_absolute_score
-    details: Condition mean of single-cell score inputs. The scale of the released score matrices is not independently
-      specified for these panels.
+    - scgpt_compute_perturbation_metrics
+    - gears_pertdata_load
+    details: Condition mean of single-cell log-transformed expression profiles (scgpt/utils/util.py#L495-L498
+      asserts log-transformed inputs; gears/pertdata.py#L150-L171 loads pre-processed Dataverse perturb_processed.h5ad
+      without exposing raw-count normalization parameters).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -319,35 +363,39 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - de_absolute_score
-    details: Condition mean of single-cell score inputs. The scale of the released score matrices is not independently
-      specified for these panels.
+    - scgpt_compute_perturbation_metrics
+    details: Condition mean of single-cell log-transformed expression predictions (scgpt/utils/util.py#L495-L509
+      evaluates predicted cells in log-expression scale; Cell-JEPA wrapper code is not separately released).
   comparison_features:
     feature_set: DEG
     k: 20
     feature_ranking_basis: significance
-    details: Upstream GEARS ranks measured perturbation versus matched controls by absolute Scanpy t-test statistic.
-      The paper labels this set DE. Its stated GEARS pipeline defaults to the first 20 genes of the stored condition
-      rank.
+    details: Upstream GEARS ranks measured perturbation versus matched controls by absolute Scanpy t-test statistic
+      (default corr_method='benjamini-hochberg' with rankby_abs=True sorting by |t| without p-value thresholding).
+      The paper labels this set DE. Its stated GEARS/scGPT pipeline defaults to the first 20 genes of the stored
+      condition rank.
     de_definition:
       method: t_test
       reference_population: control
-      multiple_testing: none
+      multiple_testing: benjamini_hochberg
       evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
       ranking_basis: test_statistic
+      ranking_direction: descending
       top_k: 20
       top_k_rule: fixed
-      details: Upstream GEARS ranks measured perturbation versus matched controls by absolute Scanpy t-test statistic.
-        The paper labels this set DE. Its stated GEARS pipeline defaults to the first 20 genes of the stored condition
-        rank.
+      details: Upstream GEARS ranks measured perturbation versus matched controls by absolute Scanpy t-test statistic
+        (Scanpy default corr_method='benjamini-hochberg', rankby_abs=True sorting descending by |t| without p-value
+        thresholding). The paper labels this set DE and slices the first 20 genes of rank_genes_groups_cov_all.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
       evidence:
       - rank
       - select
+      - scgpt_compute_perturbation_metrics
       details: The measured perturbation target competes with other eligible coordinates in the rank and selection
         code.
   feature_weighting:
@@ -356,24 +404,28 @@ protocols:
   metric_reported: Pearson, GEARS DE genes
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - scgpt_pipeline
+    - scgpt_compute_perturbation_metrics
     - abs_rank
     - rank
     - top20
     - select
     - de_absolute_score
-    details: The article identifies the official upstream scGPT/GEARS evaluation suite. These pinned upstream functions
-      support the score construction. No Cell-JEPA-specific figure-generating revision is specified.
+    details: "The article identifies the official upstream scGPT/GEARS evaluation suite. Tutorial_Perturbation.ipynb#L1278
+      calls compute_perturbation_metrics (with GEARS compute_metrics commented out at #L1277), and Cell-JEPA restricts
+      Norman scoring to unseen_single in Tables 3-4. No Cell-JEPA-specific repository is released."
   evidence:
   - split
   - table3
   - aggregate
   - features
   - scgpt_pipeline
+  - scgpt_compute_perturbation_metrics
   - abs_rank
   - rank
   - top20
@@ -389,7 +441,7 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -401,13 +453,16 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - non_dropout_score
-    details: Condition mean of single-cell score inputs. The scale of the released score matrices is not independently
-      specified for these panels.
+    - scgpt_compute_perturbation_metrics
+    - gears_pertdata_load
+    details: Condition mean of single-cell log-transformed expression profiles (scgpt/utils/util.py#L495-L498
+      asserts log-transformed inputs; gears/pertdata.py#L150-L171 loads pre-processed Dataverse perturb_processed.h5ad
+      without exposing raw-count normalization parameters).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -419,27 +474,32 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - non_dropout_score
-    details: Condition mean of single-cell score inputs. The scale of the released score matrices is not independently
-      specified for these panels.
+    - scgpt_compute_perturbation_metrics
+    details: Condition mean of single-cell log-transformed expression predictions (GEARS non_dropout_analysis
+      evaluates predicted cells in the same log-expression scale; Cell-JEPA wrapper code is not separately released).
   comparison_features:
     feature_set: DEG
     k: 20
     feature_ranking_basis: significance
-    details: Upstream GEARS ranks measured perturbation versus matched controls by absolute Scanpy t-test statistic.
+    details: Upstream GEARS ranks measured perturbation versus matched controls by absolute Scanpy t-test statistic
+      (default corr_method='benjamini-hochberg', rankby_abs=True sorting descending by |t| without p-value thresholding).
       Filter genes with zero perturbed mean and positive control mean, then take the first 20 remaining genes.
     de_definition:
       method: t_test
       reference_population: control
-      multiple_testing: none
+      multiple_testing: benjamini_hochberg
       evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
       ranking_basis: test_statistic
+      ranking_direction: descending
       top_k: 20
       top_k_rule: fixed
-      details: Upstream GEARS ranks measured perturbation versus matched controls by absolute Scanpy t-test statistic.
-        Filter genes with zero perturbed mean and positive control mean, then take the first 20 remaining genes.
+      details: Upstream GEARS ranks measured perturbation versus matched controls by absolute Scanpy t-test statistic
+        (Scanpy default corr_method='benjamini-hochberg', rankby_abs=True sorting descending by |t| without p-value
+        thresholding). Filter genes with zero perturbed mean and positive control mean, then take the first 20
+        remaining genes.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -454,6 +514,7 @@ protocols:
   metric_reported: Pearson, top 20 non-dropout DE genes
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -463,8 +524,9 @@ protocols:
     - rank
     - non_dropout
     - non_dropout_score
-    details: The article identifies the official upstream scGPT/GEARS evaluation suite. These pinned upstream functions
-      support the score construction. No Cell-JEPA-specific figure-generating revision is specified.
+    details: The article identifies the official upstream scGPT/GEARS evaluation suite. Tutorial_Perturbation.ipynb#L1290-L1317
+      calls GEARS non_dropout_analysis and averages across unseen_single. No Cell-JEPA-specific repository is
+      released.
   evidence:
   - split
   - table3
@@ -485,7 +547,7 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -499,13 +561,16 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - delta_score
-    details: Condition mean of single-cell score inputs. Subtract the same measured control vector from both arms.
-      The scale of the released score matrices is not independently specified for these panels.
+    - scgpt_compute_perturbation_metrics
+    - gears_pertdata_load
+    details: Condition mean of single-cell log-transformed expression profiles minus the shared global observed
+      control centroid (scgpt/utils/util.py#L495-L498 asserts log-transformed inputs; gears/pertdata.py#L150-L171
+      loads pre-processed Dataverse perturb_processed.h5ad without exposing raw-count normalization parameters).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -519,8 +584,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - delta_score
-    details: Condition mean of single-cell score inputs. Subtract the same measured control vector from both arms.
-      The scale of the released score matrices is not independently specified for these panels.
+    - scgpt_compute_perturbation_metrics
+    details: Condition mean of single-cell log-transformed expression predictions minus the shared global observed
+      control centroid (Cell-JEPA wrapper code is not separately released).
   comparison_features:
     feature_set: All
     details: All coordinates in the processed test expression matrix.
@@ -529,27 +595,45 @@ protocols:
       confidence: code_backed
       evidence:
       - delta_score
-      details: GEARS passes the full condition vector to the all-gene scorer. No direct-target mask is applied.
+      - scgpt_compute_perturbation_metrics
+      details: GEARS deeper_analysis and scGPT compute_perturbation_metrics pass the full condition vector to
+        the all-gene scorer. No direct-target mask is applied.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Delta Pearson, all genes
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - delta
+    - scgpt_pipeline
+    - delta_score
+    - scgpt_compute_perturbation_metrics
+    details: Global unstratified screen-wide mean of all observed control cells (condition == 'ctrl'; both Adamson
+      and Norman are single-cell-line K562 screens). GEARS deeper_analysis and scGPT compute_perturbation_metrics
+      subtract this exact same observed control centroid from both predicted and observed perturbation means.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - scgpt_pipeline
+    - scgpt_compute_perturbation_metrics
     - delta_score
-    details: The article identifies the official upstream scGPT/GEARS evaluation suite. These pinned upstream functions
-      support the score construction. No Cell-JEPA-specific figure-generating revision is specified.
+    details: The article identifies the official upstream scGPT/GEARS evaluation suite. Tutorial_Perturbation.ipynb#L1278,#L1289,#L1314-L1317
+      invokes compute_perturbation_metrics and deeper_analysis and averages across unseen_single. No Cell-JEPA-specific
+      repository is released.
   evidence:
   - split
   - table4
   - aggregate
   - delta
   - scgpt_pipeline
+  - scgpt_compute_perturbation_metrics
   - delta_score
   confidence: explicit
   details: Table 4 per-condition PCC over all genes.
@@ -561,7 +645,7 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -575,13 +659,16 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - delta_score
-    details: Condition mean of single-cell score inputs. Subtract the same measured control vector from both arms.
-      The scale of the released score matrices is not independently specified for these panels.
+    - scgpt_compute_perturbation_metrics
+    - gears_pertdata_load
+    details: Condition mean of single-cell log-transformed expression profiles minus the shared global observed
+      control centroid (scgpt/utils/util.py#L495-L498 asserts log-transformed inputs; gears/pertdata.py#L150-L171
+      loads pre-processed Dataverse perturb_processed.h5ad without exposing raw-count normalization parameters).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -595,35 +682,39 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - delta_score
-    details: Condition mean of single-cell score inputs. Subtract the same measured control vector from both arms.
-      The scale of the released score matrices is not independently specified for these panels.
+    - scgpt_compute_perturbation_metrics
+    details: Condition mean of single-cell log-transformed expression predictions minus the shared global observed
+      control centroid (Cell-JEPA wrapper code is not separately released).
   comparison_features:
     feature_set: DEG
     k: 20
     feature_ranking_basis: significance
-    details: Upstream GEARS ranks measured perturbation versus matched controls by absolute Scanpy t-test statistic.
-      The paper labels this set DE. Its stated GEARS pipeline defaults to the first 20 genes of the stored condition
-      rank.
+    details: Upstream GEARS ranks measured perturbation versus matched controls by absolute Scanpy t-test statistic
+      (default corr_method='benjamini-hochberg' with rankby_abs=True sorting descending by |t| without p-value
+      thresholding). The paper labels this set DE. Its stated GEARS/scGPT pipeline defaults to the first 20 genes
+      of the stored condition rank.
     de_definition:
       method: t_test
       reference_population: control
-      multiple_testing: none
+      multiple_testing: benjamini_hochberg
       evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
       ranking_basis: test_statistic
+      ranking_direction: descending
       top_k: 20
       top_k_rule: fixed
-      details: Upstream GEARS ranks measured perturbation versus matched controls by absolute Scanpy t-test statistic.
-        The paper labels this set DE. Its stated GEARS pipeline defaults to the first 20 genes of the stored condition
-        rank.
+      details: Upstream GEARS ranks measured perturbation versus matched controls by absolute Scanpy t-test statistic
+        (Scanpy default corr_method='benjamini-hochberg', rankby_abs=True sorting descending by |t| without p-value
+        thresholding). The paper labels this set DE and slices the first 20 genes of rank_genes_groups_cov_all.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
       evidence:
       - rank
       - select
+      - scgpt_compute_perturbation_metrics
       details: The measured perturbation target competes with other eligible coordinates in the rank and selection
         code.
   feature_weighting:
@@ -632,24 +723,40 @@ protocols:
   metric_reported: Delta Pearson, GEARS DE genes
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - delta
+    - scgpt_pipeline
+    - delta_score
+    - scgpt_compute_perturbation_metrics
+    details: Global unstratified screen-wide mean of all observed control cells (condition == 'ctrl'; both Adamson
+      and Norman are single-cell-line K562 screens). GEARS deeper_analysis and scGPT compute_perturbation_metrics
+      subtract this exact same observed control centroid from both predicted and observed perturbation means.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - scgpt_pipeline
+    - scgpt_compute_perturbation_metrics
     - abs_rank
     - rank
     - top20
     - select
     - delta_score
-    details: The article identifies the official upstream scGPT/GEARS evaluation suite. These pinned upstream functions
-      support the score construction. No Cell-JEPA-specific figure-generating revision is specified.
+    details: The article identifies the official upstream scGPT/GEARS evaluation suite. Tutorial_Perturbation.ipynb#L1278,#L1289,#L1314-L1317
+      invokes compute_perturbation_metrics and deeper_analysis and averages across unseen_single. No Cell-JEPA-specific
+      repository is released.
   evidence:
   - split
   - table4
   - aggregate
   - delta
   - scgpt_pipeline
+  - scgpt_compute_perturbation_metrics
   - abs_rank
   - rank
   - top20
@@ -665,7 +772,7 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -679,13 +786,16 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - non_dropout_score
-    details: Condition mean of single-cell score inputs. Subtract the same measured control vector from both arms.
-      The scale of the released score matrices is not independently specified for these panels.
+    - scgpt_compute_perturbation_metrics
+    - gears_pertdata_load
+    details: Condition mean of single-cell log-transformed expression profiles minus the shared global observed
+      control centroid (scgpt/utils/util.py#L495-L498 asserts log-transformed inputs; gears/pertdata.py#L150-L171
+      loads pre-processed Dataverse perturb_processed.h5ad without exposing raw-count normalization parameters).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -699,27 +809,34 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - non_dropout_score
-    details: Condition mean of single-cell score inputs. Subtract the same measured control vector from both arms.
-      The scale of the released score matrices is not independently specified for these panels.
+    - scgpt_compute_perturbation_metrics
+    details: Condition mean of single-cell log-transformed expression predictions minus the shared global observed
+      control centroid (GEARS non_dropout_analysis evaluates predicted cells in the same log-expression scale;
+      Cell-JEPA wrapper code is not separately released).
   comparison_features:
     feature_set: DEG
     k: 20
     feature_ranking_basis: significance
-    details: Upstream GEARS ranks measured perturbation versus matched controls by absolute Scanpy t-test statistic.
-      Filter genes with zero perturbed mean and positive control mean, then take the first 20 remaining genes.
+    details: Upstream GEARS ranks measured perturbation versus matched controls by absolute Scanpy t-test statistic
+      (default corr_method='benjamini-hochberg' with rankby_abs=True sorting descending by |t| without p-value
+      thresholding). Filter genes with zero perturbed mean and positive control mean, then take the first 20 remaining
+      genes.
     de_definition:
       method: t_test
       reference_population: control
-      multiple_testing: none
+      multiple_testing: benjamini_hochberg
       evidence_basis: test_statistic
       evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
       ranking_basis: test_statistic
+      ranking_direction: descending
       top_k: 20
       top_k_rule: fixed
-      details: Upstream GEARS ranks measured perturbation versus matched controls by absolute Scanpy t-test statistic.
-        Filter genes with zero perturbed mean and positive control mean, then take the first 20 remaining genes.
+      details: Upstream GEARS ranks measured perturbation versus matched controls by absolute Scanpy t-test statistic
+        (Scanpy default corr_method='benjamini-hochberg', rankby_abs=True sorting descending by |t| without p-value
+        thresholding). Filter genes with zero perturbed mean and positive control mean, then take the first 20
+        remaining genes.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -734,7 +851,19 @@ protocols:
   metric_reported: Delta Pearson, top 20 non-dropout DE genes
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - delta
+    - scgpt_pipeline
+    - non_dropout_score
+    details: Global unstratified screen-wide mean of all observed control cells (condition == 'ctrl'; both Adamson
+      and Norman are single-cell-line K562 screens). GEARS non_dropout_analysis subtracts this exact same observed
+      control centroid from both predicted and observed perturbation means.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -743,8 +872,9 @@ protocols:
     - rank
     - non_dropout
     - non_dropout_score
-    details: The article identifies the official upstream scGPT/GEARS evaluation suite. These pinned upstream functions
-      support the score construction. No Cell-JEPA-specific figure-generating revision is specified.
+    details: The article identifies the official upstream scGPT/GEARS evaluation suite. Tutorial_Perturbation.ipynb#L1290-L1317
+      calls GEARS non_dropout_analysis and averages across unseen_single. No Cell-JEPA-specific repository is
+      released.
   evidence:
   - split
   - table4
@@ -770,12 +900,15 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - aggregate
-    confidence: explicit
+    - scgpt_compute_perturbation_metrics
+    confidence: code_backed
     details: Average across unseen_single perturbations separately on Adamson and Norman.
   evidence:
   - table3
   - aggregate
-  confidence: explicit
+  - scgpt_pipeline
+  - scgpt_compute_perturbation_metrics
+  confidence: code_backed
 - id: absolute_de_mean
   label: Pearson, GEARS DE genes summary
   inputs:
@@ -788,12 +921,15 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - aggregate
-    confidence: explicit
+    - scgpt_compute_perturbation_metrics
+    confidence: code_backed
     details: Average across unseen_single perturbations separately on Adamson and Norman.
   evidence:
   - table3
   - aggregate
-  confidence: explicit
+  - scgpt_pipeline
+  - scgpt_compute_perturbation_metrics
+  confidence: code_backed
 - id: absolute_non_dropout_mean
   label: Pearson, top 20 non-dropout DE genes summary
   inputs:
@@ -806,12 +942,14 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - aggregate
-    confidence: explicit
-    details: Average across unseen_single perturbations separately on Adamson and Norman.
+    - scgpt_pipeline
+    confidence: code_backed
+    details: Average across unseen_single perturbations separately on Adamson and Norman (Tutorial_Perturbation.ipynb#L1314-L1317).
   evidence:
   - table3
   - aggregate
-  confidence: explicit
+  - scgpt_pipeline
+  confidence: code_backed
 - id: delta_all_mean
   label: Delta Pearson, all genes summary
   inputs:
@@ -824,12 +962,16 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - aggregate
-    confidence: explicit
+    - scgpt_pipeline
+    - scgpt_compute_perturbation_metrics
+    confidence: code_backed
     details: Average across unseen_single perturbations separately on Adamson and Norman.
   evidence:
   - table4
   - aggregate
-  confidence: explicit
+  - scgpt_pipeline
+  - scgpt_compute_perturbation_metrics
+  confidence: code_backed
 - id: delta_de_mean
   label: Delta Pearson, GEARS DE genes summary
   inputs:
@@ -842,12 +984,16 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - aggregate
-    confidence: explicit
+    - scgpt_pipeline
+    - scgpt_compute_perturbation_metrics
+    confidence: code_backed
     details: Average across unseen_single perturbations separately on Adamson and Norman.
   evidence:
   - table4
   - aggregate
-  confidence: explicit
+  - scgpt_pipeline
+  - scgpt_compute_perturbation_metrics
+  confidence: code_backed
 - id: delta_non_dropout_mean
   label: Delta Pearson, top 20 non-dropout DE genes summary
   inputs:
@@ -860,9 +1006,11 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - aggregate
-    confidence: explicit
-    details: Average across unseen_single perturbations separately on Adamson and Norman.
+    - scgpt_pipeline
+    confidence: code_backed
+    details: Average across unseen_single perturbations separately on Adamson and Norman (Tutorial_Perturbation.ipynb#L1314-L1317).
   evidence:
   - table4
   - aggregate
-  confidence: explicit
+  - scgpt_pipeline
+  confidence: code_backed

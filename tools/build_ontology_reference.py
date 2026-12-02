@@ -92,6 +92,7 @@ def _wide_bands_for_protocol(row: dict[str, str]) -> dict[str, str]:
 
 def _collect_vocabulary_counts(
     papers: list[dict[str, Any]],
+    datasets: list[dict[str, Any]],
     protocols: list[dict[str, str]],
     contexts: list[dict[str, str]],
     evidence: list[dict[str, str]],
@@ -129,6 +130,12 @@ def _collect_vocabulary_counts(
         record("population", row.get("population", ""), paper)
         record("space", row.get("space", ""), paper)
         record("reference_population", row.get("reference_population", ""), paper)
+        record("reference_matching_policy", row.get("reference_matching_policy", ""), paper)
+        for factor in (row.get("reference_matching_factors") or "").split(";"):
+            if factor.strip():
+                record("reference_matching_factors", factor.strip(), paper)
+        record("reference_pairing", row.get("reference_pairing", ""), paper)
+        record("reference_sampling", row.get("reference_sampling", ""), paper)
 
         fset = row.get("feature_set", "")
         if fset in ("DEG-effect", "DEG-significance"):
@@ -140,9 +147,15 @@ def _collect_vocabulary_counts(
         record("target_gene_policy", row.get("target_gene_policy", ""), paper)
         record("target_policy_exclusion_stage", row.get("target_policy_exclusion_stage", ""), paper)
         record("target_policy_backfill", row.get("target_policy_backfill", ""), paper)
+        record("cell_sample_size_policy", row.get("cell_sample_size_policy", ""), paper)
         record("weighting", row.get("weighting", ""), paper)
         record("metric_family", row.get("metric_family", ""), paper)
+        record("comparison_axis", row.get("comparison_axis", ""), paper)
         record("cross_perturbation_group", row.get("cross_perturbation_group", ""), paper)
+        record("discrimination_distance_metric", row.get("discrimination_distance_metric", ""), paper)
+        record("discrimination_candidate_pool", row.get("discrimination_candidate_pool", ""), paper)
+        record("discrimination_tie_handling", row.get("discrimination_tie_handling", ""), paper)
+        record("discrimination_rank_denominator", row.get("discrimination_rank_denominator", ""), paper)
         record("code_review_outcome", row.get("code_review_outcome", ""), paper)
         for kind in (row.get("code_review_discrepancy_kinds") or "").split(";"):
             if kind.strip():
@@ -155,17 +168,47 @@ def _collect_vocabulary_counts(
         record("confidence", row.get("confidence", ""), paper)
 
         obs = _parse_json_cell(row.get("observed_representation", ""))
+        pred = _parse_json_cell(row.get("predicted_representation", ""))
         if isinstance(obs, dict):
             input_state = obs.get("input_state")
             if isinstance(input_state, dict):
                 record("expression_scale", str(input_state.get("expression_scale") or ""), paper)
             seen_ops: set[str] = set()
+            seen_norm_targets: set[str] = set()
             for step in obs.get("steps") or []:
                 if isinstance(step, dict) and step.get("operation"):
                     op = str(step["operation"])
                     if op not in seen_ops:
                         seen_ops.add(op)
                         record("representation_operation", op, paper)
+                    if op == "normalize_counts" and isinstance(step.get("target"), dict):
+                        strategy = str(step["target"].get("strategy") or "")
+                        if strategy and strategy not in seen_norm_targets:
+                            seen_norm_targets.add(strategy)
+                            record("normalization_target_strategy", strategy, paper)
+
+        seen_input_refs: set[str] = set()
+        seen_embed_methods: set[str] = set()
+        seen_embed_fit_scopes: set[str] = set()
+        for rep_block in (obs, pred):
+            if not isinstance(rep_block, dict):
+                continue
+            rep_input_state = rep_block.get("input_state")
+            if isinstance(rep_input_state, dict):
+                input_ref = str(rep_input_state.get("reference_population") or "none")
+                if input_ref not in seen_input_refs:
+                    seen_input_refs.add(input_ref)
+                    record("input_reference_population", input_ref, paper)
+            for step in rep_block.get("steps") or []:
+                if isinstance(step, dict) and step.get("operation") == "embed":
+                    embed_method = str(step.get("method") or "")
+                    if embed_method and embed_method not in seen_embed_methods:
+                        seen_embed_methods.add(embed_method)
+                        record("embed_method", embed_method, paper)
+                    fit_scope = str(step.get("fit_scope") or "")
+                    if fit_scope and fit_scope not in seen_embed_fit_scopes:
+                        seen_embed_fit_scopes.add(fit_scope)
+                        record("embed_fit_scope", fit_scope, paper)
 
         de_def = _parse_json_cell(row.get("de_definition", ""))
         if isinstance(de_def, dict):
@@ -192,6 +235,15 @@ def _collect_vocabulary_counts(
                         if kind not in seen_kinds:
                             seen_kinds.add(kind)
                             record("intervention_component_kind", str(kind), paper)
+        for mech in (ctx.get("intervention_mechanisms") or "").split(";"):
+            mech_val = mech.strip()
+            if mech_val and paper:
+                paper_sets["intervention_mechanism"][mech_val].add(paper)
+
+    for ds in datasets:
+        for mech in ds.get("intervention_mechanisms") or []:
+            if mech:
+                item_counts["intervention_mechanism"][str(mech)] += 1
 
     for pipe in reporting_pipelines:
         paper = pipe.get("paper", "")
@@ -242,16 +294,89 @@ def _canonical_enum_map() -> dict[str, list[str]]:
             "linear_normalized_expression",
             "log_expression",
             "standardized_expression",
+            "not_applicable",
+            "other",
+            "unknown",
+        ],
+        "input_reference_population": [
+            "none",
+            "control",
+            "training_perturbations",
+            "additive_single_perturbations",
             "other",
             "unknown",
         ],
         "representation_operation": sorted(db_build.V3_REPRESENTATION_OPERATIONS),
+        "normalization_target_strategy": [
+            "fixed",
+            "median_input_total",
+            "not_applicable",
+            "unknown",
+            "other",
+        ],
+        "embed_method": [
+            "pca",
+            "foundation_model",
+            "nonlinear_latent",
+            "gsea",
+            "scanpy_score_genes",
+            "waggr",
+            "ora",
+            "aucell",
+            "mlm",
+            "ulm",
+            "gsva",
+            "viper",
+            "zscore",
+            "consensus",
+            "mdt",
+            "udt",
+            "other",
+            "unknown",
+        ],
+        "embed_fit_scope": [
+            "training_split",
+            "controls_only",
+            "observed_data",
+            "pooled_observed_and_predicted",
+            "pretrained",
+            "not_applicable",
+            "other",
+            "unknown",
+        ],
         "reference_population": [
             "none",
             "control",
             "training_perturbations",
-            "component_perturbations",
+            "additive_single_perturbations",
             "other",
+        ],
+        "reference_matching_policy": [
+            "matched",
+            "no_matching",
+            "unspecified",
+        ],
+        "reference_matching_factors": [
+            "batch",
+            "plate",
+            "replicate",
+            "cell_line",
+            "cell_type",
+            "donor",
+            "timepoint",
+            "cell_level",
+            "other",
+        ],
+        "reference_pairing": [
+            "shared_observed",
+            "split_observed",
+            "separate_predicted",
+            "observed_only",
+            "unspecified",
+        ],
+        "reference_sampling": [
+            "fixed_count",
+            "sampled_unspecified",
         ],
         "feature_set": ["All", "HVG", "HEG", "DEG", "Curated", "Other"],
         "feature_k_bin": ["1-50", "51-250", "251-1000", ">1000", "truth-set-sized", "variable"],
@@ -274,6 +399,15 @@ def _canonical_enum_map() -> dict[str, list[str]]:
             "no",
             "not_applicable",
             "unknown",
+        ],
+        "cell_sample_size_policy": [
+            "matched_equal",
+            "independent_cap",
+            "fixed_predicted",
+            "no_subsampling",
+            "other",
+            "not_applicable",
+            "unspecified",
         ],
         "weighting": ["uniform", "continuous"],
         "metric_family": [
@@ -310,14 +444,75 @@ def _canonical_enum_map() -> dict[str, list[str]]:
             "unknown",
         ],
         "de_evidence_basis": sorted(db_build.V3_DE_EVIDENCE_BASES),
+        "comparison_axis": [
+            "across_features_per_condition",
+            "across_cells_and_features_per_condition",
+            "across_features_per_cell",
+            "unresolved",
+            "across_conditions",
+            "across_conditions_per_feature",
+            "across_conditions_and_features",
+            "other",
+        ],
         "cross_perturbation_group": [
-            "identity_matching",
+            "perturbation_discrimination",
             "relational_structure",
             "effect_size",
             "hit_retrieval",
-            "pooled_response",
+        ],
+        "discrimination_distance_metric": [
+            "l1",
+            "euclidean",
+            "mse",
+            "rmse",
+            "squared_euclidean",
+            "cosine",
+            "pearson",
+            "energy",
+            "mae",
+            "topk_recall",
+            "unspecified",
+        ],
+        "discrimination_candidate_pool": [
+            "held_out_only",
+            "held_out_plus_training",
+            "held_out_plus_controls",
+            "cross_context_pooled",
+            "subsampled",
+            "other",
+            "unspecified",
+        ],
+        "discrimination_tie_handling": [
+            "strict",
+            "inclusive",
+            "midrank",
+            "index_order",
+            "random_shuffle",
+            "other",
+            "unspecified",
+        ],
+        "discrimination_rank_denominator": [
+            "n",
+            "n_minus_1",
+            "not_applicable",
+            "unspecified",
         ],
         "intervention_component_kind": ["genetic", "chemical", "biological"],
+        "intervention_mechanism": [
+            "crispri",
+            "crispra",
+            "crispr_ko",
+            "rna_knockdown",
+            "orf_overexpression",
+            "engineered_or_coding_variant",
+            "small_molecule",
+            "cytokine_or_ligand",
+            "antibody",
+            "infection_or_microbial_stimulus",
+            "differentiation_or_disease_state",
+            "unperturbed_reference",
+            "unspecified",
+        ],
         "target_context_data": [
             "no_target_context_data",
             "controls_only",
@@ -374,21 +569,36 @@ def _authoritative_sets() -> dict[str, set[str]]:
         "population": set(db_build.POPULATIONS),
         "space": set(db_build.SPACES),
         "expression_scale": set(db_build.V3_EXPRESSION_SCALES),
+        "input_reference_population": set(db_build.V3_INPUT_REFERENCE_POPULATIONS),
         "representation_operation": set(db_build.V3_REPRESENTATION_OPERATIONS),
+        "normalization_target_strategy": set(db_build.V3_NORMALIZE_COUNTS_TARGET_STRATEGIES),
+        "embed_method": set(db_build.V3_EMBED_METHODS),
+        "embed_fit_scope": set(db_build.V3_EMBED_FIT_SCOPES),
         "reference_population": set(db_build.REFERENCE_BASES),
+        "reference_matching_policy": set(db_build.V3_REFERENCE_MATCHING_POLICIES),
+        "reference_matching_factors": set(db_build.V3_REFERENCE_MATCHING_FACTORS),
+        "reference_pairing": set(db_build.V3_REFERENCE_PAIRINGS),
+        "reference_sampling": set(db_build.V3_REFERENCE_SAMPLINGS),
         "feature_set": set(db_build.V3_FEATURE_SETS),
         "feature_k_bin": set(db_build.FEATURE_K_BINS),
         "target_gene_policy": set(db_build.V3_TARGET_GENE_POLICIES),
         "target_policy_exclusion_stage": set(db_build.V3_TARGET_EXCLUSION_STAGES),
         "target_policy_backfill": set(db_build.V3_TARGET_POLICY_BACKFILL),
+        "cell_sample_size_policy": set(db_build.V3_CELL_SAMPLE_SIZE_POLICIES),
         "weighting": set(db_build.V3_WEIGHTINGS),
         "metric_family": set(db_build.METRIC_FAMILIES),
         "de_evaluated_object": set(db_build.V3_DE_OBJECTS),
         "de_method": set(db_build.V3_DE_METHODS),
         "de_multiple_testing": set(db_build.V3_DE_MULTIPLE_TESTING),
         "de_evidence_basis": set(db_build.V3_DE_EVIDENCE_BASES),
+        "comparison_axis": set(db_build.V3_COMPARISON_AXES),
         "cross_perturbation_group": set(db_build.CROSS_PERTURBATION_GROUPS),
+        "discrimination_distance_metric": set(db_build.V3_DISCRIMINATION_DISTANCE_METRICS),
+        "discrimination_candidate_pool": set(db_build.V3_DISCRIMINATION_CANDIDATE_POOLS),
+        "discrimination_tie_handling": set(db_build.V3_DISCRIMINATION_TIE_HANDLINGS),
+        "discrimination_rank_denominator": set(db_build.V3_DISCRIMINATION_RANK_DENOMINATORS),
         "intervention_component_kind": set(db_build.INTERVENTION_COMPONENT_KINDS),
+        "intervention_mechanism": set(db_build.INTERVENTION_MECHANISMS),
         "target_context_data": set(db_build.TARGET_CONTEXT_DATA_VALUES),
         "subset_scope": set(db_build.SUBSET_SCOPES),
         "evaluation_sampling": set(db_build.EVALUATION_SAMPLING),
@@ -441,7 +651,11 @@ def _build_metric_hierarchy(
         eq = row.get("ranking_equivalence_family", "")
         wf = row.get("wide_display_family") or mc
         reported = (row.get("metric_reported") or "").strip()
-        scope = "cross" if (row.get("cross_perturbation_group") or "").strip() else "per"
+        axis = (row.get("comparison_axis") or "").strip()
+        is_cross = bool((row.get("cross_perturbation_group") or "").strip()) or (
+            axis in db_build.V3_CROSS_CONDITION_AXES
+        )
+        scope = "cross" if is_cross else "per"
 
         if mc:
             canonical_protocols[mc] += 1
@@ -638,7 +852,7 @@ def build_ontology_reference(
     """Assemble the complete public ontology reference artifact."""
     curated = json.loads((CONTENT / "ontology_reference.json").read_text(encoding="utf-8"))
     counts_by_vocab = _collect_vocabulary_counts(
-        papers, protocols, contexts, evidence, reporting_pipelines
+        papers, datasets, protocols, contexts, evidence, reporting_pipelines
     )
     enum_order = _canonical_enum_map()
     authoritative = _authoritative_sets()
@@ -694,6 +908,8 @@ def build_ontology_reference(
             "count_unit": (
                 "sources"
                 if meta["entity_id"] == "scholarly_record"
+                else "datasets"
+                if meta["entity_id"] == "canonical_dataset"
                 else "contexts"
                 if meta["entity_id"] == "evaluation_context"
                 else "pipelines"

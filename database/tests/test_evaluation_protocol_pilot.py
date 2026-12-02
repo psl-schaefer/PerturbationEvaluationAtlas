@@ -22,6 +22,7 @@ from database.build import (
     post_metric_summary,
     public_post_metric_steps,
     reference_basis,
+    resolve_context_dataset_mechanisms,
     resolve_dataset_identifier,
     validate_context,
     validate_context_dataset_selections,
@@ -103,6 +104,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 "target_gene_policy": {"policy": "ordinary"},
             },
             "feature_weighting": {"weighting": "uniform"},
+            "reference_population": "none",
             "ranking_equivalence_family": "pearson",
         }
         metric = {
@@ -139,7 +141,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
     def test_public_curator_prose_does_not_describe_the_atlas_as_a_pilot(self) -> None:
         database_dir = Path(__file__).resolve().parents[1]
         prose_keys = {
-            "additional_subset_details",
+            "subset_details",
             "coverage",
             "details",
             "interpretation",
@@ -173,8 +175,9 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
         protocols = {item["id"]: item for item in record["protocols"]}
         for protocol_id in ("normalized_frobenius_program", "normalized_frobenius_gene"):
             protocol = protocols[protocol_id]
-            self.assertEqual(protocol["cross_perturbation_group"], "pooled_response")
-            self.assertIn("3,000", str(protocol["comparison_features"]["k"]))
+            self.assertEqual(protocol["comparison_axis"], "across_conditions_and_features")
+            self.assertNotIn("cross_perturbation_group", protocol)
+            self.assertEqual(protocol["comparison_features"]["k"], 3142)
             self.assertIn("3,142", protocol["comparison_features"]["details"])
             self.assertEqual(feature_k_bin(protocol), ">1000")
 
@@ -417,7 +420,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                         supported_code=supported_code,
                     )
                 )
-        self.assertEqual(len(reviewed), 1614)
+        self.assertEqual(len(reviewed), 2054)
         self.assertEqual(
             [row for row in reviewed if row["semantic_review_status"] != "pass"],
             [],
@@ -753,7 +756,6 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
         data_dir = Path(__file__).resolve().parents[1] / "records"
         expected = {
             ("hyperMap", "recall_top20_cross_context"),
-            ("hyperMap", "recall_top20_jointly_unseen"),
             ("maoBenchmarkingVirtualCell2026", "de_precision_50"),
             ("maoBenchmarkingVirtualCell2026", "de_recall_50"),
             ("pallaTabularFoundationModels2026", "phenocopy_recall_at_10"),
@@ -849,11 +851,11 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             reference_basis(
                 {
                     "centering": "other",
-                    "reference_basis": "component_perturbations",
+                    "reference_basis": "additive_single_perturbations",
                     "reference_details": "additive A and B response",
                 }
             ),
-            "component_perturbations",
+            "additive_single_perturbations",
         )
 
     def test_metric_family_tracks_evaluated_object(self) -> None:
@@ -965,8 +967,9 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             pooled_cosine["feature_weighting"]["weighting"], "continuous"
         )
         self.assertEqual(
-            pooled_cosine["cross_perturbation_group"], "pooled_response"
+            pooled_cosine["comparison_axis"], "across_conditions_and_features"
         )
+        self.assertNotIn("cross_perturbation_group", pooled_cosine)
         self.assertNotIn("cross_perturbation_method", pooled_cosine)
         self.assertEqual(
             pooled_cosine["feature_weighting"]["data"], "observed+predicted"
@@ -1002,7 +1005,8 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             mse["metric_canonical"], "sampling_corrected_panel_mse_ratio"
         )
         self.assertNotEqual(mse["ranking_equivalence_family"], "squared-error")
-        self.assertEqual(mse["cross_perturbation_group"], "pooled_response")
+        self.assertEqual(mse["comparison_axis"], "across_conditions_and_features")
+        self.assertNotIn("cross_perturbation_group", mse)
         self.assertNotIn("cross_perturbation_method", mse)
         self.assertEqual(mse["reference_population"], "control")
         self.assertTrue(
@@ -1052,9 +1056,17 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 for protocol in sams_vae["protocols"]
             )
         )
+        sams_axes = {p["id"]: p["comparison_axis"] for p in sams_vae["protocols"]}
+        self.assertEqual(
+            sams_axes,
+            {
+                "ate_pearson": "across_conditions_and_features",
+                "relative_iwelbo_norman": "across_features_per_cell",
+            },
+        )
         self.assertTrue(
             all(
-                protocol["cross_perturbation_group"] == "pooled_response"
+                "cross_perturbation_group" not in protocol
                 for protocol in sams_vae["protocols"]
             )
         )
@@ -1123,11 +1135,15 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
         mvc_protocols = {item["id"]: item for item in mvcbench["protocols"]}
         for protocol_id in ("deg_pcc", "deg_rmse"):
             protocol = mvc_protocols[protocol_id]
-            self.assertEqual(protocol["observed_representation"]["steps"], [])
-            self.assertEqual(protocol["reference_population"], "none")
+            self.assertEqual(
+                [s["operation"] for s in protocol["observed_representation"]["steps"]],
+                ["subtract_reference"],
+            )
+            self.assertEqual(protocol["reference_population"], "control")
             self.assertEqual(
                 protocol["code_review"]["outcome"], "code_evidence_linked"
             )
+            self.assertTrue(protocol["code_review"].get("discrepancy"))
         for protocol_id in ("deg_rmse", "systema_rmse"):
             self.assertEqual(
                 mvc_protocols[protocol_id]["ranking_equivalence_family"],
@@ -1257,7 +1273,10 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
         self.assertEqual(
             sherlock_protocol["code_review"]["outcome"], "code_evidence_linked"
         )
-        self.assertEqual(sherlock_protocol["cross_perturbation_group"], "pooled_response")
+        self.assertEqual(
+            sherlock_protocol["comparison_axis"], "across_conditions_and_features"
+        )
+        self.assertNotIn("cross_perturbation_group", sherlock_protocol)
         self.assertNotIn("top_k", sherlock_protocol["de_definition"])
 
         perturbhd = yaml.safe_load((data_dir / "perturbhd.yaml").read_text())
@@ -1381,8 +1400,11 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                     for step in protocol["observed_representation"]["steps"]
                     if step["operation"] == "embed"
                 )
-                self.assertIn("100 PCs", embed["method"])
-                self.assertIn("manuscript reports 30 PCs", embed["method"])
+                self.assertEqual(embed["method"], "pca")
+                self.assertEqual(embed["dimensions"], 100)
+                self.assertEqual(embed["fit_scope"], "observed_data")
+                self.assertIn("100 PCs", embed["details"])
+                self.assertIn("manuscript reports 30 PCs", embed["details"])
 
     def test_primeflow_h1_rows_use_documented_dated_cell_eval_proxy(self) -> None:
         data_dir = (
@@ -1429,8 +1451,11 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
         )
 
         mae_accuracy = protocols["norman_mae_accuracy"]
-        self.assertEqual(mae_accuracy["metric_canonical"], "retrieval_top1_accuracy_mae")
+        self.assertEqual(mae_accuracy["metric_canonical"], "topk_retrieval_accuracy")
+        self.assertEqual(mae_accuracy["cross_perturbation_group"], "perturbation_discrimination")
         self.assertEqual(mae_accuracy["cross_perturbation_method"], "observed_query_rank")
+        self.assertEqual(mae_accuracy["perturbation_discrimination"]["distance_metric"], "mae")
+        self.assertEqual(mae_accuracy["perturbation_discrimination"]["rank_denominator"], "not_applicable")
         self.assertEqual(
             pipelines["norman_mae_accuracy__reported"]["steps"][0]["function"],
             "mean",
@@ -1528,32 +1553,17 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
 
     def test_reconciled_dataset_schema_requires_evidence_and_valid_year(self) -> None:
         record = {
-            "schema_version": 2,
+            "schema_version": 3,
             "slug": "example2025_screen",
             "short_name": "Example",
             "name": "Example 2025 screen",
             "status": "canonical",
             "source_year": 2025,
             "organism_taxonomy_ids": [9606],
-            "perturbation_modalities": ["single_gene"],
+            "intervention_mechanisms": ["crispri"],
             "cell_system": "Example cells",
             "originating_papers": [],
             "source_urls": ["https://example.org/source"],
-            "named_subsets": [
-                {
-                    "subset_id": "all_donors",
-                    "label": "All donors",
-                    "details": "All donors in the source dataset.",
-                    "evidence_urls": ["https://example.org/source"],
-                },
-                {
-                    "subset_id": "donor_d2",
-                    "label": "Donor D2",
-                    "details": "The D2 donor subset.",
-                    "evidence_urls": ["https://example.org/source"],
-                    "broader_subset_ids": ["all_donors"],
-                },
-            ],
             "identifiers": [{
                 "identifier": "example",
                 "relation": "alias_of",
@@ -1580,24 +1590,28 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires public evidence_urls"):
             validate_dataset_record(broken, path=Path("example.yaml"))
 
-        broken_subset = dict(record)
-        broken_subset["named_subsets"] = [
-            {**record["named_subsets"][0], "evidence_urls": []}
-        ]
-        with self.assertRaisesRegex(ValueError, "requires public evidence_urls"):
-            validate_dataset_record(broken_subset, path=Path("example.yaml"))
+        with self.assertRaisesRegex(ValueError, "unknown intervention mechanisms"):
+            validate_dataset_record(
+                {**record, "intervention_mechanisms": ["not_a_mechanism"]},
+                path=Path("example.yaml"),
+            )
 
-        cyclic_subsets = dict(record)
-        cyclic_subsets["named_subsets"] = [
-            {**record["named_subsets"][0], "broader_subset_ids": ["donor_d2"]},
-            record["named_subsets"][1],
-        ]
-        with self.assertRaisesRegex(ValueError, "must not contain cycles"):
-            validate_dataset_record(cyclic_subsets, path=Path("example.yaml"))
+        for deprecated in (
+            "perturbation_modalities",
+            "named_subsets",
+            "used_by_papers",
+            "collection_id",
+            "related_datasets",
+        ):
+            with self.subTest(deprecated=deprecated):
+                with self.assertRaisesRegex(ValueError, "deprecated"):
+                    validate_dataset_record(
+                        {**record, deprecated: []}, path=Path("example.yaml")
+                    )
 
     def test_dataset_collection_schema_preserves_constituent_datasets(self) -> None:
         collection = {
-            "schema_version": 2,
+            "schema_version": 3,
             "record_kind": "collection",
             "slug": "example_collection",
             "short_name": "Example collection",
@@ -1605,7 +1619,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             "status": "canonical",
             "source_year": None,
             "organism_taxonomy_ids": [9606],
-            "perturbation_modalities": ["single_gene"],
+            "intervention_mechanisms": ["crispri"],
             "cell_system": "Several human cell lines",
             "originating_papers": [],
             "source_urls": ["https://example.org/collection"],
@@ -1647,23 +1661,9 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 path=Path("dataset.yaml"),
             )
 
-        with self.assertRaisesRegex(ValueError, "cannot declare dataset-local"):
-            validate_dataset_record(
-                {
-                    **collection,
-                    "named_subsets": [{
-                        "subset_id": "member",
-                        "label": "Member",
-                        "details": "Invalid collection-local subset.",
-                        "evidence_urls": ["https://example.org/member"],
-                    }],
-                },
-                path=Path("collection.yaml"),
-            )
-
     def test_dataset_catalog_rejects_duplicate_canonical_slugs(self) -> None:
         record = {
-            "schema_version": 2,
+            "schema_version": 3,
             "record_kind": "dataset",
             "slug": "duplicate2025_screen",
             "short_name": "Duplicate",
@@ -1671,7 +1671,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             "status": "canonical",
             "source_year": 2025,
             "organism_taxonomy_ids": [9606],
-            "perturbation_modalities": ["single_gene"],
+            "intervention_mechanisms": ["crispri"],
             "cell_system": "Example cells",
             "originating_papers": [],
             "source_urls": ["https://example.org/source"],
@@ -1684,9 +1684,9 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "duplicate canonical"):
                     load_dataset_identifier_map()
 
-    def test_dataset_catalog_rejects_unknown_and_nested_collection_members(self) -> None:
+    def test_dataset_catalog_rejects_unknown_nested_or_mismatched_collection_members(self) -> None:
         dataset = {
-            "schema_version": 2,
+            "schema_version": 3,
             "record_kind": "dataset",
             "slug": "example2025_screen",
             "short_name": "Example",
@@ -1694,7 +1694,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             "status": "canonical",
             "source_year": 2025,
             "organism_taxonomy_ids": [9606],
-            "perturbation_modalities": ["single_gene"],
+            "intervention_mechanisms": ["crispri"],
             "cell_system": "Example cells",
             "originating_papers": [],
             "source_urls": ["https://example.org/source"],
@@ -1730,12 +1730,19 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "constituents must be datasets"):
                     load_dataset_identifier_map()
 
+            (dataset_dir / "nested.yaml").unlink()
+            mismatched = {**collection, "intervention_mechanisms": ["crispr_ko"]}
+            (dataset_dir / "collection.yaml").write_text(yaml.safe_dump(mismatched))
+            with patch("database.build.DATASET_DIR", dataset_dir):
+                with self.assertRaisesRegex(ValueError, "constituent union"):
+                    load_dataset_identifier_map()
+
     def test_dataset_catalog_has_no_legacy_schema_records(self) -> None:
         dataset_dir = Path(__file__).resolve().parents[1] / "datasets"
         legacy = []
         for path in sorted(dataset_dir.glob("*.yaml")):
             record = yaml.safe_load(path.read_text())
-            if record.get("schema_version") != 2:
+            if record.get("schema_version") != 3:
                 legacy.append(path.name)
         self.assertEqual(legacy, [])
 
@@ -1746,12 +1753,24 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             return yaml.safe_load((dataset_dir / f"{slug}.yaml").read_text())
 
         self.assertEqual(
-            record("kang2018_pbmc_ifnb")["perturbation_modalities"],
-            ["cytokine"],
+            record("kang2018_pbmc_ifnb")["intervention_mechanisms"],
+            ["cytokine_or_ligand"],
         )
         self.assertEqual(
-            record("tahoe100m")["perturbation_modalities"],
-            ["single_compound"],
+            record("tahoe100m")["intervention_mechanisms"],
+            ["small_molecule"],
+        )
+        self.assertEqual(
+            record("wessels2023")["intervention_mechanisms"],
+            ["rna_knockdown"],
+        )
+        self.assertEqual(
+            record("frangieh2020_melanoma_perturb_citeseq")["intervention_mechanisms"],
+            ["crispr_ko", "cytokine_or_ligand"],
+        )
+        self.assertEqual(
+            record("scdeft_ibd_atlas")["intervention_mechanisms"],
+            ["antibody", "small_molecule"],
         )
         self.assertEqual(record("tahoe100m")["source_year"], 2025)
         self.assertEqual(record("schiebinger_reprogramming")["source_year"], 2019)
@@ -1768,94 +1787,154 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             with self.subTest(slug=slug):
                 self.assertLessEqual(len(record(slug)["source_urls"]), 2)
 
-    def test_agreed_dataset_subset_pilots_are_registered(self) -> None:
-        identifier_map = load_dataset_identifier_map()
-        expected_subsets = {
-            "srivatsan2020_sciplex3": {"a549", "k562", "mcf7"},
-            "kaggle2023_single_cell_perturbations": {
-                "b_cells",
-                "t_cells",
-                "nk_cells",
-                "myeloid_cells",
-            },
-            "zhu2025_cd4_crispri": {
-                "resting",
-                "stimulated_8h",
-                "stimulated_48h",
-            },
-            "xcell2026_pisces_ipsc_multidiff": {"melanocyte_progenitors"},
-        }
-        for dataset_id, subset_ids in expected_subsets.items():
-            with self.subTest(dataset_id=dataset_id):
-                self.assertEqual(
-                    set(identifier_map[dataset_id]["named_subsets"]), subset_ids
-                )
-
-        dataset_dir = Path(__file__).resolve().parents[1] / "datasets"
-        pisces_members = {
-            item["slug"]
-            for path in dataset_dir.glob("*.yaml")
-            if (item := yaml.safe_load(path.read_text())).get("collection_id")
-            == "xatlas_pisces_collection"
-        }
-        self.assertEqual(
-            pisces_members,
-            {
-                "xcell2026_pisces_hepg2",
-                "xcell2026_pisces_ipsc",
-                "xcell2026_pisces_ipsc_multidiff",
-                "xcell2026_pisces_jurkat_active",
-                "xcell2026_pisces_jurkat_resting",
-            },
+    def test_mechanism_projection_and_collision_override(self) -> None:
+        multi_axis_ident = [
+            (
+                "gxe",
+                {
+                    "canonical": "gxe_screen",
+                    "relation": "canonical",
+                    "details": "",
+                    "intervention_mechanisms": ["crispri", "small_molecule"],
+                },
+            )
+        ]
+        # Genetic-only context auto-projects cleanly to crispri
+        mechs, comps = resolve_context_dataset_mechanisms(
+            {"id": "c1", "datasets": ["gxe"], "intervention_compositions": [{"genetic": 1}]},
+            multi_axis_ident,
+            is_single_dataset_context=True,
+            path=Path("example.yaml"),
         )
+        self.assertEqual(mechs, ["crispri"])
+        self.assertEqual(comps, [{"crispri": 1}])
 
-    def test_explicit_pilot_evaluation_subsets_are_structured(self) -> None:
+        # Composed gene x drug context auto-projects to crispri + small_molecule
+        mechs, comps = resolve_context_dataset_mechanisms(
+            {
+                "id": "c2",
+                "datasets": ["gxe"],
+                "intervention_compositions": [{"genetic": 1, "chemical": 1}],
+            },
+            multi_axis_ident,
+            is_single_dataset_context=True,
+            path=Path("example.yaml"),
+        )
+        self.assertEqual(mechs, ["crispri", "small_molecule"])
+        self.assertEqual(comps, [{"crispri": 1, "small_molecule": 1}])
+
+        # Same-kind collision requires explicit context-level override
+        colliding_ident = [
+            (
+                "dual_genetic",
+                {
+                    "canonical": "dual_genetic",
+                    "relation": "canonical",
+                    "details": "",
+                    "intervention_mechanisms": ["crispri", "crispra"],
+                },
+            )
+        ]
+        with self.assertRaisesRegex(ValueError, "multiple 'genetic' mechanisms"):
+            resolve_context_dataset_mechanisms(
+                {
+                    "id": "c3",
+                    "datasets": ["dual_genetic"],
+                    "intervention_compositions": [{"genetic": 1}],
+                },
+                colliding_ident,
+                is_single_dataset_context=True,
+                path=Path("example.yaml"),
+            )
+
+        # Valid explicit override resolves collision
+        mechs, comps = resolve_context_dataset_mechanisms(
+            {
+                "id": "c4",
+                "datasets": ["dual_genetic"],
+                "intervention_compositions": [{"genetic": 1}],
+                "dataset_selections": {
+                    "dual_genetic": {
+                        "subset_scope": "selected",
+                        "subset_details": "CRISPRi arm only.",
+                        "intervention_mechanism_compositions": [{"crispri": 1}],
+                    }
+                },
+            },
+            colliding_ident,
+            is_single_dataset_context=True,
+            path=Path("example.yaml"),
+        )
+        self.assertEqual(mechs, ["crispri"])
+        self.assertEqual(comps, [{"crispri": 1}])
+
+        # Override projecting to wrong parent kind fails validation
+        with self.assertRaisesRegex(ValueError, "absent from intervention_compositions"):
+            resolve_context_dataset_mechanisms(
+                {
+                    "id": "c5",
+                    "datasets": ["dual_genetic"],
+                    "intervention_compositions": [{"genetic": 2}],
+                    "dataset_selections": {
+                        "dual_genetic": {
+                            "subset_scope": "complete",
+                            "intervention_mechanism_compositions": [{"crispri": 1}],
+                        }
+                    },
+                },
+                colliding_ident,
+                is_single_dataset_context=True,
+                path=Path("example.yaml"),
+            )
+
+        # Fallback non-screen dataset exposes curated mechanism with empty compositions
+        fallback_ident = [
+            (
+                "ref",
+                {
+                    "canonical": "ref_ds",
+                    "relation": "canonical",
+                    "details": "",
+                    "intervention_mechanisms": ["unperturbed_reference"],
+                },
+            )
+        ]
+        mechs, comps = resolve_context_dataset_mechanisms(
+            {"id": "c6", "datasets": ["ref"], "intervention_compositions": [{"chemical": 1}]},
+            fallback_ident,
+            is_single_dataset_context=True,
+            path=Path("example.yaml"),
+        )
+        self.assertEqual(mechs, ["unperturbed_reference"])
+        self.assertEqual(comps, [])
+
+    def test_explicit_evaluation_subsets_are_structured(self) -> None:
         record_dir = Path(__file__).resolve().parents[1] / "records"
         cases = {
             "burkhardtOpenProblemsSingleCell2023.yaml": {
-                "open_problems_masked_cell_types": (
-                    "kaggle2023_single_cell_perturbations",
-                    {"b_cells", "myeloid_cells"},
-                ),
+                "open_problems_masked_cell_types": "kaggle2023_single_cell_perturbations",
             },
             "cpa.yaml": {
-                "sciplex3_unseen_high_dose": (
-                    "srivatsan2020_sciplex3",
-                    {"a549", "k562", "mcf7"},
-                ),
-                "chemcpa_partially_seen_compound": (
-                    "srivatsan2020_sciplex3",
-                    {"a549", "k562", "mcf7"},
-                ),
-                "chemcpa_unseen_compound": (
-                    "srivatsan2020_sciplex3",
-                    {"a549", "k562", "mcf7"},
-                ),
+                "sciplex3_unseen_high_dose": "srivatsan2020_sciplex3",
+                "chemcpa_partially_seen_compound": "srivatsan2020_sciplex3",
+                "chemcpa_unseen_compound": "srivatsan2020_sciplex3",
             },
             "cellflow.yaml": {
-                "sciplex3_unseen_compound": (
-                    "srivatsan2020_sciplex3",
-                    {"a549", "k562", "mcf7"},
-                ),
+                "sciplex3_unseen_compound": "srivatsan2020_sciplex3",
             },
             "scpram.yaml": {
-                "kaggle_belinostat_unseen_donor": (
-                    "kaggle2023_single_cell_perturbations",
-                    set(),
-                ),
+                "kaggle_belinostat_unseen_donor": "kaggle2023_single_cell_perturbations",
             },
         }
         for file_name, contexts in cases.items():
             record = yaml.safe_load((record_dir / file_name).read_text())
             by_id = {item["id"]: item for item in record["contexts"]}
-            for context_id, (dataset_id, expected_subsets) in contexts.items():
+            for context_id, dataset_id in contexts.items():
                 with self.subTest(file_name=file_name, context_id=context_id):
                     selection = by_id[context_id]["dataset_selections"][dataset_id]
                     self.assertEqual(selection["subset_scope"], "selected")
-                    self.assertEqual(
-                        set(selection.get("subset_ids", [])), expected_subsets
-                    )
-                    self.assertTrue(selection["additional_subset_details"].strip())
+                    self.assertNotIn("subset_ids", selection)
+                    self.assertTrue(selection["subset_details"].strip())
 
     def test_structured_dataset_selections_validate_and_flatten(self) -> None:
         context = {
@@ -1864,11 +1943,11 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             "dataset_selections": {
                 "canonical": {
                     "subset_scope": "selected",
-                    "subset_ids": ["donor_d2"],
+                    "subset_details": "Donor D2 observations.",
                 },
                 "canonical_alias": {
                     "subset_scope": "selected",
-                    "additional_subset_details": "High-dose observations only.",
+                    "subset_details": "High-dose observations only.",
                 },
             },
             "intervention_compositions": [{"genetic": 1}],
@@ -1885,7 +1964,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 "canonical": "canonical",
                 "relation": "canonical" if identifier == "canonical" else "alias_of",
                 "details": "test",
-                "named_subsets": {"donor_d2": {}},
+                "intervention_mechanisms": ["crispri"],
             }
             for identifier in ("canonical", "canonical_alias")
         }
@@ -1901,7 +1980,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
         ]
         self.assertEqual(
             context_dataset_selection(context, identities, path=Path("example.yaml")),
-            ("selected", ["donor_d2"], "High-dose observations only."),
+            ("selected", "Donor D2 observations. | High-dose observations only."),
         )
 
         collection_context = {
@@ -1911,7 +1990,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 "canonical": {
                     "subset_scope": "selected",
                     "reported_identifier": "source_member_label",
-                    "additional_subset_details": "One constituent only.",
+                    "subset_details": "One constituent only.",
                 }
             },
         }
@@ -1938,23 +2017,6 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 conflicting, identities, path=Path("example.yaml")
             )
 
-        unknown_subset = {
-            **context,
-            "dataset_selections": {
-                "canonical": {
-                    "subset_scope": "selected",
-                    "subset_ids": ["missing"],
-                }
-            },
-        }
-        with self.assertRaisesRegex(ValueError, "unknown named subsets"):
-            validate_context_dataset_selections(
-                unknown_subset,
-                identifier_map=identifier_map,
-                source_work_id="work",
-                path=Path("example.yaml"),
-            )
-
     def test_dataset_selection_rejects_invalid_or_mixed_sources(self) -> None:
         base = {
             "id": "subset",
@@ -1963,7 +2025,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
             "target_context_data": "perturbation_responses_available",
             "evidence": ["metric"],
         }
-        with self.assertRaisesRegex(ValueError, "requires subset_ids"):
+        with self.assertRaisesRegex(ValueError, "requires subset_details"):
             validate_context(
                 {
                     **base,
@@ -1981,7 +2043,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                     "dataset_selections": {
                         "canonical": {
                             "subset_scope": "selected",
-                            "additional_subset_details": "Structured selection",
+                            "subset_details": "Structured selection",
                         }
                     },
                 },

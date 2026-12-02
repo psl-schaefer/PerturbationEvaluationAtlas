@@ -48,7 +48,7 @@ REFERENCE_BASES = {
     "none",
     "control",
     "training_perturbations",
-    "component_perturbations",
+    "additive_single_perturbations",
     "other",
 }
 FEATURE_SETS = {
@@ -92,21 +92,34 @@ POST_METRIC_STATUSES = {
     "unresolved",
     "not_publicly_documented",
 }
-PERTURBATION_MODALITIES = {
-    "single_gene",
-    "gene_combination",
-    "single_compound",
-    "compound_combination",
-    "cytokine",
-    "other",
-    "mixed",
+INTERVENTION_MECHANISM_PARENT: dict[str, str | None] = {
+    "crispri": "genetic",
+    "crispra": "genetic",
+    "crispr_ko": "genetic",
+    "rna_knockdown": "genetic",
+    "orf_overexpression": "genetic",
+    "engineered_or_coding_variant": "genetic",
+    "small_molecule": "chemical",
+    "cytokine_or_ligand": "biological",
+    "antibody": "biological",
+    "infection_or_microbial_stimulus": "biological",
+    "differentiation_or_disease_state": None,
+    "unperturbed_reference": None,
+    "unspecified": None,
+}
+INTERVENTION_MECHANISMS = set(INTERVENTION_MECHANISM_PARENT)
+DEPRECATED_DATASET_FIELDS = {
+    "perturbation_modalities",
+    "named_subsets",
+    "used_by_papers",
+    "collection_id",
+    "related_datasets",
 }
 CROSS_PERTURBATION_GROUPS = {
-    "identity_matching",
+    "perturbation_discrimination",
     "relational_structure",
     "effect_size",
     "hit_retrieval",
-    "pooled_response",
 }
 CROSS_PERTURBATION_METHODS = {
     "observed_query_rank",
@@ -271,6 +284,7 @@ PROTOCOL_FIELDS = [
     "datasets_reported",
     "dataset_identity_relations",
     "intervention_compositions",
+    "intervention_mechanisms",
     "target_context_data",
     "target_context_combination_component_support",
     "dose_generalization",
@@ -371,9 +385,10 @@ PROTOCOL_CONTEXT_FIELDS = [
     "dataset_identity_relation",
     "dataset_identity_details",
     "subset_scope",
-    "subset_ids",
-    "additional_subset_details",
+    "subset_details",
     "intervention_compositions",
+    "intervention_mechanisms",
+    "intervention_mechanism_compositions",
     "target_context_data",
     "target_context_combination_component_support",
     "dose_generalization",
@@ -593,8 +608,7 @@ def reference_basis(protocol: dict[str, Any]) -> str:
 
 
 def validate_dataset_record(record: dict[str, Any], *, path: Path) -> None:
-    """Validate the strict dataset-catalog schema used by reconciled records."""
-    validate_named_subsets(record, path=path)
+    """Validate the strict dataset-catalog v3 schema used by canonical records."""
     record_kind = record.get("record_kind", "dataset")
     if record_kind not in {"dataset", "collection"}:
         fail(f"{path}: record_kind must be 'dataset' or 'collection'")
@@ -629,8 +643,12 @@ def validate_dataset_record(record: dict[str, Any], *, path: Path) -> None:
             fail(f"{path}: source_work_ids must be a non-empty list when provided")
     if record.get("schema_version", 1) == 1:
         return
-    if record.get("schema_version") != 2:
-        fail(f"{path}: unsupported dataset schema_version")
+    if record.get("schema_version") != 3:
+        fail(f"{path}: unsupported dataset schema_version (expected 3)")
+
+    deprecated = sorted(DEPRECATED_DATASET_FIELDS & record.keys())
+    if deprecated:
+        fail(f"{path}: dataset record retains deprecated fields {deprecated}")
 
     required = {
         "slug",
@@ -639,7 +657,7 @@ def validate_dataset_record(record: dict[str, Any], *, path: Path) -> None:
         "status",
         "source_year",
         "organism_taxonomy_ids",
-        "perturbation_modalities",
+        "intervention_mechanisms",
         "cell_system",
         "originating_papers",
         "source_urls",
@@ -666,12 +684,18 @@ def validate_dataset_record(record: dict[str, Any], *, path: Path) -> None:
         isinstance(item, int) and item > 0 for item in organisms
     ):
         fail(f"{path}: organism_taxonomy_ids must be positive NCBI Taxonomy IDs")
-    modalities = record["perturbation_modalities"]
-    if not isinstance(modalities, list) or not modalities:
-        fail(f"{path}: perturbation_modalities must be a non-empty list")
-    unknown_modalities = set(modalities) - PERTURBATION_MODALITIES
-    if unknown_modalities:
-        fail(f"{path}: unknown perturbation modalities {sorted(unknown_modalities)}")
+    mechanisms = record["intervention_mechanisms"]
+    if (
+        not isinstance(mechanisms, list)
+        or not mechanisms
+        or not all(isinstance(item, str) for item in mechanisms)
+    ):
+        fail(f"{path}: intervention_mechanisms must be a non-empty list")
+    if len(mechanisms) != len(set(mechanisms)):
+        fail(f"{path}: intervention_mechanisms contains duplicate values")
+    unknown_mechanisms = set(mechanisms) - INTERVENTION_MECHANISMS
+    if unknown_mechanisms:
+        fail(f"{path}: unknown intervention mechanisms {sorted(unknown_mechanisms)}")
     source_urls = record["source_urls"]
     if not isinstance(source_urls, list) or not source_urls or not all(
         isinstance(item, str) and item.startswith(("https://", "http://"))
@@ -715,87 +739,6 @@ def validate_dataset_record(record: dict[str, Any], *, path: Path) -> None:
             "collection_details"
         ].strip():
             fail(f"{path}: collection_details must be a non-empty string")
-        if record.get("named_subsets"):
-            fail(f"{path}: collections cannot declare dataset-local named_subsets")
-
-def validate_named_subsets(record: dict[str, Any], *, path: Path) -> None:
-    """Validate named, potentially overlapping subsets of one canonical dataset."""
-    subsets = record.get("named_subsets", [])
-    if not isinstance(subsets, list):
-        fail(f"{path}: named_subsets must be a list")
-    allowed = {
-        "subset_id",
-        "label",
-        "details",
-        "evidence_urls",
-        "broader_subset_ids",
-    }
-    ids: list[str] = []
-    for subset in subsets:
-        if not isinstance(subset, dict):
-            fail(f"{path}: each named subset must be a mapping")
-        unknown = set(subset) - allowed
-        if unknown:
-            fail(f"{path}: named subset has unknown fields {sorted(unknown)}")
-        missing = sorted(
-            {"subset_id", "label", "details", "evidence_urls"} - subset.keys()
-        )
-        if missing:
-            fail(f"{path}: named subset missing {missing}")
-        subset_id = subset["subset_id"]
-        if not isinstance(subset_id, str) or not re.fullmatch(
-            r"[a-z0-9][a-z0-9_]*", subset_id
-        ):
-            fail(f"{path}: named subset_id must be a lowercase identifier")
-        if not all(
-            isinstance(subset[key], str) and subset[key].strip()
-            for key in ("label", "details")
-        ):
-            fail(f"{path}: named subset label and details must be non-empty strings")
-        evidence_urls = subset["evidence_urls"]
-        if (
-            not isinstance(evidence_urls, list)
-            or not evidence_urls
-            or not all(
-                isinstance(item, str) and item.startswith(("https://", "http://"))
-                for item in evidence_urls
-            )
-        ):
-            fail(f"{path}: named subset requires public evidence_urls")
-        broader = subset.get("broader_subset_ids", [])
-        if (
-            not isinstance(broader, list)
-            or len(broader) != len(set(broader))
-            or not all(isinstance(item, str) and item for item in broader)
-        ):
-            fail(f"{path}: broader_subset_ids must be a unique list of identifiers")
-        ids.append(subset_id)
-    if len(ids) != len(set(ids)):
-        fail(f"{path}: duplicate named subset id")
-
-    known = set(ids)
-    parents = {
-        subset["subset_id"]: set(subset.get("broader_subset_ids", []))
-        for subset in subsets
-    }
-    for subset_id, broader in parents.items():
-        unknown = broader - known
-        if unknown:
-            fail(
-                f"{path}: named subset {subset_id!r} references unknown broader "
-                f"subsets {sorted(unknown)}"
-            )
-        if subset_id in broader:
-            fail(f"{path}: named subset {subset_id!r} cannot contain itself")
-
-    def visit(subset_id: str, trail: set[str]) -> None:
-        if subset_id in trail:
-            fail(f"{path}: broader_subset_ids must not contain cycles")
-        for parent in parents[subset_id]:
-            visit(parent, trail | {subset_id})
-
-    for subset_id in ids:
-        visit(subset_id, set())
 
 
 def load_dataset_identifier_map() -> dict[str, dict[str, Any]]:
@@ -816,24 +759,32 @@ def load_dataset_identifier_map() -> dict[str, dict[str, Any]]:
     for path, record in records:
         if record.get("record_kind", "dataset") != "collection":
             continue
+        constituent_mechanisms: set[str] = set()
         for constituent in record["constituent_dataset_ids"]:
             target = records_by_slug.get(constituent)
             if target is None:
                 fail(f"{path}: unknown constituent dataset {constituent!r}")
             if target.get("record_kind", "dataset") != "dataset":
                 fail(f"{path}: collection constituents must be datasets")
+            constituent_mechanisms.update(target.get("intervention_mechanisms", []))
+        if record.get("constituent_scope") == "complete":
+            declared_mechanisms = set(record.get("intervention_mechanisms", []))
+            if declared_mechanisms != constituent_mechanisms:
+                fail(
+                    f"{path}: complete collection intervention_mechanisms "
+                    f"{sorted(declared_mechanisms)} must match constituent union "
+                    f"{sorted(constituent_mechanisms)}"
+                )
 
     for path, record in records:
         canonical = record["slug"]
         record_kind = record.get("record_kind", "dataset")
-        named_subsets = {
-            item["subset_id"]: item for item in record.get("named_subsets", [])
-        }
+        mechanisms = list(record.get("intervention_mechanisms", []))
         result[canonical] = {
             "canonical": canonical,
             "relation": "canonical",
             "details": f"Canonical Atlas dataset identifier ({record['name']}).",
-            "named_subsets": named_subsets,
+            "intervention_mechanisms": mechanisms,
             "record_kind": record_kind,
             "constituent_dataset_ids": record.get("constituent_dataset_ids", []),
         }
@@ -849,7 +800,7 @@ def load_dataset_identifier_map() -> dict[str, dict[str, Any]]:
                 "relation": identifier["relation"],
                 "details": identifier["details"],
                 "source_work_ids": identifier.get("source_work_ids", []),
-                "named_subsets": named_subsets,
+                "intervention_mechanisms": mechanisms,
                 "record_kind": record_kind,
                 "constituent_dataset_ids": record.get("constituent_dataset_ids", []),
             }
@@ -1461,9 +1412,9 @@ def validate_context(
         )
     selection_fields = {
         "subset_scope",
-        "subset_ids",
-        "additional_subset_details",
+        "subset_details",
         "reported_identifier",
+        "intervention_mechanism_compositions",
     }
     for dataset, selection in dataset_selections.items():
         if not isinstance(selection, dict):
@@ -1483,23 +1434,13 @@ def validate_context(
                 f"{path}: context {context['id']} selection for {dataset!r} "
                 f"has invalid subset_scope {scope!r}"
             )
-        subset_ids = selection.get("subset_ids", [])
-        if (
-            not isinstance(subset_ids, list)
-            or len(subset_ids) != len(set(subset_ids))
-            or not all(isinstance(item, str) and item for item in subset_ids)
-        ):
-            fail(
-                f"{path}: context {context['id']} selection for {dataset!r} "
-                "subset_ids must be a unique list of identifiers"
-            )
-        details = selection.get("additional_subset_details")
+        details = selection.get("subset_details")
         if details is not None and (
             not isinstance(details, str) or not details.strip()
         ):
             fail(
                 f"{path}: context {context['id']} selection for {dataset!r} "
-                "additional_subset_details must be a non-empty string"
+                "subset_details must be a non-empty string"
             )
         reported_identifier = selection.get("reported_identifier")
         if reported_identifier is not None and (
@@ -1514,16 +1455,46 @@ def validate_context(
                 f"{path}: context {context['id']} selection for {dataset!r} "
                 "reported_identifier is only valid for a selected resource"
             )
-        if scope != "selected" and subset_ids:
-            fail(
-                f"{path}: context {context['id']} selection for {dataset!r} "
-                f"cannot declare subset_ids when subset_scope is {scope!r}"
-            )
-        if scope == "selected" and not subset_ids and not details:
+        if scope == "selected" and not details:
             fail(
                 f"{path}: context {context['id']} selected scope for {dataset!r} "
-                "requires subset_ids or additional_subset_details"
+                "requires subset_details"
             )
+        mech_compositions = selection.get("intervention_mechanism_compositions")
+        if mech_compositions is not None:
+            if not isinstance(mech_compositions, list) or not mech_compositions:
+                fail(
+                    f"{path}: context {context['id']} selection for {dataset!r} "
+                    "intervention_mechanism_compositions must be a non-empty list"
+                )
+            mech_signatures: set[tuple[tuple[str, int], ...]] = set()
+            for composition in mech_compositions:
+                if not isinstance(composition, dict) or not composition:
+                    fail(
+                        f"{path}: context {context['id']} selection for {dataset!r} "
+                        "intervention_mechanism_compositions entries must be non-empty mappings"
+                    )
+                unknown_mechs = set(composition) - INTERVENTION_MECHANISMS
+                if unknown_mechs:
+                    fail(
+                        f"{path}: context {context['id']} selection for {dataset!r} "
+                        f"unknown intervention mechanisms {sorted(unknown_mechs)}"
+                    )
+                if any(
+                    not isinstance(count, int) or isinstance(count, bool) or count <= 0
+                    for count in composition.values()
+                ):
+                    fail(
+                        f"{path}: context {context['id']} selection for {dataset!r} "
+                        "intervention mechanism counts must be positive integers"
+                    )
+                sig = tuple(sorted(composition.items()))
+                if sig in mech_signatures:
+                    fail(
+                        f"{path}: context {context['id']} selection for {dataset!r} "
+                        "duplicate intervention_mechanism_compositions entry"
+                    )
+                mech_signatures.add(sig)
     if dataset_ids is not None:
         unknown_datasets = set(context["datasets"]) - dataset_ids
         if unknown_datasets:
@@ -1631,6 +1602,162 @@ def validate_context(
         )
 
 
+def _project_mechanism_composition_to_kinds(
+    composition: dict[str, int],
+) -> dict[str, int] | None:
+    """Collapse a mechanism composition to coarse parent kinds, or None if non-typed."""
+    projected: dict[str, int] = defaultdict(int)
+    for mechanism, count in composition.items():
+        parent = INTERVENTION_MECHANISM_PARENT.get(mechanism)
+        if parent is None:
+            return None
+        projected[parent] += count
+    return dict(sorted(projected.items()))
+
+
+def resolve_context_dataset_mechanisms(
+    context: dict[str, Any],
+    identities: list[tuple[str, dict[str, Any]]],
+    *,
+    is_single_dataset_context: bool,
+    path: Path,
+) -> tuple[list[str], list[dict[str, int]]]:
+    """Resolve (intervention_mechanisms, intervention_mechanism_compositions) for one canonical dataset row.
+
+    When a context's dataset_selections entry provides an explicit
+    ``intervention_mechanism_compositions`` override, validate that every
+    mechanism belongs to the resolved dataset (for typed experimental screens)
+    and that collapsing by parent kind matches ``context["intervention_compositions"]``.
+
+    Otherwise, auto-project each composition in ``context["intervention_compositions"]``
+    using the dataset's ``intervention_mechanisms``. If a dataset declares two or
+    more mechanisms sharing the same coarse parent kind needed by the context,
+    raise a collision error requiring an explicit context-level override.
+    """
+    canonical = identities[0][1]["canonical"]
+    dataset_mechanisms = list(identities[0][1].get("intervention_mechanisms") or [])
+    structured = context.get("dataset_selections", {})
+    explicit_overrides = [
+        structured[reported]["intervention_mechanism_compositions"]
+        for reported, _ in identities
+        if reported in structured
+        and structured[reported].get("intervention_mechanism_compositions") is not None
+    ]
+    if explicit_overrides:
+        override_signatures = {
+            compact_json(override) for override in explicit_overrides
+        }
+        if len(override_signatures) != 1:
+            fail(
+                f"{path}: context {context['id']} aliases of canonical dataset "
+                f"{canonical!r} have conflicting intervention_mechanism_compositions"
+            )
+        override = explicit_overrides[0]
+        fallback_only = all(
+            INTERVENTION_MECHANISM_PARENT.get(m) is None for m in dataset_mechanisms
+        )
+        if dataset_mechanisms and not fallback_only:
+            allowed = set(dataset_mechanisms)
+            invalid = sorted(
+                {m for comp in override for m in comp if m not in allowed}
+            )
+            if invalid:
+                fail(
+                    f"{path}: context {context['id']} override for {canonical!r} "
+                    f"uses mechanisms {invalid} outside dataset mechanisms "
+                    f"{sorted(allowed)}"
+                )
+        context_kind_sigs = {
+            compact_json(comp) for comp in context["intervention_compositions"]
+        }
+        projected_sigs: set[str] = set()
+        for comp in override:
+            projected = _project_mechanism_composition_to_kinds(comp)
+            if projected is None:
+                continue
+            sig = compact_json(projected)
+            if sig not in context_kind_sigs:
+                fail(
+                    f"{path}: context {context['id']} override for {canonical!r} "
+                    f"projects {comp} to {projected}, which is absent from "
+                    f"intervention_compositions {context['intervention_compositions']}"
+                )
+            projected_sigs.add(sig)
+        if is_single_dataset_context and projected_sigs and projected_sigs != context_kind_sigs:
+            fail(
+                f"{path}: context {context['id']} override for {canonical!r} "
+                "does not cover every composition in intervention_compositions"
+            )
+        resolved_mechs = sorted({m for comp in override for m in comp})
+        return resolved_mechs, override
+
+    if not dataset_mechanisms:
+        return [], []
+
+    by_kind: dict[str, list[str]] = defaultdict(list)
+    for mechanism in dataset_mechanisms:
+        parent = INTERVENTION_MECHANISM_PARENT.get(mechanism)
+        if parent is not None:
+            by_kind[parent].append(mechanism)
+
+    projected_list: list[dict[str, int]] = []
+    seen_sigs: set[str] = set()
+    for comp in context["intervention_compositions"]:
+        if not all(kind in by_kind for kind in comp):
+            continue
+        for kind in comp:
+            if len(by_kind[kind]) > 1:
+                fail(
+                    f"{path}: context {context['id']} dataset {canonical!r} has "
+                    f"multiple {kind!r} mechanisms {sorted(by_kind[kind])}; "
+                    "declare dataset_selections.<ds>.intervention_mechanism_compositions "
+                    "to disambiguate"
+                )
+        projected_comp = {by_kind[kind][0]: count for kind, count in comp.items()}
+        sig = compact_json(projected_comp)
+        if sig not in seen_sigs:
+            projected_list.append(projected_comp)
+            seen_sigs.add(sig)
+
+    if projected_list:
+        resolved_mechs = sorted({m for comp in projected_list for m in comp})
+        return resolved_mechs, projected_list
+
+    # Non-screen / fallback / proxy ground-truth dataset (e.g., unperturbed_reference,
+    # differentiation_or_disease_state, unspecified, or clinical proxy whose mechanism
+    # kind differs from the simulated intervention): expose the dataset's curated
+    # mechanism(s) while leaving projected compositions empty.
+    return sorted(set(dataset_mechanisms)), []
+
+
+def combined_protocol_mechanisms(
+    contexts: list[dict[str, Any]],
+    *,
+    identifier_map: dict[str, dict[str, Any]],
+    source_work_id: str,
+    path: Path,
+) -> list[str]:
+    """Return sorted union of resolved intervention mechanisms across a protocol's contexts."""
+    mechanisms: set[str] = set()
+    for context in contexts:
+        grouped: dict[str, list[tuple[str, dict[str, Any]]]] = defaultdict(list)
+        for reported in context["datasets"]:
+            resolved = resolve_dataset_identifier(
+                reported, identifier_map, source_work_id=source_work_id
+            )
+            grouped[resolved["canonical"]].append((reported, resolved))
+        is_single = len(grouped) == 1
+        for identities in grouped.values():
+            resolved_mechs, _ = resolve_context_dataset_mechanisms(
+                context,
+                identities,
+                is_single_dataset_context=is_single,
+                path=path,
+            )
+            mechanisms.update(resolved_mechs)
+    return sorted(mechanisms)
+
+
 def validate_context_dataset_selections(
     context: dict[str, Any],
     *,
@@ -1638,19 +1765,22 @@ def validate_context_dataset_selections(
     source_work_id: str,
     path: Path,
 ) -> None:
-    """Validate named subset references against each resolved canonical dataset."""
-    for reported, selection in context.get("dataset_selections", {}).items():
+    """Validate dataset selections and mechanism projections for a context."""
+    grouped: dict[str, list[tuple[str, dict[str, Any]]]] = defaultdict(list)
+    for reported in context["datasets"]:
         resolved = resolve_dataset_identifier(
             reported, identifier_map, source_work_id=source_work_id
         )
-        known = set(resolved.get("named_subsets", {}))
-        unknown = set(selection.get("subset_ids", [])) - known
-        if unknown:
-            fail(
-                f"{path}: context {context['id']} selection for {reported!r} "
-                f"references unknown named subsets {sorted(unknown)} of canonical "
-                f"dataset {resolved['canonical']!r}"
-            )
+        grouped[resolved["canonical"]].append((reported, resolved))
+    is_single_dataset_context = len(grouped) == 1
+    for identities in grouped.values():
+        context_dataset_selection(context, identities, path=path)
+        resolve_context_dataset_mechanisms(
+            context,
+            identities,
+            is_single_dataset_context=is_single_dataset_context,
+            path=path,
+        )
 
 
 def context_dataset_selection(
@@ -1658,8 +1788,8 @@ def context_dataset_selection(
     identities: list[tuple[str, dict[str, Any]]],
     *,
     path: Path,
-) -> tuple[str, list[str], str]:
-    """Return the deterministic selection attached to one canonical output row."""
+) -> tuple[str, str]:
+    """Return (subset_scope, subset_details) attached to one canonical output row."""
     structured = context.get("dataset_selections", {})
     explicit = [
         structured[reported]
@@ -1674,17 +1804,12 @@ def context_dataset_selection(
                 f"have conflicting subset_scope values {sorted(scopes)}"
             )
         scope = next(iter(scopes))
-        subset_ids = sorted({
-            subset_id
-            for item in explicit
-            for subset_id in item.get("subset_ids", [])
-        })
         details = sorted({
-            item["additional_subset_details"].strip()
+            item["subset_details"].strip()
             for item in explicit
-            if item.get("additional_subset_details")
+            if item.get("subset_details")
         })
-        return scope, subset_ids, " | ".join(details)
+        return scope, " | ".join(details)
 
     legacy = context.get("dataset_subsets", {})
     legacy_details = sorted({
@@ -1693,8 +1818,8 @@ def context_dataset_selection(
         if reported in legacy
     })
     if legacy_details:
-        return "selected", [], " | ".join(legacy_details)
-    return "unknown", [], ""
+        return "selected", " | ".join(legacy_details)
+    return "unknown", ""
 
 
 def context_dataset_identity(
@@ -1949,6 +2074,14 @@ def legacy_main() -> None:
                 "intervention_compositions": compact_json(
                     combined_intervention_compositions(protocol_contexts)
                 ),
+                "intervention_mechanisms": joined(
+                    combined_protocol_mechanisms(
+                        protocol_contexts,
+                        identifier_map=dataset_identifier_map,
+                        source_work_id=work_id,
+                        path=path,
+                    )
+                ),
                 "target_context_data": joined(sorted({
                     context["target_context_data"] for context in protocol_contexts
                 })),
@@ -2089,8 +2222,16 @@ def legacy_main() -> None:
                             if context_id not in evidence_to_contexts[evidence_id]:
                                 evidence_to_contexts[evidence_id].append(context_id)
                         reporting_tier_details = reporting_rule.get("details", "")
-                    subset_scope, subset_ids, additional_subset_details = (
-                        context_dataset_selection(context, identities, path=path)
+                    subset_scope, subset_details = context_dataset_selection(
+                        context, identities, path=path
+                    )
+                    resolved_mechanisms, resolved_mechanism_compositions = (
+                        resolve_context_dataset_mechanisms(
+                            context,
+                            identities,
+                            is_single_dataset_context=len(grouped_datasets) == 1,
+                            path=path,
+                        )
                     )
                     (
                         dataset_reported,
@@ -2112,10 +2253,15 @@ def legacy_main() -> None:
                             "dataset_identity_relation": dataset_identity_relation,
                             "dataset_identity_details": dataset_identity_details,
                             "subset_scope": subset_scope,
-                            "subset_ids": joined(subset_ids),
-                            "additional_subset_details": additional_subset_details,
+                            "subset_details": subset_details,
                             "intervention_compositions": compact_json(
                                 context["intervention_compositions"]
+                            ),
+                            "intervention_mechanisms": joined(resolved_mechanisms),
+                            "intervention_mechanism_compositions": (
+                                compact_json(resolved_mechanism_compositions)
+                                if resolved_mechanism_compositions
+                                else ""
                             ),
                             "target_context_data": context["target_context_data"],
                             "target_context_combination_component_support": compact_json(
@@ -2312,14 +2458,91 @@ V3_RECORD_TYPES = {"paper", "challenge", "model_release"}
 V3_ROLES = {"model_paper", "model_release", "independent_benchmark"}
 V3_EXPRESSION_SCALES = {
     "counts", "linear_normalized_expression", "log_expression",
-    "standardized_expression", "other", "unknown",
+    "standardized_expression", "not_applicable", "other", "unknown",
 }
+V3_INPUT_REFERENCE_POPULATIONS = REFERENCE_BASES | {"unknown"}
 V3_PIPELINE_COMPLETENESS = {"complete", "partial", "unknown"}
 V3_REPRESENTATION_OPERATIONS = {
     "sum_counts_across_cells", "mean_expression_across_cells", "normalize_counts",
     "log_transform", "z_score_features", "subtract_reference", "embed",
     "compute_differential_expression", "compute_gene_variance",
     "compute_cell_state_composition", "other",
+}
+V3_NORMALIZE_COUNTS_METHODS = {
+    "total_count", "transcripts_per_million",
+    "deseq2_median_of_ratios", "other",
+}
+V3_NORMALIZE_COUNTS_TARGET_STRATEGIES = {
+    "fixed", "median_input_total", "not_applicable", "unknown", "other",
+}
+V3_EMBED_TARGET_SPACES = {"PCA", "NLE", "FM", "BIO", "OTHER"}
+V3_EMBED_ENRICHMENT_METHODS = HIT_TRUTH_SCORE_METHODS - {
+    "direct_measurement", "other",
+}
+V3_EMBED_METHODS = {
+    "pca", "foundation_model", "nonlinear_latent",
+    *V3_EMBED_ENRICHMENT_METHODS,
+    "other", "unknown",
+}
+V3_EMBED_FIT_SCOPES = {
+    "training_split",
+    "controls_only",
+    "observed_data",
+    "pooled_observed_and_predicted",
+    "pretrained",
+    "not_applicable",
+    "other",
+    "unknown",
+}
+V3_EMBED_ALLOWED_KEYS = {
+    "operation",
+    "target_space",
+    "method",
+    "resource",
+    "dimensions",
+    "fit_scope",
+    "details",
+    "evidence",
+}
+V3_SUBTRACT_REFERENCE_ALLOWED_KEYS = {
+    "operation",
+    "reference_population",
+    "details",
+    "evidence",
+}
+V3_REFERENCE_MATCHING_POLICIES = {
+    "matched",
+    "no_matching",
+    "unspecified",
+}
+V3_REFERENCE_MATCHING_FACTORS = {
+    "batch",
+    "plate",
+    "replicate",
+    "cell_line",
+    "cell_type",
+    "donor",
+    "timepoint",
+    "cell_level",
+    "other",
+}
+V3_REFERENCE_PAIRINGS = {
+    "shared_observed",
+    "split_observed",
+    "separate_predicted",
+    "observed_only",
+    "unspecified",
+}
+V3_REFERENCE_SAMPLINGS = {
+    "fixed_count",
+    "sampled_unspecified",
+}
+V3_MATRIX_REFERENCE_LABELS = {
+    "none": "uncentered",
+    "control": "control-centered",
+    "training_perturbations": "pert-centered",
+    "additive_single_perturbations": "additive-single-centered",
+    "other": "other-centered",
 }
 V3_FEATURE_SETS = {"All", "HVG", "HEG", "DEG", "Curated", "Other"}
 V3_TARGET_GENE_POLICIES = {
@@ -2354,6 +2577,38 @@ V3_FEATURE_DE_RANKING_COMPATIBILITY = {
 }
 V3_WEIGHTINGS = {"uniform", "continuous"}
 V3_WEIGHT_SOURCES = {"DE_statistic", "effect_magnitude", "variance_ratio", "other"}
+V3_CELL_SAMPLE_SIZE_POLICIES = {
+    "matched_equal",
+    "independent_cap",
+    "fixed_predicted",
+    "no_subsampling",
+    "other",
+    "not_applicable",
+    "unspecified",
+}
+V3_CELL_SAMPLE_SIZE_SUBSTANTIVE_POLICIES = {
+    "matched_equal",
+    "independent_cap",
+    "fixed_predicted",
+    "no_subsampling",
+    "other",
+}
+V3_CELL_SAMPLE_SIZE_N_ALLOWED = {
+    "matched_equal",
+    "independent_cap",
+    "fixed_predicted",
+    "other",
+}
+V3_CELL_SAMPLE_SIZE_N_REQUIRED = {
+    "independent_cap",
+    "fixed_predicted",
+}
+V3_CELL_SAMPLE_SIZE_EQUAL_GUARANTEED = {
+    "matched_equal": "true",
+    "independent_cap": "false",
+    "fixed_predicted": "false",
+    "no_subsampling": "false",
+}
 V3_CODE_REVIEW_OUTCOMES = {"code_evidence_linked", "no_verifiable_code"}
 V3_DISCREPANCY_KINDS = {
     "formula_bug",
@@ -2376,6 +2631,116 @@ V3_CROSS_METHODS = {
     "reference_cluster_assignment_agreement", "independent_partition_agreement",
     "similarity_matrix_agreement", "cross_perturbation_effect_size_agreement",
     "perturbation_hit_retrieval",
+}
+V3_COMPARISON_AXES = {
+    "across_features_per_condition",
+    "across_cells_and_features_per_condition",
+    "across_features_per_cell",
+    "across_conditions",
+    "across_conditions_per_feature",
+    "across_conditions_and_features",
+    "other",
+    "unresolved",
+}
+V3_CROSS_CONDITION_AXES = {
+    "across_conditions",
+    "across_conditions_per_feature",
+    "across_conditions_and_features",
+    "other",
+}
+V3_DISCRIMINATION_DISTANCE_METRICS = {
+    "l1",
+    "euclidean",
+    "mse",
+    "rmse",
+    "squared_euclidean",
+    "cosine",
+    "pearson",
+    "energy",
+    "mae",
+    "topk_recall",
+    "unspecified",
+}
+V3_DISCRIMINATION_CANDIDATE_POOLS = {
+    "held_out_only",
+    "held_out_plus_training",
+    "held_out_plus_controls",
+    "cross_context_pooled",
+    "subsampled",
+    "other",
+    "unspecified",
+}
+V3_DISCRIMINATION_TIE_HANDLINGS = {
+    "strict",
+    "inclusive",
+    "midrank",
+    "index_order",
+    "random_shuffle",
+    "other",
+    "unspecified",
+}
+V3_DISCRIMINATION_RANK_DENOMINATORS = {
+    "n",
+    "n_minus_1",
+    "not_applicable",
+    "unspecified",
+}
+V3_DISCRIMINATION_METRICS = {
+    "perturbation_discrimination_score",
+    "topk_retrieval_accuracy",
+    "retrieval_median_rank",
+    "retrieval_reciprocal_rank",
+}
+V3_DISCRIMINATION_DISTANCE_FAMILY_COMPATIBILITY = {
+    "l1": {
+        "transposed-retrieval-rank-MAE",
+        "scldm-l1-retrieval-unspecified",
+        "retrieval-top1-MAE",
+    },
+    "mae": {
+        "transposed-retrieval-rank-MAE",
+        "retrieval-top1-MAE",
+    },
+    "euclidean": {
+        "transposed-retrieval-rank-MSE",
+        "transposed-retrieval-median-rank-MSE",
+        "transposed-retrieval-top5-MSE",
+    },
+    "mse": {
+        "transposed-retrieval-rank-MSE",
+        "transposed-retrieval-median-rank-MSE",
+        "transposed-retrieval-top5-MSE",
+    },
+    "rmse": {
+        "transposed-retrieval-rank-MSE",
+        "retrieval-rank-rmse",
+    },
+    "squared_euclidean": {
+        "transposed-retrieval-rank-MSE",
+        "transposed-retrieval-median-rank-MSE",
+        "transposed-retrieval-top5-MSE",
+    },
+    "cosine": {
+        "transposed-retrieval-rank-cosine",
+        "transposed-retrieval-median-rank-cosine",
+        "transposed-retrieval-reciprocal-rank-cosine",
+        "transposed-retrieval-top1-cosine",
+        "transposed-retrieval-top5-cosine",
+        "transposed-retrieval-top10-cosine",
+        "retrieval-rank-cosine",
+    },
+    "pearson": {
+        "transposed-retrieval-rank-pearson",
+    },
+    "energy": {
+        "retrieval-rank-energy",
+    },
+    "topk_recall": {
+        "retrieval-rank-topk-recall",
+    },
+    "unspecified": {
+        "transposed-retrieval-rank-unspecified",
+    },
 }
 V3_REPORTING_STATUSES = {"encoded", "unresolved", "not_publicly_documented"}
 V3_DE_STATISTICAL_TEST_METHODS = {
@@ -2407,12 +2772,17 @@ V3_DE_OBJECTS = {
 V3_PROTOCOL_FIELDS = [
     "protocol_id", "work_id", "paper", "record_type", "role", "coverage",
     "reporting_tiers", "contexts", "datasets", "datasets_reported",
-    "dataset_identity_relations", "intervention_compositions", "target_context_data",
+    "dataset_identity_relations", "intervention_compositions",
+    "intervention_mechanisms", "target_context_data",
     "target_context_combination_component_support", "dose_generalization",
     "time_generalization", "composition_reporting", "split_provenance",
     "external_training_provenance", "context_details", "evaluation_sampling", "observed_representation",
     "predicted_representation", "population", "space", "centering",
-    "reference_population", "reference_details", "feature_set",
+    "reference_population", "reference_matching_policy", "reference_matching_factors",
+    "reference_pairing", "reference_sampling", "reference_sample_size",
+    "reference_details", "reference_construction_confidence",
+    "reference_construction_evidence_ids", "reference_construction_unresolved_reason",
+    "feature_set",
     "feature_ranking_basis", "feature_details", "feature_k", "feature_k_bin",
     "feature_universe_set", "feature_universe_k", "feature_universe_ranking",
     "feature_de_definition", "target_gene_policy",
@@ -2420,9 +2790,16 @@ V3_PROTOCOL_FIELDS = [
     "target_policy_details", "target_policy_evidence_ids",
     "target_policy_confidence", "target_policy_unresolved_reason",
     "weighting", "weight_source", "weight_reference", "weight_data",
-    "weight_transform", "metric_family", "metric_reported", "metric_canonical",
+    "weight_transform", "cell_sample_size_policy", "cell_sample_size_n",
+    "cell_sample_size_equal_guaranteed", "cell_sample_size_details",
+    "cell_sample_size_evidence_ids", "cell_sample_size_confidence",
+    "cell_sample_size_unresolved_reason", "metric_family", "metric_reported", "metric_canonical",
     "ranking_equivalence_family", "wide_display_family",
-    "cross_perturbation_group", "cross_perturbation_method", "hit_target",
+    "comparison_axis",
+    "cross_perturbation_group", "cross_perturbation_method",
+    "discrimination_distance_metric", "discrimination_candidate_pool",
+    "discrimination_tie_handling", "discrimination_rank_denominator",
+    "discrimination_details", "hit_target",
     "hit_truth_source", "hit_truth_score_method", "hit_truth_resource",
     "hit_truth_rule", "hit_truth_threshold", "hit_truth_multiple_testing",
     "de_definition", "code_review_outcome", "code_review_evidence_ids",
@@ -2447,8 +2824,9 @@ V3_PROTOCOL_CONTEXT_FIELDS = [
     "protocol_context_id", "protocol_id", "work_id", "paper", "record_type",
     "role", "context_id", "dataset", "dataset_reported",
     "dataset_identity_relation", "dataset_identity_details",
-    "subset_scope", "subset_ids", "additional_subset_details",
-    "intervention_compositions", "target_context_data",
+    "subset_scope", "subset_details",
+    "intervention_compositions", "intervention_mechanisms",
+    "intervention_mechanism_compositions", "target_context_data",
     "target_context_combination_component_support", "dose_generalization",
     "time_generalization", "composition_reporting", "split_provenance",
     "external_training_provenance", "evaluation_sampling",
@@ -2524,6 +2902,12 @@ def v3_validate_representation(
         fail(f"{path}: {owner} has invalid space")
     if input_state.get("expression_scale") not in V3_EXPRESSION_SCALES:
         fail(f"{path}: {owner} has invalid expression_scale")
+    input_ref = input_state.get("reference_population")
+    if input_ref is not None and input_ref not in V3_INPUT_REFERENCE_POPULATIONS:
+        fail(
+            f"{path}: {owner} has invalid input_state.reference_population "
+            f"{input_ref!r}"
+        )
     if block.get("pipeline_completeness") not in V3_PIPELINE_COMPLETENESS:
         fail(f"{path}: {owner} has invalid pipeline_completeness")
     v3_validate_evidence_links(
@@ -2542,25 +2926,103 @@ def v3_validate_representation(
                 owner=f"{owner} step {index}",
             )
         if operation == "normalize_counts":
-            if step.get("method") not in {
-                "total_count", "transcripts_per_million",
-                "deseq2_median_of_ratios", "other",
-            }:
+            if step.get("method") not in V3_NORMALIZE_COUNTS_METHODS:
                 fail(f"{path}: {owner} step {index} invalid normalization method")
-            target = step.get("target", {})
-            if target.get("strategy") not in {
-                "fixed", "median_input_total", "not_applicable", "other",
-            }:
+            target = step.get("target")
+            if not isinstance(target, dict):
+                fail(f"{path}: {owner} step {index} normalization target must be a mapping")
+            strategy = target.get("strategy")
+            if strategy not in V3_NORMALIZE_COUNTS_TARGET_STRATEGIES:
                 fail(f"{path}: {owner} step {index} invalid normalization target")
-            if target.get("strategy") == "fixed" and not isinstance(
-                target.get("value"), (int, float)
-            ):
-                fail(f"{path}: {owner} step {index} fixed target needs numeric value")
+            value = target.get("value")
+            if strategy == "fixed":
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    fail(f"{path}: {owner} step {index} fixed target needs numeric value")
+            elif value is not None:
+                fail(
+                    f"{path}: {owner} step {index} normalization target {strategy!r} "
+                    f"must use value: null (got {value!r})"
+                )
         if operation == "log_transform":
             if step.get("base") not in {"e", 2, 10, "other"} or not isinstance(
                 step.get("pseudocount"), (int, float)
             ):
                 fail(f"{path}: {owner} step {index} invalid log transform")
+        if operation == "subtract_reference":
+            extra = set(step.keys()) - V3_SUBTRACT_REFERENCE_ALLOWED_KEYS
+            if extra:
+                fail(
+                    f"{path}: {owner} step {index} subtract_reference has unsupported keys "
+                    f"{sorted(extra)}"
+                )
+            step_ref = step.get("reference_population")
+            if step_ref not in (REFERENCE_BASES - {"none"}):
+                fail(
+                    f"{path}: {owner} step {index} subtract_reference invalid "
+                    f"reference_population {step_ref!r}"
+                )
+            if (
+                input_ref in {"control", "training_perturbations", "additive_single_perturbations"}
+                and step_ref == input_ref
+            ):
+                fail(
+                    f"{path}: {owner} step {index} redundantly subtracts "
+                    f"reference_population={input_ref!r} already baked into input_state"
+                )
+        if operation == "embed":
+            extra = set(step.keys()) - V3_EMBED_ALLOWED_KEYS
+            if extra:
+                fail(
+                    f"{path}: {owner} step {index} embed has unsupported keys "
+                    f"{sorted(extra)}"
+                )
+            target_space = step.get("target_space")
+            if target_space not in V3_EMBED_TARGET_SPACES:
+                fail(
+                    f"{path}: {owner} step {index} embed invalid target_space "
+                    f"{target_space!r}"
+                )
+            embed_method = step.get("method")
+            if embed_method not in V3_EMBED_METHODS:
+                fail(
+                    f"{path}: {owner} step {index} embed invalid method "
+                    f"{embed_method!r}"
+                )
+            fit_scope = step.get("fit_scope")
+            if fit_scope not in V3_EMBED_FIT_SCOPES:
+                fail(
+                    f"{path}: {owner} step {index} embed invalid fit_scope "
+                    f"{fit_scope!r}"
+                )
+            if "dimensions" in step:
+                dims = step["dimensions"]
+                if not isinstance(dims, int) or isinstance(dims, bool) or dims <= 0:
+                    fail(
+                        f"{path}: {owner} step {index} embed dimensions must be a "
+                        f"positive integer, got {dims!r}"
+                    )
+            if "resource" in step:
+                resource = step["resource"]
+                if not isinstance(resource, str) or not resource.strip():
+                    fail(
+                        f"{path}: {owner} step {index} embed resource must be a "
+                        "non-empty string"
+                    )
+            if "details" in step:
+                details_val = step["details"]
+                if not isinstance(details_val, str) or not details_val.strip():
+                    fail(
+                        f"{path}: {owner} step {index} embed details must be a "
+                        "non-empty string"
+                    )
+            if (
+                embed_method in {"other", "unknown"}
+                or fit_scope in {"other", "unknown"}
+            ) and not str(step.get("details") or "").strip():
+                fail(
+                    f"{path}: {owner} step {index} embed with method={embed_method!r} "
+                    f"and fit_scope={fit_scope!r} requires non-empty details"
+                )
 
 
 def v3_validate_de(definition: dict[str, Any], *, path: Path, owner: str) -> None:
@@ -2664,6 +3126,414 @@ def v3_validate_feature_universe(
         fail(f"{path}: {owner} inner feature k exceeds feature_universe_k")
 
 
+def v3_cell_sample_size_equal_guaranteed(block: dict[str, Any] | None) -> str:
+    if not isinstance(block, dict):
+        return ""
+    return V3_CELL_SAMPLE_SIZE_EQUAL_GUARANTEED.get(str(block.get("policy") or ""), "")
+
+
+def v3_validate_reference_construction(
+    protocol: dict[str, Any],
+    *,
+    path: Path,
+    evidence_ids: set[str],
+    evidence_by_id: dict[str, dict[str, Any]] | None = None,
+) -> None:
+    protocol_id = protocol["id"]
+    if "reference_details" in protocol:
+        fail(
+            f"{path}: protocol {protocol_id} has legacy top-level reference_details; "
+            "nest under reference_construction.details (or omit for reference_population='none')"
+        )
+    rp = protocol["reference_population"]
+    has_key = "reference_construction" in protocol
+    block = protocol.get("reference_construction")
+    if rp == "none":
+        if has_key:
+            fail(
+                f"{path}: protocol {protocol_id} with reference_population='none' "
+                "cannot set reference_construction"
+            )
+        return
+    if not has_key or block is None:
+        fail(
+            f"{path}: protocol {protocol_id} with reference_population={rp!r} "
+            "requires top-level reference_construction"
+        )
+    if not isinstance(block, dict):
+        fail(f"{path}: protocol {protocol_id} reference_construction must be a mapping")
+    required = {"matching_policy", "pairing", "confidence", "evidence", "details"}
+    allowed = required | {"matching_factors", "sampling", "sample_size", "unresolved_reason"}
+    missing = required - block.keys()
+    if missing:
+        fail(
+            f"{path}: protocol {protocol_id} reference_construction missing "
+            f"{sorted(missing)}"
+        )
+    extra = set(block.keys()) - allowed
+    if extra:
+        fail(
+            f"{path}: protocol {protocol_id} reference_construction has unsupported keys "
+            f"{sorted(extra)}"
+        )
+    matching_policy = block["matching_policy"]
+    if not isinstance(matching_policy, str) or matching_policy not in V3_REFERENCE_MATCHING_POLICIES:
+        fail(
+            f"{path}: protocol {protocol_id} invalid reference_construction matching_policy "
+            f"{matching_policy!r}"
+        )
+    has_factors = "matching_factors" in block
+    if matching_policy == "matched":
+        if not has_factors:
+            fail(
+                f"{path}: protocol {protocol_id} reference_construction matching_policy='matched' "
+                "requires matching_factors"
+            )
+        factors = block["matching_factors"]
+        if not isinstance(factors, list) or not factors:
+            fail(
+                f"{path}: protocol {protocol_id} reference_construction.matching_factors "
+                "must be a non-empty list"
+            )
+        if any(not isinstance(item, str) or item not in V3_REFERENCE_MATCHING_FACTORS for item in factors):
+            fail(
+                f"{path}: protocol {protocol_id} reference_construction.matching_factors "
+                f"contains invalid value(s): {factors!r}"
+            )
+        if len(set(factors)) != len(factors):
+            fail(
+                f"{path}: protocol {protocol_id} reference_construction.matching_factors "
+                f"contains duplicate value(s): {factors!r}"
+            )
+    elif has_factors:
+        fail(
+            f"{path}: protocol {protocol_id} reference_construction matching_policy={matching_policy!r} "
+            "cannot set matching_factors"
+        )
+    pairing = block["pairing"]
+    if not isinstance(pairing, str) or pairing not in V3_REFERENCE_PAIRINGS:
+        fail(
+            f"{path}: protocol {protocol_id} invalid reference_construction pairing {pairing!r}"
+        )
+    has_sampling = "sampling" in block
+    has_sample_size = "sample_size" in block
+    if has_sampling:
+        sampling = block["sampling"]
+        if not isinstance(sampling, str) or sampling not in V3_REFERENCE_SAMPLINGS:
+            fail(
+                f"{path}: protocol {protocol_id} invalid reference_construction sampling "
+                f"{sampling!r}"
+            )
+        if sampling == "fixed_count":
+            if not has_sample_size:
+                fail(
+                    f"{path}: protocol {protocol_id} reference_construction sampling='fixed_count' "
+                    "requires positive integer sample_size"
+                )
+            sample_size = block["sample_size"]
+            if not isinstance(sample_size, int) or isinstance(sample_size, bool) or sample_size <= 0:
+                fail(
+                    f"{path}: protocol {protocol_id} reference_construction.sample_size "
+                    f"must be a positive integer, got {sample_size!r}"
+                )
+        elif has_sample_size:
+            fail(
+                f"{path}: protocol {protocol_id} reference_construction sampling={sampling!r} "
+                "cannot set sample_size"
+            )
+    elif has_sample_size:
+        fail(
+            f"{path}: protocol {protocol_id} reference_construction cannot set sample_size "
+            "without sampling='fixed_count'"
+        )
+    if not str(block["details"]).strip():
+        fail(f"{path}: protocol {protocol_id} reference_construction needs details")
+    confidence = block["confidence"]
+    if confidence not in CONFIDENCE:
+        fail(
+            f"{path}: protocol {protocol_id} invalid reference_construction confidence "
+            f"{confidence!r}"
+        )
+    rc_evidence = block["evidence"]
+    v3_validate_evidence_links(
+        rc_evidence,
+        evidence_ids=evidence_ids,
+        path=path,
+        owner=f"protocol {protocol_id} reference_construction",
+        required=True,
+    )
+    if len(set(rc_evidence)) != len(rc_evidence):
+        fail(
+            f"{path}: protocol {protocol_id} reference_construction.evidence "
+            f"contains duplicate IDs: {rc_evidence!r}"
+        )
+    if confidence == "code_backed" and evidence_by_id is not None:
+        has_code = any(
+            evidence_by_id.get(eid, {}).get("source_type") == "code"
+            for eid in rc_evidence
+        )
+        if not has_code:
+            fail(
+                f"{path}: protocol {protocol_id} reference_construction with "
+                "confidence='code_backed' requires at least one code evidence record"
+            )
+    any_unspecified = matching_policy == "unspecified" or pairing == "unspecified"
+    has_unresolved = "unresolved_reason" in block
+    unresolved_value = block.get("unresolved_reason")
+    unresolved = "" if unresolved_value is None else str(unresolved_value).strip()
+    if any_unspecified and not unresolved:
+        fail(
+            f"{path}: protocol {protocol_id} unresolved reference_construction requires "
+            "a non-empty unresolved_reason"
+        )
+    if not any_unspecified and has_unresolved:
+        fail(
+            f"{path}: protocol {protocol_id} resolved reference_construction cannot set "
+            "unresolved_reason"
+        )
+
+
+def v3_validate_cell_sample_size(
+    protocol: dict[str, Any],
+    *,
+    path: Path,
+    evidence_ids: set[str],
+    evidence_by_id: dict[str, dict[str, Any]] | None = None,
+) -> None:
+    protocol_id = protocol["id"]
+    is_sc = protocol["observed_representation"]["output"]["population"] == "SC"
+    has_block = "cell_sample_size" in protocol and protocol["cell_sample_size"] is not None
+    if is_sc and not has_block:
+        fail(
+            f"{path}: SC protocol {protocol_id} requires top-level cell_sample_size"
+        )
+    if not has_block:
+        return
+    block = protocol["cell_sample_size"]
+    if not isinstance(block, dict):
+        fail(f"{path}: protocol {protocol_id} cell_sample_size must be a mapping")
+    required = {"policy", "confidence", "evidence", "details"}
+    allowed = required | {"n_cells", "unresolved_reason"}
+    missing = required - block.keys()
+    if missing:
+        fail(
+            f"{path}: protocol {protocol_id} cell_sample_size missing "
+            f"{sorted(missing)}"
+        )
+    extra = set(block.keys()) - allowed
+    if extra:
+        fail(
+            f"{path}: protocol {protocol_id} cell_sample_size has unsupported keys "
+            f"{sorted(extra)}"
+        )
+    policy = block["policy"]
+    if not isinstance(policy, str) or policy not in V3_CELL_SAMPLE_SIZE_POLICIES:
+        fail(
+            f"{path}: protocol {protocol_id} invalid cell_sample_size policy {policy!r}"
+        )
+    if not str(block["details"]).strip():
+        fail(f"{path}: protocol {protocol_id} cell_sample_size needs details")
+    confidence = block["confidence"]
+    if confidence not in CONFIDENCE:
+        fail(
+            f"{path}: protocol {protocol_id} invalid cell_sample_size confidence "
+            f"{confidence!r}"
+        )
+    v3_validate_evidence_links(
+        block["evidence"],
+        evidence_ids=evidence_ids,
+        path=path,
+        owner=f"protocol {protocol_id} cell_sample_size",
+        required=policy in V3_CELL_SAMPLE_SIZE_SUBSTANTIVE_POLICIES,
+    )
+    if confidence == "code_backed" and evidence_by_id is not None:
+        has_code = any(
+            evidence_by_id.get(eid, {}).get("source_type") == "code"
+            for eid in block["evidence"]
+        )
+        if not has_code:
+            fail(
+                f"{path}: protocol {protocol_id} cell_sample_size with confidence='code_backed' "
+                "requires at least one code evidence record"
+            )
+    has_unresolved = "unresolved_reason" in block
+    unresolved_value = block.get("unresolved_reason")
+    unresolved = "" if unresolved_value is None else str(unresolved_value).strip()
+    if policy == "unspecified" and not unresolved:
+        fail(
+            f"{path}: protocol {protocol_id} unspecified cell_sample_size requires "
+            "a non-empty unresolved_reason"
+        )
+    if policy != "unspecified" and has_unresolved:
+        fail(
+            f"{path}: protocol {protocol_id} resolved cell_sample_size cannot set "
+            "unresolved_reason"
+        )
+    has_n_cells = "n_cells" in block
+    if has_n_cells:
+        if policy not in V3_CELL_SAMPLE_SIZE_N_ALLOWED:
+            fail(
+                f"{path}: protocol {protocol_id} cell_sample_size policy {policy!r} "
+                "cannot set n_cells"
+            )
+        n_cells = block["n_cells"]
+        if not isinstance(n_cells, int) or isinstance(n_cells, bool) or n_cells <= 0:
+            fail(
+                f"{path}: protocol {protocol_id} cell_sample_size.n_cells must be a "
+                f"positive integer, got {n_cells!r}"
+            )
+    elif policy in V3_CELL_SAMPLE_SIZE_N_REQUIRED:
+        fail(
+            f"{path}: protocol {protocol_id} cell_sample_size policy {policy!r} "
+            "requires positive integer n_cells"
+        )
+
+
+def v3_validate_perturbation_discrimination(
+    protocol: dict[str, Any],
+    *,
+    path: Path,
+) -> None:
+    protocol_id = protocol["id"]
+    group = protocol.get("cross_perturbation_group")
+    is_disc = group == "perturbation_discrimination"
+    has_block = (
+        "perturbation_discrimination" in protocol
+        and protocol["perturbation_discrimination"] is not None
+    )
+    if is_disc and not has_block:
+        fail(
+            f"{path}: perturbation_discrimination protocol {protocol_id} "
+            "requires top-level perturbation_discrimination block"
+        )
+    if not is_disc and has_block:
+        fail(
+            f"{path}: non-perturbation_discrimination protocol {protocol_id} "
+            "cannot set perturbation_discrimination"
+        )
+    if not has_block:
+        return
+    block = protocol["perturbation_discrimination"]
+    if not isinstance(block, dict):
+        fail(
+            f"{path}: protocol {protocol_id} perturbation_discrimination "
+            "must be a mapping"
+        )
+    required = {
+        "distance_metric",
+        "candidate_pool",
+        "tie_handling",
+        "rank_denominator",
+    }
+    allowed = required | {"details"}
+    missing = required - block.keys()
+    if missing:
+        fail(
+            f"{path}: protocol {protocol_id} perturbation_discrimination "
+            f"missing {sorted(missing)}"
+        )
+    extra = set(block.keys()) - allowed
+    if extra:
+        fail(
+            f"{path}: protocol {protocol_id} perturbation_discrimination "
+            f"has unsupported keys {sorted(extra)}"
+        )
+    distance_metric = block["distance_metric"]
+    candidate_pool = block["candidate_pool"]
+    tie_handling = block["tie_handling"]
+    rank_denominator = block["rank_denominator"]
+    if (
+        not isinstance(distance_metric, str)
+        or distance_metric not in V3_DISCRIMINATION_DISTANCE_METRICS
+    ):
+        fail(
+            f"{path}: protocol {protocol_id} invalid perturbation_discrimination."
+            f"distance_metric {distance_metric!r}"
+        )
+    if (
+        not isinstance(candidate_pool, str)
+        or candidate_pool not in V3_DISCRIMINATION_CANDIDATE_POOLS
+    ):
+        fail(
+            f"{path}: protocol {protocol_id} invalid perturbation_discrimination."
+            f"candidate_pool {candidate_pool!r}"
+        )
+    if (
+        not isinstance(tie_handling, str)
+        or tie_handling not in V3_DISCRIMINATION_TIE_HANDLINGS
+    ):
+        fail(
+            f"{path}: protocol {protocol_id} invalid perturbation_discrimination."
+            f"tie_handling {tie_handling!r}"
+        )
+    if (
+        not isinstance(rank_denominator, str)
+        or rank_denominator not in V3_DISCRIMINATION_RANK_DENOMINATORS
+    ):
+        fail(
+            f"{path}: protocol {protocol_id} invalid perturbation_discrimination."
+            f"rank_denominator {rank_denominator!r}"
+        )
+    if "details" in block:
+        details = block["details"]
+        if not isinstance(details, str) or not details.strip():
+            fail(
+                f"{path}: protocol {protocol_id} perturbation_discrimination.details "
+                "must be a non-empty string when present"
+            )
+    if "other" in {candidate_pool, tie_handling} and not str(
+        block.get("details") or ""
+    ).strip():
+        fail(
+            f"{path}: protocol {protocol_id} perturbation_discrimination controlled "
+            "value 'other' requires details"
+        )
+    method = protocol.get("cross_perturbation_method")
+    if method not in {"predicted_query_rank", "observed_query_rank"}:
+        fail(
+            f"{path}: protocol {protocol_id} perturbation_discrimination requires "
+            "cross_perturbation_method in {'predicted_query_rank', 'observed_query_rank'}"
+        )
+    metric_id = protocol["metric_canonical"]
+    if metric_id not in V3_DISCRIMINATION_METRICS:
+        fail(
+            f"{path}: protocol {protocol_id} perturbation_discrimination requires "
+            f"metric_canonical in {sorted(V3_DISCRIMINATION_METRICS)}, got {metric_id!r}"
+        )
+    if metric_id == "perturbation_discrimination_score":
+        if rank_denominator == "not_applicable":
+            fail(
+                f"{path}: protocol {protocol_id} perturbation_discrimination_score "
+                "cannot set rank_denominator='not_applicable'"
+            )
+    elif rank_denominator != "not_applicable":
+        fail(
+            f"{path}: protocol {protocol_id} {metric_id} requires "
+            f"rank_denominator='not_applicable', got {rank_denominator!r}"
+        )
+    equivalence = protocol["ranking_equivalence_family"]
+    compatible = V3_DISCRIMINATION_DISTANCE_FAMILY_COMPATIBILITY[distance_metric]
+    if equivalence not in compatible:
+        fail(
+            f"{path}: protocol {protocol_id} perturbation_discrimination."
+            f"distance_metric={distance_metric!r} conflicts with "
+            f"ranking_equivalence_family={equivalence!r}"
+        )
+    if method == "predicted_query_rank" and not (
+        equivalence.startswith("transposed-retrieval-")
+        or equivalence == "scldm-l1-retrieval-unspecified"
+    ):
+        fail(
+            f"{path}: protocol {protocol_id} predicted_query_rank conflicts with "
+            f"ranking_equivalence_family={equivalence!r}"
+        )
+    if method == "observed_query_rank" and not equivalence.startswith("retrieval-"):
+        fail(
+            f"{path}: protocol {protocol_id} observed_query_rank conflicts with "
+            f"ranking_equivalence_family={equivalence!r}"
+        )
+
+
 def v3_validate_code_review_discrepancy(
     review: dict[str, Any],
     *,
@@ -2756,7 +3626,8 @@ def v3_validate_protocol(
         "id", "contexts", "observed_representation", "predicted_representation",
         "comparison_features", "feature_weighting", "metric_family",
         "metric_reported", "metric_canonical", "ranking_equivalence_family",
-        "reference_population", "code_review", "evidence", "confidence",
+        "reference_population", "comparison_axis", "code_review", "evidence",
+        "confidence",
     }
     missing = required - protocol.keys()
     if missing:
@@ -2892,6 +3763,12 @@ def v3_validate_protocol(
         fail(f"{path}: protocol {protocol['id']} invalid weighting")
     if weighting["weighting"] == "continuous" and weighting.get("weight_source") not in V3_WEIGHT_SOURCES:
         fail(f"{path}: protocol {protocol['id']} continuous weighting needs source")
+    v3_validate_cell_sample_size(
+        protocol,
+        path=path,
+        evidence_ids=evidence_ids,
+        evidence_by_id=evidence_by_id,
+    )
     metric_id = protocol["metric_canonical"]
     equivalence = protocol["ranking_equivalence_family"]
     if metric_id not in metrics or equivalence not in equivalences:
@@ -2900,6 +3777,12 @@ def v3_validate_protocol(
         fail(f"{path}: protocol {protocol['id']} metric/equivalence mismatch")
     if protocol["reference_population"] not in REFERENCE_BASES:
         fail(f"{path}: protocol {protocol['id']} invalid reference_population")
+    v3_validate_reference_construction(
+        protocol,
+        path=path,
+        evidence_ids=evidence_ids,
+        evidence_by_id=evidence_by_id,
+    )
     review = protocol["code_review"]
     if review.get("outcome") not in V3_CODE_REVIEW_OUTCOMES:
         fail(f"{path}: protocol {protocol['id']} invalid code_review outcome")
@@ -2937,6 +3820,11 @@ def v3_validate_protocol(
             protocol["de_definition"], path=path,
             owner=f"protocol {protocol['id']} DE definition",
         )
+    axis = protocol["comparison_axis"]
+    if axis not in V3_COMPARISON_AXES:
+        fail(f"{path}: protocol {protocol['id']} invalid comparison_axis {axis!r}")
+    if axis == "other" and not str(protocol.get("details", "")).strip():
+        fail(f"{path}: protocol {protocol['id']} comparison_axis='other' requires non-empty details")
     group = protocol.get("cross_perturbation_group")
     method = protocol.get("cross_perturbation_method")
     if group not in CROSS_PERTURBATION_GROUPS | {None}:
@@ -2945,8 +3833,27 @@ def v3_validate_protocol(
         fail(f"{path}: protocol {protocol['id']} invalid cross method")
     if method and not group:
         fail(f"{path}: protocol {protocol['id']} cross method requires group")
-    if group == "pooled_response" and method:
-        fail(f"{path}: protocol {protocol['id']} pooled_response cannot use a singleton method")
+    if group and not method:
+        fail(f"{path}: protocol {protocol['id']} cross group {group!r} requires cross_perturbation_method")
+    if group == "hit_retrieval":
+        if axis not in {"across_conditions", "across_conditions_per_feature"}:
+            fail(
+                f"{path}: protocol {protocol['id']} hit_retrieval requires comparison_axis in "
+                "{'across_conditions', 'across_conditions_per_feature'}, got "
+                f"{axis!r}"
+            )
+    elif group is not None:
+        if axis != "across_conditions":
+            fail(
+                f"{path}: protocol {protocol['id']} cross group {group!r} requires "
+                f"comparison_axis='across_conditions', got {axis!r}"
+            )
+    elif axis == "across_conditions":
+        fail(
+            f"{path}: protocol {protocol['id']} comparison_axis='across_conditions' "
+            "requires a cross_perturbation_group"
+        )
+    v3_validate_perturbation_discrimination(protocol, path=path)
     if protocol["confidence"] not in CONFIDENCE:
         fail(f"{path}: protocol {protocol['id']} invalid confidence")
     v3_validate_evidence_links(
@@ -2986,11 +3893,16 @@ def v3_validate_reporting_pipeline(
 
 
 def v3_centering(protocol: dict[str, Any]) -> str:
-    references = [
+    obs = protocol["observed_representation"]
+    references: list[str] = []
+    input_ref = (obs.get("input_state") or {}).get("reference_population")
+    if input_ref and input_ref != "none":
+        references.append(input_ref)
+    references.extend(
         step.get("reference_population")
-        for step in protocol["observed_representation"]["steps"]
+        for step in obs["steps"]
         if step.get("operation") == "subtract_reference"
-    ]
+    )
     if not references:
         return "uncentered"
     if set(references) == {"control"}:
@@ -3020,11 +3932,27 @@ def v3_matrix_column(
     wide_families = metric["wide_display_families"]
     wide_family = wide_families[0] if len(wide_families) == 1 else wide_families[index]
     parts = [
-        output["population"], output["space"], v3_centering(protocol), feature,
-        f"target-{features['target_gene_policy']['policy']}", weight, wide_family,
+        output["population"],
+        output["space"],
+        V3_MATRIX_REFERENCE_LABELS[protocol["reference_population"]],
+        feature,
+        f"target-{features['target_gene_policy']['policy']}",
+        weight,
+        wide_family,
     ]
+    axis = protocol.get("comparison_axis")
     if protocol.get("cross_perturbation_group"):
         parts.append(protocol["cross_perturbation_group"])
+        if axis and axis != "across_conditions":
+            parts.append(f"axis-{axis}")
+    elif axis:
+        default_axis = (
+            "across_cells_and_features_per_condition"
+            if output["population"] == "SC"
+            else "across_features_per_condition"
+        )
+        if axis != default_axis:
+            parts.append(f"axis-{axis}")
     if evaluation_sampling:
         parts.append(evaluation_sampling)
     return "__".join(parts)
@@ -3186,6 +4114,16 @@ def main() -> None:
             for evidence_id in protocol["comparison_features"]["target_gene_policy"].get("evidence", []):
                 if evidence_id not in local_evidence:
                     local_evidence.append(evidence_id)
+            cell_sample_size = protocol.get("cell_sample_size")
+            if isinstance(cell_sample_size, dict):
+                for evidence_id in cell_sample_size.get("evidence", []):
+                    if evidence_id not in local_evidence:
+                        local_evidence.append(evidence_id)
+            ref_construction = protocol.get("reference_construction")
+            if isinstance(ref_construction, dict):
+                for evidence_id in ref_construction.get("evidence", []):
+                    if evidence_id not in local_evidence:
+                        local_evidence.append(evidence_id)
             global_evidence = [f"{citekey}__{item}" for item in local_evidence]
             for evidence_id in global_evidence:
                 evidence_to_protocols[evidence_id].append(protocol_id)
@@ -3215,6 +4153,14 @@ def main() -> None:
                 })),
                 "intervention_compositions": compact_json(
                     combined_intervention_compositions(protocol_contexts)
+                ),
+                "intervention_mechanisms": joined(
+                    combined_protocol_mechanisms(
+                        protocol_contexts,
+                        identifier_map=dataset_map,
+                        source_work_id=paper["work_id"],
+                        path=path,
+                    )
                 ),
                 "target_context_data": joined(sorted({
                     item["target_context_data"] for item in protocol_contexts
@@ -3256,7 +4202,54 @@ def main() -> None:
                 "space": observed["output"]["space"],
                 "centering": v3_centering(protocol),
                 "reference_population": protocol["reference_population"],
-                "reference_details": joined(protocol.get("reference_details")),
+                "reference_matching_policy": (
+                    ref_construction["matching_policy"]
+                    if isinstance(ref_construction, dict)
+                    else ""
+                ),
+                "reference_matching_factors": (
+                    joined(ref_construction.get("matching_factors"))
+                    if isinstance(ref_construction, dict)
+                    else ""
+                ),
+                "reference_pairing": (
+                    ref_construction["pairing"]
+                    if isinstance(ref_construction, dict)
+                    else ""
+                ),
+                "reference_sampling": (
+                    joined(ref_construction.get("sampling"))
+                    if isinstance(ref_construction, dict)
+                    else ""
+                ),
+                "reference_sample_size": (
+                    joined(ref_construction.get("sample_size"))
+                    if isinstance(ref_construction, dict)
+                    else ""
+                ),
+                "reference_details": (
+                    ref_construction["details"]
+                    if isinstance(ref_construction, dict)
+                    else ""
+                ),
+                "reference_construction_confidence": (
+                    ref_construction["confidence"]
+                    if isinstance(ref_construction, dict)
+                    else ""
+                ),
+                "reference_construction_evidence_ids": (
+                    joined([
+                        f"{citekey}__{item}"
+                        for item in ref_construction.get("evidence", [])
+                    ])
+                    if isinstance(ref_construction, dict)
+                    else ""
+                ),
+                "reference_construction_unresolved_reason": (
+                    joined(ref_construction.get("unresolved_reason"))
+                    if isinstance(ref_construction, dict)
+                    else ""
+                ),
                 "feature_set": features["feature_set"],
                 "feature_ranking_basis": joined(features.get("feature_ranking_basis")),
                 "feature_details": joined(features.get("details")),
@@ -3290,13 +4283,71 @@ def main() -> None:
                 "weight_reference": joined(weighting.get("reference_population")),
                 "weight_data": joined(weighting.get("data")),
                 "weight_transform": joined(weighting.get("transform")),
+                "cell_sample_size_policy": (
+                    cell_sample_size["policy"] if isinstance(cell_sample_size, dict) else ""
+                ),
+                "cell_sample_size_n": (
+                    joined(cell_sample_size.get("n_cells"))
+                    if isinstance(cell_sample_size, dict)
+                    else ""
+                ),
+                "cell_sample_size_equal_guaranteed": v3_cell_sample_size_equal_guaranteed(
+                    cell_sample_size
+                ),
+                "cell_sample_size_details": (
+                    cell_sample_size["details"] if isinstance(cell_sample_size, dict) else ""
+                ),
+                "cell_sample_size_evidence_ids": (
+                    joined([
+                        f"{citekey}__{item}"
+                        for item in cell_sample_size.get("evidence", [])
+                    ])
+                    if isinstance(cell_sample_size, dict)
+                    else ""
+                ),
+                "cell_sample_size_confidence": (
+                    cell_sample_size["confidence"]
+                    if isinstance(cell_sample_size, dict)
+                    else ""
+                ),
+                "cell_sample_size_unresolved_reason": (
+                    joined(cell_sample_size.get("unresolved_reason"))
+                    if isinstance(cell_sample_size, dict)
+                    else ""
+                ),
                 "metric_family": protocol["metric_family"],
                 "metric_reported": protocol["metric_reported"],
                 "metric_canonical": protocol["metric_canonical"],
                 "ranking_equivalence_family": protocol["ranking_equivalence_family"],
                 "wide_display_family": wide,
+                "comparison_axis": protocol["comparison_axis"],
                 "cross_perturbation_group": joined(protocol.get("cross_perturbation_group")),
                 "cross_perturbation_method": joined(protocol.get("cross_perturbation_method")),
+                "discrimination_distance_metric": (
+                    protocol["perturbation_discrimination"]["distance_metric"]
+                    if isinstance(protocol.get("perturbation_discrimination"), dict)
+                    else ""
+                ),
+                "discrimination_candidate_pool": (
+                    protocol["perturbation_discrimination"]["candidate_pool"]
+                    if isinstance(protocol.get("perturbation_discrimination"), dict)
+                    else ""
+                ),
+                "discrimination_tie_handling": (
+                    protocol["perturbation_discrimination"]["tie_handling"]
+                    if isinstance(protocol.get("perturbation_discrimination"), dict)
+                    else ""
+                ),
+                "discrimination_rank_denominator": (
+                    protocol["perturbation_discrimination"]["rank_denominator"]
+                    if isinstance(protocol.get("perturbation_discrimination"), dict)
+                    else ""
+                ),
+                "discrimination_details": (
+                    joined(protocol["perturbation_discrimination"].get("details"))
+                    if isinstance(protocol.get("perturbation_discrimination"), dict)
+                    else ""
+                ),
                 "hit_target": joined(protocol.get("hit_target")),
                 "hit_truth_source": joined(protocol.get("hit_truth_source")),
                 "hit_truth_score_method": joined(protocol.get("hit_truth_score_method")),
@@ -3360,8 +4411,16 @@ def main() -> None:
                             evidence_to_contexts[evidence_id].append(
                                 f"{citekey}__{context['id']}"
                             )
-                    subset_scope, subset_ids, additional_subset_details = (
-                        context_dataset_selection(context, identities, path=path)
+                    subset_scope, subset_details = context_dataset_selection(
+                        context, identities, path=path
+                    )
+                    resolved_mechanisms, resolved_mechanism_compositions = (
+                        resolve_context_dataset_mechanisms(
+                            context,
+                            identities,
+                            is_single_dataset_context=len(grouped) == 1,
+                            path=path,
+                        )
                     )
                     (
                         dataset_reported,
@@ -3381,10 +4440,15 @@ def main() -> None:
                         "dataset_identity_relation": dataset_identity_relation,
                         "dataset_identity_details": dataset_identity_details,
                         "subset_scope": subset_scope,
-                        "subset_ids": joined(subset_ids),
-                        "additional_subset_details": additional_subset_details,
+                        "subset_details": subset_details,
                         "intervention_compositions": compact_json(
                             context["intervention_compositions"]
+                        ),
+                        "intervention_mechanisms": joined(resolved_mechanisms),
+                        "intervention_mechanism_compositions": (
+                            compact_json(resolved_mechanism_compositions)
+                            if resolved_mechanism_compositions
+                            else ""
                         ),
                         "target_context_data": context["target_context_data"],
                         "target_context_combination_component_support": compact_json(

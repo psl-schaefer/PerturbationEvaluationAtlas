@@ -4,8 +4,10 @@ paper:
   role: model_paper
   record_type: paper
   display_name: CODEX
-coverage: Figure 3 dose interpolation on sci-Plex2. Other interventions, combination screens and the synergy endpoint
-  are outside this extraction.
+coverage: complete_single_cell_perturbation_response_panels; covers Section 3.2 / Figure 3 (sci-Plex2 dose interpolation
+  R^2), Section 3.3 / Figure 4 (Combosciplex unseen drug combinations R^2), and Section 3.4 / Figures 6-8 (Norman
+  and Replogle K562/RPE1 gene perturbation normalized MSE on top-20 DEGs and PCC on all genes and top-20 DEGs);
+  Section 3.1 bulk DrugComb ZIP synergy prediction is excluded
 contexts:
 - id: a549_dose_interpolation
   datasets:
@@ -19,6 +21,54 @@ contexts:
   - dose
   - panel
   dose_generalization: interpolation
+- id: combosciplex_unseen_combinations
+  datasets:
+  - lotfollahi2023_sciplex_combo
+  intervention_compositions:
+  - chemical: 2
+  target_context_data: perturbation_responses_available
+  details: A549 cells from Combosciplex combinatorial drug screen (preprocessed to 5,000 HVGs via Preprocess_Combosciplex.py)
+    evaluated on held-out two-drug combinations in Fig. 4.
+  split_provenance: Paper Sec. 3.3 and Fig. 4 caption state four held-out drug combinations, whereas data/Preprocess_Combosciplex.py#L71-L75
+    defines five ho_combinations ('Givinostat_Cediranib', 'panobinostat_SRT2104', 'Dacinostat_Danusertib', 'SRT2104_Alvespimycin',
+    'panobinostat_Alvespimycin'); load_Combosciplex_data additionally splits non-OOD cells 75%/25% into train/validation.
+  evidence:
+  - combosciplex_paper
+  - combosciplex_prep_code
+  - combosciplex_loader_code
+- id: norman_gene_perturbation
+  datasets:
+  - norman2019
+  intervention_compositions:
+  - genetic: 1
+  - genetic: 2
+  composition_reporting: pooled
+  target_context_data: perturbation_responses_available
+  details: Norman et al. (2019) K562 CRISPRa single and double perturbations (5,045 GEARS genes) evaluated across
+    Fig. 6 (unseen two-gene combinations) and Fig. 7 (stratified by 0/1, 1/2, and 0/2 seen perturbations); aggregate
+    context combines single and double perturbation splits.
+  split_provenance: Paper Sec. 3.4 specifies five GEARS simulation test-training splits (PertData.prepare_split);
+    pinned CODEX_gene_perturbation.py#L57 calls fit_CODEX_reconstruction_mse with test_data (25% validation split
+    of split != 'test') and omits passing ood_data (split == 'test').
+  evidence:
+  - gene_pert_paper
+  - gene_pert_run_code
+  - gene_pert_loader_code
+- id: replogle_gene_perturbation
+  datasets:
+  - replogle2022_k562_essential
+  - replogle2022_rpe1_essential
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
+  details: Replogle et al. (2022) K562 and RPE-1 essential-gene CRISPRi perturbations loaded via GEARS PertData
+    and evaluated on unseen single-gene perturbations in Fig. 8.
+  split_provenance: GEARS simulation split for unseen single perturbations; pinned CODEX_gene_perturbation.py#L57
+    passes validation test_data and omits ood_data.
+  evidence:
+  - gene_pert_paper
+  - gene_pert_run_code
+  - gene_pert_loader_code
 evidence:
 - id: dose
   source_type: paper
@@ -30,7 +80,8 @@ evidence:
   excerpt: We used the preprocessed data provided by Lotfollahi et al. (2023), which were normalized and log transformed
     and limited to the 5000 most variable genes. Accordingly, we left out the second highest treatment concentration
     and tested CODEX ability to reproduce the dose-response curves and to…
-  interpretation: The second-highest dose was withheld from A549 drug-response training.
+  interpretation: The second-highest dose was withheld from A549 drug-response training across 5,000 normalized
+    log-transformed HVGs.
 - id: score
   source_type: paper
   source_url: https://doi.org/10.1093/bioinformatics/btae261
@@ -41,7 +92,7 @@ evidence:
   excerpt: This is also supported by considering the reconstruction performance in terms of the coefficient of determination
     $R^{2}$ (Fig. 3), for all genes (blue) and for the top 50 DEGs (orange). CODEX performed best for Dexamethasone,
     Nutlin-3a, Vorinostat and the linear baseline for BMS-34554, where…
-  interpretation: Figure 3 scores all 5,000 retained genes and the top 50 DEGs and reports the coefficient of determination.
+  interpretation: Figure 3 scores all retained HVGs and the top 50 DEGs using the coefficient of determination R^2.
 - id: panel
   source_type: paper
   source_url: https://doi.org/10.1093/bioinformatics/btae261
@@ -52,20 +103,156 @@ evidence:
   excerpt: Figure 3. $R^{2}$ reconstruction performance of the mean post perturbation gene expression of all genes
     (blue) and the top 50 DEGs (orange) obtained for the second highest dose (left out for testing) on Sciplex2.
   interpretation: The metric compares predicted and observed mean post-treatment gene expression.
+- id: combosciplex_paper
+  source_type: paper
+  source_url: https://doi.org/10.1093/bioinformatics/btae261
+  document_sha256: a1126583556b16f0978897e858d4f84df6ecc00e6027d3ed77a01134e63d6627
+  line_start: 134
+  line_end: 158
+  locator: Section 3.3, Figure 4, and Section 3.3.1
+  excerpt: Combosciplex was normalized, logtransformed, and restricted to the 5000 most variable genes. we excluded
+    four combinations during model development and evaluated the reconstruction of perturbed transcriptomes using
+    R^2 scores. Figure 4. R^2 reconstruction performance of the mean post perturbation gene expression profiles for
+    all genes and top 50 DEGs obtained for the four held out treatment combinations on the Combosciplex data. Considering
+    median R^2 values
+  interpretation: Documents Section 3.3 Combosciplex evaluation using R^2 on all 5,000 genes and top 50 DEGs across
+    stated four held-out drug combinations.
+- id: gene_pert_paper
+  source_type: paper
+  source_url: https://doi.org/10.1093/bioinformatics/btae261
+  document_sha256: a1126583556b16f0978897e858d4f84df6ecc00e6027d3ed77a01134e63d6627
+  line_start: 168
+  line_end: 183
+  locator: Section 3.4 and Figures 6-8
+  excerpt: we followed Roohani et al. (2023) and implemented the same 5 test-training splits using the same feature
+    set of 5045 genes. We assessed the performance in reconstructing perturbed profiles in terms of normalized MSE
+    on the top 20 DEGs (normalized using the reconstruction error of the random baseline) and PCC, where we evaluated
+    the reconstructed effect on all genes and the reconstruction of the top 20 DEGs. Figure 6, 7, 8 On the Replogle
+    et al. (2022) data, CODEX performs best on all compared measures for both K562 and RPE-1 cells On K569 cells,
+    CODEX improves the median PCC
+  interpretation: Documents Section 3.4 CRISPRi gene perturbation benchmarks on Norman and Replogle K562/RPE1 using
+    random-baseline-normalized MSE on top 20 DEGs and PCC on all genes and top 20 DEGs.
 - id: r2_impl
   source_type: code
   repo_url: https://github.com/sschrod/CODEX
   commit: 0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99
   file_path: codex/CODEX_Dose.py
-  permalink: https://github.com/sschrod/CODEX/blob/0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99/codex/CODEX_Dose.py#L109-L122
-  excerpt: "yp_m = mean_predict.mean(0)\n            yp_v = var_predict.mean(0)\n            # estimate metrics\
-    \ only for reasonably-sized drug/cell-type combos\n            y_true = dataset[idx][0]\n\n            # true\
-    \ means and variances\n            yt_m = y_true.mean(axis=0)\n            yt_v = y_true.var(axis=0)\n\n   \
-    \         mean_score.append(r2_score(yt_m, yp_m))\n            var_score.append(r2_score(yt_v, yp_v))\n\n  \
-    \          mean_score_de.append(r2_score(yt_m[de_idx], yp_m[de_idx]))\n            var_score_de.append(r2_score(yt_v[de_idx],\
-    \ yp_v[de_idx]))"
-  interpretation: Computes the condition means before sklearn coefficient of determination and restricts the DEG
-    version to the same index on both sides.
+  permalink: https://github.com/sschrod/CODEX/blob/0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99/codex/CODEX_Dose.py#L109-L135
+  excerpt: "yp_m = mean_predict.mean(0)\n            y_true = dataset[idx][0]\n            yt_m = y_true.mean(axis=0)\n\
+    \            mean_score.append(r2_score(yt_m, yp_m))\n            mean_score_de.append(r2_score(yt_m[de_idx],\
+    \ yp_m[de_idx]))\n    if for_plot:\n        return full_results\n    return [np.mean(s) if len(s) else -1 for\
+    \ s in [mean_score, mean_score_de, var_score, var_score_de]]"
+  interpretation: Computes condition means before sklearn R^2 on all features and de_idx[:num_DEG], returning per-condition
+    results for plotting or unweighted means across conditions.
+- id: dose_args_code
+  source_type: code
+  repo_url: https://github.com/sschrod/CODEX
+  commit: 0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99
+  file_path: CODEX_dose_experiment.py
+  permalink: https://github.com/sschrod/CODEX/blob/0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99/CODEX_dose_experiment.py#L13-L25
+  excerpt: "    parser = argparse.ArgumentParser(description=\"Sciplex2 experiment.\")\n    parser.add_argument(\"\
+    --num_features\", type=int, default=4999)"
+  interpretation: Sets --num_features default=4999 in the Sciplex2 runner rather than 5000 stated in paper Section
+    3.2.
+- id: dose_deg_fallback_code
+  source_type: code
+  repo_url: https://github.com/sschrod/CODEX
+  commit: 0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99
+  file_path: codex/dose_utils.py
+  permalink: https://github.com/sschrod/CODEX/blob/0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99/codex/dose_utils.py#L87-L98
+  excerpt: "        sc.tl.rank_genes_groups(\n            adata_cov,\n            groupby=groupby,\n          \
+    \  reference=control_group_cov,\n            rankby_abs=rankby_abs,\n            n_genes=n_genes,\n      \
+    \  )"
+  interpretation: Provides a Scanpy rank_genes_groups fallback helper when de_genes are not already stored in precomputed
+    GSM_new.h5ad.
+- id: combosciplex_prep_code
+  source_type: code
+  repo_url: https://github.com/sschrod/CODEX
+  commit: 0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99
+  file_path: data/Preprocess_Combosciplex.py
+  permalink: https://github.com/sschrod/CODEX/blob/0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99/data/Preprocess_Combosciplex.py#L29-L75
+  excerpt: "    sc.tl.rank_genes_groups(adata, groupby=groupby, rankby_abs=rankby_abs, reference=\"DMSO_DMSO\", n_genes=n_genes)\n\
+    sc.pp.normalize_per_cell(adata)\nsc.pp.log1p(adata)\nsc.pp.highly_variable_genes(adata, n_top_genes=5000, subset=True)\n\
+    ho_combinations=['Givinostat_Cediranib',\n                 'panobinostat_SRT2104',\n                 'Dacinostat_Danusertib',\n\
+    \                 'SRT2104_Alvespimycin',\n                 'panobinostat_Alvespimycin']"
+  interpretation: Preprocesses Combosciplex via normalize_per_cell, log1p, top-5,000 HVGs, Scanpy default t-test
+    rank_genes_groups (n_genes=50 vs DMSO_DMSO), and defines five held-out combinations.
+- id: combosciplex_run_code
+  source_type: code
+  repo_url: https://github.com/sschrod/CODEX
+  commit: 0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99
+  file_path: CODEX_combosciplex.py
+  permalink: https://github.com/sschrod/CODEX/blob/0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99/CODEX_combosciplex.py#L14-L42
+  excerpt: "    parser.add_argument(\"--num_features\", type=int, default=5000)\n    train_dl, control_train_dl,\
+    \ control_test, test_data, ood_data, num_treatments = load_Combosciplex_data(args)\n    net = fit_CODEX_reconstruction_r2(args,\
+    \ train_dl, control_train_dl, control_test, test_data, ood_data)"
+  interpretation: Combosciplex runner uses 5,000 features and invokes fit_CODEX_reconstruction_r2 evaluating both
+    test_data and ood_data via evaluate_r2_v2.
+- id: combosciplex_loader_code
+  source_type: code
+  repo_url: https://github.com/sschrod/CODEX
+  commit: 0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99
+  file_path: codex/combosciplex_utils.py
+  permalink: https://github.com/sschrod/CODEX/blob/0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99/codex/combosciplex_utils.py#L17-L38
+  excerpt: "    ood_data = adata[adata.obs[\"ood\"]]\n    train_data = adata[~adata.obs[\"ood\"]]\n    idx_train,\
+    \ idx_test = train_test_split(train_data.obs_names, test_size=0.25, random_state=42)\n    test_data = train_data[idx_test]\n\
+    \    train_data = train_data[idx_train]"
+  interpretation: Separates held-out ood_data and splits remaining non-OOD cells 75/25 into train_data and validation
+    test_data.
+- id: codex_r2_v2_code
+  source_type: code
+  repo_url: https://github.com/sschrod/CODEX
+  commit: 0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99
+  file_path: codex/CODEX_reconstruction.py
+  permalink: https://github.com/sschrod/CODEX/blob/0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99/codex/CODEX_reconstruction.py#L83-L146
+  excerpt: "def evaluate_r2_v2(autoencoder, dataset, genes_control, for_plot=False):\n    for i, pert_category\
+    \ in enumerate(np.unique(dataset.obs.pert_categories)):\n        de_idx = np.where(dataset.var_names.isin(np.array(dataset.uns[\"\
+    rank_genes_groups_cov\"][str(pert_category)])))[0]\n        if np.sum(idx) > 30:\n            yp_m = mean_predict.mean(0)\n\
+    \            yt_m = y_true.mean(axis=0)\n            mean_score.append(r2_score(yt_m, yp_m))\n            mean_score_de.append(r2_score(yt_m[de_idx],\
+    \ yp_m[de_idx]))\n    return [np.mean(s) if len(s) else -1 for s in [mean_score, mean_score_de, var_score,\
+    \ var_score_de]]"
+  interpretation: Evaluates R^2 of predicted vs observed mean post-perturbation expression across all features and
+    top-50 DEGs for Combosciplex perturbations with >30 cells.
+- id: codex_mse_eval_code
+  source_type: code
+  repo_url: https://github.com/sschrod/CODEX
+  commit: 0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99
+  file_path: codex/CODEX_reconstruction.py
+  permalink: https://github.com/sschrod/CODEX/blob/0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99/codex/CODEX_reconstruction.py#L149-L212
+  excerpt: "def evaluate_mse(autoencoder, dataset, genes_control, for_plot=False):\n    for i, pert_category\
+    \ in enumerate(np.unique(dataset.obs.pert_categories)):\n        de_idx = np.where(dataset.var_names.isin(np.array(dataset.uns[\"\
+    rank_genes_groups_cov\"][str(pert_category)])))[0]\n        if np.sum(idx) > 30:\n            yp_m = mean_predict.mean(0)\n\
+    \            yt_m = y_true.mean(axis=0)\n            mean_score.append(mean_squared_error(yt_m, yp_m))\n  \
+    \          var_score.append(pearsonr(yt_m, yp_m)[0])\n            mean_score_de.append(mean_squared_error(yt_m[de_idx],\
+    \ yp_m[de_idx]))\n            var_score_de.append(pearsonr(yt_m[de_idx], yp_m[de_idx])[0])\n    return [np.mean(s)\
+    \ if len(s) else -1 for s in [mean_score, mean_score_de, var_score, var_score_de]]"
+  interpretation: Evaluates raw mean_squared_error on top-20 DEGs and pearsonr on all genes and top-20 DEGs across
+    conditions with >30 cells; no random-baseline normalization is implemented in evaluate_mse.
+- id: gene_pert_run_code
+  source_type: code
+  repo_url: https://github.com/sschrod/CODEX
+  commit: 0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99
+  file_path: CODEX_gene_perturbation.py
+  permalink: https://github.com/sschrod/CODEX/blob/0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99/CODEX_gene_perturbation.py#L17-L57
+  excerpt: "    parser.add_argument(\"--num_features\", type=int, default=5045)\n    parser.add_argument(\"-exp\"\
+    , \"--experiment\", type=str, default=\"simulation\")\n    parser.add_argument(\"-dn\", \"--data_name\", type=str,\
+    \ default=\"norman\")\n    train_dl, control_train_dl, control_test, test_data, adata, num_treatments, _,\
+    \ _ = load_data(args, data_name=args[\"data_name\"])\n    net = fit_CODEX_reconstruction_mse(args, train_dl,\
+    \ control_train_dl, control_test, test_data)"
+  interpretation: Runs norman, replogle_rpe1_essential, and replogle_k562_essential under simulation splits via
+    fit_CODEX_reconstruction_mse, omitting ood_data in the call.
+- id: gene_pert_loader_code
+  source_type: code
+  repo_url: https://github.com/sschrod/CODEX
+  commit: 0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99
+  file_path: codex/reconstruction_utils.py
+  permalink: https://github.com/sschrod/CODEX/blob/0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99/codex/reconstruction_utils.py#L45-L120
+  excerpt: "    pert_data = PertData(data_path)\n    pert_data.load(data_data=data_name)\n    pert_data.prepare_split(split=args[\"\
+    experiment\"], seed=args[\"seed\"])\n    adata.uns[\"rank_genes_groups_cov\"] = adata.uns['top_non_zero_de_20']\n\
+    \    train_data = adata[adata.obs[\"split\"] != 'test']\n    idx_train, idx_test = train_test_split(train_data.obs_names,\
+    \ test_size=0.25, random_state=42)\n    test_data = train_data[idx_test]"
+  interpretation: Loads GEARS PertData, sets rank_genes_groups_cov to top_non_zero_de_20, and constructs test_data
+    by splitting split != 'test' 75/25 rather than using adata.obs['split'] == 'test'.
 protocols:
 - id: r2_hvg
   contexts:
@@ -117,25 +304,37 @@ protocols:
       policy: not_applicable
       confidence: explicit
       evidence: []
-      details: The scored features have no directly targeted gene in this comparison.
-    details: Highly variable genes retained for scoring.
+      details: The scored features have no directly targeted gene in this chemical perturbation comparison.
+    details: Highly variable genes retained for scoring (5,000 stated in paper vs 4,999 default in CODEX_dose_experiment.py#L14).
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: R² of mean post-perturbation expression
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - r2_impl
-    details: The linked release implements the scoring operations described here.
+    - dose_args_code
+    details: Pinned sschrod/CODEX@0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99 (CODEX_Dose.py#L109-L135 and CODEX_dose_experiment.py#L14).
+    discrepancy:
+      kinds:
+      - feature_selection_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - dose
+      - dose_args_code
+      summary: Paper Sec. 3.2 states the Sciplex2 feature set has 5,000 most variable genes, whereas CODEX_dose_experiment.py#L14
+        sets --num_features default=4999.
   evidence:
   - dose
   - score
   - panel
   - r2_impl
+  - dose_args_code
   confidence: code_backed
   details: Compare the observed and predicted mean gene-expression vectors at the withheld dose. The input profiles
     are normalized and log-transformed.
@@ -189,7 +388,7 @@ protocols:
       policy: not_applicable
       confidence: explicit
       evidence: []
-      details: The scored features have no directly targeted gene in this comparison.
+      details: The scored features have no directly targeted gene in this chemical perturbation comparison.
     de_definition:
       method: unknown
       reference_population: control
@@ -200,27 +399,607 @@ protocols:
       applies_to: observed
       top_k: 50
       top_k_rule: fixed
-      details: Fifty observed DEGs loaded from precomputed dataset.de_genes in the upstream CPA GSM_new.h5ad file
-        (data/README.md, codex/CODEX_Dose.py#L98); neither CODEX's dose code nor the paper computes or documents
-        the DE test, multiple-testing adjustment, or ranking statistic.
+      details: Fifty observed DEGs loaded from precomputed dataset.de_genes in upstream CPA GSM_new.h5ad (CODEX_Dose.py#L98);
+        codex/dose_utils.py#L87-L98 provides a Scanpy rank_genes_groups fallback helper, while the precomputed file's
+        DE test remains external.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: R² of mean post-perturbation expression
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - r2_impl
-    details: The linked release implements the scoring operations described here.
+    - dose_args_code
+    - dose_deg_fallback_code
+    details: Pinned sschrod/CODEX@0e5f8ff3b10d21b582cf91ea6cf5398fe8eeab99 (CODEX_Dose.py#L109-L135, CODEX_dose_experiment.py#L14,
+      dose_utils.py#L87-L98).
+    discrepancy:
+      kinds:
+      - feature_selection_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - dose
+      - dose_args_code
+      summary: Paper Sec. 3.2 states the Sciplex2 feature set has 5,000 most variable genes, whereas CODEX_dose_experiment.py#L14
+        sets --num_features default=4999.
   evidence:
   - dose
   - score
   - panel
   - r2_impl
+  - dose_args_code
+  - dose_deg_fallback_code
   confidence: code_backed
-  details: Compare the observed and predicted mean gene-expression vectors at the withheld dose. The input profiles
-    are normalized and log-transformed.
-reporting_pipelines: []
+  details: Compare the observed and predicted mean gene-expression vectors at the withheld dose across top 50 DEGs.
+- id: combosciplex_r2_all
+  contexts:
+  - combosciplex_unseen_combinations
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - combosciplex_paper
+      - codex_r2_v2_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - combosciplex_paper
+    - combosciplex_prep_code
+    - codex_r2_v2_code
+    details: Combosciplex counts preprocessed via sc.pp.normalize_per_cell and log1p over 5,000 HVGs (exact target
+      sum unspecified), averaged per perturbation condition (yt_m = y_true.mean(axis=0)) for conditions with >30
+      cells.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - combosciplex_paper
+      - codex_r2_v2_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - combosciplex_paper
+    - codex_r2_v2_code
+    details: Predicted single-cell gene expression vectors generated from control_test cells are averaged per condition
+      (yp_m = mean_predict.mean(0)).
+  comparison_features:
+    feature_set: HVG
+    k: 5000
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Small-molecule drug combinations on A549 cells; no directly targeted genetic knockout locus.
+    details: Top 5,000 highly variable genes selected in data/Preprocess_Combosciplex.py#L64.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: R^2 (all genes)
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - codex_r2_v2_code
+    - combosciplex_run_code
+    - combosciplex_prep_code
+    - combosciplex_loader_code
+    details: Pinned evaluate_r2_v2 in codex/CODEX_reconstruction.py#L83-L146 and CODEX_combosciplex.py#L14-L42.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: changes_rankings
+      evidence:
+      - combosciplex_paper
+      - combosciplex_prep_code
+      summary: Paper Sec. 3.3 and Fig. 4 caption state four held-out drug combinations, whereas data/Preprocess_Combosciplex.py#L71-L75
+        defines five ho_combinations.
+  evidence:
+  - combosciplex_paper
+  - combosciplex_prep_code
+  - combosciplex_run_code
+  - combosciplex_loader_code
+  - codex_r2_v2_code
+  confidence: code_backed
+  details: Coefficient of determination (r2_score) between observed and predicted mean post-perturbation expression
+    across all 5,000 HVGs on held-out Combosciplex drug combinations (Fig. 4).
+- id: combosciplex_r2_de50
+  contexts:
+  - combosciplex_unseen_combinations
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - combosciplex_paper
+      - codex_r2_v2_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - combosciplex_paper
+    - combosciplex_prep_code
+    - codex_r2_v2_code
+    details: Combosciplex counts preprocessed via sc.pp.normalize_per_cell and log1p over 5,000 HVGs, averaged per
+      condition (yt_m = y_true.mean(axis=0)) for conditions with >30 cells.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - combosciplex_paper
+      - codex_r2_v2_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - combosciplex_paper
+    - codex_r2_v2_code
+    details: Predicted single-cell gene expression vectors generated from control_test cells are averaged per condition
+      (yp_m = mean_predict.mean(0)).
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    k: 50
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Small-molecule drug combinations on A549 cells; no directly targeted genetic knockout locus.
+    de_definition:
+      method: t_test
+      reference_population: control
+      multiple_testing: benjamini_hochberg
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 50
+      top_k_rule: fixed
+      details: Preprocess_Combosciplex.py#L29-L37 calls sc.tl.rank_genes_groups(adata, groupby=groupby, rankby_abs=True,
+        reference='DMSO_DMSO', n_genes=50) with Scanpy defaults (method='t-test', corr_method='benjamini-hochberg').
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: R^2 (top 50 DEGs)
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - codex_r2_v2_code
+    - combosciplex_run_code
+    - combosciplex_prep_code
+    - combosciplex_loader_code
+    details: Pinned evaluate_r2_v2 in codex/CODEX_reconstruction.py#L83-L146 and Preprocess_Combosciplex.py#L29-L75.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: changes_rankings
+      evidence:
+      - combosciplex_paper
+      - combosciplex_prep_code
+      summary: Paper Sec. 3.3 and Fig. 4 caption state four held-out drug combinations, whereas data/Preprocess_Combosciplex.py#L71-L75
+        defines five ho_combinations.
+  evidence:
+  - combosciplex_paper
+  - combosciplex_prep_code
+  - combosciplex_run_code
+  - combosciplex_loader_code
+  - codex_r2_v2_code
+  confidence: code_backed
+  details: Coefficient of determination (r2_score) between observed and predicted mean post-perturbation expression
+    restricted to top 50 DEGs on held-out Combosciplex drug combinations (Fig. 4).
+- id: gene_pert_pcc_all
+  contexts:
+  - norman_gene_perturbation
+  - replogle_gene_perturbation
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - gene_pert_paper
+      - codex_mse_eval_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - gene_pert_paper
+    - gene_pert_loader_code
+    - codex_mse_eval_code
+    details: GEARS PertData normalized/log-transformed expression across 5,045 genes, averaged per perturbation condition
+      (yt_m = y_true.mean(axis=0)) for conditions with >30 cells.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - gene_pert_paper
+      - codex_mse_eval_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - gene_pert_paper
+    - codex_mse_eval_code
+    details: Predicted single-cell expression vectors from control_test cells are averaged per condition (yp_m =
+      mean_predict.mean(0)).
+  comparison_features:
+    feature_set: All
+    details: All ~5,045 genes provided by GEARS PertData.
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - codex_mse_eval_code
+      - gene_pert_loader_code
+      details: evaluate_mse (codex/CODEX_reconstruction.py#L195) computes pearsonr(yt_m, yp_m)[0] across all genes
+        without excluding perturbed target genes.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: PCC (all genes)
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - codex_mse_eval_code
+    - gene_pert_run_code
+    - gene_pert_loader_code
+    details: Pinned evaluate_mse in codex/CODEX_reconstruction.py#L149-L212 and CODEX_gene_perturbation.py#L17-L57.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: changes_rankings
+      evidence:
+      - gene_pert_paper
+      - gene_pert_run_code
+      - gene_pert_loader_code
+      summary: Paper Sec. 3.4 describes evaluating unseen test perturbations across 5 GEARS splits, whereas CODEX_gene_perturbation.py#L57
+        invokes fit_CODEX_reconstruction_mse(..., test_data) omitting ood_data (where test_data is a 25% validation
+        holdout of split != 'test' rather than held-out PertData test conditions).
+  evidence:
+  - gene_pert_paper
+  - codex_mse_eval_code
+  - gene_pert_run_code
+  - gene_pert_loader_code
+  confidence: code_backed
+  details: Pearson correlation between observed and predicted mean post-perturbation expression across all retained
+    genes (Figs. 6B, 7B, 8B).
+- id: gene_pert_pcc_de20
+  contexts:
+  - norman_gene_perturbation
+  - replogle_gene_perturbation
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - gene_pert_paper
+      - codex_mse_eval_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - gene_pert_paper
+    - gene_pert_loader_code
+    - codex_mse_eval_code
+    details: GEARS PertData normalized/log-transformed expression averaged per perturbation condition (yt_m = y_true.mean(axis=0))
+      for conditions with >30 cells.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - gene_pert_paper
+      - codex_mse_eval_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - gene_pert_paper
+    - codex_mse_eval_code
+    details: Predicted single-cell expression vectors from control_test cells are averaged per condition (yp_m =
+      mean_predict.mean(0)).
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: Precomputed GEARS per-condition adata.uns['top_non_zero_de_20'] genes assigned in reconstruction_utils.py#L59.
+    k: 20
+    de_definition:
+      method: other
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: effect
+      top_k: 20
+      top_k_rule: fixed
+      details: Precomputed GEARS adata.uns['top_non_zero_de_20'] loaded via PertData in reconstruction_utils.py#L59;
+        statistical ranking method details are inherited from external GEARS preprocessing.
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - codex_mse_eval_code
+      - gene_pert_loader_code
+      details: evaluate_mse (codex/CODEX_reconstruction.py#L174, L198) indexes var_names.isin(top_non_zero_de_20)
+        without excluding or force-including perturbed target genes.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: PCC (top 20 DEGs)
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - codex_mse_eval_code
+    - gene_pert_run_code
+    - gene_pert_loader_code
+    details: Pinned evaluate_mse in codex/CODEX_reconstruction.py#L149-L212 and reconstruction_utils.py#L59.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: changes_rankings
+      evidence:
+      - gene_pert_paper
+      - gene_pert_run_code
+      - gene_pert_loader_code
+      summary: Paper Sec. 3.4 describes evaluating unseen test perturbations across 5 GEARS splits, whereas CODEX_gene_perturbation.py#L57
+        invokes fit_CODEX_reconstruction_mse(..., test_data) omitting ood_data (where test_data is a 25% validation
+        holdout of split != 'test' rather than held-out PertData test conditions).
+  evidence:
+  - gene_pert_paper
+  - codex_mse_eval_code
+  - gene_pert_run_code
+  - gene_pert_loader_code
+  confidence: code_backed
+  details: Pearson correlation between observed and predicted mean post-perturbation expression restricted to GEARS
+    top 20 DEGs (Figs. 6C, 7C, 8C).
+- id: gene_pert_mse_de20
+  contexts:
+  - norman_gene_perturbation
+  - replogle_gene_perturbation
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - gene_pert_paper
+      - codex_mse_eval_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - gene_pert_paper
+    - gene_pert_loader_code
+    - codex_mse_eval_code
+    details: GEARS PertData normalized/log-transformed expression averaged per perturbation condition (yt_m = y_true.mean(axis=0))
+      for conditions with >30 cells.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - gene_pert_paper
+      - codex_mse_eval_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - gene_pert_paper
+    - codex_mse_eval_code
+    details: Predicted single-cell expression vectors from control_test cells are averaged per condition (yp_m =
+      mean_predict.mean(0)).
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: Precomputed GEARS per-condition adata.uns['top_non_zero_de_20'] genes assigned in reconstruction_utils.py#L59.
+    k: 20
+    de_definition:
+      method: other
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: effect
+      top_k: 20
+      top_k_rule: fixed
+      details: Precomputed GEARS adata.uns['top_non_zero_de_20'] loaded via PertData in reconstruction_utils.py#L59;
+        statistical ranking method details are inherited from external GEARS preprocessing.
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - codex_mse_eval_code
+      - gene_pert_loader_code
+      details: evaluate_mse (codex/CODEX_reconstruction.py#L174, L197) indexes var_names.isin(top_non_zero_de_20)
+        without excluding or force-including perturbed target genes.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Normalized MSE (top 20 DEGs)
+  metric_canonical: mse
+  ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - codex_mse_eval_code
+    - gene_pert_run_code
+    - gene_pert_loader_code
+    details: Pinned evaluate_mse in codex/CODEX_reconstruction.py#L149-L212 computes raw top-20 DEG MSE; external
+      random-baseline normalization for Figs. 6A/7A/8A is captured in ReportingPipeline.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: changes_rankings
+      evidence:
+      - gene_pert_paper
+      - codex_mse_eval_code
+      - gene_pert_run_code
+      - gene_pert_loader_code
+      summary: Paper Sec. 3.4 reports top-20 DEG MSE normalized by a random baseline across 5 GEARS test splits,
+        whereas evaluate_mse returns unnormalized mean_squared_error (no random-baseline division in released code)
+        and CODEX_gene_perturbation.py#L57 passes validation test_data while omitting ood_data.
+  evidence:
+  - gene_pert_paper
+  - codex_mse_eval_code
+  - gene_pert_run_code
+  - gene_pert_loader_code
+  confidence: code_backed
+  details: Mean squared error on top 20 DEGs computed in evaluate_mse; Figures 6A, 7A, and 8A report values normalized
+    by an external random baseline.
+reporting_pipelines:
+- id: sciplex2_fig3__reported
+  label: Reported Sciplex2 dose interpolation R^2 (Figure 3 and Supplementary Fig. S1)
+  inputs:
+  - r2_hvg
+  - r2_de50
+  status: unresolved
+  evidence:
+  - panel
+  - score
+  - r2_impl
+  confidence: explicit
+  details: Figure 3 plots per-drug withheld-dose R^2 values individually (for_plot=True in CODEX_Dose.py#L129) while
+    Section 3.2.1 cites median gains across drugs (Supplementary Fig. S1) and CODEX_Dose.py#L133 returns unweighted
+    condition means; exact aggregation script for Fig. 3/S1 is not published.
+  steps: []
+- id: combosciplex_fig4__reported
+  label: Reported Combosciplex R^2 (Figure 4 and Section 3.3.1)
+  inputs:
+  - combosciplex_r2_all
+  - combosciplex_r2_de50
+  status: unresolved
+  evidence:
+  - combosciplex_paper
+  - codex_r2_v2_code
+  confidence: explicit
+  details: Figure 4 plots R^2 per held-out drug combination while Section 3.3.1 reports median R^2 (Supplementary
+    Fig. S2) and evaluate_r2_v2 returns np.mean across conditions; exact aggregation script for Fig. 4/S2 is not
+    published.
+  steps: []
+- id: gene_pert_pcc__reported
+  label: Reported CRISPRi gene-perturbation PCC (Figures 6B-C, 7B-C, 8B-C)
+  inputs:
+  - gene_pert_pcc_all
+  - gene_pert_pcc_de20
+  status: unresolved
+  evidence:
+  - gene_pert_paper
+  - codex_mse_eval_code
+  confidence: explicit
+  details: Figures 6-8 show distributions across conditions/subgroups and Section 3.4.1 reports median PCC values
+    across conditions/5 GEARS splits, whereas evaluate_mse computes np.mean(s); exact figure plotting/aggregation
+    code across 5 splits is not published.
+  steps: []
+- id: gene_pert_mse_de20_random_normalized
+  label: Reported random-baseline-normalized top-20 DEG MSE (Figures 6A, 7A, 8A)
+  inputs:
+  - gene_pert_mse_de20
+  status: unresolved
+  evidence:
+  - gene_pert_paper
+  - codex_mse_eval_code
+  confidence: explicit
+  details: Figures 6A, 7A, and 8A divide top-20 DEG MSE by the reconstruction error of an external random baseline
+    (Sec. 3.4, line 168); evaluate_mse returns raw unnormalized mean_squared_error and the random-baseline normalization
+    and 5-split aggregation code is external to the pinned repository.
+  steps: []

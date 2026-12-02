@@ -5,9 +5,13 @@ paper:
   role: model_paper
   record_type: paper
 coverage: 'Selected non-spatial zebrafish Perturb-seq evaluations: Figure 5L pooled lineage concordance and Figure
-  S9C per-knockout DEG overlap. Figure S9A displays individual lineage responses. The ten-model signed-call panel
-  in S9B could not be reconciled with the three-run classification code; its precision and recall are outside this
-  record. The S9C hypergeometric test is supporting inference rather than the encoded overlap fraction.'
+  S9C per-knockout DEG overlap. Figure S9A displays individual lineage responses. Figure S9B signed-call lineage
+  precision and recall (implemented in scripts/zebrafish_perturb/4_benchmark.py#L245-L782 with code discrepancies
+  versus STAR Methods lines 1514-1560 and Figure S9B legend line 1698 showing n=10 models vs range(3) runs, pval<=0.1
+  for multiple-KO recall vs alpha=0.05, two-sided absolute permutation p-values, Dynamo - 0.5 shift, and shuffled-row
+  random baseline) and Figure S9D NMF gene-program Spearman correlation matrices remain outside the encoded protocols
+  pending shared registry support for joint non-zero three-class micro-precision/recall and latent-program matrices.
+  The S9C hypergeometric test is supporting inference rather than the encoded overlap fraction.'
 contexts:
 - id: single_tf_knockouts
   datasets:
@@ -29,7 +33,7 @@ contexts:
   dataset_selections:
     wang_hu_zebrafish_neural_crest_perturbseq:
       subset_scope: selected
-      additional_subset_details: Eleven individual TF knockouts retained by the Smart-seq3 evaluation filter.
+      subset_details: Eleven individual TF knockouts retained by the Smart-seq3 evaluation filter.
 - id: two_tf_knockouts
   datasets:
   - wang_hu_zebrafish_neural_crest_perturbseq
@@ -53,7 +57,7 @@ contexts:
   dataset_selections:
     wang_hu_zebrafish_neural_crest_perturbseq:
       subset_scope: selected
-      additional_subset_details: Two double knockouts, fli1a + elk3 and mitfa + tfec.
+      subset_details: Two double knockouts, fli1a + elk3 and mitfa + tfec.
 - id: three_tf_knockouts
   datasets:
   - wang_hu_zebrafish_neural_crest_perturbseq
@@ -77,7 +81,7 @@ contexts:
   dataset_selections:
     wang_hu_zebrafish_neural_crest_perturbseq:
       subset_scope: selected
-      additional_subset_details: Two triple knockouts, tfec + mitfa + bhlhe40 and tfec + mitfa + tfeb.
+      subset_details: Two triple knockouts, tfec + mitfa + bhlhe40 and tfec + mitfa + tfeb.
 - id: full_lineage_panel
   datasets:
   - wang_hu_zebrafish_neural_crest_perturbseq
@@ -101,8 +105,7 @@ contexts:
   dataset_selections:
     wang_hu_zebrafish_neural_crest_perturbseq:
       subset_scope: selected
-      additional_subset_details: Eleven single, two double and two triple knockouts pooled for the 15-condition
-        benchmark.
+      subset_details: Eleven single, two double and two triple knockouts pooled for the 15-condition benchmark.
 evidence:
 - id: accession
   source_type: paper
@@ -315,6 +318,40 @@ evidence:
     \   palette=METHOD_PALETTE_PERTURBATION,\n        ax=ax,\n        ci=None,\n    )"
   interpretation: Seaborn draws the mean correlation bar by method and experimental class with the default mean
     estimator.
+- id: meld_mean_paper
+  source_type: paper
+  source_url: https://doi.org/10.1016/j.cell.2026.04.022
+  document_sha256: e1e48d759409f46b3382df78a1a3d021a32e1320bd0aa71512c6c19eebd90426
+  line_start: 1514
+  line_end: 1515
+  locator: STAR Methods, Quantification of in vivo perturbation effects
+  excerpt: 'Specifically, for a given TF-lineage (terminal state) pair, let $\ell_{\text {obs }}$ denote the observed
+    mean MELD likelihood in the terminal state. We then generate a null distribution by randomly sampling the same
+    number of cells as in the terminal state from the entire dataset for $N=1000$ times, and compute their mean MELD
+    likelihoods $\left\{\ell^{(1)}, \ell^{(2)}, \ldots, \ell^{(N)}\right\}$.'
+  interpretation: STAR Methods explicitly defines the observed terminal-state MELD summary and its permutation null
+    using the arithmetic mean across cells, contradicting the released script computing np.median of pseudo-replicate A.
+- id: meld_likelihood_col_code
+  source_type: code
+  repo_url: https://github.com/theislab/regvelo_reproducibility
+  commit: c3a696dcd44519fdfaa07b0fec26e4d327a0a683
+  file_path: scripts/zebrafish_perturb/2_perturb_seq_ts.py
+  permalink: https://github.com/theislab/regvelo_reproducibility/blob/c3a696dcd44519fdfaa07b0fec26e4d327a0a683/scripts/zebrafish_perturb/2_perturb_seq_ts.py#L122-L127
+  excerpt: "    sobject = adata[(adata.obs[\"sgRNA_group\"] == g) | (adata.obs[\"sgRNA_group\"] == \"control\")].copy()\n\n\
+    \    # Assign likelihood values to the subset, aligned by column (cell) names\n    # sobject.obs['likelihood']\
+    \ = likelihood.loc[sobject.obs.index,\"likelihood\"]\n    sobject.obs[\"likelihood\"] = likelihood.loc[sobject.obs.index,\
+    \ [f\"{g}A\"]]"
+  interpretation: Demonstrates that the observed MELD input selects all perturbation g and control cells without
+    batch/replicate matching and uses only pseudo-replicate column f"{g}A" before taking cell medians per terminal state.
+- id: ss3_preprocess_code
+  source_type: code
+  repo_url: https://github.com/theislab/regvelo_reproducibility
+  commit: c3a696dcd44519fdfaa07b0fec26e4d327a0a683
+  file_path: scripts/zebrafish/1_ss3_analysis.py
+  permalink: https://github.com/theislab/regvelo_reproducibility/blob/c3a696dcd44519fdfaa07b0fec26e4d327a0a683/scripts/zebrafish/1_ss3_analysis.py#L153-L155
+  excerpt: "adata = filter_genes(adata)\nadata = preprocess_data(adata, filter_on_r2=False)"
+  interpretation: Applies velovi.preprocess_data (min-max normalization to [0, 1] on spliced/unspliced moments) to
+    the zebrafish Smart-seq3 dataset prior to RegVelo model fitting.
 protocols:
 - id: deg_set_overlap
   contexts:
@@ -350,11 +387,13 @@ protocols:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    details: A Wilcoxon rank-sum test compares cell-level expression of the simulated knockout to the original system.
-      The method also computes log2 fold change.
+    details: Smart-seq3 input moments are min-max scaled to [0, 1] by velovi.preprocess_data (1_ss3_analysis.py#L153-L155).
+      RegVelo rgv_expression_fit generates fitted spliced and unspliced readouts for original and perturbed dynamical
+      systems and sums them per cell prior to Wilcoxon rank-sum testing and log2 fold-change calculation.
     evidence:
     - predicted_de
     - s9c
+    - ss3_preprocess_code
   comparison_features:
     feature_set: Other
     details: Genes eligible for comparison between the assay and the model; the exact overlap universe and final
@@ -374,7 +413,21 @@ protocols:
   metric_reported: Fraction of correctly predicted DEGs
   metric_canonical: set_overlap
   ranking_equivalence_family: deg-set-overlap
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - s9c
+    - predicted_de
+    - benchmark_panel
+    details: Uses control as the reference population; exact stratification factors and observed-versus-predicted
+      pairing are not specified in the migrated protocol summary.
+    unresolved_reason: Primary paper, STAR Methods, regvelo_reproducibility (main and feat/zebrafish), and Hu et al.
+      neural-crest-scmultiomics were inspected; no Figure S9C DEG-overlap script exists, leaving observed Perturb-seq
+      DEG preprocessing, control-matching factors, and observed-versus-predicted reference pairing unresolved.
   de_definition:
     method: wilcoxon_mann_whitney
     reference_population: control
@@ -419,10 +472,13 @@ protocols:
       population: COMP
       space: NR
     pipeline_completeness: partial
-    details: Four separate terminal-lineage relative likelihoods per knockout. The COMP representation approximates
-      lineage abundance effects; entries need not sum to one.
+    details: Four separate terminal-lineage relative likelihoods per knockout. Released scripts/zebrafish_perturb/2_perturb_seq_ts.py#L126-L137
+      takes only pseudo-replicate A (f"{g}A") and computes np.median across terminal-state cells, whereas STAR Methods
+      specifies the mean MELD likelihood. The COMP representation approximates lineage abundance effects; entries need not sum to one.
     evidence:
     - meld
+    - meld_mean_paper
+    - meld_likelihood_col_code
     - truth_median
   predicted_representation:
     input_state:
@@ -441,13 +497,15 @@ protocols:
       population: COMP
       space: NR
     pipeline_completeness: partial
-    details: Four signed abundance changes per knockout. The figure implementation uses arithmetic differences in
+    details: Four signed abundance changes per knockout after velovi.preprocess_data [0, 1] min-max scaling on Smart-seq3
+      spliced/unspliced moments (1_ss3_analysis.py#L153-L155). The figure implementation uses arithmetic differences in
       terminal-cell visit counts prior to ranking; STAR Methods describe sigmoid-transformed density changes.
     evidence:
     - density
     - prediction_score
     - prediction_difference
     - perturb_simulation
+    - ss3_preprocess_code
   comparison_features:
     feature_set: Curated
     k: 4
@@ -464,10 +522,27 @@ protocols:
   metric_reported: Spearman correlation between predicted density changes and MELD likelihoods
   metric_canonical: spearman
   ranking_equivalence_family: spearman
-  cross_perturbation_group: pooled_response
+  comparison_axis: across_conditions_and_features
   reference_population: control
-  reference_details: MELD contrasts knockout versus nontargeting control cells. The predicted shift uses the original
-    unperturbed dynamical system.
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - benchmark_panel
+    - s5l
+    - density
+    - meld
+    - meld_likelihood_col_code
+    - truth_median
+    - perturb_simulation
+    - prediction_difference
+    - single_score
+    - all_score
+    details: MELD contrasts all cells of knockout g against all nontargeting control cells in the 21-ss Perturb-seq
+      manifold without batch, donor, or experimental-replicate matching (using random A/B pseudo-replicates) before
+      subsetting each terminal state; RegVelo contrasts simulated perturbed trajectories against the separate unperturbed
+      Smart-seq3 dynamical system on identical NPB_nohox starting cells and terminal-state labels.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -476,7 +551,7 @@ protocols:
     - prediction_difference
     - single_score
     - all_score
-    details: The released workflow uses a median observed MELD value and an arithmetic difference between simulated
+    details: The released workflow uses a median observed MELD value of pseudo-replicate f"{g}A" and an arithmetic difference between simulated
       mean visits. It computes one correlation across all knockout–lineage entries per fit and panel.
     discrepancy:
       kinds:
@@ -485,14 +560,22 @@ protocols:
       evidence:
       - density
       - prediction_difference
-      summary: Paper defines per-cell sigmoid density-shift likelihood sigma((rho_p - rho_c)/k) before averaging
-        across lineage cells, whereas pinned workflow code computes the raw mean visit-count difference without
-        the nonlinear sigmoid transform, which can alter model rankings.
+      - meld_mean_paper
+      - meld_likelihood_col_code
+      - truth_median
+      summary: 'Two formula discrepancies affect Figure 5L Spearman scores: (1) on the predicted side, STAR Methods
+        defines per-cell sigmoid density-shift likelihood sigma((rho_p - rho_c)/k) before averaging across lineage
+        cells, whereas pinned code computes the raw mean visit-count difference without the sigmoid transform;
+        (2) on the observed side, STAR Methods defines the mean MELD likelihood per terminal state, whereas
+        2_perturb_seq_ts.py#L126-L137 computes np.median using only pseudo-replicate column f"{g}A" (ignoring
+        pseudo-replicate B), which can alter model rankings.'
   evidence:
   - benchmark_panel
   - s5l
   - density
   - meld
+  - meld_mean_paper
+  - meld_likelihood_col_code
   - truth_median
   - perturb_simulation
   - prediction_difference
@@ -509,7 +592,7 @@ reporting_pipelines:
   status: encoded
   steps:
   - operation: aggregation
-    unit: replicate
+    unit: seed
     function: mean
     weight_source: uniform
     evidence:
@@ -517,7 +600,7 @@ reporting_pipelines:
     - plot_bars
     - mean_bars
     confidence: code_backed
-    details: Average the three independently trained RegVelo runs within each Figure 5L experimental class.
+    details: Average the three independently initialized RegVelo runs (runs1..runs3) within each Figure 5L experimental class; Dynamo and CellOracle contribute single deterministic estimates per class.
   evidence:
   - s5l
   - plot_bars

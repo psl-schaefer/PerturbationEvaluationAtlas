@@ -28,6 +28,7 @@ function protocol(overrides: Partial<Protocol> = {}): Protocol {
     metric_canonical: 'pearson', ranking_equivalence_family: 'pearson', wide_display_family: 'pearson',
     matrix_column: 'PBULK__GEX__control-centered__DEG-effect-1-50__uniform__pearson',
     confidence: 'explicit', evidence_ids: '', evaluation_sampling: '',
+    comparison_axis: 'across_features_per_condition',
     cross_perturbation_group: '', cross_perturbation_method: '', de_definition: '',
     code_review_outcome: 'no_verifiable_code', code_review_evidence_ids: '',
     code_review_details: '', details: '', ...overrides,
@@ -39,8 +40,9 @@ function context(overrides: Partial<ProtocolContext> = {}): ProtocolContext {
     protocol_context_id: 'context-1', protocol_id: 'protocol-1', work_id: 'work-1',
     paper: 'paper-1', role: 'model_paper', context_id: 'source-context', dataset: 'dataset-1',
     dataset_reported: '', dataset_identity_relation: '', dataset_identity_details: '',
-    subset_scope: 'unknown', subset_ids: '', additional_subset_details: '',
-    intervention_compositions: '[{"genetic":1}]', target_context_data: 'perturbation_responses_available',
+    subset_scope: 'unknown', subset_details: '',
+    intervention_compositions: '[{"genetic":1}]', intervention_mechanisms: '',
+    intervention_mechanism_compositions: '', target_context_data: 'perturbation_responses_available',
     target_context_combination_component_support: '', dose_generalization: '', time_generalization: '',
     composition_reporting: '', split_provenance: '', external_training_provenance: '',
     evaluation_sampling: '', reporting_tier: 'main', reporting_tier_evidence_ids: '',
@@ -122,6 +124,7 @@ describe('wide protocol model', () => {
       ['targetPolicyBackfill', 'target_policy_backfill'],
       ['weighting', 'weighting'],
       ['metricFamily', 'metric_family'],
+      ['comparisonAxis', 'comparison_axis'],
       ['crossPerturbation', 'cross_perturbation_group'],
       ['codeReview', 'code_review_outcome'],
       ['discrepancyRankingImpact', 'code_review_discrepancy_ranking_impact'],
@@ -217,8 +220,10 @@ describe('wide protocol model', () => {
     expect(byId.get('condOT__l2_perturbation_signature_top50')?.wide_display_family).toBe('squared-error')
     expect(byId.get('yanCellRFTReinforcementFineTuning2026__effect_size_correlation')?.wide_display_family).toBe('cross-perturbation-effect-size-agreement')
     expect(byId.get('stamp__subtask3_pearson_observed_deg')?.wide_display_family).toBe('pearson')
-    expect(byId.get('stamp__subtask3_pearson_observed_deg')?.cross_perturbation_group).toBe('pooled_response')
-    expect(byId.get('stamp__subtask3_mse_observed_deg')?.cross_perturbation_group).toBe('pooled_response')
+    expect(byId.get('stamp__subtask3_pearson_observed_deg')?.comparison_axis).toBe('across_conditions_and_features')
+    expect(byId.get('stamp__subtask3_pearson_observed_deg')?.cross_perturbation_group).toBe('')
+    expect(byId.get('stamp__subtask3_mse_observed_deg')?.comparison_axis).toBe('across_conditions_and_features')
+    expect(byId.get('stamp__subtask3_mse_observed_deg')?.cross_perturbation_group).toBe('')
     expect(byId.get('artemis__average_wasserstein_hvg')?.wide_display_family).toBe('wasserstein-2')
     expect(byId.get('liSystematicComparisonSingleCell2025__marginal_wasserstein_all')?.wide_display_family).toBe('wasserstein-1')
     expect(byId.get('scREPA__marginal_wasserstein_sum_all')?.wide_display_family).toBe('wasserstein-1')
@@ -407,6 +412,20 @@ describe('wide protocol model', () => {
     ])
   })
 
+  it('routes cross-condition comparison axes out of Per-condition even without cross_perturbation_group', () => {
+    expect(wideProtocol(protocol({ comparison_axis: 'across_features_per_condition' })).crossPerturbation).toBe('Per condition')
+    expect(wideProtocol(protocol({ comparison_axis: 'across_cells_and_features_per_condition' })).crossPerturbation).toBe('Per condition')
+    expect(wideProtocol(protocol({ comparison_axis: 'across_features_per_cell' })).crossPerturbation).toBe('Per condition')
+    expect(wideProtocol(protocol({ comparison_axis: 'unresolved' })).crossPerturbation).toBe('Per condition')
+    expect(wideProtocol(protocol({ comparison_axis: 'across_conditions_and_features' })).crossPerturbation).toBe('Across Conditions And Features')
+    expect(wideProtocol(protocol({ comparison_axis: 'across_conditions_per_feature' })).crossPerturbation).toBe('Across Conditions Per Feature')
+    expect(wideProtocol(protocol({ comparison_axis: 'other' })).crossPerturbation).toBe('Other')
+    expect(wideProtocol(protocol({
+      comparison_axis: 'across_conditions_per_feature',
+      cross_perturbation_group: 'hit_retrieval',
+    })).crossPerturbation).toBe('Hit Retrieval')
+  })
+
   it('offers only interventions backed by visible matrix protocols', () => {
     const visible = protocol()
     const hidden = protocol({ protocol_id: 'protocol-2', matrix_column: '' })
@@ -492,7 +511,7 @@ describe('exported public snapshot', () => {
     const options = eligibleDatasets(datasets, contexts, protocolsById)
 
     expect(MIN_DATASET_PAPERS).toBe(10)
-    expect(options).toHaveLength(18)
+    expect(options).toHaveLength(21)
     expect(options.some((item) => item.id === 'ursu2020_tp53_kras_variants')).toBe(false)
     expect(options.some((item) => item.id === 'replogle2022_k562_essential')).toBe(true)
     expect(options.some((item) => item.id === 'lotfollahi2023_sciplex_combo')).toBe(true)

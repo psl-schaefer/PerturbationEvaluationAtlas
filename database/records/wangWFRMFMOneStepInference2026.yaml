@@ -10,10 +10,12 @@ contexts:
   - wfr_mfm_synthetic_perturbations
   evidence:
   - metric_wasserstein
-  details: Synthetic large-scale unseen-perturbation benchmark.
+  - synthetic_benchmark_results
+  - perturbation_generator_code
+  details: Synthetic large-scale unseen-perturbation benchmark (5,100 3-gene GRN parameter-triplet conditions; 100 perturbed conditions used for training and 5,000 disjoint unseen conditions for testing).
   intervention_compositions:
   - biological: 3
-  target_context_data: controls_only
+  target_context_data: perturbation_responses_available
   split_provenance: Of 5,100 parameter-triplet conditions, 100 are used for training and 5,000 disjoint conditions
     for testing.
 evidence:
@@ -23,12 +25,52 @@ evidence:
   document_sha256: d26ed4141514d979c173b002ded969e99f24e7828e5e11a4446b6004d36353b0
   line_start: 867
   line_end: 867
-  locator: Primary manuscript response-evaluation description
+  locator: Appendix C.3, Evaluation Metrics
   excerpt: 'We evaluate model performance using two metrics: the 1-Wasserstein distance $\left(\mathcal{W}_{1}\right)$,
     which measures the similarity between predicted and true distributions, and the Relative Mass Error (RME), which
     assesses how well the model captures cell population growth. The metrics are defined as:'
-  interpretation: Establishes the paper's reported Wasserstein distance construction within the direct perturbation-response
+  interpretation: Establishes the paper's reported Wasserstein distance and Relative Mass Error constructions within the direct perturbation-response
     evaluation panel.
+- id: synthetic_benchmark_results
+  source_type: paper
+  source_url: https://arxiv.org/abs/2601.20606
+  document_sha256: d26ed4141514d979c173b002ded969e99f24e7828e5e11a4446b6004d36353b0
+  line_start: 375
+  line_end: 380
+  locator: Section 5.4, Large-scale perturbation inference
+  excerpt: We evaluate large-scale perturbation inference on a synthetic benchmark with 5100 perturbation conditions (Appendix C.12), using 100 for training and 5000 for testing. ... Despite this speedup, WFR-MFM maintains strong accuracy ($\mathcal{W}_{1}=0.115, \mathrm{RME}=0.069$), with predicted distributions closely matching ground truth (Figure 4).
+  interpretation: Establishes the 100 training / 5,000 test condition split and reports scalar summary W_1 = 0.115 and RME = 0.069 across the 5,000 unseen test conditions without stating the across-condition aggregation reducer (mean vs median).
+- id: metric_rme_equation
+  source_type: paper
+  source_url: https://arxiv.org/abs/2601.20606
+  document_sha256: d26ed4141514d979c173b002ded969e99f24e7828e5e11a4446b6004d36353b0
+  line_start: 872
+  line_end: 878
+  locator: Appendix C.3, Evaluation Metrics
+  excerpt: '\operatorname{RME}\left(t_{k}\right)=\frac{\left|\sum_{i} w_{i}\left(t_{k}\right)-n_{k} / n_{0}\right|}{n_{k} / n_{0}}
+
+    Here, $p$ and $q$ denote the empirical distributions of predicted and observed cells, respectively, $w_{i}\left(t_{k}\right)$ represents the inferred mass associated with cell $i$ at time $t_{k}$, and $n_{k}$ denotes the number of observed cells at time point $k$.
+
+    For evaluation, we propagate the learned dynamics from the initial cell population, where all cells are initialized with equal weights $w_{i}(0)=1 / n_{0}$'
+  interpretation: Defines Relative Mass Error (RME) as the relative absolute error between total predicted mass sum_i w_i(t_k) (initialized with total mass 1) and observed cell-count ratio n_k / n_0.
+- id: perturbation_generator_code
+  source_type: code
+  repo_url: https://github.com/Pulsatilla1/WFR-MFM
+  commit: 97b2183e596fc14f7c1b0454de2cc654d5d09ceb
+  file_path: scripts/generate_perturbation.py
+  permalink: https://github.com/Pulsatilla1/WFR-MFM/blob/97b2183e596fc14f7c1b0454de2cc654d5d09ceb/scripts/generate_perturbation.py#L49-L103
+  locator: simulate and main, lines 49-103
+  excerpt: "    state = initial.copy()\n    for _ in range(round(duration / dt)):\n        if not len(state):\n            break\n        state += dt * drift(state, rho1, rho2)\n        state += rng.normal(size=state.shape) * (np.sqrt(dt) * NOISE)\n        np.maximum(state, 0.0, out=state)\n        death_rate = (-alpha_growth) * state[:, 2] ** 2 / (1.0 + state[:, 2] ** 2)\n        death_probability = 1.0 - np.exp(-death_rate * dt)\n        state = state[rng.random(len(state)) > death_probability]\n    return state\n...\n        writer.writerow((\"samples\", \"X1\", \"X2\", \"X3\"))"
+  interpretation: Confirms the synthetic 3-gene SDE benchmark outputs raw continuous non-negative gene concentrations (X1, X2, X3 >= 0) directly to CSV without library-size normalization or log transformation.
+- id: conditional_data_code
+  source_type: code
+  repo_url: https://github.com/Pulsatilla1/WFR-MFM
+  commit: 97b2183e596fc14f7c1b0454de2cc654d5d09ceb
+  file_path: wfr_mfm/data.py
+  permalink: https://github.com/Pulsatilla1/WFR-MFM/blob/97b2183e596fc14f7c1b0454de2cc654d5d09ceb/wfr_mfm/data.py#L127-L143
+  locator: load_conditional_data, lines 127-143
+  excerpt: "    feature_names = _numeric_features(cells, condition_column, dimension, None)\n    embedding_names = _numeric_features(embeddings, condition_column, None, None)\n    control = cells.loc[\n        cells[condition_column] == control_label, feature_names\n    ].to_numpy(dtype=np.float32, copy=True)"
+  interpretation: Confirms load_conditional_data reads the 3 raw continuous expression columns (X1, X2, X3) directly as float32 arrays with no expression rescaling or log transformation.
 - id: code_wfr_mfm_weighted_w1
   source_type: code
   repo_url: https://github.com/Pulsatilla1/WFR-MFM
@@ -41,6 +83,59 @@ evidence:
     \ metric=\"euclidean\")\n    return float(ot.emd2(predicted_weights, observed_weights, cost))"
   interpretation: Computes exact multivariate mass-weighted 1-Wasserstein distance via POT ot.emd2 with Euclidean
     pairwise cell cost.
+- id: code_wfr_mfm_rme
+  source_type: code
+  repo_url: https://github.com/Pulsatilla1/WFR-MFM
+  commit: 97b2183e596fc14f7c1b0454de2cc654d5d09ceb
+  file_path: wfr_mfm/metrics.py
+  permalink: https://github.com/Pulsatilla1/WFR-MFM/blob/97b2183e596fc14f7c1b0454de2cc654d5d09ceb/wfr_mfm/metrics.py#L21-L28
+  locator: relative_mass_error, lines 21-28
+  excerpt: "def relative_mass_error(\n    predicted_masses: np.ndarray,\n    initial_count: int,\n    observed_count: int,\n) -> float:\n    predicted_ratio = float(np.asarray(predicted_masses).sum()) / float(initial_count)\n    observed_ratio = float(observed_count) / float(initial_count)\n    return abs(predicted_ratio - observed_ratio) / max(observed_ratio, 1e-12)"
+  interpretation: Implements Relative Mass Error (RME) as |predicted_ratio - observed_ratio| / max(observed_ratio, 1e-12), comparing summed predicted particle masses normalized by initial count against observed count ratio n_k / n_0.
+- id: code_wfr_mfm_cli_evaluate
+  source_type: code
+  repo_url: https://github.com/Pulsatilla1/WFR-MFM
+  commit: 97b2183e596fc14f7c1b0454de2cc654d5d09ceb
+  file_path: wfr_mfm/cli.py
+  permalink: https://github.com/Pulsatilla1/WFR-MFM/blob/97b2183e596fc14f7c1b0454de2cc654d5d09ceb/wfr_mfm/cli.py#L91-L112
+  excerpt: "    data = _load_inference_data(args.data, payload, args.time_column)\n    initial = torch.as_tensor(data.snapshots[0],\
+    \ device=device, dtype=torch.float32)\n    predictions = rollout(\n        model,\n        initial,\n      \
+    \  data.times,\n        steps_per_interval=args.steps_per_interval,\n    )\n    records = []\n    initial_count\
+    \ = data.snapshots[0].shape[0]\n    for time, observed in zip(data.times[1:], data.snapshots[1:]):\n       \
+    \ predicted, mass = predictions[time]\n        predicted_np = predicted.detach().cpu().numpy()\n        mass_np\
+    \ = mass.detach().cpu().numpy().reshape(-1)\n        records.append(\n            {\n                \"time\"\
+    : time,\n                \"w1\": weighted_wasserstein1(predicted_np, observed, mass_np),\n                \"\
+    rme\": relative_mass_error(mass_np, initial_count, observed.shape[0]),\n                \"steps_per_interval\"\
+    : args.steps_per_interval,\n            }\n        )"
+  interpretation: Propagates all initial snapshot cells forward via rollout without subsampling and passes all predicted
+    particles with learned mass weights and all observed snapshot cells directly to weighted_wasserstein1 and relative_mass_error.
+- id: code_wfr_mfm_cli_infer_conditional
+  source_type: code
+  repo_url: https://github.com/Pulsatilla1/WFR-MFM
+  commit: 97b2183e596fc14f7c1b0454de2cc654d5d09ceb
+  file_path: wfr_mfm/cli.py
+  permalink: https://github.com/Pulsatilla1/WFR-MFM/blob/97b2183e596fc14f7c1b0454de2cc654d5d09ceb/wfr_mfm/cli.py#L142-L166
+  excerpt: "    control = _control_frame(\n        args.control,\n        list(payload[\"feature_names\"]),\n  \
+    \      control_label,\n        condition_column,\n    )\n    embedding_frame = pd.read_csv(args.embeddings).set_index(condition_column)\n\
+    \    mean = np.asarray(payload[\"embedding_mean\"], dtype=np.float32)\n    std = np.asarray(payload[\"embedding_std\"\
+    ], dtype=np.float32)\n    initial = torch.as_tensor(control, device=device, dtype=torch.float32)\n    output_frames\
+    \ = []\n    for condition_id in args.conditions:\n        if condition_id not in embedding_frame.index:\n  \
+    \          raise ValueError(f\"Condition {condition_id} is absent from the embedding table\")\n        raw =\
+    \ embedding_frame.loc[condition_id, payload[\"embedding_names\"]].to_numpy(\n            dtype=np.float32\n\
+    \        )\n        condition = torch.as_tensor((raw - mean) / std, device=device)\n        predictions = rollout(\n\
+    \            model,\n            initial,\n            (0.0, 1.0),\n            steps_per_interval=args.steps_per_interval,\n\
+    \            condition=condition,\n        )"
+  interpretation: Loads all control cells via _control_frame and rolls all of them forward under each perturbation
+    condition without subsampling, outputting all n_ctrl particles and their evolved mass weights.
+- id: code_wfr_mfm_release_audit
+  source_type: code
+  repo_url: https://github.com/Pulsatilla1/WFR-MFM
+  commit: 97b2183e596fc14f7c1b0454de2cc654d5d09ceb
+  file_path: docs/RELEASE_AUDIT.md
+  permalink: https://github.com/Pulsatilla1/WFR-MFM/blob/97b2183e596fc14f7c1b0454de2cc654d5d09ceb/docs/RELEASE_AUDIT.md#L13-L21
+  locator: Excluded from the clean release, lines 13-21
+  excerpt: "## Excluded from the clean release\n\n- Repeated dated script variants and unnamed scratch scripts.\n- WFR-FM and DeepRUOT baseline code that is not required by WFR-MFM.\n- The separate U-Pert inverse-design project and its DEG/cell-type design workflows.\n- Adobe Illustrator sources, manuscript figures, spreadsheets, and plotting experiments.\n- Training logs, cached predictions, ablation intermediates, and result exports."
+  interpretation: Documents that experiment evaluation/result-aggregation scripts outside the core model CLI were excluded from the clean release, explaining why cli.py#L142-L166 exports per-condition predictions without an across-condition summary driver for the 5,000 test conditions.
 protocols:
 - id: wasserstein
   contexts:
@@ -49,36 +144,38 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: other
     steps: []
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_wasserstein
+    - perturbation_generator_code
+    - conditional_data_code
     - code_wfr_mfm_weighted_w1
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Raw continuous non-negative 3-gene SDE concentrations (X1, X2, X3 >= 0) generated without library-size normalization or log transformation (scripts/generate_perturbation.py, wfr_mfm/data.py).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: other
     steps: []
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_wasserstein
+    - conditional_data_code
+    - code_wfr_mfm_cli_infer_conditional
     - code_wfr_mfm_weighted_w1
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Predicted 3-gene SDE cell states and evolved particle weights rolled out directly in raw non-negative concentration coordinates without normalization or log transformation.
   comparison_features:
     feature_set: All
-    details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
-      by the DE object when applicable.
+    k: 3
+    details: All 3 continuous simulated SDE genes (X1, X2, X3).
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -87,21 +184,149 @@ protocols:
         policy is not applicable.'
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: no_subsampling
+    details: Propagates all initial/control cells forward through rollout without subsampling (n_pred = n_ctrl,
+      carrying normalized learned particle mass weights) and computes exact POT ot.emd2 against all observed target
+      cells (n_obs, uniform weights) with no cell subsampling or count-matching.
+    evidence:
+    - metric_wasserstein
+    - code_wfr_mfm_weighted_w1
+    - code_wfr_mfm_cli_evaluate
+    - code_wfr_mfm_cli_infer_conditional
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: 1-Wasserstein distance
   metric_canonical: wasserstein_1
   ranking_equivalence_family: wasserstein-1
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_wfr_mfm_weighted_w1
+    - code_wfr_mfm_cli_evaluate
+    - code_wfr_mfm_cli_infer_conditional
+    - perturbation_generator_code
+    - conditional_data_code
+    - code_wfr_mfm_release_audit
     details: Pinned Pulsatilla1/WFR-MFM wfr_mfm/metrics.py#L7-L18 implements 1-Wasserstein distance as exact multivariate
-      mass-weighted POT ot.emd2 with Euclidean cost (correcting marginal_distribution -> joint_distribution).
+      mass-weighted POT ot.emd2 with Euclidean cost, cli.py#L142-L166 exports conditional rollouts without subsampling,
+      and docs/RELEASE_AUDIT.md#L13-L21 notes that experiment-level evaluation drivers were excluded from the clean release.
   evidence:
   - metric_wasserstein
+  - synthetic_benchmark_results
+  - perturbation_generator_code
+  - conditional_data_code
   - code_wfr_mfm_weighted_w1
+  - code_wfr_mfm_cli_infer_conditional
   confidence: code_backed
   details: Pinned Pulsatilla1/WFR-MFM wfr_mfm/metrics.py#L7-L18 computes exact multivariate mass-weighted 1-Wasserstein
-    distance via POT ot.emd2 with Euclidean pairwise cell cost.
-reporting_pipelines: []
+    distance via POT ot.emd2 with Euclidean pairwise cell cost over raw 3-gene SDE states.
+- id: relative_mass_error
+  contexts:
+  - synthetic_unseen_parameter_conditions
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: other
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - context
+      - perturbation
+      details: Temporary schema approximation (SCHEMA.md); computes observed control-normalized relative population abundance n_k / n_0 (observed perturbed cell count divided by initial control cell count) rather than sum-to-one composition.
+      evidence:
+      - metric_rme_equation
+      - code_wfr_mfm_rme
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - metric_wasserstein
+    - metric_rme_equation
+    - perturbation_generator_code
+    - code_wfr_mfm_rme
+    details: Computes observed relative population abundance n_k / n_0 from raw 3-gene SDE cell counts without subsampling.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: other
+    steps:
+    - operation: compute_cell_state_composition
+      group_by:
+      - context
+      - perturbation
+      details: Temporary schema approximation (SCHEMA.md); sums evolved predicted particle masses normalized by initial count sum(w_i) / n_0 rather than sum-to-one composition.
+      evidence:
+      - metric_rme_equation
+      - code_wfr_mfm_rme
+    output:
+      population: COMP
+      space: NR
+    pipeline_completeness: complete
+    evidence:
+    - metric_wasserstein
+    - metric_rme_equation
+    - code_wfr_mfm_cli_infer_conditional
+    - code_wfr_mfm_rme
+    details: Sums evolved predicted particle masses normalized by initial control cell count sum(w_i) / n_0.
+  comparison_features:
+    feature_set: All
+    k: 1
+    details: Scalar control-normalized relative population mass ratio per condition (COMP approximation for unconstrained population abundance).
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: 'Evaluates condition-level total cell population mass ratio (biological: 3) rather than per-gene expression vectors.'
+  feature_weighting:
+    weighting: uniform
+  metric_family: composition
+  metric_reported: Relative Mass Error (RME)
+  metric_canonical: relative_mae
+  ranking_equivalence_family: relative-mae
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - code_wfr_mfm_rme
+    - code_wfr_mfm_cli_evaluate
+    - code_wfr_mfm_release_audit
+    details: Pinned Pulsatilla1/WFR-MFM wfr_mfm/metrics.py#L21-L28 implements relative_mass_error as |predicted_ratio - observed_ratio| / max(observed_ratio, 1e-12), while docs/RELEASE_AUDIT.md#L13-L21 notes that experiment-level multi-condition evaluation drivers were excluded from the clean release.
+  evidence:
+  - metric_wasserstein
+  - synthetic_benchmark_results
+  - metric_rme_equation
+  - code_wfr_mfm_rme
+  - code_wfr_mfm_cli_evaluate
+  confidence: code_backed
+  details: Relative Mass Error (RME) comparing predicted total evolved particle mass against observed cell-count ratio relative to initial control count; temporary schema approximation classified as composition although values represent unconstrained abundance.
+reporting_pipelines:
+- id: wasserstein__reported
+  label: Reported 1-Wasserstein distance across 5,000 unseen conditions
+  inputs:
+  - wasserstein
+  status: unresolved
+  steps: []
+  evidence:
+  - synthetic_benchmark_results
+  - code_wfr_mfm_release_audit
+  confidence: uncertain
+  details: Paper Section 5.4 (line 380) reports a single scalar W_1 = 0.115 across 5,000 unseen test conditions without specifying the across-condition aggregation reducer (candidate interpretations are uniform arithmetic mean vs median), and docs/RELEASE_AUDIT.md#L13-L21 confirms experiment-level evaluation drivers were excluded from the clean code release (wfr_mfm/cli.py#L142-L166 only outputs per-condition rollouts).
+- id: relative_mass_error__reported
+  label: Reported Relative Mass Error across 5,000 unseen conditions
+  inputs:
+  - relative_mass_error
+  status: unresolved
+  steps: []
+  evidence:
+  - synthetic_benchmark_results
+  - metric_rme_equation
+  - code_wfr_mfm_release_audit
+  confidence: uncertain
+  details: Paper Section 5.4 (line 380) reports a single scalar RME = 0.069 across 5,000 unseen test conditions without specifying the across-condition aggregation reducer (candidate interpretations are uniform arithmetic mean vs median), and docs/RELEASE_AUDIT.md#L13-L21 confirms experiment-level evaluation drivers were excluded from the clean code release (wfr_mfm/cli.py#L142-L166 only outputs per-condition rollouts).

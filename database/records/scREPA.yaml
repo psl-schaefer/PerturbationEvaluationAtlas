@@ -8,6 +8,10 @@ contexts:
 - id: kang_pbmc_ifnb_unseen_cell_type
   datasets:
   - kang_pbmc
+  dataset_selections:
+    kang_pbmc:
+      subset_scope: selected
+      subset_details: 7 PBMC cell types (6,998 genes, scGen-preprocessed) in leave-one-cell-type-out evaluation.
   evidence:
   - datasets_and_preprocessing
   - leaveout_design
@@ -19,10 +23,15 @@ contexts:
 - id: haber_hpoly_unseen_cell_type
   datasets:
   - haber_hpoly
+  dataset_selections:
+    haber_hpoly:
+      subset_scope: selected
+      subset_details: Hpoly.Day10 arm (10-day H. polygyrus infection and control intestinal epithelial cells across
+        8 cell types, scGen-preprocessed).
   evidence:
   - datasets_and_preprocessing
   - leaveout_design
-  details: Heligmosomoides polygyrus infection; one epithelial cell type is held out at a time.
+  details: Heligmosomoides polygyrus infection (Hpoly.Day10 arm); one epithelial cell type is held out at a time.
   intervention_compositions:
   - biological: 1
   target_context_data: controls_only
@@ -39,6 +48,9 @@ contexts:
 - id: kang_pbmc_cross_study_controls_unseen_cell_type
   datasets:
   - kang_pbmc
+  external_training_provenance: Cross-study settings replace or augment Kang et al. PBMC controls with unperturbed
+    PBMC controls from Zheng et al. (2017) in Settings (2) Study B control + Study A perturbed and (3) Study
+    A+B control + Study A perturbed (Table 1, Fig. 6d).
   evidence:
   - cross_study_design
   details: The observed IFN-beta response target remains Kang PBMC; training replaces or augments Kang controls
@@ -156,6 +168,93 @@ evidence:
     common_nums = len(common_degs)'
   interpretation: Confirms separately ranked predicted-versus-control and observed-versus-control Wilcoxon lists
     and an unnormalized intersection count at fixed k=100.
+- id: screpa_eval_caller_code
+  source_type: code
+  source_url: https://github.com/WangyuchenCS/scREPA/blob/93fc5fba19f759571c35b7132a81b5c16a1128f7/scREPA/trainer_evaluater.py#L69-L85
+  repo_url: https://github.com/WangyuchenCS/scREPA
+  commit: 93fc5fba19f759571c35b7132a81b5c16a1128f7
+  file_path: scREPA/trainer_evaluater.py
+  permalink: https://github.com/WangyuchenCS/scREPA/blob/93fc5fba19f759571c35b7132a81b5c16a1128f7/scREPA/trainer_evaluater.py#L69-L85
+  excerpt: "    train = adata[~((adata.obs[key_dic['cell_type_key']] == cell_to_pred) &\n                    (adata.obs[key_dic['condition_key']]\
+    \ == key_dic['stim_key']))].copy()\n    ctrl_to_pred = adata[((adata.obs[key_dic['cell_type_key']] == cell_to_pred)\
+    \ &\n                        (adata.obs[key_dic['condition_key']] == key_dic['ctrl_key']))]  \n    if ctrl_to_pred.n_obs\
+    \ == 0:\n        raise ValueError(f\"No cells found for cell type '{cell_to_pred}' in the dataset.\")\n    model.train_scREPA(train,\
+    \ epochs=params['epochs'], lr=params['lr'],\n                      weight_decay=params['weight_decay'], batch_size=params['batch_size'],\
+    \ \n                      wandb_run=params.get('wandb_run', None))\n\n    pred,ctrla,stima,test_za = model.predict_new(train_adata=train,\
+    \ cell_to_pred=cell_to_pred,\n                                      key_dic=key_dic, ratio=ratio, r=delta)\n\
+    \    \n    gt = adata[(adata.obs[key_dic['cell_type_key']] == cell_to_pred)]\n    eval_adata = gt.concatenate(pred)\n\
+    \    \n    df = evaluate_model(dataname, eval_adata, cell_to_pred, key_dic)"
+  interpretation: Generates predicted cells for the held-out cell type from all its control cells, concatenates
+    them with all ground-truth cells of that cell type, and passes the full concatenated AnnData to evaluate_model.
+- id: screpa_predict_new_code
+  source_type: code
+  source_url: https://github.com/WangyuchenCS/scREPA/blob/93fc5fba19f759571c35b7132a81b5c16a1128f7/scREPA/model.py#L196-L198
+  repo_url: https://github.com/WangyuchenCS/scREPA
+  commit: 93fc5fba19f759571c35b7132a81b5c16a1128f7
+  file_path: scREPA/model.py
+  permalink: https://github.com/WangyuchenCS/scREPA/blob/93fc5fba19f759571c35b7132a81b5c16a1128f7/scREPA/model.py#L196-L198
+  excerpt: "    def predict_new(self, train_adata, cell_to_pred, key_dic, ratio=0.05, e=0, r=1):\n        ctrl_to_pred\
+    \ = train_adata[((train_adata.obs[key_dic['cell_type_key']] == cell_to_pred) &\n                           \
+    \         (train_adata.obs[key_dic['condition_key']] == key_dic['ctrl_key']))]  "
+  interpretation: Selects all control cells of cell_to_pred from train_adata and translates every control cell (n_pred
+    = n_ctrl) without subsampling or matching to observed stimulated counts.
+- id: screpa_predict_output_code
+  source_type: code
+  source_url: https://github.com/WangyuchenCS/scREPA/blob/93fc5fba19f759571c35b7132a81b5c16a1128f7/scREPA/model.py#L267-L273
+  repo_url: https://github.com/WangyuchenCS/scREPA
+  commit: 93fc5fba19f759571c35b7132a81b5c16a1128f7
+  file_path: scREPA/model.py
+  permalink: https://github.com/WangyuchenCS/scREPA/blob/93fc5fba19f759571c35b7132a81b5c16a1128f7/scREPA/model.py#L267-L273
+  excerpt: "        pred_z = test_z + r*delta_pred \n        if e:\n            pred_z = pred_z + e*ratio*loss\n\
+    \        pred_x = self.decode(Tensor(pred_z).to(self.device)).cpu().detach().numpy()\n        pred_adata = sc.AnnData(X=pred_x,\
+    \ obs=ctrl_to_pred.obs.copy(), var=ctrl_to_pred.var.copy())\n        pred_adata.obs[key_dic['condition_key']]\
+    \ = key_dic['pred_key']\n        return pred_adata,ctrla,stima,test_za"
+  interpretation: Decodes all shifted control latent embeddings directly into pred_adata with obs copied from ctrl_to_pred,
+    confirming n_pred equals the full control cell count of cell_to_pred.
+- id: tables2_3_ablation
+  source_type: paper
+  source_url: https://doi.org/10.1016/j.compbiolchem.2025.108712
+  document_sha256: 03b28cbf714c915efca7b9dfb1e597cbb3795c804cd0ef1cc7880cdd662338bd
+  line_start: 312
+  line_end: 356
+  locator: Results 3.6, Tables 2 and 3
+  excerpt: Table 2 Ablation experiments of REPA loss. ... Mean 62 0.9385 0.9334 ... Mean 66.86 0.9495 0.9525 ...
+    Table 3 Performance comparison of different single-cell foundation model embeddings. ... Mean 65.29 0.9333 0.9376
+  interpretation: Reports per-cell-type values and uniform arithmetic mean across the 7 PBMC cell types for
+    common DEGs, all-gene R^2, and top-100 DEG R^2.
+- id: screpa_evaluate_loop_code
+  source_type: code
+  source_url: https://github.com/WangyuchenCS/scREPA/blob/93fc5fba19f759571c35b7132a81b5c16a1128f7/scREPA/evaluate.py#L390-L428
+  repo_url: https://github.com/WangyuchenCS/scREPA
+  commit: 93fc5fba19f759571c35b7132a81b5c16a1128f7
+  file_path: scREPA/evaluate.py
+  permalink: https://github.com/WangyuchenCS/scREPA/blob/93fc5fba19f759571c35b7132a81b5c16a1128f7/scREPA/evaluate.py#L390-L428
+  locator: evaluate.py lines 390-428 at commit 93fc5fb
+  excerpt: "    for cell_type in types:\n        print(cell_type)\n        eval_adata = adata[(adata.obs[cell_type_key] == cell_type)]\n        r2_mean, r2_std = get_pearson2(eval_adata, key_dic)\n        sc.tl.rank_genes_groups(eval_adata, groupby=condition_key, reference=ctrl_key, method=\"wilcoxon\", random_state=42)  # random_seed\n        degs_pred = eval_adata.uns[\"rank_genes_groups\"][\"names\"][pred_key]\n        degs_ctrl = eval_adata.uns[\"rank_genes_groups\"][\"names\"][stim_key]\n        common_degs = list(set(degs_ctrl[0:100]) & set(degs_pred[0:100]))"
+  interpretation: Subsets eval_adata to each target cell_type so observed and predicted Wilcoxon DEG rankings
+    share the same cell-type-matched control cells.
+- id: screpa_evaluate_wd_call_code
+  source_type: code
+  source_url: https://github.com/WangyuchenCS/scREPA/blob/93fc5fba19f759571c35b7132a81b5c16a1128f7/scREPA/evaluate.py#L476-L496
+  repo_url: https://github.com/WangyuchenCS/scREPA
+  commit: 93fc5fba19f759571c35b7132a81b5c16a1128f7
+  file_path: scREPA/evaluate.py
+  permalink: https://github.com/WangyuchenCS/scREPA/blob/93fc5fba19f759571c35b7132a81b5c16a1128f7/scREPA/evaluate.py#L476-L496
+  locator: evaluate.py lines 476-496 at commit 93fc5fb
+  excerpt: "        dist = get_wasserstein_distance(eval_adata, case_key=stim_key, pred_key=pred_key, top_genes=degs_ctrl[:100])\n        dist_list.append(dist)\n    df = pd.DataFrame(data.T,\n                      columns=['common DEGs of top 100 genes',\n                               'mean R2 of all genes expression mean', 'mean R2 of top 100 genes expression mean',\n                               'mean R2 of all genes expression var', 'mean R2 of top 100 expression var',\n                               'Wasserstein distance of all genes', 'Wasserstein distance of top 100 genes',"
+  interpretation: Passes degs_ctrl[:100] to get_wasserstein_distance with default cal_type='sum' and assembles
+    the 7-metric per-cell-type evaluation table.
+- id: screpa_decoder_relu_code
+  source_type: code
+  source_url: https://github.com/WangyuchenCS/scREPA/blob/93fc5fba19f759571c35b7132a81b5c16a1128f7/scREPA/model.py#L53-L61
+  repo_url: https://github.com/WangyuchenCS/scREPA
+  commit: 93fc5fba19f759571c35b7132a81b5c16a1128f7
+  file_path: scREPA/model.py
+  permalink: https://github.com/WangyuchenCS/scREPA/blob/93fc5fba19f759571c35b7132a81b5c16a1128f7/scREPA/model.py#L53-L61
+  locator: model.py lines 53-61 at commit 93fc5fb
+  excerpt: "        # Decoder layers\n        self.decoder = nn.Sequential(\n            nn.Linear(latent_dim, hidden_dim),\n            nn.ReLU(),\n            nn.Linear(hidden_dim, hidden_dim),\n            nn.ReLU(),\n            nn.Linear(hidden_dim, input_dim),\n            nn.ReLU()\n        )"
+  interpretation: Decoder outputs ReLU-constrained non-negative predicted log-expression vectors on the same feature
+    space as the pre-normalized AnnData input.
 protocols:
 - id: mean_squared_pearson_all
   contexts:
@@ -165,32 +264,50 @@ protocols:
   - kang_pbmc_cross_study_controls_unseen_cell_type
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: &id001
-    - datasets_and_preprocessing
-    details: The PBMC, Hpoly.Day10, and Salmonella expression matrices are filtered, normalized, and log-transformed
-      following the scGen preprocessing protocol.
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - r2_and_deg_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_preprocessing
-    details: The PBMC, Hpoly.Day10, and Salmonella expression matrices are filtered, normalized, and log-transformed
-      following the scGen preprocessing protocol.
+    - r2_and_deg_code
+    details: The PBMC, Hpoly.Day10, and Salmonella expression matrices arrive filtered, normalized, and log-transformed
+      following the scGen protocol (upstream count-normalization target and log base are not re-executed in
+      the scREPA repo). get_pearson2 (scREPA/evaluate.py#L169-L188) averages single-cell profiles per condition
+      across 80% cell draws.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - r2_and_deg_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_preprocessing
+    - r2_and_deg_code
+    - screpa_decoder_relu_code
+    details: scREPA decoder (scREPA/model.py#L53-L61) outputs ReLU-constrained predicted log-expression cells
+      on the same gene space; get_pearson2 (scREPA/evaluate.py#L170-L188) averages predicted cell profiles
+      per condition across 80% cell draws.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -204,6 +321,7 @@ protocols:
   metric_reported: mean R2 of all genes expression mean
   metric_canonical: squared_pearson
   ranking_equivalence_family: squared-pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -222,31 +340,50 @@ protocols:
   - kang_pbmc_cross_study_controls_unseen_cell_type
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: The PBMC, Hpoly.Day10, and Salmonella expression matrices are filtered, normalized, and log-transformed
-      following the scGen preprocessing protocol.
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - r2_and_deg_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_preprocessing
-    details: The PBMC, Hpoly.Day10, and Salmonella expression matrices are filtered, normalized, and log-transformed
-      following the scGen preprocessing protocol.
+    - r2_and_deg_code
+    details: The PBMC, Hpoly.Day10, and Salmonella expression matrices arrive filtered, normalized, and log-transformed
+      following the scGen protocol (upstream count-normalization target and log base are not re-executed in
+      the scREPA repo). get_pearson2 (scREPA/evaluate.py#L169-L188) averages single-cell profiles per condition
+      across 80% cell draws.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - r2_and_deg_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_preprocessing
+    - r2_and_deg_code
+    - screpa_decoder_relu_code
+    details: scREPA decoder (scREPA/model.py#L53-L61) outputs ReLU-constrained predicted log-expression cells
+      on the same gene space; get_pearson2 (scREPA/evaluate.py#L170-L188) averages predicted cell profiles
+      per condition across 80% cell draws.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -260,12 +397,12 @@ protocols:
       evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
-      ranking_basis: significance
+      ranking_basis: test_statistic
       top_k: 100
       top_k_rule: fixed
       details: Observed condition-specific Scanpy Wilcoxon ranking versus control (scREPA/evaluate.py calls sc.tl.rank_genes_groups(...,
-        method='wilcoxon') with default corr_method='benjamini-hochberg'; top-100 selection slices names[:100] without
-        thresholding adjusted p-values).
+        method='wilcoxon') with default corr_method='benjamini-hochberg'; top-100 selection slices names[:100]
+        by signed Wilcoxon z-score without thresholding adjusted p-values).
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -277,6 +414,7 @@ protocols:
   metric_reported: mean R2 of top 100 genes expression mean
   metric_canonical: squared_pearson
   ranking_equivalence_family: squared-pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -287,6 +425,9 @@ protocols:
   - cross_study_design
   - r2_and_deg_code
   confidence: code_backed
+  details: Section 3.2 casually refers to the CD4 T cell panel (R^2 = 0.9839) as 'top 100 most variable genes',
+    whereas Figure 3b, Section 3.3, Table 2, and scREPA/evaluate.py#L168 establish that all top-100 R^2 evaluations
+    use the top 100 observed-versus-control Wilcoxon DEGs.
 - id: variance_squared_pearson_all
   contexts:
   - kang_pbmc_ifnb_unseen_cell_type
@@ -300,23 +441,7 @@ protocols:
     steps:
     - operation: compute_gene_variance
       estimator: other
-      evidence:
-      - r2_and_deg_code
-    output:
-      population: VAR
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: The PBMC, Hpoly.Day10, and Salmonella expression matrices are filtered, normalized, and log-transformed
-      following the scGen preprocessing protocol.
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: log_expression
-    steps:
-    - operation: compute_gene_variance
-      estimator: other
+      details: pandas DataFrame.var() sample variance (ddof=1) across 80% cell resamples
       evidence:
       - r2_and_deg_code
     output:
@@ -327,6 +452,26 @@ protocols:
     - datasets_and_preprocessing
     details: The PBMC, Hpoly.Day10, and Salmonella expression matrices are filtered, normalized, and log-transformed
       following the scGen preprocessing protocol.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_gene_variance
+      estimator: other
+      details: pandas DataFrame.var() sample variance (ddof=1) across 80% cell resamples
+      evidence:
+      - r2_and_deg_code
+    output:
+      population: VAR
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_preprocessing
+    - screpa_decoder_relu_code
+    details: scREPA decoder (scREPA/model.py#L53-L61) outputs ReLU-constrained predicted log-expression cells
+      on the pre-normalized, log-transformed scGen gene space.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -340,6 +485,7 @@ protocols:
   metric_reported: mean R2 of all genes expression var
   metric_canonical: squared_pearson
   ranking_equivalence_family: squared-pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -362,23 +508,7 @@ protocols:
     steps:
     - operation: compute_gene_variance
       estimator: other
-      evidence:
-      - r2_and_deg_code
-    output:
-      population: VAR
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: The PBMC, Hpoly.Day10, and Salmonella expression matrices are filtered, normalized, and log-transformed
-      following the scGen preprocessing protocol.
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: log_expression
-    steps:
-    - operation: compute_gene_variance
-      estimator: other
+      details: pandas DataFrame.var() sample variance (ddof=1) across 80% cell resamples
       evidence:
       - r2_and_deg_code
     output:
@@ -389,6 +519,26 @@ protocols:
     - datasets_and_preprocessing
     details: The PBMC, Hpoly.Day10, and Salmonella expression matrices are filtered, normalized, and log-transformed
       following the scGen preprocessing protocol.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_gene_variance
+      estimator: other
+      details: pandas DataFrame.var() sample variance (ddof=1) across 80% cell resamples
+      evidence:
+      - r2_and_deg_code
+    output:
+      population: VAR
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_preprocessing
+    - screpa_decoder_relu_code
+    details: scREPA decoder (scREPA/model.py#L53-L61) outputs ReLU-constrained predicted log-expression cells
+      on the pre-normalized, log-transformed scGen gene space.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -402,12 +552,12 @@ protocols:
       evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
-      ranking_basis: significance
+      ranking_basis: test_statistic
       top_k: 100
       top_k_rule: fixed
       details: Observed condition-specific Scanpy Wilcoxon ranking versus control (scREPA/evaluate.py calls sc.tl.rank_genes_groups(...,
-        method='wilcoxon') with default corr_method='benjamini-hochberg'; top-100 selection slices names[:100] without
-        thresholding adjusted p-values).
+        method='wilcoxon') with default corr_method='benjamini-hochberg'; top-100 selection slices names[:100]
+        by signed Wilcoxon z-score without thresholding adjusted p-values).
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -419,6 +569,7 @@ protocols:
   metric_reported: mean R2 of top 100 expression var
   metric_canonical: squared_pearson
   ranking_equivalence_family: squared-pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -443,7 +594,8 @@ protocols:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_and_preprocessing
     details: The PBMC, Hpoly.Day10, and Salmonella expression matrices are filtered, normalized, and log-transformed
       following the scGen preprocessing protocol.
   predicted_representation:
@@ -458,8 +610,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - datasets_and_preprocessing
-    details: The PBMC, Hpoly.Day10, and Salmonella expression matrices are filtered, normalized, and log-transformed
-      following the scGen preprocessing protocol.
+    - screpa_decoder_relu_code
+    details: scREPA decoder (scREPA/model.py#L53-L61) outputs ReLU-constrained predicted log-expression cells
+      on the pre-normalized, log-transformed scGen gene space.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -469,18 +622,32 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: no_subsampling
+    details: Translates all control cells of the held-out cell type (n_pred = n_ctrl) and passes all predicted cells
+      and all observed stimulated cells (n_obs = n_stim) directly into gene-wise scipy.stats.wasserstein_distance
+      with no cell subsampling or count-matching.
+    evidence:
+    - wasserstein_code
+    - screpa_eval_caller_code
+    - screpa_predict_new_code
+    - screpa_predict_output_code
+    confidence: code_backed
   metric_family: marginal_distribution
   metric_reported: Wasserstein distance of all genes
   metric_canonical: sum_marginal_wasserstein_1
   ranking_equivalence_family: mean-marginal-wasserstein-1
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - wasserstein_code
+    - screpa_evaluate_wd_call_code
   evidence:
   - distribution_and_deg_panel
   - wasserstein_code
+  - screpa_evaluate_wd_call_code
   confidence: code_backed
   details: Sum across genes of one-dimensional Wasserstein distances between predicted and observed cell-level expression
     marginals; the paper reports one value per held-out cell type.
@@ -499,7 +666,8 @@ protocols:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_and_preprocessing
     details: The PBMC, Hpoly.Day10, and Salmonella expression matrices are filtered, normalized, and log-transformed
       following the scGen preprocessing protocol.
   predicted_representation:
@@ -514,8 +682,9 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - datasets_and_preprocessing
-    details: The PBMC, Hpoly.Day10, and Salmonella expression matrices are filtered, normalized, and log-transformed
-      following the scGen preprocessing protocol.
+    - screpa_decoder_relu_code
+    details: scREPA decoder (scREPA/model.py#L53-L61) outputs ReLU-constrained predicted log-expression cells
+      on the pre-normalized, log-transformed scGen gene space.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -529,12 +698,12 @@ protocols:
       evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
-      ranking_basis: significance
+      ranking_basis: test_statistic
       top_k: 100
       top_k_rule: fixed
       details: Observed condition-specific Scanpy Wilcoxon ranking versus control (scREPA/evaluate.py calls sc.tl.rank_genes_groups(...,
-        method='wilcoxon') with default corr_method='benjamini-hochberg'; top-100 selection slices names[:100] without
-        thresholding adjusted p-values).
+        method='wilcoxon') with default corr_method='benjamini-hochberg'; top-100 selection slices names[:100]
+        by signed Wilcoxon z-score without thresholding adjusted p-values).
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -542,20 +711,36 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: no_subsampling
+    details: Translates all control cells of the held-out cell type (n_pred = n_ctrl) and passes all predicted cells
+      and all observed stimulated cells (n_obs = n_stim) directly into gene-wise scipy.stats.wasserstein_distance
+      on the top-100 DEGs with no cell subsampling or count-matching.
+    evidence:
+    - wasserstein_code
+    - screpa_eval_caller_code
+    - screpa_predict_new_code
+    - screpa_predict_output_code
+    confidence: code_backed
   metric_family: marginal_distribution
   metric_reported: Wasserstein distance of top 100 genes
   metric_canonical: sum_marginal_wasserstein_1
   ranking_equivalence_family: mean-marginal-wasserstein-1
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - r2_and_deg_code
     - wasserstein_code
+    - screpa_evaluate_loop_code
+    - screpa_evaluate_wd_call_code
   evidence:
   - distribution_and_deg_panel
   - r2_and_deg_code
   - wasserstein_code
+  - screpa_evaluate_loop_code
+  - screpa_evaluate_wd_call_code
   confidence: code_backed
   details: Sum across the observed top-100 DEG panel of one-dimensional Wasserstein distances; the paper reports
     one value per held-out cell type.
@@ -566,31 +751,45 @@ protocols:
   - haber_salmonella_unseen_cell_type
   observed_representation:
     input_state:
-      population: DE
+      population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
-    output:
-      population: DE
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: The PBMC, Hpoly.Day10, and Salmonella expression matrices are filtered, normalized, and log-transformed
-      following the scGen preprocessing protocol.
-  predicted_representation:
-    input_state:
-      population: DE
-      space: GEX
-      expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - common_deg_code
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_preprocessing
-    details: The PBMC, Hpoly.Day10, and Salmonella expression matrices are filtered, normalized, and log-transformed
-      following the scGen preprocessing protocol.
+    - common_deg_code
+    - screpa_evaluate_loop_code
+    details: Pre-normalized, log-transformed scRNA-seq matrices follow the scGen protocol; scREPA/evaluate.py#L392,L422-L426
+      runs Scanpy Wilcoxon rank-sum test (stimulated vs control) within the held-out cell type.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - common_deg_code
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_preprocessing
+    - common_deg_code
+    - screpa_decoder_relu_code
+    details: scREPA decoder (scREPA/model.py#L53-L61) outputs ReLU-constrained predicted log-expression cells;
+      scREPA/evaluate.py#L422-L426 runs Scanpy Wilcoxon rank-sum test (predict vs control) within the held-out
+      cell type.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -604,12 +803,12 @@ protocols:
       evaluated_object: top_k_set
       thresholds: []
       applies_to: observed
-      ranking_basis: significance
+      ranking_basis: test_statistic
       top_k: 100
       top_k_rule: fixed
-      details: Separate predicted-versus-control and observed-versus-control Scanpy Wilcoxon rankings (scREPA/evaluate.py
-        calls sc.tl.rank_genes_groups(..., method='wilcoxon') with default corr_method='benjamini-hochberg' and
-        slices names[0:100] without thresholding adjusted p-values).
+      details: Observed stimulated-versus-control Scanpy Wilcoxon ranking (scREPA/evaluate.py#L422-L426 calls
+        sc.tl.rank_genes_groups(..., method='wilcoxon') with default corr_method='benjamini-hochberg' and slices
+        names[0:100] without thresholding adjusted p-values).
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -621,14 +820,30 @@ protocols:
   metric_reported: common DEGs of top 100 genes
   metric_canonical: intersection_count
   ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - common_deg_code
+    - screpa_eval_caller_code
+    - screpa_evaluate_loop_code
+    details: trainer_evaluater.py#L82-L85 concatenates all observed cells of the held-out cell_type with predicted
+      cells, and evaluate.py#L392,L422-L426 subsets to that cell_type and runs sc.tl.rank_genes_groups(..., reference=ctrl_key),
+      so observed and predicted Wilcoxon DEG tests share the exact same cell-type-matched observed control pool.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - common_deg_code
+    - screpa_evaluate_loop_code
   evidence:
   - distribution_and_deg_panel
   - common_deg_code
+  - screpa_evaluate_loop_code
   confidence: code_backed
   details: Cardinality of the intersection between separately ranked predicted and observed top-100 Wilcoxon gene
     lists; the paper reports one value per held-out cell type.
@@ -636,16 +851,17 @@ protocols:
     method: wilcoxon_mann_whitney
     reference_population: control
     multiple_testing: benjamini_hochberg
-    evidence_basis: adjusted_p_value
-    evaluated_object: binary_calls
+    evidence_basis: test_statistic
+    evaluated_object: top_k_set
     thresholds: []
     applies_to: both
+    ranking_basis: test_statistic
     top_k: 100
     top_k_rule: fixed
-    ranking_details: separate predicted-versus-control and observed-versus-control Wilcoxon rankings
     details: Separate predicted-versus-control and observed-versus-control Scanpy Wilcoxon rankings (default corr_method='benjamini-hochberg';
-      names[0:100] sliced without thresholding adjusted p-values). Cardinality of the intersection between separately
-      ranked predicted and observed top-100 Wilcoxon gene lists; the paper reports one value per held-out cell type.
+      names[0:100] sliced by Wilcoxon z-score without thresholding adjusted p-values). Cardinality of the intersection
+      between separately ranked predicted and observed top-100 Wilcoxon gene lists; the paper reports one value
+      per held-out cell type.
 reporting_pipelines:
 - id: mean_squared_pearson_all__reported
   label: Reported mean R2 of all genes expression mean
@@ -715,3 +931,55 @@ reporting_pipelines:
   evidence:
   - r2_and_deg_code
   confidence: code_backed
+- id: pbmc_celltype_mean_r2
+  label: PBMC cross-cell-type mean R^2 summary (Tables 1-3 and Section 3.3)
+  inputs:
+  - mean_squared_pearson_all
+  - mean_squared_pearson_top100_de
+  - variance_squared_pearson_top100_de
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: resample
+    function: mean
+    weight_source: uniform
+    evidence:
+    - r2_and_deg_code
+    confidence: code_backed
+    details: Mean across 100 independent 80%-cell resamples of predicted and observed populations per held-out
+      cell type.
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - leaveout_design
+    - cross_study_design
+    - tables2_3_ablation
+    confidence: explicit
+    details: Uniform arithmetic mean across the 7 held-out PBMC cell types reported as the Mean row in Tables
+      1-3 and in Section 3.3 (0.9525 mean R^2, 0.7756 variance R^2 for top 100 DEGs).
+  evidence:
+  - leaveout_design
+  - cross_study_design
+  - tables2_3_ablation
+  - r2_and_deg_code
+  confidence: explicit
+- id: pbmc_celltype_mean_common_degs
+  label: PBMC cross-cell-type mean common top-100 DEGs (Tables 2-3)
+  inputs:
+  - common_degs_top100
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - tables2_3_ablation
+    confidence: explicit
+    details: Uniform arithmetic mean across the 7 held-out PBMC cell types reported as the Mean row in Tables
+      2 and 3 (e.g., 66.86 for scREPA with scGPT alignment).
+  evidence:
+  - tables2_3_ablation
+  confidence: explicit

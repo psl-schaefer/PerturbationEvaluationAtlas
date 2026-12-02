@@ -8,23 +8,46 @@ contexts:
 - id: norman_graph_supported_double_perturbations
   datasets:
   - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: Evaluates 113 graph-supported double perturbations out of 131 total Norman et al. (2019)
+        double perturbations across 4 outer CV folds (all single perturbations and controls remain in training);
+        interaction metrics (E_I, alpha, beta) further restrict reporting in data/norman_pairs.csv to the 27
+        graph-supported pairs with subset=technically_repeatable_direction (README.md lines 86-90).
   evidence:
   - single_cell_design
+  - norman_readme_subset
   details: Both genes in each held-out double perturbation occur in other observed training pairs; controls and
     all single perturbations remain in training.
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 2
 - id: norman_cold_start_double_perturbations
   datasets:
   - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: Evaluates 18 cold-start double perturbations out of 131 total Norman et al. (2019) double
+        perturbations across 4 outer CV folds (at least one gene has no training pairs, while all single
+        perturbations and controls remain in training); interaction metrics (E_I, alpha, beta) further restrict
+        reporting in data/norman_pairs.csv to the 4 cold-start pairs with subset=technically_repeatable_direction
+        (README.md lines 86-90).
   evidence:
   - single_cell_design
+  - norman_readme_subset
   details: At least one gene in each held-out double perturbation has no observed training pair; controls and all
     single perturbations remain in training.
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 2
 evidence:
 - id: interaction_contrast
   source_type: paper
@@ -136,13 +159,72 @@ evidence:
   commit: 95876e476936e6723d8d6cff2d5392a5dc92ec9a
   file_path: src/intflow/evaluate.py
   permalink: https://github.com/SamGijsen/interaction-flows/blob/95876e476936e6723d8d6cff2d5392a5dc92ec9a/src/intflow/evaluate.py#L77-L95
-  excerpt: 'return pd.concat(scopes).groupby(keys)[[''E_end'', ''E_I'', ''alpha'', ''beta'']].median().reset_index()
-
-    per_unit.to_csv(out / ''per_unit.csv'', index=False)
-
-    summarize(per_unit, tags).to_csv(out / ''summary.csv'', index=False)'
-  interpretation: Verifies median aggregation over held-out perturbation pairs within each support scope before
-    the paper's across-training-seed reporting.
+  excerpt: "def summarize(per_unit: pd.DataFrame, tags: list[str]) -> pd.DataFrame:\n    keys = [\"prediction\",\
+    \ \"estimate\", \"readout\", \"scope\"]\n    scopes = [per_unit.assign(scope=\"all\")]\n    scopes += [group.assign(scope=f\"\
+    {tag}={value}\") for tag in tags for value, group in per_unit.groupby(tag)]\n    return pd.concat(scopes).groupby(keys)[['E_end',\
+    \ 'E_I', 'alpha', 'beta']].median().reset_index()\n    per_unit.to_csv(out / 'per_unit.csv', index=False)\n\
+    \    summarize(per_unit, tags).to_csv(out / 'summary.csv', index=False)"
+  interpretation: Verifies evaluate.py runs per fold and seed and summarizes per_unit by single tags (support
+    and subset independently) rather than jointly by (support, subset), so cross-fold (support, subset) medians
+    in Table 2 rely on post-hoc pooling of per_unit.csv outside evaluate.py.
+- id: norman_fold_split_code
+  source_type: code
+  repo_url: https://github.com/SamGijsen/interaction-flows
+  commit: 95876e476936e6723d8d6cff2d5392a5dc92ec9a
+  file_path: src/intflow/datasets/norman.py
+  permalink: https://github.com/SamGijsen/interaction-flows/blob/95876e476936e6723d8d6cff2d5392a5dc92ec9a/src/intflow/datasets/norman.py#L77-L82
+  excerpt: "    pairs = pd.read_csv(cfg.pairs)\n    test = pairs[pairs.fold == cfg.fold].reset_index(drop=True)\n\
+    \    remaining = sorted(set(pairs.condition) - set(test.condition))\n    val_pairs = validation_pairs(remaining,\
+    \ cfg.val_fraction, cfg.split_seed + cfg.fold)\n    train_pairs = set(remaining) - set(val_pairs)"
+  interpretation: Verifies norman.py filters test pairs to a single outer fold (pairs[pairs.fold == cfg.fold])
+    per run.
+- id: norman_config_eval
+  source_type: code
+  repo_url: https://github.com/SamGijsen/interaction-flows
+  commit: 95876e476936e6723d8d6cff2d5392a5dc92ec9a
+  file_path: configs/norman.toml
+  permalink: https://github.com/SamGijsen/interaction-flows/blob/95876e476936e6723d8d6cff2d5392a5dc92ec9a/configs/norman.toml#L38-L41
+  excerpt: "[evaluation]\npredictions = [\"direct\", \"composed\"]\nestimates = [\"anchored\", \"full\"]\n\
+    interaction = \"contrast\""
+  interpretation: Confirms configs/norman.toml evaluates both direct and composed predictions under both anchored
+    and full estimates, whereas the paper (Section 2.3 and Table 2) reports only the anchored direct (joint)
+    configuration.
+- id: norman_readme_subset
+  source_type: code
+  repo_url: https://github.com/SamGijsen/interaction-flows
+  commit: 95876e476936e6723d8d6cff2d5392a5dc92ec9a
+  file_path: README.md
+  permalink: https://github.com/SamGijsen/interaction-flows/blob/95876e476936e6723d8d6cff2d5392a5dc92ec9a/README.md#L86-L90
+  excerpt: "**Norman.** Cells are modelled in a 500-dimensional PCA space and flow from lane-matched control cells.\
+    \ [`data/norman_pairs.csv`](data/norman_pairs.csv) assigns each double perturbation to one of 4 folds. It\
+    \ also records whether both genes appear in other training pairs (`support`) and whether the interaction direction\
+    \ is technically repeatable (`subset`). The paper reports `E_I`, `alpha` and `beta` on `subset=technically_repeatable_direction`."
+  interpretation: Documents that interaction metrics E_I, alpha, and beta are reported only on the technically_repeatable_direction
+    subset of norman_pairs.csv (27 graph-supported and 4 cold-start pairs) rather than all 113 and 18 double perturbations.
+- id: norman_control_means_code
+  source_type: code
+  repo_url: https://github.com/SamGijsen/interaction-flows
+  commit: 95876e476936e6723d8d6cff2d5392a5dc92ec9a
+  file_path: src/intflow/datasets/norman.py
+  permalink: https://github.com/SamGijsen/interaction-flows/blob/95876e476936e6723d8d6cff2d5392a5dc92ec9a/src/intflow/datasets/norman.py#L36-L38
+  excerpt: "names, index = np.unique(condition, return_inverse=True)\nmembers = sparse.csr_matrix((np.ones(len(index)),\
+    \ (index, np.arange(len(index)))))\nmeans = (members @ X).toarray() / np.bincount(index)[:, None]"
+  interpretation: Confirms observed condition pseudobulk centroids are computed directly from the 5,045-gene log-expression
+    matrix X across all cells in each condition without PCA round-tripping.
+- id: norman_reference_code
+  source_type: code
+  repo_url: https://github.com/SamGijsen/interaction-flows
+  commit: 95876e476936e6723d8d6cff2d5392a5dc92ec9a
+  file_path: src/intflow/datasets/norman.py
+  permalink: https://github.com/SamGijsen/interaction-flows/blob/95876e476936e6723d8d6cff2d5392a5dc92ec9a/src/intflow/datasets/norman.py#L97-L116
+  excerpt: "is_train = (cardinality < 2) | np.isin(condition, list(train_pairs))\nmean = dict(zip(archive[\"names\"],\
+    \ archive[\"means\"]))\ntruth=np.stack([[mean[\"ctrl\"], mean[a], mean[b], mean[ab]] for (a, b), ab in zip(singles,\
+    \ test.condition)])\nunits=pd.DataFrame({\"unit\": np.arange(len(test)), \"name\": test.condition, \"support\":\
+    \ test.support, \"subset\": test.interaction_subset})\ndecode=lambda values: (values * scale + location) @\
+    \ components + pca_mean"
+  interpretation: Confirms observed control, single-gene, and double-gene centroids come from global gene-space
+    means, test units carry support and interaction_subset flags, and only predictions pass through the inverse
+    500D PCA linear decode.
 protocols:
 - id: normalized_endpoint_error
   contexts:
@@ -150,32 +232,57 @@ protocols:
   - norman_cold_start_double_perturbations
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      details: Computes observed condition pseudobulk centroids directly across all cells per condition in 5,045-gene
+        log-expression space without PCA round-tripping.
+      evidence:
+      - single_cell_design
+      - norman_control_means_code
+      - norman_reference_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: &id001
-    - single_cell_design
-    details: Log-expression responses generated through a 500-dimensional PCA model and decoded to the full 5,045-gene
-      space for evaluation
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - single_cell_design
-    details: Log-expression responses generated through a 500-dimensional PCA model and decoded to the full 5,045-gene
-      space for evaluation
+    - norman_control_means_code
+    - norman_reference_code
+    details: Observed single-cell log-expression profiles (5,045 genes) are averaged per condition into pseudobulk
+      centroids directly in gene space.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: PCA
+      expression_scale: standardized_expression
+    steps:
+    - operation: mean_expression_across_cells
+      details: Averages 192 generated cell draws (8 batches of 24 cells) per condition in standardized 500D PCA
+        space.
+      evidence:
+      - sampling_and_seed_reduction
+      - norman_evaluation_code
+    - operation: other
+      details: Linearly decodes averaged 500D PCA centroids back to 5,045-gene log-expression space via (values
+        * scale + location) @ components + pca_mean.
+      evidence:
+      - single_cell_design
+      - norman_evaluation_code
+      - norman_reference_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - single_cell_design
+    - sampling_and_seed_reduction
+    - norman_evaluation_code
+    - norman_reference_code
+    details: 192 generated cell draws per condition are averaged in standardized 500D PCA space and linearly decoded
+      to the 5,045-gene log-expression space for evaluation.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -194,12 +301,33 @@ protocols:
   metric_reported: normalized endpoint error E_end
   metric_canonical: normalized_root_mean_squared_error
   ranking_equivalence_family: squared-error
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - normalized_error_metrics
+    - interaction_metric_code
+    - norman_control_means_code
+    - norman_reference_code
+    details: Unperturbed control centroid mean["ctrl"] computed across all observed control cells (no lane-matched
+      sampling at metric normalization) enters the denominator ||truth[:, 3] - truth[:, 0]||_2 of E_end, while
+      observed and predicted condition centroids remain uncentered in the numerator.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - interaction_metric_code
     - norman_evaluation_code
+    - norman_control_means_code
+    - norman_reference_code
+    - norman_fold_split_code
+    - norman_config_eval
+    details: norman.py#L78 evaluates one outer fold at a time (pairs[pairs.fold == cfg.fold]), evaluate.py#L77-L82
+      groups per_unit by single tags (support and subset independently), and configs/norman.toml#L39-L40 evaluates
+      predictions=['direct','composed'] and estimates=['anchored','full'] whereas the paper reports anchored direct
+      (joint) results; cross-fold Table 2 medians rely on post-hoc pooling of per_unit.csv across folds.
   evidence:
   - normalized_error_metrics
   - single_cell_design
@@ -208,46 +336,93 @@ protocols:
   - code_availability
   - interaction_metric_code
   - norman_evaluation_code
+  - norman_control_means_code
+  - norman_reference_code
+  - norman_fold_split_code
+  - norman_config_eval
   confidence: code_backed
-  details: RMS prediction error in decoded log-expression space divided by the RMS observed response relative to
-    unperturbed control. Eight generated batches of 24 cells are averaged before metric computation.
+  details: RMS prediction error in decoded 5,045-gene log-expression space divided by the RMS observed response
+    relative to unperturbed control (truth[:, 0] enters the denominator only). Eight generated batches of 24
+    cells (192 draws) are averaged in 500D PCA space and linearly decoded before metric computation.
 - id: normalized_interaction_error
   contexts:
   - norman_graph_supported_double_perturbations
   - norman_cold_start_double_perturbations
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
+    - operation: mean_expression_across_cells
+      details: Computes observed condition pseudobulk centroids directly across all cells per condition in 5,045-gene
+        log-expression space without PCA round-tripping.
+      evidence:
+      - single_cell_design
+      - norman_control_means_code
+      - norman_reference_code
     - operation: subtract_reference
-      reference_population: control
-      details: unperturbed controls and observed constituent single-perturbation means
+      reference_population: additive_single_perturbations
+      details: Computes observed additive-interaction contrast I_AB = mu_AB - mu_A - mu_B + mu_0 in 5,045-gene
+        log-expression space using observed condition centroids.
+      evidence:
+      - interaction_contrast
+      - interaction_metric_code
+      - norman_reference_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Log-expression responses generated through a 500-dimensional PCA model and decoded to the full 5,045-gene
-      space for evaluation
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps:
-    - operation: subtract_reference
-      reference_population: control
-      details: unperturbed controls and observed constituent single-perturbation means
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - single_cell_design
-    details: Log-expression responses generated through a 500-dimensional PCA model and decoded to the full 5,045-gene
-      space for evaluation
+    - interaction_contrast
+    - interaction_metric_code
+    - norman_control_means_code
+    - norman_reference_code
+    details: Observed single-cell log-expression profiles (5,045 genes) are averaged per condition directly in gene
+      space and combined into the additive-interaction contrast I_AB = mu_AB - mu_A - mu_B + mu_0.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: PCA
+      expression_scale: standardized_expression
+    steps:
+    - operation: mean_expression_across_cells
+      details: Averages 192 generated cell draws (8 batches of 24 cells) per condition in standardized 500D PCA
+        space.
+      evidence:
+      - sampling_and_seed_reduction
+      - norman_evaluation_code
+    - operation: other
+      details: Linearly decodes averaged 500D PCA centroids back to 5,045-gene log-expression space via (values
+        * scale + location) @ components + pca_mean.
+      evidence:
+      - single_cell_design
+      - norman_evaluation_code
+      - norman_reference_code
+    - operation: subtract_reference
+      reference_population: additive_single_perturbations
+      details: Computes anchored interaction contrast I_hat_anch = muhat_AB - mu_A - mu_B + mu_0 by combining
+        the decoded double-perturbation prediction with observed single-perturbation and control centroids.
+      evidence:
+      - interaction_contrast
+      - interaction_metric_code
+      - norman_evaluation_code
+      - norman_reference_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - single_cell_design
+    - sampling_and_seed_reduction
+    - interaction_contrast
+    - interaction_metric_code
+    - norman_evaluation_code
+    - norman_reference_code
+    details: 192 generated cell draws per condition are averaged in standardized 500D PCA space, linearly decoded
+      to 5,045-gene log-expression space, and combined with observed single and control centroids for the anchored
+      interaction vector.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -266,12 +441,48 @@ protocols:
   metric_reported: relative interaction error E_I
   metric_canonical: normalized_interaction_l2_error
   ranking_equivalence_family: squared-error
-  reference_population: component_perturbations
+  comparison_axis: across_features_per_condition
+  reference_population: additive_single_perturbations
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - interaction_contrast
+    - interaction_metric_code
+    - norman_control_means_code
+    - norman_reference_code
+    details: Observed constituent single-perturbation centroids (mean[a], mean[b]) and global control centroid
+      (mean["ctrl"]) computed across all cells per condition (without lane-matching at metric computation) are
+      shared between the observed and anchored predicted interaction contrasts.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - interaction_metric_code
     - norman_evaluation_code
+    - norman_readme_subset
+    - norman_control_means_code
+    - norman_reference_code
+    - norman_fold_split_code
+    - norman_config_eval
+    details: norman.py#L78 evaluates one outer fold at a time and evaluate.py#L77-L82 groups per_unit by single
+      tags independently (support and subset separately). In data/norman_pairs.csv, the 31 technically_repeatable_direction
+      pairs distribute across folds as graph_supported=27 (folds 0:4, 1:7, 2:10, 3:6) and cold_start=4 (folds
+      0:2, 1:1, 2:0, 3:1), leaving Fold 2 empty for cold_start & technically_repeatable_direction; Table 2 cross-fold
+      (support, subset) medians therefore rely on post-hoc pooling of per_unit.csv outside evaluate.py, and report
+      only anchored direct (joint) results from configs/norman.toml#L39-L40.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: changes_rankings
+      evidence:
+      - single_cell_design
+      - empirical_reporting
+      - norman_readme_subset
+      - norman_reference_code
+      summary: Appendix C.3 presents 113 graph-supported and 18 cold-start double perturbations, whereas README.md
+        and data/norman_pairs.csv establish that E_I, alpha, and beta are evaluated and reported only on the
+        subset=technically_repeatable_direction subset (27 graph-supported and 4 cold-start pairs).
   evidence:
   - interaction_contrast
   - recovery_and_hallucination
@@ -282,8 +493,12 @@ protocols:
   - code_availability
   - interaction_metric_code
   - norman_evaluation_code
+  - norman_readme_subset
+  - norman_control_means_code
+  - norman_reference_code
+  - norman_fold_split_code
+  - norman_config_eval
   confidence: code_backed
-  reference_details: unperturbed controls and observed constituent single-perturbation means
   details: L2 error between predicted and observed anchored interaction vectors divided by the observed interaction
     norm; a zero-interaction predictor scores 1.
 - id: interaction_recovery_alpha
@@ -292,37 +507,79 @@ protocols:
   - norman_cold_start_double_perturbations
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
+    - operation: mean_expression_across_cells
+      details: Computes observed condition pseudobulk centroids directly across all cells per condition in 5,045-gene
+        log-expression space without PCA round-tripping.
+      evidence:
+      - single_cell_design
+      - norman_control_means_code
+      - norman_reference_code
     - operation: subtract_reference
-      reference_population: control
-      details: unperturbed controls and observed constituent single-perturbation means
+      reference_population: additive_single_perturbations
+      details: Computes observed additive-interaction contrast I_AB = mu_AB - mu_A - mu_B + mu_0 in 5,045-gene
+        log-expression space using observed condition centroids.
+      evidence:
+      - interaction_contrast
+      - interaction_metric_code
+      - norman_reference_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Log-expression responses generated through a 500-dimensional PCA model and decoded to the full 5,045-gene
-      space for evaluation
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps:
-    - operation: subtract_reference
-      reference_population: control
-      details: unperturbed controls and observed constituent single-perturbation means
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - single_cell_design
-    details: Log-expression responses generated through a 500-dimensional PCA model and decoded to the full 5,045-gene
-      space for evaluation
+    - interaction_contrast
+    - interaction_metric_code
+    - norman_control_means_code
+    - norman_reference_code
+    details: Observed single-cell log-expression profiles (5,045 genes) are averaged per condition directly in gene
+      space and combined into the additive-interaction contrast I_AB = mu_AB - mu_A - mu_B + mu_0.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: PCA
+      expression_scale: standardized_expression
+    steps:
+    - operation: mean_expression_across_cells
+      details: Averages 192 generated cell draws (8 batches of 24 cells) per condition in standardized 500D PCA
+        space.
+      evidence:
+      - sampling_and_seed_reduction
+      - norman_evaluation_code
+    - operation: other
+      details: Linearly decodes averaged 500D PCA centroids back to 5,045-gene log-expression space via (values
+        * scale + location) @ components + pca_mean.
+      evidence:
+      - single_cell_design
+      - norman_evaluation_code
+      - norman_reference_code
+    - operation: subtract_reference
+      reference_population: additive_single_perturbations
+      details: Computes anchored interaction contrast I_hat_anch = muhat_AB - mu_A - mu_B + mu_0 by combining
+        the decoded double-perturbation prediction with observed single-perturbation and control centroids.
+      evidence:
+      - interaction_contrast
+      - interaction_metric_code
+      - norman_evaluation_code
+      - norman_reference_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - single_cell_design
+    - sampling_and_seed_reduction
+    - interaction_contrast
+    - interaction_metric_code
+    - norman_evaluation_code
+    - norman_reference_code
+    details: 192 generated cell draws per condition are averaged in standardized 500D PCA space, linearly decoded
+      to 5,045-gene log-expression space, and combined with observed single and control centroids for the anchored
+      interaction vector.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -341,12 +598,48 @@ protocols:
   metric_reported: interaction recovery alpha
   metric_canonical: interaction_projection_gain
   ranking_equivalence_family: interaction-recovery-gain
-  reference_population: component_perturbations
+  comparison_axis: across_features_per_condition
+  reference_population: additive_single_perturbations
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - interaction_contrast
+    - interaction_metric_code
+    - norman_control_means_code
+    - norman_reference_code
+    details: Observed constituent single-perturbation centroids (mean[a], mean[b]) and global control centroid
+      (mean["ctrl"]) computed across all cells per condition (without lane-matching at metric computation) are
+      shared between the observed and anchored predicted interaction contrasts.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - interaction_metric_code
     - norman_evaluation_code
+    - norman_readme_subset
+    - norman_control_means_code
+    - norman_reference_code
+    - norman_fold_split_code
+    - norman_config_eval
+    details: norman.py#L78 evaluates one outer fold at a time and evaluate.py#L77-L82 groups per_unit by single
+      tags independently (support and subset separately). In data/norman_pairs.csv, the 31 technically_repeatable_direction
+      pairs distribute across folds as graph_supported=27 (folds 0:4, 1:7, 2:10, 3:6) and cold_start=4 (folds
+      0:2, 1:1, 2:0, 3:1), leaving Fold 2 empty for cold_start & technically_repeatable_direction; Table 2 cross-fold
+      (support, subset) medians therefore rely on post-hoc pooling of per_unit.csv outside evaluate.py, and report
+      only anchored direct (joint) results from configs/norman.toml#L39-L40.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: changes_rankings
+      evidence:
+      - single_cell_design
+      - empirical_reporting
+      - norman_readme_subset
+      - norman_reference_code
+      summary: Appendix C.3 presents 113 graph-supported and 18 cold-start double perturbations, whereas README.md
+        and data/norman_pairs.csv establish that E_I, alpha, and beta are evaluated and reported only on the
+        subset=technically_repeatable_direction subset (27 graph-supported and 4 cold-start pairs).
   evidence:
   - interaction_contrast
   - recovery_and_hallucination
@@ -356,8 +649,12 @@ protocols:
   - code_availability
   - interaction_metric_code
   - norman_evaluation_code
+  - norman_readme_subset
+  - norman_control_means_code
+  - norman_reference_code
+  - norman_fold_split_code
+  - norman_config_eval
   confidence: code_backed
-  reference_details: unperturbed controls and observed constituent single-perturbation means
   details: Signed projection of the predicted interaction onto the observed interaction, normalized by observed
     interaction energy; 1 is exact amplitude recovery, 0 is none, and negative values reverse direction.
 - id: interaction_hallucination_beta
@@ -366,37 +663,79 @@ protocols:
   - norman_cold_start_double_perturbations
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
+    - operation: mean_expression_across_cells
+      details: Computes observed condition pseudobulk centroids directly across all cells per condition in 5,045-gene
+        log-expression space without PCA round-tripping.
+      evidence:
+      - single_cell_design
+      - norman_control_means_code
+      - norman_reference_code
     - operation: subtract_reference
-      reference_population: control
-      details: unperturbed controls and observed constituent single-perturbation means
+      reference_population: additive_single_perturbations
+      details: Computes observed additive-interaction contrast I_AB = mu_AB - mu_A - mu_B + mu_0 in 5,045-gene
+        log-expression space using observed condition centroids.
+      evidence:
+      - interaction_contrast
+      - interaction_metric_code
+      - norman_reference_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Log-expression responses generated through a 500-dimensional PCA model and decoded to the full 5,045-gene
-      space for evaluation
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps:
-    - operation: subtract_reference
-      reference_population: control
-      details: unperturbed controls and observed constituent single-perturbation means
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - single_cell_design
-    details: Log-expression responses generated through a 500-dimensional PCA model and decoded to the full 5,045-gene
-      space for evaluation
+    - interaction_contrast
+    - interaction_metric_code
+    - norman_control_means_code
+    - norman_reference_code
+    details: Observed single-cell log-expression profiles (5,045 genes) are averaged per condition directly in gene
+      space and combined into the additive-interaction contrast I_AB = mu_AB - mu_A - mu_B + mu_0.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: PCA
+      expression_scale: standardized_expression
+    steps:
+    - operation: mean_expression_across_cells
+      details: Averages 192 generated cell draws (8 batches of 24 cells) per condition in standardized 500D PCA
+        space.
+      evidence:
+      - sampling_and_seed_reduction
+      - norman_evaluation_code
+    - operation: other
+      details: Linearly decodes averaged 500D PCA centroids back to 5,045-gene log-expression space via (values
+        * scale + location) @ components + pca_mean.
+      evidence:
+      - single_cell_design
+      - norman_evaluation_code
+      - norman_reference_code
+    - operation: subtract_reference
+      reference_population: additive_single_perturbations
+      details: Computes anchored interaction contrast I_hat_anch = muhat_AB - mu_A - mu_B + mu_0 by combining
+        the decoded double-perturbation prediction with observed single-perturbation and control centroids.
+      evidence:
+      - interaction_contrast
+      - interaction_metric_code
+      - norman_evaluation_code
+      - norman_reference_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - single_cell_design
+    - sampling_and_seed_reduction
+    - interaction_contrast
+    - interaction_metric_code
+    - norman_evaluation_code
+    - norman_reference_code
+    details: 192 generated cell draws per condition are averaged in standardized 500D PCA space, linearly decoded
+      to 5,045-gene log-expression space, and combined with observed single and control centroids for the anchored
+      interaction vector.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -415,12 +754,48 @@ protocols:
   metric_reported: interaction hallucination beta
   metric_canonical: orthogonal_interaction_energy
   ranking_equivalence_family: interaction-orthogonal-energy
-  reference_population: component_perturbations
+  comparison_axis: across_features_per_condition
+  reference_population: additive_single_perturbations
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - interaction_contrast
+    - interaction_metric_code
+    - norman_control_means_code
+    - norman_reference_code
+    details: Observed constituent single-perturbation centroids (mean[a], mean[b]) and global control centroid
+      (mean["ctrl"]) computed across all cells per condition (without lane-matching at metric computation) are
+      shared between the observed and anchored predicted interaction contrasts.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - interaction_metric_code
     - norman_evaluation_code
+    - norman_readme_subset
+    - norman_control_means_code
+    - norman_reference_code
+    - norman_fold_split_code
+    - norman_config_eval
+    details: norman.py#L78 evaluates one outer fold at a time and evaluate.py#L77-L82 groups per_unit by single
+      tags independently (support and subset separately). In data/norman_pairs.csv, the 31 technically_repeatable_direction
+      pairs distribute across folds as graph_supported=27 (folds 0:4, 1:7, 2:10, 3:6) and cold_start=4 (folds
+      0:2, 1:1, 2:0, 3:1), leaving Fold 2 empty for cold_start & technically_repeatable_direction; Table 2 cross-fold
+      (support, subset) medians therefore rely on post-hoc pooling of per_unit.csv outside evaluate.py, and report
+      only anchored direct (joint) results from configs/norman.toml#L39-L40.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: changes_rankings
+      evidence:
+      - single_cell_design
+      - empirical_reporting
+      - norman_readme_subset
+      - norman_reference_code
+      summary: Appendix C.3 presents 113 graph-supported and 18 cold-start double perturbations, whereas README.md
+        and data/norman_pairs.csv establish that E_I, alpha, and beta are evaluated and reported only on the
+        subset=technically_repeatable_direction subset (27 graph-supported and 4 cold-start pairs).
   evidence:
   - interaction_contrast
   - recovery_and_hallucination
@@ -430,8 +805,12 @@ protocols:
   - code_availability
   - interaction_metric_code
   - norman_evaluation_code
+  - norman_readme_subset
+  - norman_control_means_code
+  - norman_reference_code
+  - norman_fold_split_code
+  - norman_config_eval
   confidence: code_backed
-  reference_details: unperturbed controls and observed constituent single-perturbation means
   details: Norm of predicted interaction structure orthogonal to the observed interaction, divided by the observed
     interaction norm; lower is better.
 reporting_pipelines:
@@ -447,8 +826,14 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - norman_reporting_code
+    - norman_fold_split_code
+    - norman_config_eval
     confidence: code_backed
-    details: Median over held-out double-perturbation pairs within each support regime and evaluation configuration.
+    details: src/intflow/datasets/norman.py#L78 evaluates one fold at a time (pairs[pairs.fold == cfg.fold]),
+      and src/intflow/evaluate.py#L77-L82 (summarize) groups per_unit by single tags independently (support and
+      subset separately) rather than (support, subset) jointly. Table 2's cross-fold anchored direct (joint) medians
+      across all 113 graph-supported and 18 cold-start pairs (subsetting configs/norman.toml#L39-L40 predictions=['direct','composed'],
+      estimates=['anchored','full']) rely on post-hoc pooling of per_unit.csv across folds outside evaluate.py.
   - operation: aggregation
     unit: seed
     function: mean
@@ -457,12 +842,18 @@ reporting_pipelines:
     - empirical_reporting
     - sampling_and_seed_reduction
     confidence: explicit
-    details: Report the mean normalized error over three training seeds; the table also reports the standard deviation.
+    details: Mean (and SD) of the cross-fold pooled medians across three training seeds.
   evidence:
   - empirical_reporting
   - norman_reporting_code
+  - norman_fold_split_code
+  - norman_config_eval
   - sampling_and_seed_reduction
   confidence: code_backed
+  details: Table 2 reports anchored direct (joint) medians across 113 graph-supported and 18 cold-start pairs
+    (subsetting configs/norman.toml#L39-L40) via post-hoc cross-fold pooling of per_unit.csv outside evaluate.py
+    (which runs single-fold via norman.py#L78 and single-tag via evaluate.py#L77-L82), then summarizes across
+    3 training seeds.
 - id: normalized_interaction_error__reported
   label: Reported relative interaction error E_I
   inputs:
@@ -475,8 +866,17 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - norman_reporting_code
+    - norman_fold_split_code
+    - norman_config_eval
+    - norman_readme_subset
     confidence: code_backed
-    details: Median over held-out double-perturbation pairs within each support regime and evaluation configuration.
+    details: src/intflow/datasets/norman.py#L78 evaluates one fold at a time and src/intflow/evaluate.py#L77-L82
+      (summarize) groups per_unit by single tags independently (support and subset separately), never jointly
+      by (support, subset). In data/norman_pairs.csv, the 31 technically_repeatable_direction pairs span folds
+      as graph_supported=27 (0:4, 1:7, 2:10, 3:6) and cold_start=4 (0:2, 1:1, 2:0, 3:1), leaving Fold 2 with
+      0 cold_start & technically_repeatable_direction pairs; Table 2's cross-fold (support, subset) anchored direct
+      (joint) medians (subsetting configs/norman.toml#L39-L40) therefore rely on post-hoc pooling of per_unit.csv
+      across folds outside evaluate.py.
   - operation: aggregation
     unit: seed
     function: mean
@@ -485,11 +885,19 @@ reporting_pipelines:
     - empirical_reporting
     - sampling_and_seed_reduction
     confidence: explicit
+    details: Mean (and SD) of the cross-fold pooled (support, subset) medians across three training seeds.
   evidence:
   - empirical_reporting
   - norman_reporting_code
+  - norman_fold_split_code
+  - norman_config_eval
+  - norman_readme_subset
   - sampling_and_seed_reduction
   confidence: code_backed
+  details: Table 2 reports anchored direct (joint) E_I medians on subset=technically_repeatable_direction (27
+    graph-supported and 4 cold-start pairs, with Fold 2 containing 0 cold_start pairs) via post-hoc cross-fold
+    pooling of per_unit.csv outside evaluate.py (which executes single-fold via norman.py#L78 and single-tag
+    via evaluate.py#L77-L82) and subsetting configs/norman.toml#L39-L40, then summarizes across 3 training seeds.
 - id: interaction_recovery_alpha__reported
   label: Reported interaction recovery alpha
   inputs:
@@ -502,8 +910,17 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - norman_reporting_code
+    - norman_fold_split_code
+    - norman_config_eval
+    - norman_readme_subset
     confidence: code_backed
-    details: Median over held-out double-perturbation pairs within each support regime and evaluation configuration.
+    details: src/intflow/datasets/norman.py#L78 evaluates one fold at a time and src/intflow/evaluate.py#L77-L82
+      (summarize) groups per_unit by single tags independently (support and subset separately), never jointly
+      by (support, subset). In data/norman_pairs.csv, the 31 technically_repeatable_direction pairs span folds
+      as graph_supported=27 (0:4, 1:7, 2:10, 3:6) and cold_start=4 (0:2, 1:1, 2:0, 3:1), leaving Fold 2 with
+      0 cold_start & technically_repeatable_direction pairs; Figure 5 / Section 3.3 cross-fold (support, subset)
+      anchored direct (joint) medians (subsetting configs/norman.toml#L39-L40) rely on post-hoc pooling of per_unit.csv
+      across folds outside evaluate.py.
   - operation: aggregation
     unit: seed
     function: mean
@@ -512,11 +929,19 @@ reporting_pipelines:
     - empirical_reporting
     - sampling_and_seed_reduction
     confidence: explicit
+    details: Mean of the cross-fold pooled (support, subset) medians across three training seeds.
   evidence:
   - empirical_reporting
   - norman_reporting_code
+  - norman_fold_split_code
+  - norman_config_eval
+  - norman_readme_subset
   - sampling_and_seed_reduction
   confidence: code_backed
+  details: Section 3.3 / Figure 5 reports anchored direct (joint) alpha medians on subset=technically_repeatable_direction
+    (27 graph-supported and 4 cold-start pairs, with Fold 2 containing 0 cold_start pairs) via post-hoc cross-fold
+    pooling of per_unit.csv outside evaluate.py (norman.py#L78, evaluate.py#L77-L82) and subsetting configs/norman.toml#L39-L40,
+    then summarizes across 3 training seeds.
 - id: interaction_hallucination_beta__reported
   label: Reported interaction hallucination beta
   inputs:
@@ -529,8 +954,17 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - norman_reporting_code
+    - norman_fold_split_code
+    - norman_config_eval
+    - norman_readme_subset
     confidence: code_backed
-    details: Median over held-out double-perturbation pairs within each support regime and evaluation configuration.
+    details: src/intflow/datasets/norman.py#L78 evaluates one fold at a time and src/intflow/evaluate.py#L77-L82
+      (summarize) groups per_unit by single tags independently (support and subset separately), never jointly
+      by (support, subset). In data/norman_pairs.csv, the 31 technically_repeatable_direction pairs span folds
+      as graph_supported=27 (0:4, 1:7, 2:10, 3:6) and cold_start=4 (0:2, 1:1, 2:0, 3:1), leaving Fold 2 with
+      0 cold_start & technically_repeatable_direction pairs; Figure 5 / Section 3.3 cross-fold (support, subset)
+      anchored direct (joint) medians (subsetting configs/norman.toml#L39-L40) rely on post-hoc pooling of per_unit.csv
+      across folds outside evaluate.py.
   - operation: aggregation
     unit: seed
     function: mean
@@ -539,8 +973,16 @@ reporting_pipelines:
     - empirical_reporting
     - sampling_and_seed_reduction
     confidence: explicit
+    details: Mean of the cross-fold pooled (support, subset) medians across three training seeds.
   evidence:
   - empirical_reporting
   - norman_reporting_code
+  - norman_fold_split_code
+  - norman_config_eval
+  - norman_readme_subset
   - sampling_and_seed_reduction
   confidence: code_backed
+  details: Section 3.3 / Figure 5 reports anchored direct (joint) beta medians on subset=technically_repeatable_direction
+    (27 graph-supported and 4 cold-start pairs, with Fold 2 containing 0 cold_start pairs) via post-hoc cross-fold
+    pooling of per_unit.csv outside evaluate.py (norman.py#L78, evaluate.py#L77-L82) and subsetting configs/norman.toml#L39-L40,
+    then summarizes across 3 training seeds.

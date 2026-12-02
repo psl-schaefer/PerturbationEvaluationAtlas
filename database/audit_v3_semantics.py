@@ -23,7 +23,24 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT.parent) not in sys.path:
     sys.path.insert(0, str(ROOT.parent))
 
-from database.build import V3_DISCREPANCY_KINDS, V3_DISCREPANCY_RANKING_IMPACTS
+from database.build import (
+    V3_CELL_SAMPLE_SIZE_N_ALLOWED,
+    V3_CELL_SAMPLE_SIZE_N_REQUIRED,
+    V3_CELL_SAMPLE_SIZE_POLICIES,
+    V3_CELL_SAMPLE_SIZE_SUBSTANTIVE_POLICIES,
+    V3_COMPARISON_AXES,
+    V3_DISCREPANCY_KINDS,
+    V3_DISCREPANCY_RANKING_IMPACTS,
+    V3_DISCRIMINATION_CANDIDATE_POOLS,
+    V3_DISCRIMINATION_DISTANCE_METRICS,
+    V3_DISCRIMINATION_METRICS,
+    V3_DISCRIMINATION_RANK_DENOMINATORS,
+    V3_DISCRIMINATION_TIE_HANDLINGS,
+    V3_REFERENCE_MATCHING_FACTORS,
+    V3_REFERENCE_MATCHING_POLICIES,
+    V3_REFERENCE_PAIRINGS,
+    V3_REFERENCE_SAMPLINGS,
+)
 
 DATA_DIR = ROOT / "records"
 OUTPUT = ROOT / "audit_outputs" / "protocol_semantic_review.csv"
@@ -38,6 +55,8 @@ FIELDS = [
     "representation_review",
     "feature_review",
     "target_policy_review",
+    "cell_sample_size_review",
+    "reference_construction_review",
     "metric_review",
     "cross_perturbation_review",
     "code_review",
@@ -54,7 +73,7 @@ FAMILY_POPULATIONS = {
 }
 
 CROSS_METHODS = {
-    "identity_matching": {"observed_query_rank", "predicted_query_rank"},
+    "perturbation_discrimination": {"observed_query_rank", "predicted_query_rank"},
     "relational_structure": {
         "neighborhood_agreement",
         "reference_cluster_assignment_agreement",
@@ -63,7 +82,6 @@ CROSS_METHODS = {
     },
     "effect_size": {"cross_perturbation_effect_size_agreement"},
     "hit_retrieval": {"perturbation_hit_retrieval"},
-    "pooled_response": {None},
 }
 
 # These five protocols were inspected manually because a conservative token
@@ -159,33 +177,45 @@ def review_protocol(
     predicted = protocol["predicted_representation"]
     observed_output = observed["output"]
     predicted_output = predicted["output"]
+    cross_arm_fm_scalar = (
+        predicted_output == {"population": "PBULK", "space": "FM"}
+        and protocol.get("metric_canonical") in {"spearman", "pearson", "kendall"}
+        and (
+            protocol.get("cross_perturbation_group") == "effect_size"
+            or protocol.get("comparison_axis") == "other"
+        )
+    )
     representation_ok = True
-    if observed_output != predicted_output:
+    if observed_output != predicted_output and not cross_arm_fm_scalar:
         representation_ok = False
         issues.append("representation:incomparable_outputs")
     population = observed_output["population"]
     space = observed_output["space"]
     for side_name, block in (("observed", observed), ("predicted", predicted)):
+        side_output = block["output"]
+        side_population = side_output["population"]
+        side_space = side_output["space"]
         operations = [step["operation"] for step in block["steps"]]
-        if population == "VAR" and "compute_gene_variance" not in operations:
+        if side_population == "VAR" and "compute_gene_variance" not in operations:
             representation_ok = False
             issues.append(f"representation:{side_name}_missing_variance_step")
         if (
-            population == "COMP"
+            side_population == "COMP"
             and block["input_state"]["population"] != "COMP"
             and "compute_cell_state_composition" not in operations
         ):
             representation_ok = False
             issues.append(f"representation:{side_name}_missing_composition_step")
         if (
-            population == "DE"
+            side_population == "DE"
             and not has_explicit_de_transition(block)
         ):
             representation_ok = False
             issues.append(f"representation:{side_name}_missing_de_step")
         if (
-            space not in {"GEX", "NR", block["input_state"]["space"]}
+            side_space not in {"GEX", "NR", block["input_state"]["space"]}
             and "embed" not in operations
+            and not (side_population == "COMP" and "compute_cell_state_composition" in operations)
         ):
             representation_ok = False
             issues.append(f"representation:{side_name}_missing_embedding_step")
@@ -194,6 +224,29 @@ def review_protocol(
         ):
             representation_ok = False
             issues.append(f"representation:{side_name}_unexplained_partial")
+
+    obs_sub_refs = {
+        step.get("reference_population")
+        for step in observed["steps"]
+        if step.get("operation") == "subtract_reference"
+    }
+    pred_sub_refs = {
+        step.get("reference_population")
+        for step in predicted["steps"]
+        if step.get("operation") == "subtract_reference"
+    }
+    pred_ops = [step["operation"] for step in predicted["steps"]]
+    pred_input_ref = predicted["input_state"].get("reference_population")
+    if (
+        not cross_arm_fm_scalar
+        and "control" in obs_sub_refs
+        and not pred_sub_refs
+        and (not pred_input_ref or pred_input_ref == "none")
+        and predicted["input_state"].get("expression_scale") != "not_applicable"
+        and "compute_differential_expression" not in pred_ops
+    ):
+        representation_ok = False
+        issues.append("representation:predicted_missing_control_reference_asymmetry")
 
     features = protocol["comparison_features"]
     weighting = protocol["feature_weighting"]
@@ -243,6 +296,120 @@ def review_protocol(
             target_ok = False
             issues.append("target_policy:code_backed_without_pinned_code")
 
+    css_raw = protocol.get("cell_sample_size")
+    css_ok = True
+    if population == "SC" and not isinstance(css_raw, dict):
+        css_ok = False
+        issues.append("cell_sample_size:missing_on_sc")
+    elif isinstance(css_raw, dict):
+        css_policy = css_raw.get("policy")
+        if css_policy not in V3_CELL_SAMPLE_SIZE_POLICIES:
+            css_ok = False
+            issues.append("cell_sample_size:invalid_policy")
+        else:
+            if css_policy == "unspecified" and not str(css_raw.get("unresolved_reason") or "").strip():
+                css_ok = False
+                issues.append("cell_sample_size:unexplained_unspecified")
+            elif css_policy != "unspecified" and "unresolved_reason" in css_raw:
+                css_ok = False
+                issues.append("cell_sample_size:unexpected_unresolved_reason")
+            if css_policy in V3_CELL_SAMPLE_SIZE_SUBSTANTIVE_POLICIES and not css_raw.get("evidence"):
+                css_ok = False
+                issues.append("cell_sample_size:missing_evidence")
+            if "n_cells" in css_raw:
+                n_val = css_raw["n_cells"]
+                if (
+                    css_policy not in V3_CELL_SAMPLE_SIZE_N_ALLOWED
+                    or not isinstance(n_val, int)
+                    or isinstance(n_val, bool)
+                    or n_val <= 0
+                ):
+                    css_ok = False
+                    issues.append("cell_sample_size:invalid_n_cells")
+            elif css_policy in V3_CELL_SAMPLE_SIZE_N_REQUIRED:
+                css_ok = False
+                issues.append("cell_sample_size:missing_n_cells")
+            if css_raw.get("confidence") == "code_backed":
+                css_code = [evidence.get(item) for item in css_raw.get("evidence", [])]
+                if not any(
+                    item and item.get("source_type") == "code"
+                    and item.get("commit") and item.get("file_path")
+                    for item in css_code
+                ):
+                    css_ok = False
+                    issues.append("cell_sample_size:code_backed_without_pinned_code")
+
+    rc_raw = protocol.get("reference_construction")
+    rc_ok = True
+    ref_pop = protocol.get("reference_population")
+    if "reference_details" in protocol:
+        rc_ok = False
+        issues.append("reference_construction:legacy_reference_details")
+    if ref_pop == "none":
+        if "reference_construction" in protocol:
+            rc_ok = False
+            issues.append("reference_construction:unexpected_on_none")
+    elif not isinstance(rc_raw, dict):
+        rc_ok = False
+        issues.append("reference_construction:missing")
+    else:
+        mp = rc_raw.get("matching_policy")
+        pr_pair = rc_raw.get("pairing")
+        if mp not in V3_REFERENCE_MATCHING_POLICIES:
+            rc_ok = False
+            issues.append("reference_construction:invalid_matching_policy")
+        if pr_pair not in V3_REFERENCE_PAIRINGS:
+            rc_ok = False
+            issues.append("reference_construction:invalid_pairing")
+        if mp == "matched":
+            factors = rc_raw.get("matching_factors")
+            if (
+                not isinstance(factors, list)
+                or not factors
+                or any(f not in V3_REFERENCE_MATCHING_FACTORS for f in factors)
+                or len(set(factors)) != len(factors)
+            ):
+                rc_ok = False
+                issues.append("reference_construction:invalid_matching_factors")
+        elif "matching_factors" in rc_raw:
+            rc_ok = False
+            issues.append("reference_construction:unexpected_matching_factors")
+        if "sampling" in rc_raw:
+            samp = rc_raw["sampling"]
+            if samp not in V3_REFERENCE_SAMPLINGS:
+                rc_ok = False
+                issues.append("reference_construction:invalid_sampling")
+            elif samp == "fixed_count":
+                sz = rc_raw.get("sample_size")
+                if not isinstance(sz, int) or isinstance(sz, bool) or sz <= 0:
+                    rc_ok = False
+                    issues.append("reference_construction:invalid_sample_size")
+            elif "sample_size" in rc_raw:
+                rc_ok = False
+                issues.append("reference_construction:unexpected_sample_size")
+        elif "sample_size" in rc_raw:
+            rc_ok = False
+            issues.append("reference_construction:sample_size_without_sampling")
+        any_unspec = mp == "unspecified" or pr_pair == "unspecified"
+        if any_unspec and not str(rc_raw.get("unresolved_reason") or "").strip():
+            rc_ok = False
+            issues.append("reference_construction:unexplained_unspecified")
+        elif not any_unspec and "unresolved_reason" in rc_raw:
+            rc_ok = False
+            issues.append("reference_construction:unexpected_unresolved_reason")
+        if not rc_raw.get("evidence"):
+            rc_ok = False
+            issues.append("reference_construction:missing_evidence")
+        if rc_raw.get("confidence") == "code_backed":
+            rc_code = [evidence.get(item) for item in rc_raw.get("evidence", [])]
+            if not any(
+                item and item.get("source_type") == "code"
+                and item.get("commit") and item.get("file_path")
+                for item in rc_code
+            ):
+                rc_ok = False
+                issues.append("reference_construction:code_backed_without_pinned_code")
+
     metric_ok = True
     metric_id = protocol["metric_canonical"]
     equivalence = protocol["ranking_equivalence_family"]
@@ -256,15 +423,48 @@ def review_protocol(
         metric_ok = False
         issues.append("metric:family_population_mismatch")
 
+    axis = protocol.get("comparison_axis")
     group = protocol.get("cross_perturbation_group")
     method = protocol.get("cross_perturbation_method")
     cross_ok = True
+    if axis not in V3_COMPARISON_AXES:
+        cross_ok = False
+        issues.append("cross:invalid_comparison_axis")
+    elif axis == "other" and not str(protocol.get("details") or "").strip():
+        cross_ok = False
+        issues.append("cross:other_axis_missing_details")
     if group is None and method is not None:
         cross_ok = False
         issues.append("cross:method_without_group")
     elif group is not None and method not in CROSS_METHODS.get(group, set()):
         cross_ok = False
         issues.append("cross:group_method_mismatch")
+    if group == "hit_retrieval":
+        if axis not in {"across_conditions", "across_conditions_per_feature"}:
+            cross_ok = False
+            issues.append("cross:hit_retrieval_axis_mismatch")
+    elif group is not None:
+        if axis != "across_conditions":
+            cross_ok = False
+            issues.append("cross:group_axis_mismatch")
+    elif axis == "across_conditions":
+        cross_ok = False
+        issues.append("cross:across_conditions_without_group")
+    if group == "perturbation_discrimination":
+        pd_block = protocol.get("perturbation_discrimination")
+        if (
+            not isinstance(pd_block, dict)
+            or pd_block.get("distance_metric") not in V3_DISCRIMINATION_DISTANCE_METRICS
+            or pd_block.get("candidate_pool") not in V3_DISCRIMINATION_CANDIDATE_POOLS
+            or pd_block.get("tie_handling") not in V3_DISCRIMINATION_TIE_HANDLINGS
+            or pd_block.get("rank_denominator") not in V3_DISCRIMINATION_RANK_DENOMINATORS
+            or protocol.get("metric_canonical") not in V3_DISCRIMINATION_METRICS
+        ):
+            cross_ok = False
+            issues.append("cross:invalid_perturbation_discrimination")
+    elif protocol.get("perturbation_discrimination") is not None:
+        cross_ok = False
+        issues.append("cross:unexpected_perturbation_discrimination")
     if group == "hit_retrieval":
         required_hit = {
             "hit_target", "hit_truth_source", "hit_truth_score_method",
@@ -334,6 +534,8 @@ def review_protocol(
         "representation_review": "pass" if representation_ok else "review",
         "feature_review": "pass" if feature_ok else "review",
         "target_policy_review": "pass" if target_ok else "review",
+        "cell_sample_size_review": "pass" if css_ok else "review",
+        "reference_construction_review": "pass" if rc_ok else "review",
         "metric_review": "pass" if metric_ok else "review",
         "cross_perturbation_review": "pass" if cross_ok else "review",
         "code_review": "pass" if code_ok else "review",
@@ -380,6 +582,7 @@ def main() -> None:
         writer.writerows(rows)
 
     status = Counter(row["semantic_review_status"] for row in rows)
+    axes = Counter()
     cross = Counter()
     code = Counter()
     discrepancy_protocols = 0
@@ -391,6 +594,7 @@ def main() -> None:
         document = yaml.safe_load(path.read_text())
         work_id = document["paper"]["work_id"]
         for protocol in document["protocols"]:
+            axes[protocol.get("comparison_axis") or "missing"] += 1
             cross[protocol.get("cross_perturbation_group", "ordinary_per_case") or "unresolved"] += 1
             review = protocol["code_review"]
             code[review["outcome"]] += 1
@@ -420,6 +624,7 @@ def main() -> None:
         f"- Documented paper–code discrepancies: **{discrepancy_protocols} protocols across {len(discrepancy_works)} distinct works**",
         f"- Discrepancy kinds: `{dict(sorted(discrepancy_kinds.items()))}`",
         f"- Discrepancy ranking impact: `{dict(sorted(discrepancy_impacts.items()))}`",
+        f"- Comparison axis distribution: `{dict(sorted(axes.items()))}`",
         f"- Cross-perturbation classification: `{dict(cross)}`",
         f"- Conservative evidence-token exceptions manually adjudicated: **{manual}**",
         "",

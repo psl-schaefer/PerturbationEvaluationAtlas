@@ -28,11 +28,55 @@ contexts:
   - norman2019
   evidence:
   - datasets_and_split
-  details: Condition-level split containing held-out Norman two-gene perturbations; the article does not further
-    stratify combinations by singleton availability.
+  - ablation_tables_norman_stratified
+  details: Pooled condition-level split containing held-out Norman two-gene perturbations used for all-gene Pearson
+    correlation (Fig. 5, Table 3). Fig. 3a, Fig. 4, and Table 2 report Norman two-gene perturbations stratified by
+    constituent singleton availability (0/2, 1/2, and 2/2 unseen).
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
+- id: norman_unseen_combinations__support_2_of_2
+  datasets:
+  - norman2019
+  evidence:
+  - direct_metrics
+  - ablation_tables_norman_stratified
+  details: Held-out Norman two-gene perturbations where both constituent single-gene perturbations appear in training
+    ('0/2 unseen' in Figs. 3a, 4; 'Norman_seen 2/2' in Table 2).
+  intervention_compositions:
+  - genetic: 2
+  target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 2
+- id: norman_unseen_combinations__support_1_of_2
+  datasets:
+  - norman2019
+  evidence:
+  - direct_metrics
+  - ablation_tables_norman_stratified
+  details: Held-out Norman two-gene perturbations where one of two constituent single-gene perturbations appears in
+    training ('1/2 unseen' in Figs. 3a, 4; 'Norman_seen 1/2' in Table 2).
+  intervention_compositions:
+  - genetic: 2
+  target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 1
+- id: norman_unseen_combinations__support_0_of_2
+  datasets:
+  - norman2019
+  evidence:
+  - direct_metrics
+  - ablation_tables_norman_stratified
+  details: Held-out Norman two-gene perturbations where neither constituent single-gene perturbation appears in training
+    ('2/2 unseen' in Figs. 3a, 4; 'Norman_seen 0/2' in Table 2).
+  intervention_compositions:
+  - genetic: 2
+  target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 0
 evidence:
 - id: datasets_and_split
   source_type: paper
@@ -43,8 +87,8 @@ evidence:
   locator: Results, Datasets and Experimental settings
   excerpt: RPE1 ... 1543 ... K562 ... 1092 perturbations ... Norman ... 131 two-gene perturbations ... trained with
     data split into training (70%), validation (20%), and test sets (10%) to capture single and combinatorial perturbations.
-  interpretation: Establishes the three dataset-task strata and the condition-level split, while leaving finer Norman
-    singleton-availability strata unspecified.
+  interpretation: Establishes the three dataset-task strata and the 70/20/10 condition-level split for single and
+    combinatorial perturbations.
 - id: direct_metrics
   source_type: paper
   source_url: https://doi.org/10.1093/bib/bbae617
@@ -55,8 +99,20 @@ evidence:
   excerpt: only consider the top 20 most DE genes ... MSE ... proportion of predicted values that fell within +/-5%
     of the true mean expression value for the top 20 DE genes ... Pearson Correlation Coefficient ... Pearson correlation
     between mean perturbed differential gene expressions over control and true values across all genes.
-  interpretation: Defines the three direct response protocols, their feature panels, and control-centered Pearson
-    representation.
+  interpretation: Defines the three direct response protocols, their feature panels, Norman 0/2, 1/2, and 2/2 unseen
+    combination stratification (Figs. 3a, 4), and control-centered Pearson representation (Fig. 5).
+- id: ablation_tables_norman_stratified
+  source_type: paper
+  source_url: https://doi.org/10.1093/bib/bbae617
+  document_sha256: c2e19752dd60ac74f022d8e18825b272ceed9cfd6422a703e59557f7dffed419
+  line_start: 310
+  line_end: 328
+  locator: Ablation study, Tables 2 and 3
+  excerpt: Table 2. MSE results of ablation experiments Models Norman seen 2/2 Norman seen 1/2 Norman seen 0/2 K562
+    single RPE1 single ... Table 3. Pearson correlation of ablation experiments Datasets Norman K562 RPE1
+  interpretation: Confirms that Table 2 stratifies Norman top-20 DE MSE by singleton support (seen 2/2, 1/2, 0/2)
+    whereas Table 3 reports pooled Norman Pearson correlation alongside K562 and RPE1 (omitting the delta qualifier
+    present in Fig. 5 caption).
 - id: code_de_calling
   source_type: code
   repo_url: https://github.com/yyy6812/BioDSNN
@@ -127,12 +183,24 @@ evidence:
     self.wandb.log({''test_'' + m: np.mean([j[m] for i,j in out.items() if m in j])})'
   interpretation: Confirms test-set evaluation invokes `compute_metrics` (for top-20 DE MSE) and `deeper_analysis`
     (for all-gene `pearson_delta`), aggregating both via equal arithmetic mean across perturbations.
+- id: code_subgroup_eval
+  source_type: code
+  repo_url: https://github.com/yyy6812/BioDSNN
+  commit: c7f7ab216764985ac04e6451f35efe2d188f81c7
+  file_path: biodsnn.py
+  permalink: https://github.com/yyy6812/BioDSNN/blob/c7f7ab216764985ac04e6451f35efe2d188f81c7/biodsnn.py#L737-L786
+  excerpt: "if self.split == 'simulation':\n            subgroup = self.subgroup\n            for name, pert_list in subgroup['test_subgroup'].items():\n                for pert in pert_list:\n                    for m, res in test_pert_res[pert].items():\n                        subgroup_analysis[name][m].append(res)\n            subgroup_analysis[name][m] = np.mean(subgroup_analysis[name][m])\n            for m in metrics_non_dropout:\n                subgroup_analysis[name][m].append(out_non_dropout[pert][m])"
+  interpretation: Evaluates subgroup averages across test_subgroup strata (0/2, 1/2, 2/2 unseen) and logs both
+    `compute_metrics` `mse_de` (rank_genes_groups_cov_all[:20]) and `non_dropout_analysis` `mse_top20_de_non_dropout`
+    (top_non_dropout_de_20).
 protocols:
 - id: mse_top20_de
   contexts:
   - replogle_k562_unseen_genes
   - replogle_rpe1_unseen_genes
-  - norman_unseen_combinations
+  - norman_unseen_combinations__support_2_of_2
+  - norman_unseen_combinations__support_1_of_2
+  - norman_unseen_combinations__support_0_of_2
   observed_representation:
     input_state:
       population: SC
@@ -152,7 +220,8 @@ protocols:
     - datasets_and_split
     - code_compute_metrics_mse_de
     details: Single-cell expression matrices loaded from GEARS Dataverse `perturb_processed.h5ad` are averaged across
-      cells per perturbation (`mean(0)`) before MSE calculation.
+      cells per perturbation (`mean(0)`) before MSE calculation. BioDSNN itself does not execute raw-count normalization
+      or log transformation (`pertdata.py#L170-L175`).
   predicted_representation:
     input_state:
       population: SC
@@ -177,11 +246,14 @@ protocols:
     feature_set: DEG
     feature_ranking_basis: significance
     details: Top 20 observed differentially expressed genes from `adata.uns['rank_genes_groups_cov_all']` (Scanpy
-      default t-test against control ranked by absolute test statistic).
+      default t-test against control ranked by absolute test statistic). Note that `biodsnn.py#L705-L786` also computes
+      and logs `mse_top20_de_non_dropout` on `top_non_dropout_de_20`.
     k: 20
     de_definition:
       method: t_test
       reference_population: control
+      covariates:
+      - cell_type
       multiple_testing: benjamini_hochberg
       evidence_basis: test_statistic
       evaluated_object: top_k_set
@@ -192,8 +264,9 @@ protocols:
       top_k: 20
       top_k_rule: fixed
       details: Top 20 observed DE genes from `sc.tl.rank_genes_groups(..., reference=control_group_cov, rankby_abs=True)`
-        stored in `rank_genes_groups_cov_all`; Scanpy computes Benjamini-Hochberg adjusted p-values by default (`corr_method='benjamini-hochberg'`),
-        while top-20 selection slices `names[:20]` ranked by absolute t-test score without p-value thresholding.
+        with `covariate='cell_type'` stored in `rank_genes_groups_cov_all`; Scanpy computes Benjamini-Hochberg adjusted
+        p-values by default (`corr_method='benjamini-hochberg'`), while top-20 selection slices `names[:20]` ranked
+        by absolute t-test score without p-value thresholding.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -208,6 +281,7 @@ protocols:
   metric_reported: MSE on top 20 DE genes
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -216,61 +290,92 @@ protocols:
     - code_top20_de_slice
     - code_compute_metrics_mse_de
     - code_eval_aggregation
+    - code_subgroup_eval
     details: Verified in official repository `yyy6812/BioDSNN` at commit `c7f7ab216764985ac04e6451f35efe2d188f81c7`
-      (`data_utils.py`, `pertdata.py`, `inference.py`, `biodsnn.py`).
+      (`data_utils.py`, `pertdata.py`, `inference.py`, `biodsnn.py`). Note that `biodsnn.py#L705-L786` simultaneously
+      logs `mse_de` (`rank_genes_groups_cov_all[:20]`) and `mse_top20_de_non_dropout` (`top_non_dropout_de_20`).
+    discrepancy:
+      kinds:
+      - feature_selection_mismatch
+      ranking_impact: unknown
+      evidence:
+      - direct_metrics
+      - code_eval_aggregation
+      - code_subgroup_eval
+      summary: The paper states MSE is computed on "the top 20 most DE genes" (Fig. 3, Table 2) without specifying
+        non-dropout filtering, whereas `biodsnn.py#L705-L786` simultaneously computes and logs both `compute_metrics`
+        `mse_de` (top-20 from `rank_genes_groups_cov_all`) and `non_dropout_analysis` `mse_top20_de_non_dropout` (top-20
+        from `top_non_dropout_de_20`), leaving which logged top-20 DE branch produced the reported tables/figures
+        ambiguous.
   evidence:
   - datasets_and_split
   - direct_metrics
+  - ablation_tables_norman_stratified
   - code_de_calling
   - code_top20_de_slice
   - code_compute_metrics_mse_de
   - code_eval_aggregation
+  - code_subgroup_eval
   confidence: code_backed
   details: Per-perturbation `sklearn.metrics.mean_squared_error` between predicted and observed pseudobulk means
     on the top-20 observed DE genes (`rank_genes_groups_cov_all[:20]`), averaged equally across non-control test
-    perturbations.
+    perturbations within each stratum (Norman 0/2, 1/2, 2/2 unseen; K562 single; RPE1 single).
 - id: fraction_within_5_percent_top20_de
   contexts:
   - replogle_k562_unseen_genes
   - replogle_rpe1_unseen_genes
-  - norman_unseen_combinations
+  - norman_unseen_combinations__support_2_of_2
+  - norman_unseen_combinations__support_1_of_2
+  - norman_unseen_combinations__support_0_of_2
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - perturbation
+      evidence:
+      - direct_metrics
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_split
-    details: source perturbation matrices processed for the BioDSNN benchmark; exact normalization target is not
-      stated in the available article
+    - direct_metrics
+    details: Single-cell perturbation matrices are averaged per perturbation ('true mean expression value', Fig. 4
+      / L245) prior to +/-5% relative-error evaluation; raw-count normalization target is not stated in the article.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - perturbation
+      evidence:
+      - direct_metrics
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_split
-    details: source perturbation matrices processed for the BioDSNN benchmark; exact normalization target is not
-      stated in the available article
+    - direct_metrics
+    details: Single-cell predicted matrices are averaged per perturbation prior to +/-5% relative-error evaluation;
+      exact normalization target is not stated in the article.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
-    details: top 20 observed differentially expressed genes; the article does not disclose the exact DE statistic
-      or threshold
+    details: top 20 observed differentially expressed genes; the article contrasts control and experimental groups
+      (L224, L245) without disclosing the exact DE ranking statistic or threshold
     k: 20
     de_definition:
       method: unknown
-      reference_population: none
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: effect_size
       evaluated_object: top_k_set
@@ -279,8 +384,8 @@ protocols:
       ranking_basis: effect
       top_k: 20
       top_k_rule: fixed
-      details: top 20 observed differentially expressed genes; the article does not disclose the exact DE statistic
-        or threshold
+      details: top 20 observed differentially expressed genes contrasting experimental and control groups; the article
+        does not disclose the exact DE test or threshold
     target_gene_policy:
       policy: unspecified
       confidence: uncertain
@@ -299,6 +404,7 @@ protocols:
   metric_reported: proportion within +/-5% error among top 20 DE genes
   metric_canonical: fraction_within_relative_error
   ranking_equivalence_family: relative-error-within-5-percent
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
@@ -312,7 +418,8 @@ protocols:
   - direct_metrics
   confidence: uncertain
   details: Fraction of truth-selected top-20 response-gene predictions lying within 5% of the observed mean expression
-    value; exact zero-denominator handling and final reduction are not documented.
+    value (stratified across Norman 0/2, 1/2, 2/2 unseen, K562, and RPE1 in Fig. 4); exact zero-denominator handling
+    and final reduction are not documented.
 - id: pearson_delta_all_genes
   contexts:
   - replogle_k562_unseen_genes
@@ -331,7 +438,7 @@ protocols:
       - code_deeper_analysis_pearson_delta
     - operation: subtract_reference
       reference_population: control
-      details: matched control mean expression `ctrl[0]` across all genes
+      details: global unstratified control mean expression `ctrl[0]` across all genes
       evidence:
       - code_deeper_analysis_pearson_delta
     output:
@@ -342,7 +449,8 @@ protocols:
     - datasets_and_split
     - code_deeper_analysis_pearson_delta
     details: Single-cell expression matrices loaded from GEARS Dataverse `perturb_processed.h5ad` are averaged across
-      cells per perturbation and centered by the mean control expression.
+      cells per perturbation and centered by the global control mean expression `ctrl[0]`. BioDSNN itself does not
+      execute raw-count normalization or log transformation (`pertdata.py#L170-L175`).
   predicted_representation:
     input_state:
       population: SC
@@ -356,7 +464,7 @@ protocols:
       - code_deeper_analysis_pearson_delta
     - operation: subtract_reference
       reference_population: control
-      details: matched control mean expression `ctrl[0]` across all genes
+      details: global unstratified control mean expression `ctrl[0]` across all genes
       evidence:
       - code_deeper_analysis_pearson_delta
     output:
@@ -366,8 +474,8 @@ protocols:
     evidence:
     - datasets_and_split
     - code_deeper_analysis_pearson_delta
-    details: Single-cell expression matrices loaded from GEARS Dataverse `perturb_processed.h5ad` are averaged across
-      cells per perturbation and centered by the mean control expression.
+    details: Single-cell predicted matrices are averaged across cells per perturbation and centered by the global
+      control mean expression `ctrl[0]`.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -383,22 +491,35 @@ protocols:
   metric_reported: Pearson correlation of mean perturbed differential gene expression over control
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - code_deeper_analysis_pearson_delta
+    details: '`inference.py#L386-L391,L475` computes a single global control centroid `ctrl[0]` over all `condition == ''ctrl''`
+      cells without covariate matching and subtracts the exact same `ctrl[0]` from both `pred` and `truth` means.'
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_deeper_analysis_pearson_delta
     - code_eval_aggregation
     details: Verified in official repository `yyy6812/BioDSNN` at commit `c7f7ab216764985ac04e6451f35efe2d188f81c7`
-      (`inference.py`, `biodsnn.py`).
+      (`inference.py`, `biodsnn.py`). Note that Table 3 omits the "delta" qualifier present in the Fig. 5 caption
+      and prints slightly different values (`0.5545/0.3474/0.5054`) than the Fig. 5 bar heights, while `biodsnn.py`
+      logs both `test_pearson` (uncentered) and `test_pearson_delta` (control-centered).
   evidence:
   - datasets_and_split
   - direct_metrics
+  - ablation_tables_norman_stratified
   - code_deeper_analysis_pearson_delta
   - code_eval_aggregation
   confidence: code_backed
   details: Per-perturbation `scipy.stats.pearsonr` across all genes between predicted and observed control-centered
-    pseudobulk means (`mean(0) - ctrl[0]`, NaN mapped to 0), averaged equally across test perturbations.
+    pseudobulk means (`mean(0) - ctrl[0]`, NaN mapped to 0), averaged equally across test perturbations (pooled Norman,
+    K562, and RPE1 in Fig. 5 and Table 3).
 reporting_pipelines:
 - id: mse_top20_de__reported
   label: Reported MSE on top 20 DE genes

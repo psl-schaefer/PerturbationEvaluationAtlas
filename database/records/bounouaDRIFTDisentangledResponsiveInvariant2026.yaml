@@ -21,7 +21,7 @@ contexts:
   dataset_selections:
     norman2019:
       subset_scope: selected
-      additional_subset_details: 32 complete pairs are withheld, with both singleton responses available.
+      subset_details: 32 complete pairs are withheld, with both singleton responses available.
   target_context_combination_component_support:
     available:
       genetic: 2
@@ -39,8 +39,8 @@ contexts:
   dataset_selections:
     norman2019:
       subset_scope: selected
-      additional_subset_details: 21 exact single perturbations in the 26-condition holdout. The unseen-gene count
-        is reported across arities.
+      subset_details: 21 exact single perturbations in the 26-condition holdout. The unseen-gene count is reported
+        across arities.
 - id: norman_holdout_pair
   datasets:
   - norman2019
@@ -56,8 +56,8 @@ contexts:
   dataset_selections:
     norman2019:
       subset_scope: selected
-      additional_subset_details: Five exact pairs in the 26-condition holdout. No uniform singleton-support count
-        is established for this stratum.
+      subset_details: Five exact pairs in the 26-condition holdout. No uniform singleton-support count is established
+        for this stratum.
 - id: rpe1_holdout
   datasets:
   - replogle2022_rpe1_essential
@@ -71,7 +71,7 @@ contexts:
   dataset_selections:
     replogle2022_rpe1_essential:
       subset_scope: selected
-      additional_subset_details: 384 complete single-target conditions are withheld in RPE1.
+      subset_details: 384 complete single-target conditions are withheld in RPE1.
 - id: combosciplex_holdout
   datasets:
   - lotfollahi2023_sciplex_combo
@@ -91,9 +91,9 @@ contexts:
   dataset_selections:
     lotfollahi2023_sciplex_combo:
       subset_scope: selected
-      additional_subset_details: Five compound pairs and two single drugs withheld together. Test-selected scoring
-        HVGs and reuse of the test split in the validation slot limit independence; the reproduction script evaluates
-        the last checkpoint.
+      subset_details: Five compound pairs and two single drugs withheld together. Test-selected scoring HVGs and
+        reuse of the test split in the validation slot limit independence; the reproduction script evaluates the
+        last checkpoint.
   composition_reporting: pooled
 evidence:
 - id: splits
@@ -378,6 +378,37 @@ evidence:
     sc.pp.highly_variable_genes(a, n_top_genes=5000)'
   interpretation: Establishes exact ComboSciPlex preprocessing from raw counts via scanpy total-count normalization
     to median total counts and natural-log log1p transformation before 5,000-HVG filtering.
+- id: code_drift_scbig_subsample
+  source_type: code
+  repo_url: https://github.com/MustaphaBounoua/drift
+  commit: fe190febb664ec6acaa7c9adf9c16439dbc73bb2
+  file_path: drift/metrics.py
+  permalink: https://github.com/MustaphaBounoua/drift/blob/fe190febb664ec6acaa7c9adf9c16439dbc73bb2/drift/metrics.py#L217-L224
+  excerpt: "        A = Zr_all[ri if len(ri) <= max_n else rng.choice(ri, max_n, replace=False)]\n        B = Zp_all[pi\
+    \ if len(pi) <= max_n else rng.choice(pi, max_n, replace=False)]\n        ed.append(e_distance(A, B, max_n=max_n))\n\
+    \        C = np.sqrt(np.maximum(\n            (A * A).sum(1)[:, None] + (B * B).sum(1)[None, :] - 2.0 * (A @\
+    \ B.T), 0))\n        a = np.ones(len(A)) / len(A)\n        b = np.ones(len(B)) / len(B)\n        wass.append(float(pot.sinkhorn2(a,\
+    \ b, np.ascontiguousarray(C, dtype=np.float64), eps)))"
+  interpretation: Proves scbig_distributional independently caps observed cells A and predicted cells B at max_n=600
+    without replacement before energy distance and entropic Sinkhorn Wasserstein.
+- id: code_drift_eval_ngen
+  source_type: code
+  repo_url: https://github.com/MustaphaBounoua/drift
+  commit: fe190febb664ec6acaa7c9adf9c16439dbc73bb2
+  file_path: drift/eval.py
+  permalink: https://github.com/MustaphaBounoua/drift/blob/fe190febb664ec6acaa7c9adf9c16439dbc73bb2/drift/eval.py#L36-L58
+  excerpt: "    for c in conds:\n        i = int(np.flatnonzero(lab == c)[0])\n        P.append(flow.generate(int(sp.g1[i]),\
+    \ int(sp.g2[i]), n=flow.cfg.train.n_gen))\n        pl += [c] * len(P[-1])\n    # controls come from `_control_block`;\
+    \ the split's own control cells are left out\n    cp, cr = flow.vae._control_block()\n    keep = lab != \"control\"\
+    \n    pred = np.concatenate([cp] + P)\n    real = np.concatenate([cr, sp.expr.float().cpu().numpy()[keep]])\n\
+    \    return (pred, real,\n            np.asarray([\"control\"] * len(cp) + pl),\n            np.asarray([\"\
+    control\"] * len(cr) + list(lab[keep])))\n\n\ndef score_genetic(flow, n_gen: int = 500, repeats: int = 1, dist_max_cond:\
+    \ int = 15) -> dict:\n    \"\"\"Returns {\"<arity>/<group>\": {metric: value}, \"dist\": {...}}.\n\n    Each\
+    \ metric is the mean over `repeats` generation passes, seeded EVAL_SEED + r. Groups are all\n    conditions,\
+    \ and the conditions whose genes were all seen (or not all seen) in training. The\n    distribution-level metrics\
+    \ use `dist_max_cond` conditions.\n    \"\"\"\n    data = flow.data\n    flow.cfg.train.n_gen = n_gen"
+  interpretation: Proves score_genetic generates n_gen=500 predicted cells per condition before calling scbig_distributional
+    (default max_n=600), so predicted sets have 500 cells while observed sets are capped at <=600 without equalization.
 protocols:
 - id: pearson_hvg
   contexts:
@@ -440,7 +471,20 @@ protocols:
   metric_reported: ρΔ
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - genetic_metrics
+    - splits
+    - gene_scores
+    details: Uses control as the reference population; exact stratification factors and observed-versus-predicted
+      pairing are not specified in the migrated protocol summary.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -513,7 +557,20 @@ protocols:
   metric_reported: ACCΔ
   metric_canonical: direction_accuracy
   ranking_equivalence_family: direction-agreement
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - genetic_metrics
+    - splits
+    - gene_scores
+    details: Uses control as the reference population; exact stratification factors and observed-versus-predicted
+      pairing are not specified in the migrated protocol summary.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -601,7 +658,20 @@ protocols:
   metric_reported: ρΔᴰ
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - genetic_metrics
+    - splits
+    - gene_scores
+    details: Uses control as the reference population; exact stratification factors and observed-versus-predicted
+      pairing are not specified in the migrated protocol summary.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -689,7 +759,20 @@ protocols:
   metric_reported: ACCΔᴰ
   metric_canonical: direction_accuracy
   ranking_equivalence_family: direction-agreement
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - genetic_metrics
+    - splits
+    - gene_scores
+    details: Uses control as the reference population; exact stratification factors and observed-versus-predicted
+      pairing are not specified in the migrated protocol summary.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -758,6 +841,7 @@ protocols:
   metric_reported: L2
   metric_canonical: l2
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -827,6 +911,7 @@ protocols:
   metric_reported: MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -896,6 +981,7 @@ protocols:
   metric_reported: MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -988,7 +1074,19 @@ protocols:
   metric_reported: DES
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - genetic_metrics
+    - gene_des
+    details: Uses control as the reference population; exact stratification factors and observed-versus-predicted
+      pairing are not specified in the migrated protocol summary.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1068,8 +1166,9 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: PDS
-  metric_canonical: transposed_retrieval_rank_l1
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: transposed-retrieval-rank-MAE
+  comparison_axis: across_conditions
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1083,8 +1182,13 @@ protocols:
   confidence: code_backed
   details: Rank all observed test pseudobulks by L1 distance to each prediction after dropping its own targets.
     Score 1 − (rank − 1)/(N − 1).
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: l1
+    candidate_pool: held_out_only
+    tie_handling: index_order
+    rank_denominator: n_minus_1
 - id: energy_distance
   contexts:
   - norman_additive
@@ -1095,7 +1199,11 @@ protocols:
       expression_scale: log_expression
     steps:
     - operation: embed
-      details: Up to 50 PCs fit on real cells, both samples projected with the same loadings.
+      target_space: PCA
+      method: pca
+      fit_scope: observed_data
+      details: Up to 50 PCs fitted on observed real cells; both observed and predicted samples are projected with
+        the same loadings.
     output:
       population: SC
       space: PCA
@@ -1111,7 +1219,11 @@ protocols:
       expression_scale: log_expression
     steps:
     - operation: embed
-      details: Up to 50 PCs fit on real cells, both samples projected with the same loadings.
+      target_space: PCA
+      method: pca
+      fit_scope: observed_data
+      details: Up to 50 PCs fitted on observed real cells; both observed and predicted samples are projected with
+        the same loadings.
     output:
       population: SC
       space: PCA
@@ -1131,10 +1243,23 @@ protocols:
     details: 2,051 genes in Norman and 3,754 in RPE1.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: independent_cap
+    n_cells: 600
+    details: scbig_distributional independently caps observed and predicted cells per condition at at most max_n=600
+      without replacement (without equalizing counts below 600) before 50-PC energy distance; score_genetic supplies
+      n_gen=500 generated cells per condition while observed cells are capped at <=600.
+    evidence:
+    - splits
+    - distribution_scores
+    - code_drift_scbig_subsample
+    - code_drift_eval_ngen
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: E-Dist
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1159,7 +1284,11 @@ protocols:
       expression_scale: log_expression
     steps:
     - operation: embed
-      details: Up to 50 PCs fit on real cells, both samples projected with the same loadings.
+      target_space: PCA
+      method: pca
+      fit_scope: observed_data
+      details: Up to 50 PCs fitted on observed real cells; both observed and predicted samples are projected with
+        the same loadings.
     output:
       population: SC
       space: PCA
@@ -1175,7 +1304,11 @@ protocols:
       expression_scale: log_expression
     steps:
     - operation: embed
-      details: Up to 50 PCs fit on real cells, both samples projected with the same loadings.
+      target_space: PCA
+      method: pca
+      fit_scope: observed_data
+      details: Up to 50 PCs fitted on observed real cells; both observed and predicted samples are projected with
+        the same loadings.
     output:
       population: SC
       space: PCA
@@ -1195,10 +1328,23 @@ protocols:
     details: 2,051 genes in Norman and 3,754 in RPE1.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: independent_cap
+    n_cells: 600
+    details: scbig_distributional independently caps observed and predicted cells per condition at at most max_n=600
+      without replacement (without equalizing counts below 600) before 50-PC entropic Sinkhorn Wasserstein; score_genetic
+      supplies n_gen=500 generated cells per condition while observed cells are capped at <=600.
+    evidence:
+    - splits
+    - distribution_scores
+    - code_drift_scbig_subsample
+    - code_drift_eval_ngen
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: Wasserstein
   metric_canonical: entropy_regularized_wasserstein
   ranking_equivalence_family: entropy-regularized-wasserstein
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1272,7 +1418,21 @@ protocols:
   metric_reported: Discr. Cos
   metric_canonical: cosine_similarity
   ranking_equivalence_family: cosine
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - distributional_metrics
+    - splits
+    - distribution_scores
+    - table_seven
+    details: Uses control as the reference population; exact stratification factors and observed-versus-predicted
+      pairing are not specified in the migrated protocol summary.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1356,7 +1516,23 @@ protocols:
   metric_reported: ρΔ
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - combo_metrics
+    - splits
+    - drug_scorer
+    - cell_eval_version
+    - drug_centroid_scores
+    - combosciplex_preprocessing
+    details: Uses control as the reference population; exact stratification factors and observed-versus-predicted
+      pairing are not specified in the migrated protocol summary.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1439,6 +1615,7 @@ protocols:
   metric_reported: L2
   metric_canonical: l2
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1520,6 +1697,7 @@ protocols:
   metric_reported: MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1603,6 +1781,7 @@ protocols:
   metric_reported: MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1702,7 +1881,26 @@ protocols:
   metric_reported: DE-Spearman ρ
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - combo_metrics
+    - splits
+    - drug_scorer
+    - cell_eval_version
+    - drug_lfc_spearman
+    - cell_eval_pdex_call_code
+    - pdex_mann_whitney_code
+    - pdex_bh_fdr_code
+    - combosciplex_preprocessing
+    details: Uses control as the reference population; exact stratification factors and observed-versus-predicted
+      pairing are not specified in the migrated protocol summary.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1807,9 +2005,25 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: DS
-  metric_canonical: transposed_retrieval_rank_l1
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: transposed-retrieval-rank-MAE
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - combo_metrics
+    - splits
+    - drug_scorer
+    - cell_eval_version
+    - drug_rank
+    - combosciplex_preprocessing
+    details: Uses control as the reference population; exact stratification factors and observed-versus-predicted
+      pairing are not specified in the migrated protocol summary.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1826,8 +2040,13 @@ protocols:
   - combosciplex_preprocessing
   confidence: code_backed
   details: Predicted-query normalized rank, L1 on absolute control-relative perturbation effects.
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: l1
+    candidate_pool: held_out_only
+    tie_handling: index_order
+    rank_denominator: n
 reporting_pipelines:
 - id: condition_seed_mean
   label: Mean by test condition and training seed

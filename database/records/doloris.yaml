@@ -10,11 +10,14 @@ contexts:
   - adamson2016
   evidence:
   - dataset_splits
+  - doloris_split_ratio_code
   details: Thirty percent of perturbation conditions are held out; controls and the remaining perturbations are
     used for training.
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
+  split_provenance: Appendix A.2 states 30% of perturbation conditions are held out, whereas Dataset/Preprocess.py#L25
+    defaults split_ratio=0.75 (25% test) unless a pre-saved testing_cond.pkl is supplied.
 - id: norman_unseen_double_gene
   datasets:
   - norman2019
@@ -31,7 +34,7 @@ contexts:
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      additional_subset_details: A designated set of drugs is entirely held out as an OOD-drug test set.
+      subset_details: A designated set of drugs is entirely held out as an OOD-drug test set.
   evidence:
   - dataset_splits
   - additional_tasks
@@ -45,11 +48,13 @@ contexts:
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      additional_subset_details: Among remaining drugs, complete drug-dose-cell-type conditions are independently
-        held out with 30% probability.
+      subset_details: Among remaining drugs, complete drug-dose-cell-type conditions are independently
+        held out with 30% probability; test.py#L212-L213 skips evaluated conditions with fewer than 10 observed cells.
   evidence:
   - dataset_splits
-  details: Among remaining drugs, complete drug-dose-cell-type conditions are independently held out with 30% probability.
+  - doloris_sciplex_filter_code
+  details: Among remaining drugs, complete drug-dose-cell-type conditions are independently held out with 30% probability;
+    test.py skips evaluated conditions with fewer than 10 observed cells.
   intervention_compositions:
   - chemical: 1
   target_context_data: perturbation_responses_available
@@ -69,7 +74,7 @@ evidence:
   source_url: https://openreview.net/forum?id=rvpDHfoTd2
   document_sha256: 8590382b44fbad1947efb8f3f734389365b375870345b1ec5b1619a37a3177bc
   line_start: 251
-  line_end: 275
+  line_end: 276
   locator: Additional double-gene and OOD-drug evaluation
   excerpt: double gene knockouts using the Norman dataset ... all observed samples under single gene perturbations
     and unperturbed conditions as the training set ... OOD drugs ... were not observed during training ... Table
@@ -183,6 +188,77 @@ evidence:
   interpretation: Resolves all nine ReportingPipelines as equal-weight arithmetic means across evaluated held-out
     conditions; the displayed standard deviation is a companion dispersion statistic rather than another ranking
     step.
+- id: doloris_test_predict_sample_num_100
+  source_type: code
+  repo_url: https://github.com/ChangxiChi/Doloris
+  commit: 1774472383a03e7b857f4ff5dc56389f7ac41fdf
+  file_path: test.py
+  permalink: https://github.com/ChangxiChi/Doloris/blob/1774472383a03e7b857f4ff5dc56389f7ac41fdf/test.py#L96-L103
+  excerpt: "        result = predict(pert_data=pert_data,\n                        model_path=model_path,\n    \
+    \                    source_path=source_path,\n                        args=args_test,\n                   \
+    \     from_source=from_source,\n                        pred_ood=pred_ood,\n                        sample_num=100,\n\
+    \                        cond_dict=cond_dict)"
+  interpretation: Calls predict() with hardcoded sample_num=100 for all datasets (SciPlex3, Adamson, and Norman).
+- id: doloris_predict_molecular_100
+  source_type: code
+  repo_url: https://github.com/ChangxiChi/Doloris
+  commit: 1774472383a03e7b857f4ff5dc56389f7ac41fdf
+  file_path: test_util.py
+  permalink: https://github.com/ChangxiChi/Doloris/blob/1774472383a03e7b857f4ff5dc56389f7ac41fdf/test_util.py#L78-L83
+  excerpt: "        cell_types=pert_data.train_cell_control.obs['cell_type'].unique().tolist()\n        for cell_type\
+    \ in cell_types:\n            cells_ctrl=pert_data.train_cell_control[pert_data.train_cell_control.obs['cell_type']\
+    \ == cell_type]\n            random_indices = np.random.choice(cells_ctrl.shape[0], size=sample_num, replace=False)\n\
+    \            gene_expr_ctrl = torch.tensor(cells_ctrl[random_indices].X.toarray()).to('cuda')\n            cell_type_idx\
+    \ = pert_data.cell_type.index(cell_type)"
+  interpretation: Samples sample_num=100 control cells per cell type for molecular perturbation DDIM inversion and
+    generates shape=(100, n_genes) predicted cells per SciPlex3 condition.
+- id: doloris_predict_genetic_100
+  source_type: code
+  repo_url: https://github.com/ChangxiChi/Doloris
+  commit: 1774472383a03e7b857f4ff5dc56389f7ac41fdf
+  file_path: test_util.py
+  permalink: https://github.com/ChangxiChi/Doloris/blob/1774472383a03e7b857f4ff5dc56389f7ac41fdf/test_util.py#L225-L231
+  excerpt: "        cell_types=pert_data.train_cell_control.obs['cell_type'].unique().tolist()\n        for cell_type\
+    \ in cell_types:\n            cells_ctrl=pert_data.train_cell_control[pert_data.train_cell_control.obs['cell_type']\
+    \ == cell_type]\n            cell_type_prob = (cells_ctrl.X > 0).mean(axis=0)\n            random_indices =\
+    \ np.random.choice(cells_ctrl.shape[0], size=sample_num, replace=False)\n            gene_expr_ctrl = torch.tensor(cells_ctrl[random_indices].X.toarray()).to('cuda')\n\
+    \            cell_type_idx = pert_data.cell_type.index(cell_type)"
+  interpretation: Samples sample_num=100 control cells per cell type for genetic perturbation DDIM inversion and
+    generates shape=(100, n_genes) predicted cells per Adamson/Norman condition.
+- id: doloris_preprocess_full_code
+  source_type: code
+  repo_url: https://github.com/ChangxiChi/Doloris
+  commit: 1774472383a03e7b857f4ff5dc56389f7ac41fdf
+  file_path: Dataset/Preprocess.py
+  permalink: https://github.com/ChangxiChi/Doloris/blob/1774472383a03e7b857f4ff5dc56389f7ac41fdf/Dataset/Preprocess.py#L248-L355
+  excerpt: "if pert_type==\"gene\":\n    sc.pp.log1p(adata)\n    sc.pp.highly_variable_genes(adata, flavor=\"\
+    seurat_v3\", n_top_genes=None)\n    top_hvg_id = remaining_hvg.sort_values(\"variances\", ascending=False).head(hvg_num\
+    \ - len(pert_gene)).index\n    target = list(pert_gene_id) + list(top_hvg_id)\nelif pert_type==\"molecular\":\n\
+    \    if data_name == \"sciplex3\":\n        adata=sc.read_h5ad(self.relative_path+\"/\"+pert_type+\"/sciplex_complete_unlasting_ver.h5ad\"\
+    )"
+  interpretation: Confirms that get_adata applies sc.pp.log1p and seurat_v3 HVG selection (retaining all perturbed target
+    genes, 5,000 genes per config) on genetic datasets (Adamson/Norman), whereas sci-Plex3 loads sciplex_complete_unlasting_ver.h5ad
+    (2,000 genes) without calling sc.pp.log1p.
+- id: doloris_sciplex_filter_code
+  source_type: code
+  repo_url: https://github.com/ChangxiChi/Doloris
+  commit: 1774472383a03e7b857f4ff5dc56389f7ac41fdf
+  file_path: test.py
+  permalink: https://github.com/ChangxiChi/Doloris/blob/1774472383a03e7b857f4ff5dc56389f7ac41fdf/test.py#L210-L217
+  excerpt: "specific_type_dosage_cell = specific_type_cell[specific_type_cell.obs['dose_val'] == dosage]\nif specific_type_dosage_cell.shape[0]\
+    \ < 10:\n    continue"
+  interpretation: Skips sci-Plex3 unseen drug-dose-cell-type test conditions that contain fewer than 10 observed cells.
+- id: doloris_split_ratio_code
+  source_type: code
+  source_url: https://github.com/ChangxiChi/Doloris/blob/1774472383a03e7b857f4ff5dc56389f7ac41fdf/Dataset/Preprocess.py#L24-L25
+  repo_url: https://github.com/ChangxiChi/Doloris
+  commit: 1774472383a03e7b857f4ff5dc56389f7ac41fdf
+  file_path: Dataset/Preprocess.py
+  permalink: https://github.com/ChangxiChi/Doloris/blob/1774472383a03e7b857f4ff5dc56389f7ac41fdf/Dataset/Preprocess.py#L24-L25
+  locator: Dataset/Preprocess.py lines 24-25 at commit 1774472
+  excerpt: "class PertData:\n    def __init__(self,pert_type=\"molecular\",data_name=\"sciplex3\",hvg_num=2000,split_ratio=0.75,path=None,threshold=0.25,threshold_co=0.45):"
+  interpretation: Sets the default training split_ratio=0.75 (25% test) in PertData.__init__ when a pre-saved testing_cond.pkl
+    is not supplied, contrasting with the 30% test split stated in Appendix A.2 for Adamson.
 protocols:
 - id: rmse_all
   contexts:
@@ -208,10 +284,12 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
+    - doloris_preprocess_full_code
     - rmse_implementation_code
-    details: The evaluator averages observed cells within each held-out condition. Genetic inputs receive another
-      log1p transformation after loading an already log1p-transformed H5AD; the upstream source preprocessing and
-      the sci-Plex3 input scale remain incompletely documented.
+    details: The evaluator restores scaled observed cells via pert_data.recover() and averages within each held-out
+      condition. Adamson/Norman H5ADs arrive already log1p-transformed and receive an additional sc.pp.log1p (double-log1p)
+      plus 5,000-gene selection in Dataset/Preprocess.py#L269-L310, whereas sci-Plex3 loads sciplex_complete_unlasting_ver.h5ad
+      (2,000 genes) without re-applying log1p; upstream H5AD normalization remains undocumented in the repository.
   predicted_representation:
     input_state:
       population: SC
@@ -230,9 +308,11 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
+    - doloris_preprocess_full_code
     - rmse_implementation_code
-    details: The evaluator averages generated cells within each held-out condition after returning predictions to
-      the evaluator's processed-expression scale; the upstream source preprocessing remains incompletely documented.
+    details: Generated cells are rescaled by multiplying by training max and clamped at >= 0 (test.py#L140-L141,
+      L221-L222, L290-L291) on the same dataset-specific processed expression scale, then averaged within each held-out
+      condition; upstream H5AD normalization remains undocumented.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -248,6 +328,7 @@ protocols:
   metric_reported: RMSE (All)
   metric_canonical: rmse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -289,9 +370,12 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
+    - doloris_preprocess_full_code
     - rmse_implementation_code
-    details: The evaluator averages observed cells within each held-out condition. Upstream source preprocessing
-      is not fully reconstructed; the selected top-20 panel is documented separately under comparison_features.
+    details: The evaluator restores scaled observed cells via pert_data.recover() and averages within each held-out
+      condition. Adamson/Norman H5ADs arrive already log1p-transformed and receive an additional sc.pp.log1p (double-log1p)
+      plus 5,000-gene selection in Dataset/Preprocess.py#L269-L310, whereas sci-Plex3 loads sciplex_complete_unlasting_ver.h5ad
+      (2,000 genes) without re-applying log1p; upstream H5AD normalization remains undocumented in the repository.
   predicted_representation:
     input_state:
       population: SC
@@ -310,9 +394,11 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
+    - doloris_preprocess_full_code
     - rmse_implementation_code
-    details: The evaluator averages generated cells within each held-out condition after returning predictions to
-      the evaluator's processed-expression scale.
+    details: Generated cells are rescaled by multiplying by training max and clamped at >= 0 (test.py#L140-L141,
+      L221-L222, L290-L291) on the same dataset-specific processed expression scale, then averaged within each held-out
+      condition.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -322,7 +408,7 @@ protocols:
     k: 20
     de_definition:
       method: unknown
-      reference_population: none
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: unknown
       evaluated_object: top_k_set
@@ -347,6 +433,7 @@ protocols:
   metric_reported: RMSE (DE20)
   metric_canonical: rmse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -390,9 +477,12 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
+    - doloris_preprocess_full_code
     - rmse_implementation_code
-    details: The evaluator averages observed cells within each held-out condition. Upstream source preprocessing
-      is not fully reconstructed; the selected top-40 panel is documented separately under comparison_features.
+    details: The evaluator restores scaled observed cells via pert_data.recover() and averages within each held-out
+      condition. Adamson/Norman H5ADs arrive already log1p-transformed and receive an additional sc.pp.log1p (double-log1p)
+      plus 5,000-gene selection in Dataset/Preprocess.py#L269-L310, whereas sci-Plex3 loads sciplex_complete_unlasting_ver.h5ad
+      (2,000 genes) without re-applying log1p; upstream H5AD normalization remains undocumented in the repository.
   predicted_representation:
     input_state:
       population: SC
@@ -411,9 +501,11 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
+    - doloris_preprocess_full_code
     - rmse_implementation_code
-    details: The evaluator averages generated cells within each held-out condition after returning predictions to
-      the evaluator's processed-expression scale.
+    details: Generated cells are rescaled by multiplying by training max and clamped at >= 0 (test.py#L140-L141,
+      L221-L222, L290-L291) on the same dataset-specific processed expression scale, then averaged within each held-out
+      condition.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -423,7 +515,7 @@ protocols:
     k: 40
     de_definition:
       method: unknown
-      reference_population: none
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: unknown
       evaluated_object: top_k_set
@@ -448,6 +540,7 @@ protocols:
   metric_reported: RMSE (DE40)
   metric_canonical: rmse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -485,9 +578,12 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
+    - doloris_preprocess_full_code
     - energy_implementation_code
-    details: Dataset-specific preprocessing follows the cited predecessor pipelines; the canonical manuscript does
-      not state a shared expression transformation or the DE20/DE40 ranking procedure.
+    details: Observed single-cell expression profiles are restored via pert_data.recover() (test.py#L118) without
+      pseudobulking. Adamson/Norman H5ADs arrive already log1p-transformed and receive an additional sc.pp.log1p
+      (double-log1p) plus 5,000-gene selection (Dataset/Preprocess.py#L269-L310), whereas sci-Plex3 loads sciplex_complete_unlasting_ver.h5ad
+      (2,000 genes) without re-applying log1p; upstream H5AD normalization remains undocumented in the repository.
   predicted_representation:
     input_state:
       population: SC
@@ -500,9 +596,11 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
+    - doloris_preprocess_full_code
     - energy_implementation_code
-    details: Dataset-specific preprocessing follows the cited predecessor pipelines; the canonical manuscript does
-      not state a shared expression transformation or the DE20/DE40 ranking procedure.
+    details: Generated single-cell profiles are rescaled by multiplying by training max and clamped at >= 0 (test.py#L140-L141,
+      L221-L222, L290-L291) on the same dataset-specific processed expression scale; upstream H5AD normalization remains
+      undocumented.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -514,10 +612,28 @@ protocols:
         target genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: fixed_predicted
+    n_cells: 100
+    details: Across all evaluated datasets and splits (Adamson, Norman, sci-Plex3 unseen drug-covariate, and sci-Plex3
+      OOD), test.py calls predict(..., sample_num=100) to generate exactly 100 predicted cells per condition and
+      compares them directly against all observed perturbed cells without subsampling or count matching.
+    evidence:
+    - reported_panel
+    - additional_tasks
+    - distribution_formulas
+    - energy_implementation_code
+    - sciplex_metric_panel_code
+    - genetic_metric_panel_code
+    - doloris_test_predict_sample_num_100
+    - doloris_predict_molecular_100
+    - doloris_predict_genetic_100
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: E-distance (All)
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -564,9 +680,12 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
+    - doloris_preprocess_full_code
     - energy_implementation_code
-    details: Dataset-specific preprocessing follows the cited predecessor pipelines; the canonical manuscript does
-      not state a shared expression transformation or the DE20/DE40 ranking procedure.
+    details: Observed single-cell expression profiles are restored via pert_data.recover() (test.py#L118) without
+      pseudobulking. Adamson/Norman H5ADs arrive already log1p-transformed and receive an additional sc.pp.log1p
+      (double-log1p) plus 5,000-gene selection (Dataset/Preprocess.py#L269-L310), whereas sci-Plex3 loads sciplex_complete_unlasting_ver.h5ad
+      (2,000 genes) without re-applying log1p; upstream H5AD normalization remains undocumented in the repository.
   predicted_representation:
     input_state:
       population: SC
@@ -579,9 +698,11 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
+    - doloris_preprocess_full_code
     - energy_implementation_code
-    details: Dataset-specific preprocessing follows the cited predecessor pipelines; the canonical manuscript does
-      not state a shared expression transformation or the DE20/DE40 ranking procedure.
+    details: Generated single-cell profiles are rescaled by multiplying by training max and clamped at >= 0 (test.py#L140-L141,
+      L221-L222, L290-L291) on the same dataset-specific processed expression scale; upstream H5AD normalization remains
+      undocumented.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -591,7 +712,7 @@ protocols:
     k: 20
     de_definition:
       method: unknown
-      reference_population: none
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: unknown
       evaluated_object: top_k_set
@@ -612,10 +733,28 @@ protocols:
         entries without excluding perturbed target genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: fixed_predicted
+    n_cells: 100
+    details: Across all evaluated datasets and splits (Adamson, Norman, sci-Plex3 unseen drug-covariate, and sci-Plex3
+      OOD), test.py calls predict(..., sample_num=100) to generate exactly 100 predicted cells per condition and
+      compares them directly against all observed perturbed cells without subsampling or count matching.
+    evidence:
+    - reported_panel
+    - additional_tasks
+    - distribution_formulas
+    - energy_implementation_code
+    - sciplex_metric_panel_code
+    - genetic_metric_panel_code
+    - doloris_test_predict_sample_num_100
+    - doloris_predict_molecular_100
+    - doloris_predict_genetic_100
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: E-distance (DE20)
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -664,9 +803,12 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
+    - doloris_preprocess_full_code
     - energy_implementation_code
-    details: Dataset-specific preprocessing follows the cited predecessor pipelines; the canonical manuscript does
-      not state a shared expression transformation or the DE20/DE40 ranking procedure.
+    details: Observed single-cell expression profiles are restored via pert_data.recover() (test.py#L118) without
+      pseudobulking. Adamson/Norman H5ADs arrive already log1p-transformed and receive an additional sc.pp.log1p
+      (double-log1p) plus 5,000-gene selection (Dataset/Preprocess.py#L269-L310), whereas sci-Plex3 loads sciplex_complete_unlasting_ver.h5ad
+      (2,000 genes) without re-applying log1p; upstream H5AD normalization remains undocumented in the repository.
   predicted_representation:
     input_state:
       population: SC
@@ -679,9 +821,11 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
+    - doloris_preprocess_full_code
     - energy_implementation_code
-    details: Dataset-specific preprocessing follows the cited predecessor pipelines; the canonical manuscript does
-      not state a shared expression transformation or the DE20/DE40 ranking procedure.
+    details: Generated single-cell profiles are rescaled by multiplying by training max and clamped at >= 0 (test.py#L140-L141,
+      L221-L222, L290-L291) on the same dataset-specific processed expression scale; upstream H5AD normalization remains
+      undocumented.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -691,7 +835,7 @@ protocols:
     k: 40
     de_definition:
       method: unknown
-      reference_population: none
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: unknown
       evaluated_object: top_k_set
@@ -712,10 +856,28 @@ protocols:
         entries without excluding perturbed target genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: fixed_predicted
+    n_cells: 100
+    details: Across all evaluated datasets and splits (Adamson, Norman, sci-Plex3 unseen drug-covariate, and sci-Plex3
+      OOD), test.py calls predict(..., sample_num=100) to generate exactly 100 predicted cells per condition and
+      compares them directly against all observed perturbed cells without subsampling or count matching.
+    evidence:
+    - reported_panel
+    - additional_tasks
+    - distribution_formulas
+    - energy_implementation_code
+    - sciplex_metric_panel_code
+    - genetic_metric_panel_code
+    - doloris_test_predict_sample_num_100
+    - doloris_predict_molecular_100
+    - doloris_predict_genetic_100
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: E-distance (DE40)
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -764,8 +926,13 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
-    details: Dataset-specific preprocessing follows the cited predecessor pipelines; the canonical manuscript does
-      not state a shared expression transformation or the DE20/DE40 ranking procedure.
+    - doloris_preprocess_full_code
+    - sciplex_metric_panel_code
+    - genetic_metric_panel_code
+    details: Observed single-cell expression profiles are restored via pert_data.recover() (test.py#L118) without
+      pseudobulking. Adamson/Norman H5ADs arrive already log1p-transformed and receive an additional sc.pp.log1p
+      (double-log1p) plus 5,000-gene selection (Dataset/Preprocess.py#L269-L310), whereas sci-Plex3 loads sciplex_complete_unlasting_ver.h5ad
+      (2,000 genes) without re-applying log1p; upstream H5AD normalization remains undocumented in the repository.
   predicted_representation:
     input_state:
       population: SC
@@ -778,8 +945,12 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
-    details: Dataset-specific preprocessing follows the cited predecessor pipelines; the canonical manuscript does
-      not state a shared expression transformation or the DE20/DE40 ranking procedure.
+    - doloris_preprocess_full_code
+    - sciplex_metric_panel_code
+    - genetic_metric_panel_code
+    details: Generated single-cell profiles are rescaled by multiplying by training max and clamped at >= 0 (test.py#L140-L141,
+      L221-L222, L290-L291) on the same dataset-specific processed expression scale; upstream H5AD normalization remains
+      undocumented.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -791,10 +962,27 @@ protocols:
         genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: fixed_predicted
+    n_cells: 100
+    details: Across all evaluated datasets and splits (Adamson, Norman, sci-Plex3 unseen drug-covariate, and sci-Plex3
+      OOD), test.py calls predict(..., sample_num=100) to generate exactly 100 predicted cells per condition and
+      compares them directly against all observed perturbed cells without subsampling or count matching.
+    evidence:
+    - reported_panel
+    - additional_tasks
+    - distribution_formulas
+    - sciplex_metric_panel_code
+    - genetic_metric_panel_code
+    - doloris_test_predict_sample_num_100
+    - doloris_predict_molecular_100
+    - doloris_predict_genetic_100
+    confidence: code_backed
   metric_family: marginal_distribution
   metric_reported: EMD (All)
   metric_canonical: mean_marginal_wasserstein_1
   ranking_equivalence_family: mean-marginal-wasserstein-1
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -828,8 +1016,13 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
-    details: Dataset-specific preprocessing follows the cited predecessor pipelines; the canonical manuscript does
-      not state a shared expression transformation or the DE20/DE40 ranking procedure.
+    - doloris_preprocess_full_code
+    - sciplex_metric_panel_code
+    - genetic_metric_panel_code
+    details: Observed single-cell expression profiles are restored via pert_data.recover() (test.py#L118) without
+      pseudobulking. Adamson/Norman H5ADs arrive already log1p-transformed and receive an additional sc.pp.log1p
+      (double-log1p) plus 5,000-gene selection (Dataset/Preprocess.py#L269-L310), whereas sci-Plex3 loads sciplex_complete_unlasting_ver.h5ad
+      (2,000 genes) without re-applying log1p; upstream H5AD normalization remains undocumented in the repository.
   predicted_representation:
     input_state:
       population: SC
@@ -842,8 +1035,12 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
-    details: Dataset-specific preprocessing follows the cited predecessor pipelines; the canonical manuscript does
-      not state a shared expression transformation or the DE20/DE40 ranking procedure.
+    - doloris_preprocess_full_code
+    - sciplex_metric_panel_code
+    - genetic_metric_panel_code
+    details: Generated single-cell profiles are rescaled by multiplying by training max and clamped at >= 0 (test.py#L140-L141,
+      L221-L222, L290-L291) on the same dataset-specific processed expression scale; upstream H5AD normalization remains
+      undocumented.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -853,7 +1050,7 @@ protocols:
     k: 20
     de_definition:
       method: unknown
-      reference_population: none
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: unknown
       evaluated_object: top_k_set
@@ -874,10 +1071,27 @@ protocols:
         entries without excluding perturbed target genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: fixed_predicted
+    n_cells: 100
+    details: Across all evaluated datasets and splits (Adamson, Norman, sci-Plex3 unseen drug-covariate, and sci-Plex3
+      OOD), test.py calls predict(..., sample_num=100) to generate exactly 100 predicted cells per condition and
+      compares them directly against all observed perturbed cells without subsampling or count matching.
+    evidence:
+    - reported_panel
+    - additional_tasks
+    - distribution_formulas
+    - sciplex_metric_panel_code
+    - genetic_metric_panel_code
+    - doloris_test_predict_sample_num_100
+    - doloris_predict_molecular_100
+    - doloris_predict_genetic_100
+    confidence: code_backed
   metric_family: marginal_distribution
   metric_reported: EMD (DE20)
   metric_canonical: mean_marginal_wasserstein_1
   ranking_equivalence_family: mean-marginal-wasserstein-1
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -914,8 +1128,13 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
-    details: Dataset-specific preprocessing follows the cited predecessor pipelines; the canonical manuscript does
-      not state a shared expression transformation or the DE20/DE40 ranking procedure.
+    - doloris_preprocess_full_code
+    - sciplex_metric_panel_code
+    - genetic_metric_panel_code
+    details: Observed single-cell expression profiles are restored via pert_data.recover() (test.py#L118) without
+      pseudobulking. Adamson/Norman H5ADs arrive already log1p-transformed and receive an additional sc.pp.log1p
+      (double-log1p) plus 5,000-gene selection (Dataset/Preprocess.py#L269-L310), whereas sci-Plex3 loads sciplex_complete_unlasting_ver.h5ad
+      (2,000 genes) without re-applying log1p; upstream H5AD normalization remains undocumented in the repository.
   predicted_representation:
     input_state:
       population: SC
@@ -928,8 +1147,12 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
-    details: Dataset-specific preprocessing follows the cited predecessor pipelines; the canonical manuscript does
-      not state a shared expression transformation or the DE20/DE40 ranking procedure.
+    - doloris_preprocess_full_code
+    - sciplex_metric_panel_code
+    - genetic_metric_panel_code
+    details: Generated single-cell profiles are rescaled by multiplying by training max and clamped at >= 0 (test.py#L140-L141,
+      L221-L222, L290-L291) on the same dataset-specific processed expression scale; upstream H5AD normalization remains
+      undocumented.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -939,7 +1162,7 @@ protocols:
     k: 40
     de_definition:
       method: unknown
-      reference_population: none
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: unknown
       evaluated_object: top_k_set
@@ -960,10 +1183,27 @@ protocols:
         entries without excluding perturbed target genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: fixed_predicted
+    n_cells: 100
+    details: Across all evaluated datasets and splits (Adamson, Norman, sci-Plex3 unseen drug-covariate, and sci-Plex3
+      OOD), test.py calls predict(..., sample_num=100) to generate exactly 100 predicted cells per condition and
+      compares them directly against all observed perturbed cells without subsampling or count matching.
+    evidence:
+    - reported_panel
+    - additional_tasks
+    - distribution_formulas
+    - sciplex_metric_panel_code
+    - genetic_metric_panel_code
+    - doloris_test_predict_sample_num_100
+    - doloris_predict_molecular_100
+    - doloris_predict_genetic_100
+    confidence: code_backed
   metric_family: marginal_distribution
   metric_reported: EMD (DE40)
   metric_canonical: mean_marginal_wasserstein_1
   ranking_equivalence_family: mean-marginal-wasserstein-1
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked

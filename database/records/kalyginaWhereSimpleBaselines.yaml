@@ -4,8 +4,8 @@ paper:
   role: independent_benchmark
   record_type: paper
 coverage: complete_headline_seven_metric_panel_and_baseline_saturation; appendix_only_metric_catalog_excluded; headline
-  Table 1 median reporting encoded; no author evaluation repository or exact executable revision supplied; cosine-rank
-  construction remains source-underdetermined
+  Table 1 median and Figure 4 mean reporting encoded (Appendix G Tables 5-13 aggregation function unstated); no author evaluation repository or exact executable revision supplied; Appendix A.1 vs C.1 split-half DE calculation and cosine-rank
+  construction remain source-underdetermined
 contexts:
 - id: unseen_single_gene
   datasets:
@@ -15,6 +15,7 @@ contexts:
   - replogle2022_rpe1_essential
   - mcfaline2019
   - jiang2024_signaling_perturbseq
+  split_provenance: 5-fold 70/10/20 cross-validation matched to Miller et al. (2025); single-context datasets restricted to cross-method overlapping perturbations; all datasets filtered by per-context 95th-percentile NSR or split-half reproducibility rho.
   evidence:
   - response_and_regimes
   - dataset_table
@@ -65,6 +66,7 @@ contexts:
   - sunshine2022_sarscov2_crispri
   - wessels2023
   - replogle2020_cholesterol_dna_repair_combinations
+  split_provenance: 2-fold cross-validation over held-out combinations with all single-gene perturbations and controls retained in training; filtered by per-context 95th-percentile NSR or split-half reproducibility rho.
   evidence:
   - response_and_regimes
   - dataset_table
@@ -74,6 +76,9 @@ contexts:
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 2
 evidence:
 - id: response_and_regimes
   source_type: paper
@@ -222,6 +227,24 @@ evidence:
     ... PRESAGE ... Genentech/PRESAGE.
   interpretation: The submission inventories third-party data and model assets but supplies no author-owned evaluation
     repository, package, release, commit, or executable metric revision.
+- id: split_half_controls
+  source_type: supplement
+  source_url: https://openreview.net/forum?id=U5Gq071xcI
+  document_sha256: 49ccae633794e47b89986df8405c1704ccab4901cd7a5c984f5d55670900b0f3
+  line_start: 387
+  line_end: 393
+  locator: Appendix B.3, Controls
+  excerpt: "Positive control: Technical duplicate (Tech-dup). The $N_{\\text {cell }}$ cells available for each (cell type, perturbation) condition are randomly split into two disjoint halves $A$ and $B$ of size $\\left\\lfloor N_{\\text {cell }} / 2\\right\\rfloor$. Pseudobulk deltas are computed independently from each half: y_{c, p, g}^{A}=\\mu_{c, p, g}^{A}-\\mu_{c, \\varnothing, g}^{A}, \\quad y_{c, p, g}^{B}=\\mu_{c, p, g}^{B}-\\mu_{c, \\varnothing, g}^{B}. Half $A$ serves as the ground-truth target and half $B$ as the prediction."
+  interpretation: Establishes independent split-half control matching within each cell type for ground-truth response A and technical-duplicate positive control B.
+- id: saturation_gating_fig4_reporting
+  source_type: paper
+  source_url: https://openreview.net/forum?id=U5Gq071xcI
+  document_sha256: 49ccae633794e47b89986df8405c1704ccab4901cd7a5c984f5d55670900b0f3
+  line_start: 195
+  line_end: 209
+  locator: Section 4.3 and Figure 4
+  excerpt: Figure 4 summarizes aggregate performance across SNRkept perturbations. On jiang24 ... improving wPearson from 0.329 for PRESAGE to 0.409, while also improving wCCC from 0.168 to 0.185 and reducing cosine rank from 0.244 to 0.177 ... Aggregate performance of the baseline and saturation-aware PRESAGE variants on the jiang24 and replogle22 UnseenPert benchmarks. Bars show mean performance over SNR-kept perturbations.
+  interpretation: Defines Figure 4 mean aggregation across SNR-kept perturbations on jiang24 and replogle22 UnseenPert for wMSE, wPearson, wCCC, Direction, and Cosine rank.
 protocols:
 - id: weighted_mse
   contexts:
@@ -241,27 +264,35 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id001
+      evidence:
       - response_and_regimes
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - response_and_regimes
+      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
-      evidence: *id001
+      evidence:
+      - response_and_regimes
+      - preprocessing
     - operation: subtract_reference
       reference_population: control
       details: matched unperturbed-control first-half pseudobulk within context
-      evidence: *id001
+      evidence:
+      - response_and_regimes
+      - preprocessing
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - response_and_regimes
+    - preprocessing
     details: 'Observed truth is the first split-half response: normalize each cell to 10,000 counts, log1p, average
       by context and perturbation, then subtract the matched first-half control pseudobulk. The evaluation panel
       is the union of 8,192 HVGs and all measured target genes; upstream QC, downsampling, and split seed are stated
@@ -270,7 +301,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -298,13 +330,26 @@ protocols:
     weighting: continuous
     weight_source: DE_statistic
     reference_population: perturbation-versus-rest
-    data: observed first split-half
+    data: 'observed (split-half unresolved: Appendix A.1 vs C.1)'
     transform: abs-minmax-square-sum-normalize
   metric_family: centroid
   metric_reported: weighted MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    pairing: observed_only
+    sampling: sampled_unspecified
+    confidence: explicit
+    evidence:
+    - response_and_regimes
+    - preprocessing
+    - split_half_controls
+    details: Cell-type-matched unperturbed control cells, capped at 8,192 cells per cell type and randomly split into disjoint halves; the first half supplies the observed ground-truth control pseudobulk while models emit or operate on control-centered deltas.
   code_review:
     outcome: no_verifiable_code
     details: The OpenReview submission and Appendix E asset inventory identify no author-owned evaluation repository,
@@ -319,11 +364,13 @@ protocols:
   - headline_reporting
   - reliability_filter
   - implementation_availability
-  confidence: explicit
-  details: Per-condition weighted MSE over the full evaluation panel. Observed first-half absolute t statistics
-    are min-max scaled across genes and squared; lower is better. The submission does not state the runtime behavior
-    when all weights are zero. Headline reporting is the median over the fixed reliability-filtered conditions pooled
-    across datasets within scenario.
+  confidence: uncertain
+  details: Per-condition weighted MSE over the full evaluation panel; lower is better. Observed absolute t statistics
+    are min-max scaled across genes and squared, but Appendix A.1 (line 336) states the first half supplies DEG masks,
+    directions, and weights whereas Appendix C.1 (line 654) states DEGs and t-scores are computed from the second-half
+    single-cell split; with no author code released, split-half weight provenance and all-zero-weight denominator
+    behavior remain unresolved. Headline Table 1 reports the median over reliability-filtered conditions pooled across
+    datasets within scenario; Figure 4 reports the mean on jiang24 and replogle22 UnseenPert.
 - id: weighted_pearson
   contexts:
   - unseen_single_gene
@@ -342,27 +389,35 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id002
+      evidence:
       - response_and_regimes
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence:
+      - response_and_regimes
+      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
-      evidence: *id002
+      evidence:
+      - response_and_regimes
+      - preprocessing
     - operation: subtract_reference
       reference_population: control
       details: matched unperturbed-control first-half pseudobulk within context
-      evidence: *id002
+      evidence:
+      - response_and_regimes
+      - preprocessing
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence:
+    - response_and_regimes
+    - preprocessing
     details: 'Observed truth is the first split-half response: normalize each cell to 10,000 counts, log1p, average
       by context and perturbation, then subtract the matched first-half control pseudobulk. The evaluation panel
       is the union of 8,192 HVGs and all measured target genes; upstream QC, downsampling, and split seed are stated
@@ -371,7 +426,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -399,13 +455,26 @@ protocols:
     weighting: continuous
     weight_source: DE_statistic
     reference_population: perturbation-versus-rest
-    data: observed first split-half
+    data: 'observed (split-half unresolved: Appendix A.1 vs C.1)'
     transform: abs-minmax-square-sum-normalize
   metric_family: centroid
   metric_reported: weighted Pearson correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    pairing: observed_only
+    sampling: sampled_unspecified
+    confidence: explicit
+    evidence:
+    - response_and_regimes
+    - preprocessing
+    - split_half_controls
+    details: Cell-type-matched unperturbed control cells, capped at 8,192 cells per cell type and randomly split into disjoint halves; the first half supplies the observed ground-truth control pseudobulk while models emit or operate on control-centered deltas.
   code_review:
     outcome: no_verifiable_code
     details: The OpenReview submission and Appendix E asset inventory identify no author-owned evaluation repository,
@@ -420,11 +489,13 @@ protocols:
   - headline_reporting
   - reliability_filter
   - implementation_availability
-  confidence: explicit
-  details: Per-condition weighted Pearson correlation over the full evaluation panel using observed first-half absolute-t
-    min-max-square weights; higher is better. The numerical epsilon and all-zero-weight behavior are not reported.
-    Headline reporting is the median over the fixed reliability-filtered conditions pooled across datasets within
-    scenario.
+  confidence: uncertain
+  details: Per-condition weighted Pearson correlation over the full evaluation panel; higher is better. Appendix A.1
+    (line 336) states the first half supplies DEG masks, directions, and weights whereas Appendix C.1 (line 654)
+    states DEGs and t-scores are computed from the second-half single-cell split; with no author code released,
+    split-half weight provenance, numerical epsilon, and all-zero-weight behavior remain unresolved. Headline Table 1
+    reports the median over reliability-filtered conditions pooled across datasets within scenario; Figure 4 reports
+    the mean on jiang24 and replogle22 UnseenPert.
 - id: weighted_ccc
   contexts:
   - unseen_single_gene
@@ -443,27 +514,35 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id003
+      evidence:
       - response_and_regimes
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id003
+      evidence:
+      - response_and_regimes
+      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
-      evidence: *id003
+      evidence:
+      - response_and_regimes
+      - preprocessing
     - operation: subtract_reference
       reference_population: control
       details: matched unperturbed-control first-half pseudobulk within context
-      evidence: *id003
+      evidence:
+      - response_and_regimes
+      - preprocessing
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
+    evidence:
+    - response_and_regimes
+    - preprocessing
     details: 'Observed truth is the first split-half response: normalize each cell to 10,000 counts, log1p, average
       by context and perturbation, then subtract the matched first-half control pseudobulk. The evaluation panel
       is the union of 8,192 HVGs and all measured target genes; upstream QC, downsampling, and split seed are stated
@@ -472,7 +551,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -500,13 +580,26 @@ protocols:
     weighting: continuous
     weight_source: DE_statistic
     reference_population: perturbation-versus-rest
-    data: observed first split-half
+    data: 'observed (split-half unresolved: Appendix A.1 vs C.1)'
     transform: abs-minmax-square-sum-normalize
   metric_family: centroid
   metric_reported: weighted concordance correlation coefficient
   metric_canonical: concordance_correlation_coefficient
   ranking_equivalence_family: concordance-correlation
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    pairing: observed_only
+    sampling: sampled_unspecified
+    confidence: explicit
+    evidence:
+    - response_and_regimes
+    - preprocessing
+    - split_half_controls
+    details: Cell-type-matched unperturbed control cells, capped at 8,192 cells per cell type and randomly split into disjoint halves; the first half supplies the observed ground-truth control pseudobulk while models emit or operate on control-centered deltas.
   code_review:
     outcome: no_verifiable_code
     details: The OpenReview submission and Appendix E asset inventory identify no author-owned evaluation repository,
@@ -521,11 +614,13 @@ protocols:
   - headline_reporting
   - reliability_filter
   - implementation_availability
-  confidence: explicit
+  confidence: uncertain
   details: Per-condition Lin concordance correlation coefficient with weighted covariance, weighted variances, and
-    weighted means under observed first-half absolute-t min-max-square weights; higher is better. The numerical
-    epsilon and all-zero-weight behavior are not reported. Headline reporting is the median over the fixed reliability-filtered
-    conditions pooled across datasets within scenario.
+    weighted means; higher is better. Appendix A.1 (line 336) states the first half supplies DEG masks, directions,
+    and weights whereas Appendix C.1 (line 654) states DEGs and t-scores are computed from the second-half single-cell
+    split; with no author code released, split-half weight provenance, numerical epsilon, and all-zero-weight behavior
+    remain unresolved. Headline Table 1 reports the median over reliability-filtered conditions pooled across datasets
+    within scenario; Figure 4 reports the mean on jiang24 and replogle22 UnseenPert.
 - id: fraction_correct_direction
   contexts:
   - unseen_single_gene
@@ -544,27 +639,35 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id004
+      evidence:
       - response_and_regimes
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id004
+      evidence:
+      - response_and_regimes
+      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
-      evidence: *id004
+      evidence:
+      - response_and_regimes
+      - preprocessing
     - operation: subtract_reference
       reference_population: control
       details: matched unperturbed-control first-half pseudobulk within context
-      evidence: *id004
+      evidence:
+      - response_and_regimes
+      - preprocessing
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
+    evidence:
+    - response_and_regimes
+    - preprocessing
     details: 'Observed truth is the first split-half response: normalize each cell to 10,000 counts, log1p, average
       by context and perturbation, then subtract the matched first-half control pseudobulk. The evaluation panel
       is the union of 8,192 HVGs and all measured target genes; upstream QC, downsampling, and split seed are stated
@@ -573,7 +676,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -587,7 +691,7 @@ protocols:
       with zero delta.
   comparison_features:
     feature_set: DEG
-    details: Observed first-half significant DEGs with their observed t-score direction.
+    details: Observed significant DEGs with their observed direction (split-half unresolved between Appendix A.1 first half and Appendix C.1 second half).
     de_definition:
       method: t_test_overestim_var
       reference_population: other
@@ -600,9 +704,11 @@ protocols:
         value: 0.05
       threshold_combination: all
       applies_to: observed
-      ranking_details: Compare the predicted response sign with the observed first-half DEG direction.
-      details: The observed first split-half uses scanpy-compatible t-test_overestim_var against the rest with BH-adjusted
-        P < 0.05 and the signed t-score direction. Predicted responses are not independently DE-tested.
+      ranking_details: Compare the predicted response sign with the observed DEG direction.
+      details: Uses scanpy-compatible t-test_overestim_var against the rest with BH-adjusted P < 0.05 and signed
+        t-score direction. Appendix A.1 (line 336) states the first half supplies DEG masks and directions, whereas
+        Appendix C.1 (line 654) states DEGs are computed from the second-half single-cell split; with no author code
+        released, this split-half contradiction remains unresolved. Predicted responses are not independently DE-tested.
     target_gene_policy:
       policy: ordinary
       confidence: explicit
@@ -618,7 +724,20 @@ protocols:
   metric_reported: fraction of correctly predicted response directions
   metric_canonical: direction_accuracy
   ranking_equivalence_family: direction-agreement
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    pairing: observed_only
+    sampling: sampled_unspecified
+    confidence: explicit
+    evidence:
+    - response_and_regimes
+    - preprocessing
+    - split_half_controls
+    details: Cell-type-matched unperturbed control cells, capped at 8,192 cells per cell type and randomly split into disjoint halves; the first half supplies the observed ground-truth control pseudobulk while models emit or operate on control-centered deltas.
   code_review:
     outcome: no_verifiable_code
     details: The OpenReview submission and Appendix E asset inventory identify no author-owned evaluation repository,
@@ -633,12 +752,14 @@ protocols:
   - headline_reporting
   - reliability_filter
   - implementation_availability
-  confidence: explicit
-  details: For observed first-half significant DEGs, compare the sign of the predicted control-centered response
-    with the observed DEG direction. Appendix B.6.4 says rows with fewer than five signed genes return NaN, while
-    Table 1 says perturbations with no reproducible DEGs contribute zero; behavior for one to four DEGs remains
-    unresolved. Headline reporting takes the median over the fixed reliability-filtered conditions pooled across
-    datasets within scenario.
+  confidence: uncertain
+  details: For observed significant DEGs, compare the sign of the predicted control-centered response with the observed
+    DEG direction. Appendix A.1 (line 336) assigns DEG masks and directions to the first half whereas Appendix C.1
+    (line 654) computes DEGs from the second-half single-cell split; additionally, Appendix B.6.4 says rows with fewer
+    than five signed genes return NaN, while Table 1 says perturbations with no reproducible DEGs contribute zero
+    (behavior for one to four DEGs and split-half DEG provenance remain unresolved without released code). Headline
+    Table 1 reports the median over reliability-filtered conditions pooled across datasets within scenario; Figure 4
+    reports the mean on jiang24 and replogle22 UnseenPert.
 - id: gsea_up
   contexts:
   - unseen_single_gene
@@ -657,27 +778,35 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id005
+      evidence:
       - response_and_regimes
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id005
+      evidence:
+      - response_and_regimes
+      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
-      evidence: *id005
+      evidence:
+      - response_and_regimes
+      - preprocessing
     - operation: subtract_reference
       reference_population: control
       details: matched unperturbed-control first-half pseudobulk within context
-      evidence: *id005
+      evidence:
+      - response_and_regimes
+      - preprocessing
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id005
+    evidence:
+    - response_and_regimes
+    - preprocessing
     details: 'Observed truth is the first split-half response: normalize each cell to 10,000 counts, log1p, average
       by context and perturbation, then subtract the matched first-half control pseudobulk. The evaluation panel
       is the union of 8,192 HVGs and all measured target genes; upstream QC, downsampling, and split seed are stated
@@ -686,7 +815,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -700,8 +830,7 @@ protocols:
       with zero delta.
   comparison_features:
     feature_set: DEG
-    details: Observed first-half BH-adjusted-P<0.05 DEGs with positive t-score; predicted control-centered responses
-      rank all genes in descending order.
+    details: Observed BH-adjusted-P<0.05 positive DEGs (split-half unresolved between Appendix A.1 first half and Appendix C.1 second half, and sign rule unresolved between Appendix B.6.6 y>0 and Appendix C.1 t>0); predicted control-centered responses rank all genes in descending order.
     de_definition:
       method: t_test_overestim_var
       reference_population: other
@@ -714,10 +843,12 @@ protocols:
         value: 0.05
       threshold_combination: all
       applies_to: observed
-      ranking_details: Rank predicted control-centered responses descending against the observed significant positive-t
+      ranking_details: Rank predicted control-centered responses descending against the observed significant positive
         DEG set.
-      details: The observed first split-half uses scanpy-compatible t-test_overestim_var against the rest with BH-adjusted
-        P < 0.05 and the positive t-score direction. Predicted responses are not independently DE-tested.
+      details: Uses scanpy-compatible t-test_overestim_var against the rest with BH-adjusted P < 0.05. Appendix A.1
+        (line 336) states the first half supplies DEG masks and directions whereas Appendix C.1 (line 654) states DEGs
+        are computed from the second-half single-cell split; additionally Appendix B.6.6 writes y_{k,g} > 0 while
+        Appendix C.1 uses positive t-score. Predicted responses are not independently DE-tested.
     target_gene_policy:
       policy: ordinary
       confidence: explicit
@@ -734,7 +865,20 @@ protocols:
   metric_reported: GSEA up-regulated program recovery
   metric_canonical: gsea_enrichment_score
   ranking_equivalence_family: gsea-enrichment
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    pairing: observed_only
+    sampling: sampled_unspecified
+    confidence: explicit
+    evidence:
+    - response_and_regimes
+    - preprocessing
+    - split_half_controls
+    details: Cell-type-matched unperturbed control cells, capped at 8,192 cells per cell type and randomly split into disjoint halves; the first half supplies the observed ground-truth control pseudobulk while models emit or operate on control-centered deltas.
   code_review:
     outcome: no_verifiable_code
     details: The OpenReview submission and Appendix E asset inventory identify no author-owned evaluation repository,
@@ -749,11 +893,13 @@ protocols:
   - headline_reporting
   - reliability_filter
   - implementation_availability
-  confidence: explicit
+  confidence: uncertain
   details: The observed positive-direction DEG set is evaluated by an unweighted GSEA running sum over all genes
-    ranked by predicted control-centered response in descending order. Sets with fewer than five genes return NaN;
-    the submission does not state the subsequent NaN reduction behavior. Headline reporting takes the median over
-    the fixed reliability-filtered conditions pooled across datasets within scenario.
+    ranked by predicted control-centered response in descending order. Appendix A.1 (line 336) vs Appendix C.1 (line
+    654) conflict on whether DEGs come from the first or second split-half, Appendix B.6.6 (y_{k,g} > 0) vs C.1 (positive
+    t-score) differ on sign definition, and sets with fewer than five genes return NaN without stating the subsequent
+    NaN reduction behavior. Headline Table 1 takes the median over the fixed reliability-filtered conditions pooled
+    across datasets within scenario.
 - id: gsea_down
   contexts:
   - unseen_single_gene
@@ -772,27 +918,35 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id006
+      evidence:
       - response_and_regimes
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id006
+      evidence:
+      - response_and_regimes
+      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
-      evidence: *id006
+      evidence:
+      - response_and_regimes
+      - preprocessing
     - operation: subtract_reference
       reference_population: control
       details: matched unperturbed-control first-half pseudobulk within context
-      evidence: *id006
+      evidence:
+      - response_and_regimes
+      - preprocessing
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id006
+    evidence:
+    - response_and_regimes
+    - preprocessing
     details: 'Observed truth is the first split-half response: normalize each cell to 10,000 counts, log1p, average
       by context and perturbation, then subtract the matched first-half control pseudobulk. The evaluation panel
       is the union of 8,192 HVGs and all measured target genes; upstream QC, downsampling, and split seed are stated
@@ -801,7 +955,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -815,8 +970,7 @@ protocols:
       with zero delta.
   comparison_features:
     feature_set: DEG
-    details: Observed first-half BH-adjusted-P<0.05 DEGs with negative t-score; predicted control-centered responses
-      rank all genes in ascending order.
+    details: Observed BH-adjusted-P<0.05 negative DEGs (split-half unresolved between Appendix A.1 first half and Appendix C.1 second half, and sign rule unresolved between Appendix B.6.6 y<0 and Appendix C.1 t<0); predicted control-centered responses rank all genes in ascending order.
     de_definition:
       method: t_test_overestim_var
       reference_population: other
@@ -829,10 +983,12 @@ protocols:
         value: 0.05
       threshold_combination: all
       applies_to: observed
-      ranking_details: Rank predicted control-centered responses ascending against the observed significant negative-t
+      ranking_details: Rank predicted control-centered responses ascending against the observed significant negative
         DEG set.
-      details: The observed first split-half uses scanpy-compatible t-test_overestim_var against the rest with BH-adjusted
-        P < 0.05 and the negative t-score direction. Predicted responses are not independently DE-tested.
+      details: Uses scanpy-compatible t-test_overestim_var against the rest with BH-adjusted P < 0.05. Appendix A.1
+        (line 336) states the first half supplies DEG masks and directions whereas Appendix C.1 (line 654) states DEGs
+        are computed from the second-half single-cell split; additionally Appendix B.6.6 writes y_{k,g} < 0 while
+        Appendix C.1 uses negative t-score. Predicted responses are not independently DE-tested.
     target_gene_policy:
       policy: ordinary
       confidence: explicit
@@ -849,7 +1005,20 @@ protocols:
   metric_reported: GSEA down-regulated program recovery
   metric_canonical: gsea_enrichment_score
   ranking_equivalence_family: gsea-enrichment
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    pairing: observed_only
+    sampling: sampled_unspecified
+    confidence: explicit
+    evidence:
+    - response_and_regimes
+    - preprocessing
+    - split_half_controls
+    details: Cell-type-matched unperturbed control cells, capped at 8,192 cells per cell type and randomly split into disjoint halves; the first half supplies the observed ground-truth control pseudobulk while models emit or operate on control-centered deltas.
   code_review:
     outcome: no_verifiable_code
     details: The OpenReview submission and Appendix E asset inventory identify no author-owned evaluation repository,
@@ -864,11 +1033,13 @@ protocols:
   - headline_reporting
   - reliability_filter
   - implementation_availability
-  confidence: explicit
+  confidence: uncertain
   details: The observed negative-direction DEG set is evaluated by an unweighted GSEA running sum over all genes
-    ranked by predicted control-centered response in ascending order. Sets with fewer than five genes return NaN;
-    the submission does not state the subsequent NaN reduction behavior. Headline reporting takes the median over
-    the fixed reliability-filtered conditions pooled across datasets within scenario.
+    ranked by predicted control-centered response in ascending order. Appendix A.1 (line 336) vs Appendix C.1 (line
+    654) conflict on whether DEGs come from the first or second split-half, Appendix B.6.6 (y_{k,g} < 0) vs C.1 (negative
+    t-score) differ on sign definition, and sets with fewer than five genes return NaN without stating the subsequent
+    NaN reduction behavior. Headline Table 1 takes the median over the fixed reliability-filtered conditions pooled
+    across datasets within scenario.
 - id: cosine_rank
   contexts:
   - unseen_single_gene
@@ -887,27 +1058,35 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id007
+      evidence:
       - response_and_regimes
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id007
+      evidence:
+      - response_and_regimes
+      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
-      evidence: *id007
+      evidence:
+      - response_and_regimes
+      - preprocessing
     - operation: subtract_reference
       reference_population: control
       details: matched unperturbed-control first-half pseudobulk within context
-      evidence: *id007
+      evidence:
+      - response_and_regimes
+      - preprocessing
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id007
+    evidence:
+    - response_and_regimes
+    - preprocessing
     details: 'Observed truth is the first split-half response: normalize each cell to 10,000 counts, log1p, average
       by context and perturbation, then subtract the matched first-half control pseudobulk. The evaluation panel
       is the union of 8,192 HVGs and all measured target genes; upstream QC, downsampling, and split seed are stated
@@ -916,7 +1095,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -946,7 +1126,20 @@ protocols:
   metric_reported: cosine rank
   metric_canonical: cosine_retrieval_rank
   ranking_equivalence_family: retrieval-rank-cosine
+  comparison_axis: unresolved
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    pairing: observed_only
+    sampling: sampled_unspecified
+    confidence: explicit
+    evidence:
+    - response_and_regimes
+    - preprocessing
+    - split_half_controls
+    details: Cell-type-matched unperturbed control cells, capped at 8,192 cells per cell type and randomly split into disjoint halves; the first half supplies the observed ground-truth control pseudobulk while models emit or operate on control-centered deltas.
   code_review:
     outcome: no_verifiable_code
     details: The OpenReview submission and Appendix E asset inventory identify no author-owned evaluation repository,
@@ -984,27 +1177,35 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id008
+      evidence:
       - response_and_regimes
       - preprocessing
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id008
+      evidence:
+      - response_and_regimes
+      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
-      evidence: *id008
+      evidence:
+      - response_and_regimes
+      - preprocessing
     - operation: subtract_reference
       reference_population: control
       details: matched unperturbed-control first-half pseudobulk within context
-      evidence: *id008
+      evidence:
+      - response_and_regimes
+      - preprocessing
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id008
+    evidence:
+    - response_and_regimes
+    - preprocessing
     details: 'Observed truth is the first split-half response: normalize each cell to 10,000 counts, log1p, average
       by context and perturbation, then subtract the matched first-half control pseudobulk. The evaluation panel
       is the union of 8,192 HVGs and all measured target genes; upstream QC, downsampling, and split seed are stated
@@ -1013,7 +1214,8 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -1041,13 +1243,26 @@ protocols:
     weighting: continuous
     weight_source: DE_statistic
     reference_population: perturbation-versus-rest
-    data: observed first split-half
+    data: 'observed (split-half unresolved: Appendix A.1 vs C.1)'
     transform: abs-minmax-square-sum-normalize
   metric_family: centroid
   metric_reported: Baseline Saturation (DEG-weighted Pearson)
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    pairing: observed_only
+    sampling: sampled_unspecified
+    confidence: explicit
+    evidence:
+    - response_and_regimes
+    - preprocessing
+    - split_half_controls
+    details: Cell-type-matched unperturbed control cells, capped at 8,192 cells per cell type and randomly split into disjoint halves; the first half supplies the observed ground-truth control pseudobulk while models emit or operate on control-centered deltas.
   code_review:
     outcome: no_verifiable_code
     details: The OpenReview submission and Appendix E asset inventory identify no author-owned evaluation repository,
@@ -1064,11 +1279,12 @@ protocols:
   - headline_reporting
   - reliability_filter
   - implementation_availability
-  confidence: explicit
+  confidence: uncertain
   details: Figure 2A and Appendix D apply the control-bounded Baseline Saturation construction to DEG-weighted Pearson.
-    The per-condition metric uses observed first-half absolute-t min-max-square weights; Baseline Saturation selects
-    the positive control by metric-wide median, selects the best simple baseline by mean saturation, clips each
-    value to [0,1], and reports the median over retained perturbations.
+    The per-condition metric uses observed absolute-t min-max-square weights (split-half provenance unresolved between
+    Appendix A.1 line 336 and Appendix C.1 line 654, and all-zero-weight denominator handling unstated); Baseline
+    Saturation selects the positive control by metric-wide median, selects the best simple baseline by mean saturation,
+    clips each value to [0,1], and reports the median over retained perturbations.
 reporting_pipelines:
 - id: weighted_mse__reported
   label: Reported weighted MSE
@@ -1078,8 +1294,8 @@ reporting_pipelines:
   evidence:
   - headline_reporting
   - reliability_filter
-  confidence: explicit
-  details: Table 1 reports the median raw per-condition metric pooled across datasets separately within each scenario.
+  confidence: uncertain
+  details: Table 1 reports the median raw per-condition metric pooled across datasets separately within each scenario; however, Appendix G Tables 5-13 report per-dataset raw scores without explicitly stating whether per-dataset entries are medians or means.
   steps:
   - operation: aggregation
     unit: perturbation
@@ -1099,8 +1315,8 @@ reporting_pipelines:
   evidence:
   - headline_reporting
   - reliability_filter
-  confidence: explicit
-  details: Table 1 reports the median raw per-condition metric pooled across datasets separately within each scenario.
+  confidence: uncertain
+  details: Table 1 reports the median raw per-condition metric pooled across datasets separately within each scenario; however, Appendix G Tables 5-13 report per-dataset raw scores without explicitly stating whether per-dataset entries are medians or means.
   steps:
   - operation: aggregation
     unit: perturbation
@@ -1120,8 +1336,8 @@ reporting_pipelines:
   evidence:
   - headline_reporting
   - reliability_filter
-  confidence: explicit
-  details: Table 1 reports the median raw per-condition metric pooled across datasets separately within each scenario.
+  confidence: uncertain
+  details: Section 4.2 and Table 1 caption describe scenario-level medians across the seven metrics, but Table 1 prints only MSE_wt, Pears_wt, and Dir. acc.; raw CCC_wt values appear in Appendix G Tables 5-13 without explicitly stating whether per-dataset entries are medians or means.
   steps:
   - operation: aggregation
     unit: perturbation
@@ -1168,8 +1384,7 @@ reporting_pipelines:
   - reliability_filter
   - implementation_availability
   confidence: uncertain
-  details: The median headline reduction is explicit, but the submission does not state whether GSEA rows returning
-    NaN for DEG sets smaller than five are omitted or otherwise handled.
+  details: Section 4.2 and Table 1 caption describe scenario-level medians across the seven metrics, but Table 1 prints only MSE_wt, Pears_wt, and Dir. acc. while raw GSEA scores appear in Appendix G Tables 5-13 (per-dataset aggregation unstated), and the submission does not state whether GSEA rows returning NaN for DEG sets smaller than five are omitted or otherwise handled.
   steps:
   - operation: aggregation
     unit: perturbation
@@ -1192,8 +1407,7 @@ reporting_pipelines:
   - reliability_filter
   - implementation_availability
   confidence: uncertain
-  details: The median headline reduction is explicit, but the submission does not state whether GSEA rows returning
-    NaN for DEG sets smaller than five are omitted or otherwise handled.
+  details: Section 4.2 and Table 1 caption describe scenario-level medians across the seven metrics, but Table 1 prints only MSE_wt, Pears_wt, and Dir. acc. while raw GSEA scores appear in Appendix G Tables 5-13 (per-dataset aggregation unstated), and the submission does not state whether GSEA rows returning NaN for DEG sets smaller than five are omitted or otherwise handled.
   steps:
   - operation: aggregation
     unit: perturbation
@@ -1215,8 +1429,7 @@ reporting_pipelines:
   - reliability_filter
   - implementation_availability
   confidence: uncertain
-  details: The Table 1 median reduction is explicit; the underlying cosine-rank construction remains not publicly
-    documented.
+  details: Section 4.2 and Table 1 caption describe scenario-level medians across the seven metrics, but Table 1 prints only MSE_wt, Pears_wt, and Dir. acc. while raw Cos. rank scores appear in Appendix G Tables 5-13 (per-dataset aggregation unstated); the underlying cosine-rank construction remains not publicly documented.
   steps:
   - operation: aggregation
     unit: perturbation
@@ -1269,3 +1482,106 @@ reporting_pipelines:
   confidence: explicit
   details: Appendix D defines metric-wide positive-control selection, global per-metric simple-baseline selection,
     per-condition clipping, and median aggregation over the fixed reliability-filtered condition set.
+- id: weighted_mse__fig4_mean
+  label: Reported Figure 4 mean weighted MSE
+  inputs:
+  - weighted_mse
+  status: encoded
+  evidence:
+  - saturation_gating_fig4_reporting
+  - reliability_filter
+  confidence: explicit
+  details: Figure 4 and Section 4.3 report the mean over SNR-kept perturbations on jiang24 and replogle22 UnseenPert.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - saturation_gating_fig4_reporting
+    - reliability_filter
+    confidence: explicit
+    details: Uniform mean across SNR-kept perturbations on jiang24 and replogle22 UnseenPert as reported in Figure 4.
+- id: weighted_pearson__fig4_mean
+  label: Reported Figure 4 mean weighted Pearson correlation
+  inputs:
+  - weighted_pearson
+  status: encoded
+  evidence:
+  - saturation_gating_fig4_reporting
+  - reliability_filter
+  confidence: explicit
+  details: Figure 4 and Section 4.3 report the mean over SNR-kept perturbations on jiang24 and replogle22 UnseenPert.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - saturation_gating_fig4_reporting
+    - reliability_filter
+    confidence: explicit
+    details: Uniform mean across SNR-kept perturbations on jiang24 and replogle22 UnseenPert as reported in Figure 4.
+- id: weighted_ccc__fig4_mean
+  label: Reported Figure 4 mean weighted concordance correlation coefficient
+  inputs:
+  - weighted_ccc
+  status: encoded
+  evidence:
+  - saturation_gating_fig4_reporting
+  - reliability_filter
+  confidence: explicit
+  details: Figure 4 and Section 4.3 report the mean over SNR-kept perturbations on jiang24 and replogle22 UnseenPert.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - saturation_gating_fig4_reporting
+    - reliability_filter
+    confidence: explicit
+    details: Uniform mean across SNR-kept perturbations on jiang24 and replogle22 UnseenPert as reported in Figure 4.
+- id: fraction_correct_direction__fig4_mean
+  label: Reported Figure 4 mean fraction of correctly predicted response directions
+  inputs:
+  - fraction_correct_direction
+  status: encoded
+  evidence:
+  - saturation_gating_fig4_reporting
+  - direction_and_program_metrics
+  - reliability_filter
+  - implementation_availability
+  confidence: uncertain
+  details: Figure 4 reports the mean over SNR-kept perturbations on jiang24 and replogle22 UnseenPert; handling of one-to-four-DEG NaN rows in that mean remains unstated without released code.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - saturation_gating_fig4_reporting
+    - reliability_filter
+    confidence: explicit
+    details: Uniform mean across SNR-kept perturbations on jiang24 and replogle22 UnseenPert as reported in Figure 4.
+- id: cosine_rank__fig4_mean
+  label: Reported Figure 4 mean cosine rank
+  inputs:
+  - cosine_rank
+  status: encoded
+  evidence:
+  - saturation_gating_fig4_reporting
+  - reliability_filter
+  - implementation_availability
+  confidence: uncertain
+  details: Figure 4 and Section 4.3 report the mean over SNR-kept perturbations on jiang24 and replogle22 UnseenPert; the underlying cosine-rank construction remains not publicly documented.
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - saturation_gating_fig4_reporting
+    - reliability_filter
+    confidence: explicit
+    details: Uniform mean across SNR-kept perturbations on jiang24 and replogle22 UnseenPert as reported in Figure 4.

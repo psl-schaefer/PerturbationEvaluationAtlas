@@ -4,49 +4,76 @@ paper:
   display_name: VCBench
   role: independent_benchmark
   record_type: paper
-coverage: Norman CRISPRa Dimension A, Figure 2 and Table 2. Encodes perturbation response recovery and direction
-  score on the corrected test split.
+coverage: 'Norman CRISPRa Dimension A (Figures 2-3, Table 2, VCBench@9890bca:results/tables/table2_with_baselines.csv, and
+  Supplementary Table 8): Perturbation Response Recovery (PRR, including Fig. 3 Geneformer FT+D n=106 vs ZS+D n=107 and
+  TranscriptFormer ZS+D matched-regime comparison), Direction Score (DES), Dimension A MAE (described as a secondary metric
+  in Methods 2.4 and Supplementary Note 3, with column A:MAE in VCBench@9890bca:results/tables/table2_with_baselines.csv
+  populated from mean_mse_delta by table_builder.py; no separate Dimension A MAE table appears in the manuscript text), and
+  the spread-error correlation probe (Supplementary Table 8). Excluded dimensions: Dimension B (cross-species cell-type
+  classification), Dimension C (GRN inference), Dimension D (cross-modal RNA-to-protein prediction), and Dimension E
+  (temporal ordering, Supplementary Table 3) as non-perturbation-response evaluation tasks.'
 contexts:
 - id: full_test
   datasets:
   - norman2019
-  intervention_compositions:
-  - genetic: 1
-  - genetic: 2
-  target_context_data: perturbation_responses_available
-  split_provenance: The corrected GEARS seed-1 split has 107 test labels, 71 pairs and 36 singletons; 138 training
-    perturbations plus control.
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: Corrected GEARS seed-1 Norman CRISPRa split (138 training perturbations + ctrl; 107 held-out
+        test conditions comprising 71 doubles and 36 singletons). In Fig. 3a and Supplementary Table 8, fine-tuned
+        Geneformer FT+D covers n=106 conditions (manuscript Results 3.2 line 233 cites insufficient training cells,
+        whereas VCBench@9890bca:configs/dim_a/geneformer.yaml#L3-L5 attributes the exclusion to the target gene being
+        absent from Geneformer''s vocabulary), whereas ZS+D and other full-set models cover n=107.
   evidence:
   - partition
   - labels
   - anchor
   - outcomes
+  - geneformer_config
+  intervention_compositions:
+  - genetic: 1
+  - genetic: 2
+  target_context_data: perturbation_responses_available
+  split_provenance: The corrected GEARS seed-1 split has 107 test labels, 71 pairs and 36 singletons; 138 training
+    perturbations plus control (Geneformer FT+D evaluates n=106; Results 3.2 line 233 cites insufficient training cells
+    while configs/dim_a/geneformer.yaml#L3-L5 cites absence from Geneformer vocabulary).
   composition_reporting: pooled
 - id: published_shared_doubles
   datasets:
   - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: All 71 held-out double-gene perturbations in the GEARS seed-1 Norman test split (15 with both
+        singletons in training, 44 with one, 12 with neither per arc_state_norman_gears_split.toml; pooled in subset_analysis.json
+        as shared=71 doubles A+B).
+  evidence:
+  - labels
+  - split_recon
+  - outcomes
+  - partition_release
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
   split_provenance: All 71 double targets are pooled. The explicit split has 15 with both constituent singles observed,
     44 with one and 12 with neither. Figure 2 presents the pooled group as additive-evaluable.
+- id: novel_singles
+  datasets:
+  - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: 36 held-out singleton perturbations (A+ctrl or ctrl+A) absent as singletons from the training
+        split (labeled novel=36 singles in subset_analysis.json and partition_pds_v2.json).
   evidence:
   - labels
   - split_recon
   - outcomes
   - partition_release
-- id: novel_singles
-  datasets:
-  - norman2019
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
   split_provenance: All 36 held-out individual targets are absent as singletons from the training list.
-  evidence:
-  - labels
-  - split_recon
-  - outcomes
-  - partition_release
 evidence:
 - id: partition
   source_type: paper
@@ -155,15 +182,118 @@ evidence:
     no special status to the perturbed gene.
 - id: eval
   source_type: code
-  source_url: https://github.com/AppliedScientific/VCBench/blob/9890bca1bb826052cfcd5b9539c1c01f65432a16/src/vcbench/dimensions/dim_a_perturbation/evaluate.py#L245-L275
+  source_url: https://github.com/AppliedScientific/VCBench/blob/9890bca1bb826052cfcd5b9539c1c01f65432a16/src/vcbench/dimensions/dim_a_perturbation/evaluate.py#L220-L276
   repo_url: https://github.com/AppliedScientific/VCBench
   commit: 9890bca1bb826052cfcd5b9539c1c01f65432a16
   file_path: src/vcbench/dimensions/dim_a_perturbation/evaluate.py
-  permalink: https://github.com/AppliedScientific/VCBench/blob/9890bca1bb826052cfcd5b9539c1c01f65432a16/src/vcbench/dimensions/dim_a_perturbation/evaluate.py#L245-L275
-  locator: src/vcbench/dimensions/dim_a_perturbation/evaluate.py, lines 245–275
-  excerpt: real_delta = real_mean - ctrl_mean_real
-  interpretation: The evaluator forms mean responses, invokes both scorers and takes arithmetic means of per-perturbation
-    scores.
+  permalink: https://github.com/AppliedScientific/VCBench/blob/9890bca1bb826052cfcd5b9539c1c01f65432a16/src/vcbench/dimensions/dim_a_perturbation/evaluate.py#L220-L276
+  locator: src/vcbench/dimensions/dim_a_perturbation/evaluate.py, lines 220–276
+  excerpt: |-
+    ctrl_mean_pred = ctrl_mean_real  # unused under "real" anchor
+    ...
+    pred_delta = pred_mean - ctrl_mean_pred
+    real_delta = real_mean - ctrl_mean_real
+  interpretation: The evaluator forms per-perturbation mean responses, subtracts the single shared ctrl_mean_real
+    centroid from both pred_mean and real_mean, invokes PRR/DES scorers, and computes mean_mse_delta.
+- id: mae_methods
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.06.18.733146v1
+  document_sha256: 6810e8bf689b1ef97d793468d2af3be915e08175b617fb40ee659aab951f7a65
+  line_start: 91
+  line_end: 91
+  locator: Methods 2.4, Dimension A secondary metrics
+  excerpt: The Direction Score (DES; sign-agreement on the top20 most-perturbed genes per perturbation, formal definition in Eq. 3) and mean absolute error (MAE) are reported as secondary metrics.
+  interpretation: States that Mean Absolute Error (MAE) is reported as a secondary Dimension A metric (also listed
+    in Supplementary Note 3); no separate Dimension A MAE table or Dimension A MAE equation appears in the manuscript
+    text (Supplementary Table 3 reports Dimension E temporal ordering), while VCBench@9890bca:results/tables/table2_with_baselines.csv
+    reports column A:MAE populated from mean_mse_delta by table_builder.py.
+- id: table2_mae_csv
+  source_type: code
+  source_url: https://github.com/AppliedScientific/VCBench/blob/9890bca1bb826052cfcd5b9539c1c01f65432a16/results/tables/table2_with_baselines.csv#L1-L9
+  repo_url: https://github.com/AppliedScientific/VCBench
+  commit: 9890bca1bb826052cfcd5b9539c1c01f65432a16
+  file_path: results/tables/table2_with_baselines.csv
+  permalink: https://github.com/AppliedScientific/VCBench/blob/9890bca1bb826052cfcd5b9539c1c01f65432a16/results/tables/table2_with_baselines.csv#L1-L9
+  locator: results/tables/table2_with_baselines.csv, lines 1–9
+  excerpt: |-
+    ,A:PDS,A:DES,A:MAE,A:Composite,B:MacroF1,B:WeightedF1,C:AUROC,C:AUPRC,C:EPR,D:PearsonR,D:RMSE,E:KendallTau,E:kNN_BalAcc
+    Geneformer V2-316M,0.6267,0.8778,0.0045,0.7523,0.1813,0.318,0.6263,0.0005,0.0,0.0007,0.848,-0.0172,0.5535
+    scGPT (fine-tuned),0.5025,0.8439,0.0047,0.6732,0.0121,0.1071,0.5187,0.0027,20.0481,0.0638,0.8104,-0.0572,0.5527
+  interpretation: Publishes Dimension A secondary metric column A:MAE (Geneformer 0.0045, scGPT 0.0047, TranscriptFormer
+    0.6514, Arc State 0.0023, Additive 0.0022, Mean 0.005, No-change 0.0068), populated from mean_mse_delta by
+    src/evaluation/table_builder.py#L343-L355.
+- id: geneformer_config
+  source_type: code
+  source_url: https://github.com/AppliedScientific/VCBench/blob/9890bca1bb826052cfcd5b9539c1c01f65432a16/configs/dim_a/geneformer.yaml#L3-L5
+  repo_url: https://github.com/AppliedScientific/VCBench
+  commit: 9890bca1bb826052cfcd5b9539c1c01f65432a16
+  file_path: configs/dim_a/geneformer.yaml
+  permalink: https://github.com/AppliedScientific/VCBench/blob/9890bca1bb826052cfcd5b9539c1c01f65432a16/configs/dim_a/geneformer.yaml#L3-L5
+  locator: configs/dim_a/geneformer.yaml, lines 3–5
+  excerpt: |-
+    # additive-evaluable subset; PRR = 0.6267 on full 107-pert test (n=106
+    # evaluable; one perturbation excluded because the target gene is absent
+    # from Geneformer's vocabulary).
+  interpretation: Documents that Geneformer V2-316M evaluates n=106 of 107 test perturbations because one target
+    gene is absent from Geneformer's vocabulary (versus manuscript Results 3.2 line 233 citing insufficient training
+    cells).
+- id: table_builder_mae_code
+  source_type: code
+  source_url: https://github.com/AppliedScientific/VCBench/blob/9890bca1bb826052cfcd5b9539c1c01f65432a16/src/evaluation/table_builder.py#L343-L355
+  repo_url: https://github.com/AppliedScientific/VCBench
+  commit: 9890bca1bb826052cfcd5b9539c1c01f65432a16
+  file_path: src/evaluation/table_builder.py
+  permalink: https://github.com/AppliedScientific/VCBench/blob/9890bca1bb826052cfcd5b9539c1c01f65432a16/src/evaluation/table_builder.py#L343-L355
+  locator: src/evaluation/table_builder.py, lines 343–355
+  excerpt: |-
+    mae = _extract_first(d.get("mean_mse_delta"))
+    if pds is not None:
+        _set(df, label, "A:PDS", round(float(pds), 4))
+    if des is not None:
+        _set(df, label, "A:DES", round(float(des), 4))
+    if mae is not None:
+        _set(df, label, "A:MAE", round(float(mae), 4))
+  interpretation: Reveals that table_builder.py populates the A:MAE column from mean_mse_delta rather than mean
+    absolute error, a formula bug relative to the manuscript's MAE description.
+- id: fallback_mse_code
+  source_type: code
+  source_url: https://github.com/AppliedScientific/VCBench/blob/9890bca1bb826052cfcd5b9539c1c01f65432a16/src/evaluation/metrics.py#L98-L119
+  repo_url: https://github.com/AppliedScientific/VCBench
+  commit: 9890bca1bb826052cfcd5b9539c1c01f65432a16
+  file_path: src/evaluation/metrics.py
+  permalink: https://github.com/AppliedScientific/VCBench/blob/9890bca1bb826052cfcd5b9539c1c01f65432a16/src/evaluation/metrics.py#L98-L119
+  locator: src/evaluation/metrics.py, lines 98–119
+  excerpt: |-
+    # MSE
+    mse = float(np.mean((pred_delta - real_delta) ** 2))
+  interpretation: Confirms that _evaluate_perturbation_fallback computes squared error mean((pred_delta - real_delta)**2)
+    into mean_mse_delta, matching dim_a_perturbation/evaluate.py#L260,L274.
+- id: spread_error_methods
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.06.18.733146v1
+  document_sha256: 6810e8bf689b1ef97d793468d2af3be915e08175b617fb40ee659aab951f7a65
+  line_start: 685
+  line_end: 735
+  locator: Supplementary Note S2.5 and Epistemic calibration probe
+  excerpt: The spread-error correlation probe (Supplementary Table 8) covers two of five foundation models on Norman
+  interpretation: Documents the Supplementary Table 8 spread-error correlation probe correlating predicted delta
+    variance across genes against per-perturbation MAE across Norman perturbations.
+- id: spread_error_code
+  source_type: code
+  source_url: https://github.com/AppliedScientific/VCBench/blob/9890bca1bb826052cfcd5b9539c1c01f65432a16/src/vcbench/probes/spread_error_correlation.py#L108-L144
+  repo_url: https://github.com/AppliedScientific/VCBench
+  commit: 9890bca1bb826052cfcd5b9539c1c01f65432a16
+  file_path: src/vcbench/probes/spread_error_correlation.py
+  permalink: https://github.com/AppliedScientific/VCBench/blob/9890bca1bb826052cfcd5b9539c1c01f65432a16/src/vcbench/probes/spread_error_correlation.py#L108-L144
+  locator: src/vcbench/probes/spread_error_correlation.py, lines 108–144
+  excerpt: |-
+    pred_mean = pred_p.mean(axis=0)
+    gt_mean = gt_p.mean(axis=0)
+    pred_delta = pred_mean - ctrl_mean
+    spreads.append(float(np.var(pred_delta)))
+    errors.append(float(np.mean(np.abs(pred_mean - gt_mean))))
+  interpretation: Implements Eq. 10 spread-error correlation as Spearman rank correlation across test perturbations
+    between predicted delta variance var(pred_mean - ctrl_mean) and mean absolute error mean(|pred_mean - gt_mean|).
 protocols:
 - id: prr
   contexts:
@@ -222,9 +352,10 @@ protocols:
     feature_set: All
     target_gene_policy:
       policy: ordinary
-      confidence: explicit
+      confidence: code_backed
       evidence:
       - prr_code
+      - eval
       details: A targeted gene participates under the same selection rule as other modeled genes.
     details: All aligned modeled output genes.
   feature_weighting:
@@ -233,7 +364,18 @@ protocols:
   metric_reported: Perturbation Response Recovery (PRR)
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - anchor
+    - eval
+    details: Single dataset-wide observed control centroid ctrl_mean_real computed across all ctrl cells (evaluate.py#L220-L254)
+      and subtracted identically from both pred_mean and real_mean (shared_observed pairing under real anchor; no per-condition
+      matching factors).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -252,7 +394,8 @@ protocols:
   - prr_code
   - labels
   details: Across the aligned output genes, correlate the two control-centered RNA vectors; nearly constant vectors
-    score zero.
+    score zero. Includes Fig. 3 matched-regime comparison (Geneformer FT+D n=106 vs ZS+D n=107 and TranscriptFormer
+    ZS+D n=107).
 - id: des
   contexts:
   - full_test
@@ -310,9 +453,10 @@ protocols:
     feature_set: DEG
     target_gene_policy:
       policy: ordinary
-      confidence: explicit
+      confidence: code_backed
       evidence:
       - des_code
+      - eval
       details: A targeted gene participates under the same selection rule as other modeled genes.
     details: Top 20 by absolute observed perturbation-minus-control difference.
     feature_ranking_basis: effect
@@ -336,7 +480,18 @@ protocols:
   metric_reported: Direction Score (DES)
   metric_canonical: direction_agreement
   ranking_equivalence_family: direction-agreement
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - anchor
+    - eval
+    details: Single dataset-wide observed control centroid ctrl_mean_real computed across all ctrl cells (evaluate.py#L220-L254)
+      and subtracted identically from both pred_mean and real_mean (shared_observed pairing under real anchor; no per-condition
+      matching factors).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -356,6 +511,195 @@ protocols:
   - labels
   details: Select the 20 largest absolute observed changes per condition, then take the fraction with matching predicted
     and observed signs.
+- id: dim_a_mae
+  contexts:
+  - full_test
+  - published_shared_doubles
+  - novel_singles
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - condition
+      evidence:
+      - eval
+      - mae_methods
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - anchor
+    - mae_methods
+    - eval
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - condition
+      evidence:
+      - eval
+      - mae_methods
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - anchor
+    - mae_methods
+    - eval
+  comparison_features:
+    feature_set: All
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - eval
+      - fallback_mse_code
+      details: All aligned modeled output genes participate equally without target exclusion or backfill.
+    details: All aligned modeled output genes.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Mean Absolute Error (MAE / A:MAE)
+  metric_canonical: mae
+  ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - eval
+    - table_builder_mae_code
+    - fallback_mse_code
+    - table2_mae_csv
+    discrepancy:
+      kinds:
+      - formula_bug
+      ranking_impact: changes_rankings
+      evidence:
+      - mae_methods
+      - eval
+      - table_builder_mae_code
+      - fallback_mse_code
+      - table2_mae_csv
+      summary: Manuscript Methods 2.4 and Supplementary Note 3 describe Mean Absolute Error (MAE) on pseudobulk profiles,
+        whereas src/evaluation/table_builder.py#L348-L354 populates column A:MAE in results/tables/table2_with_baselines.csv
+        from mean_mse_delta (per-condition MSE mean((pred_delta - real_delta)**2) computed in dim_a_perturbation/evaluate.py#L260,L274
+        and src/evaluation/metrics.py#L99,L110); squaring errors changes outlier weighting and model rankings relative
+        to mean absolute error.
+  confidence: uncertain
+  evidence:
+  - mae_methods
+  - anchor
+  - eval
+  - table_builder_mae_code
+  - fallback_mse_code
+  - table2_mae_csv
+  - labels
+  details: Secondary Dimension A metric described as Mean Absolute Error (MAE) on pseudobulk profiles in Methods
+    2.4 (6810e8bf:L91) and Supplementary Note 3 (6810e8bf:L694); no separate Dimension A MAE table or formula appears
+    in the manuscript text (Supplementary Table 3 reports Dimension E temporal ordering). Released table2_with_baselines.csv
+    (column A:MAE) and subset_analysis.json instead store mean_mse_delta populated via table_builder.py#L348-L354
+    (documented in code_review.discrepancy).
+- id: spread_error_correlation
+  contexts:
+  - full_test
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - condition
+      evidence:
+      - spread_error_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - spread_error_methods
+    - spread_error_code
+    details: Per-perturbation mean expression vectors gt_mean across aligned genes used to compute per-perturbation
+      error mean(|pred_mean - gt_mean|).
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - condition
+      evidence:
+      - spread_error_code
+    - operation: subtract_reference
+      reference_population: control
+      details: Subtract single ground-truth ctrl_mean from predicted perturbation mean to form pred_delta for per-perturbation
+        spread var(pred_delta).
+      evidence:
+      - spread_error_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - spread_error_methods
+    - spread_error_code
+    details: Per-perturbation predicted means used both uncentered (for MAE error against gt_mean) and control-centered
+      (for LFC spread var(pred_mean - ctrl_mean)).
+  comparison_features:
+    feature_set: All
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - spread_error_code
+      details: All aligned expression columns contribute equally to predicted spread and per-perturbation MAE.
+    details: All aligned expression columns per perturbation before cross-perturbation Spearman correlation.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Spread-error correlation (Spearman rho)
+  metric_canonical: spearman
+  ranking_equivalence_family: spearman
+  comparison_axis: other
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - spread_error_code
+    details: Single dataset-wide ground-truth control centroid ctrl_mean is subtracted from predicted perturbation
+      means to compute predicted spread var(pred_mean - ctrl_mean), while per-perturbation MAE compares uncentered
+      pred_mean and gt_mean (observed_only pairing, no matching factors).
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - spread_error_code
+    - labels
+  confidence: code_backed
+  evidence:
+  - spread_error_methods
+  - spread_error_code
+  - partition
+  - outcomes
+  details: 'Supplementary Table 8 and Note S2.5 epistemic calibration probe (Eq. 10): across Norman test perturbations
+    (n=106 Geneformer FT, n=107 scGPT FT), compute Spearman correlation between predicted delta variance var(pred_mean
+    - ctrl_mean) and per-perturbation MAE mean(|pred_mean - gt_mean|). Custom cross-perturbation spread-vs-error
+    correlation encoded with comparison_axis=other.'
 reporting_pipelines:
 - id: prr_mean
   label: Perturbation Response Recovery (PRR) per reported subset
@@ -401,3 +745,31 @@ reporting_pipelines:
   confidence: explicit
   details: Subset scores and full-test scores are separate. Missing outputs can change the evaluated model-specific
     count.
+- id: dim_a_mae_mean
+  label: Mean Absolute Error (MAE / A:MAE) per reported subset
+  inputs:
+  - dim_a_mae
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - mae_methods
+    - eval
+    - table_builder_mae_code
+    - table2_mae_csv
+    confidence: uncertain
+    details: Equal-weight average of per-condition errors published in VCBench@9890bca:results/tables/table2_with_baselines.csv
+      (column A:MAE) and subset_analysis.json (shared/novel subsets), populated from mean_mse_delta by table_builder.py#L343-L355
+      without a Dimension A MAE table or formula in the manuscript text.
+  evidence:
+  - mae_methods
+  - eval
+  - table_builder_mae_code
+  - table2_mae_csv
+  confidence: uncertain
+  details: Secondary Dimension A error metric published in VCBench@9890bca:results/tables/table2_with_baselines.csv
+    (A:MAE) and subset_analysis.json from mean_mse_delta; no separate Dimension A MAE table or formula appears in
+    manuscript 6810e8bf...md.

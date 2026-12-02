@@ -58,6 +58,7 @@ def _sample_protocol(*, outcome: str = "code_evidence_linked") -> dict:
         "metric_reported": "Pearson",
         "metric_canonical": "pearson",
         "ranking_equivalence_family": "pearson",
+        "comparison_axis": "across_features_per_condition",
         "reference_population": "none",
         "code_review": review,
         "evidence": ["paper_ev", "code_ev"],

@@ -10,7 +10,10 @@ contexts:
   - adamson2016
   evidence:
   - datasets_and_splits
-  details: Perturbed genes are randomly split 70% for training and 30% for testing; control cells remain in training.
+  - departures_split_ratio_code
+  details: Perturbed genes are randomly split 70% for training and 30% for testing in the paper (Table 1); released
+    Dataset/Preprocess.py#L273 sets split_dataset default ratio=0.75 while loading pre-saved split files if present;
+    control cells remain in training and evaluation skips perturbation-celltype conditions with < 10 cells.
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -20,12 +23,18 @@ contexts:
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      additional_subset_details: Entire drug-dose-cell-type conditions are independently assigned to test with 30%
-        probability, so a test condition need not contain a globally unseen drug, dose, or cell type.
+      subset_details: Entire drug-dose-cell-type conditions are independently assigned to test with 30%
+        probability in the paper (25% default ratio=0.75 in Dataset/Preprocess.py#L36,L53), so a test condition
+        need not contain a globally unseen drug, dose, or cell type. Active conf/sciplex3_test_OT.yaml uses
+        pred_ood=False; test_OT.py skips drug-celltype-dose conditions with < 10 cells while test_OT_mask.py skips
+        conditions with < 5 cells.
   evidence:
   - datasets_and_splits
-  details: Entire drug-dose-cell-type conditions are independently assigned to test with 30% probability, so a test
-    condition need not contain a globally unseen drug, dose, or cell type.
+  - departures_sciplex_config_code
+  - departures_split_ratio_code
+  details: Entire drug-dose-cell-type conditions are independently assigned to test with 30% probability in the
+    paper (split_dataset default ratio=0.75 in Dataset/Preprocess.py#L36,L53,L273), so a test condition need not
+    contain a globally unseen drug, dose, or cell type.
   intervention_compositions:
   - chemical: 1
   target_context_data: perturbation_responses_available
@@ -43,7 +52,7 @@ evidence:
     30% probability ... top 5,000 highly variable genes ... [and] top 2,000 HVGs ... E-distance and EMD on all genes,
     top 20, and top 40 ... DE genes.
   interpretation: Establishes both task contexts, their expression universes, and all/DE20/DE40 variants of the
-    two distributional metrics.
+    two distributional metrics reported separately per dataset in Table 1.
 - id: metric_descriptions
   source_type: paper
   source_url: https://arxiv.org/abs/2511.13124
@@ -54,8 +63,8 @@ evidence:
   excerpt: Energy Distance (E-distance) ... considering both inter-group and intra-group distances ... Earth Mover's
     squared Distance (EMD) ... gene-level shifts by measuring the minimal cost to align predicted and true distributions
     ... Detailed computation procedures can be found in the Appendix.
-  interpretation: Supports joint-distribution energy distance and a gene-wise EMD construction. The promised appendix
-    formula is absent from the canonical artifact, so the exact EMD identity remains uncertain.
+  interpretation: Supports joint-distribution energy distance and a gene-wise EMD construction described as squared
+    EMD in the manuscript (and EMD^2 in Fig. 6). The promised appendix is absent from the canonical artifact.
 - id: activation_probability_pcc
   source_type: paper
   source_url: https://arxiv.org/abs/2511.13124
@@ -67,7 +76,7 @@ evidence:
     probabilities ... and the true probabilities ... under each perturbation condition ... compute gene-wise activation
     probabilities.
   interpretation: Defines condition-level Pearson comparison of predicted and observed gene-activation probability
-    vectors on all, DE20, and DE40 feature panels.
+    vectors on all, DE20, and DE40 feature panels, reported separately for Adamson and sci-Plex3 in Table 2.
 - id: preprocessing_code
   source_type: code
   source_url: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/Dataset/Preprocess.py#L203-L259
@@ -80,6 +89,48 @@ evidence:
     flavor="seurat_v3", n_top_genes=None); adata = adata[:, target]'
   interpretation: Genetic evaluation loads a preprocessed H5AD, applies log1p, and retains perturbation targets
     plus the highest-variance remaining genes; sci-Plex3 uses its prepared H5AD without the genetic log1p/HVG branch.
+- id: departures_adamson_target_gene_code
+  source_type: code
+  repo_url: https://github.com/ChangxiChi/Departures
+  commit: d6606af2f9e3cda79ff32db2418a7858aea046da
+  file_path: Dataset/Preprocess.py
+  permalink: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/Dataset/Preprocess.py#L246-L266
+  locator: Dataset/Preprocess.py lines 246-266 at commit d6606af
+  excerpt: "            elif data_name==\"adamson\":\n                filtered_cond = list(dict.fromkeys(adata.obs['condition'].values))\n\
+    \                pert_gene = [self.extract_gene_name(cond)[0] for cond in filtered_cond if\n             \
+    \                len(self.extract_gene_name(cond)) != 0]\n                # Remove duplicates\n          \
+    \      pert_gene = list(dict.fromkeys(pert_gene))\n\n                pert_gene_id = [adata.var.loc[adata.var[\"\
+    gene_name\"] == gene].index[0] for gene in pert_gene]\n                sc.pp.highly_variable_genes(adata,\
+    \ flavor=\"seurat_v3\", n_top_genes=None)\n                remaining_hvg = adata.var.loc[~adata.var_names.isin(pert_gene_id)].copy()\n\
+    \                top_hvg_id = remaining_hvg.sort_values(\"variances\", ascending=False).head(hvg_num - len(pert_gene)).index\n\
+    \                target = list(pert_gene_id) + list(top_hvg_id)\n\n                adata = adata[:, target]\n\
+    \        elif pert_type==\"molecular\":\n            if data_name == \"sciplex3\":\n                adata.obs['condition']\
+    \ = adata.obs['condition'].replace('control', 'ctrl')"
+  interpretation: Proves Adamson explicitly force-includes all perturbed target genes alongside the top seurat_v3
+    HVGs (target = list(pert_gene_id) + list(top_hvg_id)), whereas sci-Plex3 uses the pre-prepared H5AD directly.
+- id: departures_split_ratio_code
+  source_type: code
+  repo_url: https://github.com/ChangxiChi/Departures
+  commit: d6606af2f9e3cda79ff32db2418a7858aea046da
+  file_path: Dataset/Preprocess.py
+  permalink: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/Dataset/Preprocess.py#L271-L276
+  locator: Dataset/Preprocess.py lines 271-276 at commit d6606af
+  excerpt: "    # split dataset based on perturbations\n    # return training set and testing set\n    def split_dataset(self,pert_type,data_name,ratio=0.75,only_single=True):\n\
+    \        print(\"Spliting the Dataset...\")\n        if os.path.exists(self.testing_cond_path):\n         \
+    \   print(\"Spliting result already exist!\")"
+  interpretation: Shows split_dataset defaults to ratio=0.75 (75% train / 25% test) when regenerating splits, whereas
+    the paper states 70% training and 30% testing.
+- id: departures_sciplex_config_code
+  source_type: code
+  repo_url: https://github.com/ChangxiChi/Departures
+  commit: d6606af2f9e3cda79ff32db2418a7858aea046da
+  file_path: conf/sciplex3_test_OT.yaml
+  permalink: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/conf/sciplex3_test_OT.yaml#L1-L11
+  locator: conf/sciplex3_test_OT.yaml lines 1-11 at commit d6606af
+  excerpt: "data_name: \"sciplex3\"\npert_type: \"molecular\"\nthreshold: 0.3 \nthreshold_co: 0.3\ngene_num:\
+    \ 2000\nbatch_size: 128\nlr: 1e-3\npred_ood: False\ntime: \"20250905_201652\"\nnum_steps: 50\nOT: True"
+  interpretation: Confirms the active sci-Plex3 evaluation config uses pred_ood=False and gene_num=2000, selecting
+    the second molecular branch in test_OT.py and test_OT_mask.py.
 - id: energy_implementation_code
   source_type: code
   source_url: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_util.py#L318-L329
@@ -95,17 +146,20 @@ evidence:
     terms, clipping a negative estimate to zero, and taking the square root.
 - id: distribution_sciplex_code
   source_type: code
-  source_url: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_OT.py#L67-L101
+  source_url: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_OT.py#L120-L170
   repo_url: https://github.com/ChangxiChi/Departures
   commit: d6606af2f9e3cda79ff32db2418a7858aea046da
   file_path: test_OT.py
-  permalink: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_OT.py#L67-L101
-  locator: test_OT.py lines 67-101 at commit d6606af
-  excerpt: DE20_idx=[genes.index(g) for g in DE[...] [:20]]; DE40_idx=[genes.index(g) for g in DE[...] [:40]]; distances
-    = [wasserstein_distance(specific_type_cell.X.toarray()[:, i], np.array(pred_cell_expr)[:, i]) for i in range(specific_type_cell.shape[1])];
-    EMD.append(np.mean(distances))
-  interpretation: Establishes sci-Plex3 top-20/40 slicing and that the reported EMD is a uniform mean of univariate
-    first-order Wasserstein distances across the selected genes.
+  permalink: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_OT.py#L120-L170
+  locator: test_OT.py lines 120-170 at commit d6606af
+  excerpt: "if specific_type_dosage_cell.shape[0] < 10: continue ... pred_cell_expr[pred_cell_expr < 0] = 0\n\
+    E = compute_e_distance(np.array(pred_cell_expr), specific_type_dosage_cell.X.toarray())\n\
+    DE=pert_data.adata.uns['lincs_DEGs']; DE20_idx=[genes.index(g) for g in DE[...][:20]]; DE40_idx=[genes.index(g)\
+    \ for g in DE[...][:40]]\nreal_array = specific_type_cell.X.toarray(); pred_array = np.array(pred_cell_expr)\n\
+    EMD.append(np.mean([wasserstein_distance(real_array[:, i], pred_array[:, i]) for i in range(real_array.shape[1])]))"
+  interpretation: 'Documents the active pred_ood=False sci-Plex3 evaluation branch: skips conditions with < 10
+    cells, clips negative predicted expression to 0, evaluates E-distance against dose-matched cells on all/DE20/DE40
+    lincs_DEGs, and computes unsquared gene-wise wasserstein_distance against pooled-dose real_array.'
 - id: distribution_genetic_code
   source_type: code
   source_url: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_OT.py#L191-L240
@@ -118,7 +172,21 @@ evidence:
     DE_gene[:20]]; DE40_idx = [gene_list.index(g) for g in DE_gene[:40]]; EMD.append(np.mean([wasserstein_distance(real_array[:,
     i], pred_array[:, i]) for i in range(real_array.shape[1])]))
   interpretation: Establishes genetic top-20/40 slicing and the same uniform mean of gene-wise first-order Wasserstein
-    distances. The stored ordered DEG lists are consumed rather than regenerated.
+    distances without squaring. The stored ordered DEG lists are consumed rather than regenerated.
+- id: departures_adamson_pred_clip_code
+  source_type: code
+  repo_url: https://github.com/ChangxiChi/Departures
+  commit: d6606af2f9e3cda79ff32db2418a7858aea046da
+  file_path: test_OT.py
+  permalink: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_OT.py#L177-L187
+  locator: test_OT.py lines 177-187 at commit d6606af
+  excerpt: "            specific_type_cell = current_test_cell[current_test_cell.obs['cell_type'] == cell_type]\n\
+    \            \n            if specific_type_cell.shape[0]<10:\n                continue\n\n            key\
+    \ = config['pert_type'] + \"_\" + cond + \"_\" + cell_type\n            pred_cell_expr = result[key]\n\
+    \            pred_cell_expr = np.array(pred_cell_expr)\n            # pred_cell_expr = pred_cell_expr * max\n\
+    \            pred_cell_expr[pred_cell_expr < 0] = 0"
+  interpretation: Documents the Adamson < 10 cell-count filter and clipping of negative generated predictions to
+    zero (pred_cell_expr[pred_cell_expr < 0] = 0); test_OT_mask.py lines 149-156 apply the identical filter and clip.
 - id: distribution_reporting_code
   source_type: code
   source_url: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_OT.py#L243-L256
@@ -131,19 +199,22 @@ evidence:
     print("Aver E-distance of prediction under each condition: {:.4f} ± {:.4f}".format(np.mean(E_distance_all),
     np.std(E_distance_all)))'
   interpretation: Resolves every E-distance and marginal-Wasserstein reporting pipeline as an equal-weight mean
-    across held-out conditions, with population standard deviation printed as a companion statistic.
+    across held-out conditions within each dataset, with population standard deviation printed as a companion statistic.
 - id: activation_sciplex_code
   source_type: code
-  source_url: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_OT_mask.py#L66-L85
+  source_url: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_OT_mask.py#L101-L141
   repo_url: https://github.com/ChangxiChi/Departures
   commit: d6606af2f9e3cda79ff32db2418a7858aea046da
   file_path: test_OT_mask.py
-  permalink: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_OT_mask.py#L66-L85
-  locator: test_OT_mask.py lines 66-85 at commit d6606af
-  excerpt: prob_pred=np.mean(pred_array>0,axis=0); prob_true=np.mean(real_array>0,axis=0); corr, _ = pearsonr(prob_pred,prob_true);
-    corr, _ = pearsonr(prob_pred[DE20_idx],prob_true[DE20_idx]); corr, _ = pearsonr(prob_pred[DE40_idx],prob_true[DE40_idx])
-  interpretation: Defines gene activation as expression greater than zero, averages the binary state across cells
-    to obtain per-gene probabilities, and calculates Pearson across all, DE20, or DE40 genes.
+  permalink: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_OT_mask.py#L101-L141
+  locator: test_OT_mask.py lines 101-141 at commit d6606af
+  excerpt: "if specific_type_dosage_cell.shape[0] < 5: continue ... pred_cell_expr[pred_cell_expr < 0] = 0\n\
+    prob_pred=np.mean(pred_array>0,axis=0); prob_true=np.mean(real_array>0,axis=0)\n\
+    corr, _ = pearsonr(prob_pred,prob_true); PCC.append(corr)\n\
+    corr, _ = pearsonr(prob_pred[DE20_idx], prob_true[DE20_idx]); if not isnan(corr): PCC_DE20.append(corr)\n\
+    corr, _ = pearsonr(prob_pred[DE40_idx], prob_true[DE40_idx]); if not isnan(corr): PCC_DE40.append(corr)"
+  interpretation: 'Documents the active pred_ood=False sci-Plex3 activation-PCC branch: skips < 5 cell conditions,
+    clips negative predictions to 0, binarizes > 0, and drops NaN DE20/DE40 correlations (while using dose-matched real_array).'
 - id: activation_genetic_code
   source_type: code
   source_url: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_OT_mask.py#L161-L186
@@ -154,8 +225,8 @@ evidence:
   locator: test_OT_mask.py lines 161-186 at commit d6606af
   excerpt: DE_gene=pert_data.adata.uns['rank_genes_groups_cov_all'][...]; DE20_idx = [gene_list.index(g) for g in
     DE_gene[:20]]; prob_pred=np.mean(pred_array>0,axis=0); prob_true=np.mean(real_array>0,axis=0); corr, _ = pearsonr(prob_pred,prob_true)
-  interpretation: Confirms the same activation-probability construction for the genetic task and exact top-20/40
-    slicing.
+  interpretation: Confirms the activation-probability construction for Adamson, exact top-20/40 slicing, and
+    if not isnan(corr) filtering on DE20/DE40.
 - id: activation_reporting_code
   source_type: code
   source_url: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_OT_mask.py#L189-L196
@@ -166,75 +237,176 @@ evidence:
   locator: test_OT_mask.py lines 189-196 at commit d6606af
   excerpt: 'print("Aver PCC of prediction under each condition: {:.4f} ± {:.4f}".format(np.mean(PCC), np.std(PCC)));
     print("Aver PCC of DE20 prediction under each condition: {:.4f} ± {:.4f}".format(np.mean(PCC_DE20), np.std(PCC_DE20)))'
-  interpretation: Resolves all three activation-PCC reporting pipelines as equal-weight means across held-out conditions,
-    with population standard deviation printed as a companion statistic.
+  interpretation: Resolves all activation-PCC reporting pipelines as equal-weight means across evaluated held-out
+    conditions within each dataset, with population standard deviation printed as a companion statistic.
+- id: departures_predict_sciplex3_matched
+  source_type: code
+  repo_url: https://github.com/ChangxiChi/Departures
+  commit: d6606af2f9e3cda79ff32db2418a7858aea046da
+  file_path: test_util.py
+  permalink: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_util.py#L62-L81
+  locator: test_util.py lines 62-81 at commit d6606af
+  excerpt: "                    for Dosage in all_dosage:\n                        specific_type_dosage_cell = specific_type_cell[specific_type_cell.obs['dose_val']\
+    \ == Dosage]\n\n                        sample_num=specific_type_dosage_cell.shape[0]\n                    \
+    \    random_indices = np.random.choice(cells_ctrl.shape[0], size=sample_num, replace=False)\n              \
+    \          gene_expr_ctrl = torch.tensor(cells_ctrl[random_indices].X.toarray()).to('cuda')\n              \
+    \          \n                        cell_type = torch.tensor(cell_type_idx).to('cuda').repeat(sample_num, 1)\n\
+    \                        dosage = torch.tensor(Dosage, dtype=torch.float32).to('cuda').repeat(sample_num, 1)\n\
+    \                        mole = mole_embed.repeat(sample_num, 1)\n\n                        predict_gene_expression,_,_\
+    \ = model.predict(ctrl_expression=gene_expr_ctrl,\n                                                        \
+    \    N=N, \n                                                            mole=mole, \n                      \
+    \                                      dosage=dosage,\n                                                    \
+    \        cell_type=cell_type,\n                                                            threshold=args.get('threshold_d',\
+    \ None))\n\n                        key = args.pert_type + \"_\" + smiles + \"_\" + Cell_type + \"_\" + str(Dosage)\n\
+    \                        prediction[key] = predict_gene_expression.cpu().numpy().tolist()"
+  interpretation: In sci-Plex3 unseen drug-covariate prediction (pred_ood=False), sets sample_num = specific_type_dosage_cell.shape[0]
+    and generates n_pred == n_obs cells per drug-celltype-dose condition.
+- id: departures_predict_genetic_matched
+  source_type: code
+  repo_url: https://github.com/ChangxiChi/Departures
+  commit: d6606af2f9e3cda79ff32db2418a7858aea046da
+  file_path: test_util.py
+  permalink: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_util.py#L129-L150
+  locator: test_util.py lines 129-150 at commit d6606af
+  excerpt: "                specific_type_cell = current_test_cell[current_test_cell.obs['cell_type'] == Cell_type]\n\
+    \                cell_type_idx = pert_data.cell_type.index(Cell_type)\n\n                knockout_gene_idx=pert_data.gene_name.index(cond)\n\
+    \n                sample_num= specific_type_cell.shape[0]\n                # sample_num=50\n               \
+    \ random_indices = np.random.choice(cells_ctrl.shape[0], size=sample_num, replace=False)\n                gene_expr_ctrl\
+    \ = torch.tensor(cells_ctrl[random_indices].X.toarray()).to('cuda')\n\n\n                cell_type = torch.tensor(cell_type_idx).to('cuda').repeat(sample_num,\
+    \ 1)\n                knockout = torch.tensor(knockout_gene_idx).to('cuda').repeat(sample_num, 1)\n\n      \
+    \          predict_gene_expression,_,_ = model.predict(ctrl_expression=gene_expr_ctrl,\n                   \
+    \                                         N=N, \n                                                          \
+    \  knockout=knockout, \n                                                            cell_type=cell_type,\n \
+    \                                                           threshold=args.get('threshold_d', None))\n\n   \
+    \             key = args.pert_type + \"_\" + cond + \"_\" + Cell_type\n                prediction[key] = predict_gene_expression.cpu().numpy().tolist()"
+  interpretation: In genetic (Adamson) prediction, sets sample_num = specific_type_cell.shape[0] and generates n_pred
+    == n_obs cells per knockout-celltype condition.
+- id: departures_eval_sciplex3_callsite
+  source_type: code
+  repo_url: https://github.com/ChangxiChi/Departures
+  commit: d6606af2f9e3cda79ff32db2418a7858aea046da
+  file_path: test_OT.py
+  permalink: https://github.com/ChangxiChi/Departures/blob/d6606af2f9e3cda79ff32db2418a7858aea046da/test_OT.py#L130-L170
+  locator: test_OT.py lines 130-170 at commit d6606af
+  excerpt: "                        # calculate E-distance\n                        E = compute_e_distance(np.array(pred_cell_expr),\
+    \ specific_type_dosage_cell.X.toarray())\n                        E_distance_all.append(E)\n\n             \
+    \           \"\"\"\n                        DE\n                        \"\"\"\n                        genes=pert_data.adata.var.index.tolist()\n\
+    \                        DE=pert_data.adata.uns['lincs_DEGs']\n                        DE20_idx=[genes.index(g)\
+    \ for g in DE[cell_type+'_'+specific_type_dosage_cell.obs['condition'][0]+'_'+str(dosage)][:20]]\n         \
+    \               DE40_idx=[genes.index(g) for g in DE[cell_type+'_'+specific_type_dosage_cell.obs['condition'][0]+'_'+str(dosage)][:40]]\n\
+    \n                        # calculate E-distance\n                        E_DE20 = compute_e_distance(np.array(pred_cell_expr)[:,\
+    \ DE20_idx],\n                                                    specific_type_dosage_cell.X.toarray()[:, DE20_idx])\n\
+    \                        E_distance_DE20.append(E_DE20)\n\n\n                        E_DE40 = compute_e_distance(np.array(pred_cell_expr)[:,\
+    \ DE40_idx],\n                                                    specific_type_dosage_cell.X.toarray()[:, DE40_idx])\n\
+    \                        E_distance_DE40.append(E_DE40)\n\n                        real_array = specific_type_cell.X.toarray()\n\
+    \                        pred_array = np.array(pred_cell_expr)\n\n                        EMD.append(np.mean([\n\
+    \                            wasserstein_distance(real_array[:, i], pred_array[:, i])\n                    \
+    \        for i in range(real_array.shape[1])\n                        ]))\n\n                        # DE20\n\
+    \                        EMD_DE20.append(np.mean([\n                            wasserstein_distance(real_array[:,\
+    \ i], pred_array[:, i])\n                            for i in DE20_idx\n                        ]))\n\n    \
+    \                    # DE40\n                        EMD_DE40.append(np.mean([\n                           \
+    \ wasserstein_distance(real_array[:, i], pred_array[:, i])\n                            for i in DE40_idx\n\
+    \                        ]))"
+  interpretation: Passes dose-matched pred_cell_expr against specific_type_dosage_cell for E-distance (exact n_pred
+    == n_obs), but assigns real_array = specific_type_cell.X.toarray() (all doses pooled) for sci-Plex3 EMD.
 protocols:
-- id: energy_all
+- id: energy_all_adamson
   contexts:
   - adamson_unseen_single_gene
-  - sciplex3_random_condition_holdout
   observed_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: partial
-    evidence: &id001
-    - datasets_and_splits
-    details: Adamson uses 5,000 HVGs and sciPlex3 uses 2,000 HVGs; the canonical manuscript does not specify the
-      expression transformation or DE-ranking procedure.
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: unknown
-    steps: []
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_code
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_splits
-    details: Adamson uses 5,000 HVGs and sciPlex3 uses 2,000 HVGs; the canonical manuscript does not specify the
-      expression transformation or DE-ranking procedure.
+    - preprocessing_code
+    details: Adamson loads a preprocessed H5AD (pre-H5AD count normalization is not documented in the repository or
+      canonical manuscript), applies sc.pp.log1p, and retains 5,000 genes (all perturbation targets plus highest-variance
+      HVGs).
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Clip negative generated gene expression values to zero (pred_cell_expr[pred_cell_expr < 0] = 0) prior
+        to computing E-distance.
+      evidence:
+      - departures_adamson_pred_clip_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - departures_adamson_pred_clip_code
+    details: Generated cells across the 5,000 Adamson genes are clipped at zero for negative values; pre-H5AD training
+      normalization remains partial.
   comparison_features:
     feature_set: All
+    feature_universe_set: HVG
+    feature_universe_k: 5000
+    feature_universe_ranking: expression_variance
     target_gene_policy:
-      policy: ordinary
+      policy: force_include_target
       confidence: code_backed
       evidence:
-      - distribution_genetic_code
-      details: Pinned test_OT.py evaluates the full retained gene matrix on Adamson without excluding perturbed
-        target genes.
+      - departures_adamson_target_gene_code
+      details: Dataset/Preprocess.py#L246-L259 extracts all perturbed target genes and constructs target = list(pert_gene_id)
+        + list(top_hvg_id) up to 5,000 genes, force-including target genes prior to evaluation on all retained genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    details: Predicts sample_num = specific_type_cell.shape[0] cells per Adamson perturbation-celltype condition (skipping
+      conditions with < 10 cells) and passes n_pred == n_obs cells directly to compute_e_distance.
+    evidence:
+    - datasets_and_splits
+    - metric_descriptions
+    - energy_implementation_code
+    - distribution_genetic_code
+    - departures_predict_genetic_matched
+    - departures_adamson_pred_clip_code
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: E-distance (All)
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - energy_implementation_code
-    - distribution_sciplex_code
     - distribution_genetic_code
-    details: Released code verifies the joint Euclidean estimator, including unbiased finite-sample within terms,
-      clipping at zero, and the final square root.
+    - departures_adamson_target_gene_code
+    - departures_adamson_pred_clip_code
+    details: Released code verifies the joint Euclidean estimator (unbiased finite-sample within terms, zero clipping,
+      square root), negative prediction clipping, < 10 cell filtering, and force-included target genes on Adamson.
   evidence:
   - datasets_and_splits
   - metric_descriptions
   - energy_implementation_code
-  - distribution_sciplex_code
   - distribution_genetic_code
+  - departures_adamson_target_gene_code
+  - departures_adamson_pred_clip_code
   confidence: code_backed
-- id: energy_de20
+  details: Square root of the zero-clamped unbiased Euclidean energy distance on single-cell expression across all
+    5,000 retained Adamson genes (perturbation targets force-included with top seurat_v3 HVGs).
+- id: energy_all_sciplex3
   contexts:
-  - adamson_unseen_single_gene
   - sciplex3_random_condition_holdout
   observed_representation:
     input_state:
@@ -246,33 +418,139 @@ protocols:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
-    details: Adamson uses 5,000 HVGs and sciPlex3 uses 2,000 HVGs; the canonical manuscript does not specify the
-      expression transformation or DE-ranking procedure.
+    evidence:
+    - datasets_and_splits
+    - preprocessing_code
+    details: sci-Plex3 uses a pre-prepared 2,000-HVG H5AD loaded without an in-repo normalization or log1p call;
+      pre-H5AD normalization is undocumented in the repository and canonical manuscript.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
+    steps:
+    - operation: other
+      details: Clip negative generated gene expression values to zero (pred_cell_expr[pred_cell_expr < 0] = 0) prior
+        to computing E-distance.
+      evidence:
+      - distribution_sciplex_code
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_splits
-    details: Adamson uses 5,000 HVGs and sciPlex3 uses 2,000 HVGs; the canonical manuscript does not specify the
-      expression transformation or DE-ranking procedure.
+    - distribution_sciplex_code
+    details: Generated cells across the 2,000 sci-Plex3 genes are clipped at zero for negative values; pre-H5AD training
+      normalization remains partial.
+  comparison_features:
+    feature_set: All
+    feature_universe_set: HVG
+    feature_universe_k: 2000
+    feature_universe_ranking: unknown
+    target_gene_policy:
+      policy: not_applicable
+      confidence: code_backed
+      evidence:
+      - datasets_and_splits
+      - distribution_sciplex_code
+      details: sci-Plex3 evaluates small-molecule chemical perturbations, which have no endogenous genetic target
+        gene.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    details: In the active pred_ood=False sci-Plex3 branch, predict() samples sample_num = specific_type_dosage_cell.shape[0]
+      cells per drug-celltype-dose condition (skipping < 10 cells) and passes n_pred == n_obs cells to compute_e_distance.
+    evidence:
+    - datasets_and_splits
+    - metric_descriptions
+    - energy_implementation_code
+    - distribution_sciplex_code
+    - departures_predict_sciplex3_matched
+    - departures_eval_sciplex3_callsite
+    - departures_sciplex_config_code
+    confidence: code_backed
+  metric_family: joint_distribution
+  metric_reported: E-distance (All)
+  metric_canonical: energy_distance
+  ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - energy_implementation_code
+    - distribution_sciplex_code
+    - departures_eval_sciplex3_callsite
+    - departures_sciplex_config_code
+    details: Released code verifies the joint Euclidean estimator, active pred_ood=False dose-matched branch, < 10
+      cell filter, and negative prediction clipping on sci-Plex3.
+  evidence:
+  - datasets_and_splits
+  - metric_descriptions
+  - energy_implementation_code
+  - distribution_sciplex_code
+  - departures_sciplex_config_code
+  confidence: code_backed
+  details: Square root of the zero-clamped unbiased Euclidean energy distance across the 2,000 retained sci-Plex3
+    genes per held-out drug-celltype-dose condition.
+- id: energy_de20_adamson
+  contexts:
+  - adamson_unseen_single_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - preprocessing_code
+    details: Adamson loads a preprocessed H5AD (pre-H5AD count normalization undocumented), applies sc.pp.log1p, and
+      retains 5,000 genes prior to slicing top 20 DEGs.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Clip negative generated gene expression values to zero (pred_cell_expr[pred_cell_expr < 0] = 0) prior
+        to computing E-distance.
+      evidence:
+      - departures_adamson_pred_clip_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - departures_adamson_pred_clip_code
+    details: Generated Adamson single-cell predictions are clipped at zero for negative values; pre-H5AD training
+      normalization remains partial.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: Top 20 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson, filtered to the
-      retained gene universe) and adata.uns['lincs_DEGs'] (sci-Plex3); the upstream statistical test that generated
-      the stored lists is not in the repository.
+    feature_universe_set: HVG
+    feature_universe_k: 5000
+    feature_universe_ranking: expression_variance
+    details: Top 20 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] filtered to the 5,000-gene
+      retained Adamson universe; the upstream statistical test generating the stored lists vs control is not in the
+      repository.
     k: 20
     de_definition:
       method: unknown
-      reference_population: none
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: unknown
       evaluated_object: top_k_set
@@ -281,43 +559,55 @@ protocols:
       ranking_basis: significance
       top_k: 20
       top_k_rule: fixed
-      details: Top 20 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson, filtered to
-        the retained gene universe) and adata.uns['lincs_DEGs'] (sci-Plex3); the upstream statistical test that
-        generated the stored lists is not in the repository.
+      details: Top 20 precomputed DEGs vs unperturbed control sliced from adata.uns['rank_genes_groups_cov_all'] filtered
+        to the 5,000-gene Adamson universe; exact upstream DE test details are absent from the repository.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
       evidence:
       - distribution_genetic_code
       details: Pinned test_OT.py filters rank_genes_groups_cov_all to the retained gene list and slices the first
-        20 entries without excluding perturbed target genes.
+        20 entries without excluding or force-including perturbed target genes at DE evaluation.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    details: Predicts sample_num = specific_type_cell.shape[0] cells per Adamson perturbation-celltype condition (skipping
+      < 10 cells) and passes n_pred == n_obs cells directly to compute_e_distance.
+    evidence:
+    - datasets_and_splits
+    - metric_descriptions
+    - energy_implementation_code
+    - distribution_genetic_code
+    - departures_predict_genetic_matched
+    - departures_adamson_pred_clip_code
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: E-distance (DE20)
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - energy_implementation_code
-    - distribution_sciplex_code
     - distribution_genetic_code
-    details: Released code verifies the exact top-20 slicing from adata.uns['rank_genes_groups_cov_all'] and adata.uns['lincs_DEGs']
-      and the joint Euclidean estimator; the stored ordered DEG lists are consumed rather than regenerated.
+    - departures_adamson_pred_clip_code
+    details: Released code verifies exact top-20 slicing from adata.uns['rank_genes_groups_cov_all'], negative prediction
+      clipping, < 10 cell filtering, and the joint Euclidean estimator; stored DEG lists are consumed rather than
+      regenerated.
   evidence:
   - datasets_and_splits
   - metric_descriptions
   - energy_implementation_code
-  - distribution_sciplex_code
   - distribution_genetic_code
+  - departures_adamson_pred_clip_code
   confidence: code_backed
   details: Square root of the zero-clamped unbiased Euclidean energy distance on uncentered single-cell expression
-    matrices restricted to the top 20 precomputed DEGs per perturbation condition.
-- id: energy_de40
+    restricted to the top 20 precomputed Adamson DEGs per perturbation condition.
+- id: energy_de20_sciplex3
   contexts:
-  - adamson_unseen_single_gene
   - sciplex3_random_condition_holdout
   observed_representation:
     input_state:
@@ -329,178 +619,43 @@ protocols:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
-    details: Adamson uses 5,000 HVGs and sciPlex3 uses 2,000 HVGs; the canonical manuscript does not specify the
-      expression transformation or DE-ranking procedure.
+    evidence:
+    - datasets_and_splits
+    - preprocessing_code
+    details: sci-Plex3 uses a pre-prepared 2,000-HVG H5AD loaded without an in-repo normalization or log1p call;
+      pre-H5AD normalization is undocumented.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
+    steps:
+    - operation: other
+      details: Clip negative generated gene expression values to zero (pred_cell_expr[pred_cell_expr < 0] = 0) prior
+        to computing E-distance.
+      evidence:
+      - distribution_sciplex_code
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_splits
-    details: Adamson uses 5,000 HVGs and sciPlex3 uses 2,000 HVGs; the canonical manuscript does not specify the
-      expression transformation or DE-ranking procedure.
+    - distribution_sciplex_code
+    details: Generated sci-Plex3 single-cell predictions are clipped at zero for negative values; pre-H5AD training
+      normalization remains partial.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: Top 40 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson, filtered to the
-      retained gene universe) and adata.uns['lincs_DEGs'] (sci-Plex3); the upstream statistical test that generated
-      the stored lists is not in the repository.
-    k: 40
-    de_definition:
-      method: unknown
-      reference_population: none
-      multiple_testing: unknown
-      evidence_basis: unknown
-      evaluated_object: top_k_set
-      thresholds: []
-      applies_to: observed
-      ranking_basis: significance
-      top_k: 40
-      top_k_rule: fixed
-      details: Top 40 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson, filtered to
-        the retained gene universe) and adata.uns['lincs_DEGs'] (sci-Plex3); the upstream statistical test that
-        generated the stored lists is not in the repository.
-    target_gene_policy:
-      policy: ordinary
-      confidence: code_backed
-      evidence:
-      - distribution_genetic_code
-      details: Pinned test_OT.py filters rank_genes_groups_cov_all to the retained gene list and slices the first
-        40 entries without excluding perturbed target genes.
-  feature_weighting:
-    weighting: uniform
-  metric_family: joint_distribution
-  metric_reported: E-distance (DE40)
-  metric_canonical: energy_distance
-  ranking_equivalence_family: energy-distance
-  reference_population: none
-  code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - energy_implementation_code
-    - distribution_sciplex_code
-    - distribution_genetic_code
-    details: Released code verifies the exact top-40 slicing from adata.uns['rank_genes_groups_cov_all'] and adata.uns['lincs_DEGs']
-      and the joint Euclidean estimator; the stored ordered DEG lists are consumed rather than regenerated.
-  evidence:
-  - datasets_and_splits
-  - metric_descriptions
-  - energy_implementation_code
-  - distribution_sciplex_code
-  - distribution_genetic_code
-  confidence: code_backed
-  details: Square root of the zero-clamped unbiased Euclidean energy distance on uncentered single-cell expression
-    matrices restricted to the top 40 precomputed DEGs per perturbation condition.
-- id: emd_all
-  contexts:
-  - adamson_unseen_single_gene
-  - sciplex3_random_condition_holdout
-  observed_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: unknown
-    steps: []
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Adamson uses 5,000 HVGs and sciPlex3 uses 2,000 HVGs; the canonical manuscript does not specify the
-      expression transformation or DE-ranking procedure.
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: unknown
-    steps: []
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: partial
-    evidence:
-    - datasets_and_splits
-    details: Adamson uses 5,000 HVGs and sciPlex3 uses 2,000 HVGs; the canonical manuscript does not specify the
-      expression transformation or DE-ranking procedure.
-  comparison_features:
-    feature_set: All
-    target_gene_policy:
-      policy: ordinary
-      confidence: code_backed
-      evidence:
-      - distribution_genetic_code
-      details: Pinned test_OT.py evaluates all retained genes on Adamson without excluding perturbed target genes.
-  feature_weighting:
-    weighting: uniform
-  metric_family: marginal_distribution
-  metric_reported: Earth Mover's squared Distance (All)
-  metric_canonical: mean_marginal_wasserstein_1
-  ranking_equivalence_family: mean-marginal-wasserstein-1
-  reference_population: none
-  code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - distribution_sciplex_code
-    - distribution_genetic_code
-    details: The paper's "Earth Mover's squared Distance" name is underspecified, while released evaluation code
-      unambiguously applies scipy's ordinary univariate first-order Wasserstein distance and averages uniformly
-      over genes.
-  evidence:
-  - datasets_and_splits
-  - metric_descriptions
-  - distribution_sciplex_code
-  - distribution_genetic_code
-  confidence: code_backed
-  details: 'The reported name is preserved verbatim, but the canonical construction follows the released evaluator:
-    uniform mean of gene-wise first-order Wasserstein distances, without squaring.'
-- id: emd_de20
-  contexts:
-  - adamson_unseen_single_gene
-  - sciplex3_random_condition_holdout
-  observed_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: unknown
-    steps: []
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Adamson uses 5,000 HVGs and sciPlex3 uses 2,000 HVGs; the canonical manuscript does not specify the
-      expression transformation or DE-ranking procedure.
-  predicted_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: unknown
-    steps: []
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: partial
-    evidence:
-    - datasets_and_splits
-    details: Adamson uses 5,000 HVGs and sciPlex3 uses 2,000 HVGs; the canonical manuscript does not specify the
-      expression transformation or DE-ranking procedure.
-  comparison_features:
-    feature_set: DEG
-    feature_ranking_basis: significance
-    details: Top 20 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson, filtered to the
-      retained gene universe) and adata.uns['lincs_DEGs'] (sci-Plex3); the upstream statistical test that generated
-      the stored lists is not in the repository.
+    feature_universe_set: HVG
+    feature_universe_k: 2000
+    feature_universe_ranking: unknown
+    details: Top 20 precomputed DEGs sliced from adata.uns['lincs_DEGs'] within the 2,000-gene sci-Plex3 HVG universe;
+      the upstream statistical test generating the stored lists vs control is not in the repository.
     k: 20
     de_definition:
       method: unknown
-      reference_population: none
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: unknown
       evaluated_object: top_k_set
@@ -509,9 +664,546 @@ protocols:
       ranking_basis: significance
       top_k: 20
       top_k_rule: fixed
-      details: Top 20 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson, filtered to
-        the retained gene universe) and adata.uns['lincs_DEGs'] (sci-Plex3); the upstream statistical test that
-        generated the stored lists is not in the repository.
+      details: Top 20 precomputed DEGs vs vehicle control sliced from adata.uns['lincs_DEGs'] in the sci-Plex3 H5AD;
+        exact upstream DE test details are absent from the repository.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: code_backed
+      evidence:
+      - datasets_and_splits
+      - distribution_sciplex_code
+      details: sci-Plex3 evaluates small-molecule chemical perturbations, which have no endogenous genetic target
+        gene.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    details: In the active pred_ood=False sci-Plex3 branch, predict() samples sample_num = specific_type_dosage_cell.shape[0]
+      cells per drug-celltype-dose condition (skipping < 10 cells) and passes n_pred == n_obs cells to compute_e_distance.
+    evidence:
+    - datasets_and_splits
+    - metric_descriptions
+    - energy_implementation_code
+    - distribution_sciplex_code
+    - departures_predict_sciplex3_matched
+    - departures_eval_sciplex3_callsite
+    - departures_sciplex_config_code
+    confidence: code_backed
+  metric_family: joint_distribution
+  metric_reported: E-distance (DE20)
+  metric_canonical: energy_distance
+  ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - energy_implementation_code
+    - distribution_sciplex_code
+    - departures_eval_sciplex3_callsite
+    - departures_sciplex_config_code
+    details: Released code verifies exact top-20 slicing from adata.uns['lincs_DEGs'], active pred_ood=False dose-matched
+      branch, < 10 cell filter, negative clipping, and the joint Euclidean estimator; stored DEG lists are consumed
+      rather than regenerated.
+  evidence:
+  - datasets_and_splits
+  - metric_descriptions
+  - energy_implementation_code
+  - distribution_sciplex_code
+  - departures_sciplex_config_code
+  confidence: code_backed
+  details: Square root of the zero-clamped unbiased Euclidean energy distance on single-cell expression restricted
+    to the top 20 precomputed lincs_DEGs per held-out sci-Plex3 drug-celltype-dose condition.
+- id: energy_de40_adamson
+  contexts:
+  - adamson_unseen_single_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - preprocessing_code
+    details: Adamson loads a preprocessed H5AD (pre-H5AD count normalization undocumented), applies sc.pp.log1p, and
+      retains 5,000 genes prior to slicing top 40 DEGs.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Clip negative generated gene expression values to zero (pred_cell_expr[pred_cell_expr < 0] = 0) prior
+        to computing E-distance.
+      evidence:
+      - departures_adamson_pred_clip_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - departures_adamson_pred_clip_code
+    details: Generated Adamson single-cell predictions are clipped at zero for negative values; pre-H5AD training
+      normalization remains partial.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    feature_universe_set: HVG
+    feature_universe_k: 5000
+    feature_universe_ranking: expression_variance
+    details: Top 40 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] filtered to the 5,000-gene
+      retained Adamson universe; the upstream statistical test generating the stored lists vs control is not in the
+      repository.
+    k: 40
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 40
+      top_k_rule: fixed
+      details: Top 40 precomputed DEGs vs unperturbed control sliced from adata.uns['rank_genes_groups_cov_all'] filtered
+        to the 5,000-gene Adamson universe; exact upstream DE test details are absent from the repository.
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - distribution_genetic_code
+      details: Pinned test_OT.py filters rank_genes_groups_cov_all to the retained gene list and slices the first
+        40 entries without excluding or force-including perturbed target genes at DE evaluation.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    details: Predicts sample_num = specific_type_cell.shape[0] cells per Adamson perturbation-celltype condition (skipping
+      < 10 cells) and passes n_pred == n_obs cells directly to compute_e_distance.
+    evidence:
+    - datasets_and_splits
+    - metric_descriptions
+    - energy_implementation_code
+    - distribution_genetic_code
+    - departures_predict_genetic_matched
+    - departures_adamson_pred_clip_code
+    confidence: code_backed
+  metric_family: joint_distribution
+  metric_reported: E-distance (DE40)
+  metric_canonical: energy_distance
+  ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - energy_implementation_code
+    - distribution_genetic_code
+    - departures_adamson_pred_clip_code
+    details: Released code verifies exact top-40 slicing from adata.uns['rank_genes_groups_cov_all'], negative prediction
+      clipping, < 10 cell filtering, and the joint Euclidean estimator; stored DEG lists are consumed rather than
+      regenerated.
+  evidence:
+  - datasets_and_splits
+  - metric_descriptions
+  - energy_implementation_code
+  - distribution_genetic_code
+  - departures_adamson_pred_clip_code
+  confidence: code_backed
+  details: Square root of the zero-clamped unbiased Euclidean energy distance on single-cell expression restricted
+    to the top 40 precomputed Adamson DEGs per perturbation condition.
+- id: energy_de40_sciplex3
+  contexts:
+  - sciplex3_random_condition_holdout
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - preprocessing_code
+    details: sci-Plex3 uses a pre-prepared 2,000-HVG H5AD loaded without an in-repo normalization or log1p call;
+      pre-H5AD normalization is undocumented.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Clip negative generated gene expression values to zero (pred_cell_expr[pred_cell_expr < 0] = 0) prior
+        to computing E-distance.
+      evidence:
+      - distribution_sciplex_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - distribution_sciplex_code
+    details: Generated sci-Plex3 single-cell predictions are clipped at zero for negative values; pre-H5AD training
+      normalization remains partial.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    feature_universe_set: HVG
+    feature_universe_k: 2000
+    feature_universe_ranking: unknown
+    details: Top 40 precomputed DEGs sliced from adata.uns['lincs_DEGs'] within the 2,000-gene sci-Plex3 HVG universe;
+      the upstream statistical test generating the stored lists vs control is not in the repository.
+    k: 40
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 40
+      top_k_rule: fixed
+      details: Top 40 precomputed DEGs vs vehicle control sliced from adata.uns['lincs_DEGs'] in the sci-Plex3 H5AD;
+        exact upstream DE test details are absent from the repository.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: code_backed
+      evidence:
+      - datasets_and_splits
+      - distribution_sciplex_code
+      details: sci-Plex3 evaluates small-molecule chemical perturbations, which have no endogenous genetic target
+        gene.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    details: In the active pred_ood=False sci-Plex3 branch, predict() samples sample_num = specific_type_dosage_cell.shape[0]
+      cells per drug-celltype-dose condition (skipping < 10 cells) and passes n_pred == n_obs cells to compute_e_distance.
+    evidence:
+    - datasets_and_splits
+    - metric_descriptions
+    - energy_implementation_code
+    - distribution_sciplex_code
+    - departures_predict_sciplex3_matched
+    - departures_eval_sciplex3_callsite
+    - departures_sciplex_config_code
+    confidence: code_backed
+  metric_family: joint_distribution
+  metric_reported: E-distance (DE40)
+  metric_canonical: energy_distance
+  ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - energy_implementation_code
+    - distribution_sciplex_code
+    - departures_eval_sciplex3_callsite
+    - departures_sciplex_config_code
+    details: Released code verifies exact top-40 slicing from adata.uns['lincs_DEGs'], active pred_ood=False dose-matched
+      branch, < 10 cell filter, negative clipping, and the joint Euclidean estimator; stored DEG lists are consumed
+      rather than regenerated.
+  evidence:
+  - datasets_and_splits
+  - metric_descriptions
+  - energy_implementation_code
+  - distribution_sciplex_code
+  - departures_sciplex_config_code
+  confidence: code_backed
+  details: Square root of the zero-clamped unbiased Euclidean energy distance on single-cell expression restricted
+    to the top 40 precomputed lincs_DEGs per held-out sci-Plex3 drug-celltype-dose condition.
+- id: emd_all_adamson
+  contexts:
+  - adamson_unseen_single_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - preprocessing_code
+    details: Adamson loads a preprocessed H5AD (pre-H5AD count normalization undocumented), applies sc.pp.log1p, and
+      retains 5,000 genes (target genes force-included with highest-variance HVGs).
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Clip negative generated gene expression values to zero (pred_cell_expr[pred_cell_expr < 0] = 0) prior
+        to computing gene-wise 1D Wasserstein distances.
+      evidence:
+      - departures_adamson_pred_clip_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - departures_adamson_pred_clip_code
+    details: Generated Adamson single-cell predictions are clipped at zero for negative values; pre-H5AD training
+      normalization remains partial.
+  comparison_features:
+    feature_set: All
+    feature_universe_set: HVG
+    feature_universe_k: 5000
+    feature_universe_ranking: expression_variance
+    target_gene_policy:
+      policy: force_include_target
+      confidence: code_backed
+      evidence:
+      - departures_adamson_target_gene_code
+      details: Dataset/Preprocess.py#L246-L259 constructs target = list(pert_gene_id) + list(top_hvg_id) up to 5,000
+        genes, force-including perturbed target genes prior to evaluating all retained genes.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    details: Adamson EMD compares exact matched cell counts (n_pred == n_obs = specific_type_cell.shape[0], skipping
+      < 10 cells) per perturbation-celltype condition.
+    evidence:
+    - datasets_and_splits
+    - metric_descriptions
+    - distribution_genetic_code
+    - departures_predict_genetic_matched
+    - departures_adamson_pred_clip_code
+    confidence: code_backed
+  metric_family: marginal_distribution
+  metric_reported: Earth Mover's squared Distance (All)
+  metric_canonical: mean_marginal_wasserstein_1
+  ranking_equivalence_family: mean-marginal-wasserstein-1
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - distribution_genetic_code
+    - departures_adamson_target_gene_code
+    - departures_adamson_pred_clip_code
+    discrepancy:
+      kinds:
+      - formula_bug
+      ranking_impact: unknown
+      evidence:
+      - metric_descriptions
+      - distribution_genetic_code
+      summary: Manuscript text describes "Earth Mover's squared Distance (EMD)" (and Fig. 6 writes EMD^2) and defers
+        exact procedures to an absent Appendix, whereas test_OT.py#L223-L227 computes unsquared scipy.stats.wasserstein_distance
+        averaged uniformly across genes; ranking impact is unknown because per-gene squaring before averaging would
+        change rankings whereas outer squaring would be rank-preserving.
+    details: Released code applies unsquared univariate scipy.stats.wasserstein_distance averaged uniformly across
+      all 5,000 retained Adamson genes, differing from the manuscript's "Earth Mover's squared Distance" label.
+  evidence:
+  - datasets_and_splits
+  - metric_descriptions
+  - distribution_genetic_code
+  - departures_adamson_target_gene_code
+  - departures_adamson_pred_clip_code
+  confidence: code_backed
+  details: 'The reported name is preserved verbatim, while the canonical construction follows test_OT.py: uniform
+    mean of unsquared gene-wise first-order Wasserstein distances across 5,000 Adamson genes.'
+- id: emd_all_sciplex3
+  contexts:
+  - sciplex3_random_condition_holdout
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - preprocessing_code
+    details: sci-Plex3 uses a pre-prepared 2,000-HVG H5AD without an in-repo normalization or log1p call; pre-H5AD
+      normalization is undocumented.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Clip negative generated gene expression values to zero (pred_cell_expr[pred_cell_expr < 0] = 0) prior
+        to computing gene-wise 1D Wasserstein distances.
+      evidence:
+      - distribution_sciplex_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - distribution_sciplex_code
+    details: Generated sci-Plex3 single-cell predictions are clipped at zero for negative values; pre-H5AD training
+      normalization remains partial.
+  comparison_features:
+    feature_set: All
+    feature_universe_set: HVG
+    feature_universe_k: 2000
+    feature_universe_ranking: unknown
+    target_gene_policy:
+      policy: not_applicable
+      confidence: code_backed
+      evidence:
+      - datasets_and_splits
+      - distribution_sciplex_code
+      details: sci-Plex3 evaluates small-molecule chemical perturbations, which have no endogenous genetic target
+        gene.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: other
+    details: In test_OT.py#L152 (active pred_ood=False branch), dose-matched predictions (n_pred = specific_type_dosage_cell.shape[0])
+      are compared against pooled-dose observed cells (real_array = specific_type_cell.X.toarray(), n_obs >= n_pred)
+      due to using specific_type_cell instead of specific_type_dosage_cell.
+    evidence:
+    - datasets_and_splits
+    - metric_descriptions
+    - distribution_sciplex_code
+    - departures_predict_sciplex3_matched
+    - departures_eval_sciplex3_callsite
+    - departures_sciplex_config_code
+    confidence: code_backed
+  metric_family: marginal_distribution
+  metric_reported: Earth Mover's squared Distance (All)
+  metric_canonical: mean_marginal_wasserstein_1
+  ranking_equivalence_family: mean-marginal-wasserstein-1
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - distribution_sciplex_code
+    - departures_eval_sciplex3_callsite
+    - departures_sciplex_config_code
+    discrepancy:
+      kinds:
+      - formula_bug
+      - aggregation_axis_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - metric_descriptions
+      - distribution_sciplex_code
+      - departures_eval_sciplex3_callsite
+      summary: Two discrepancies affect sci-Plex3 EMD in test_OT.py#L152-L160. First, real_array is assigned specific_type_cell.X.toarray()
+        (all doses pooled) rather than dose-specific specific_type_dosage_cell, so single-dose predictions are scored
+        against multi-dose observed distributions (changes rankings relative to intended dose-specific evaluation).
+        Second, the code computes unsquared scipy.stats.wasserstein_distance rather than squared EMD described in
+        the paper (with missing Appendix).
+    details: Released sci-Plex3 code computes unsquared 1D Wasserstein distance uniformly over 2,000 genes against
+      pooled-dose observed cells (test_OT.py#L152) rather than dose-matched observed cells.
+  evidence:
+  - datasets_and_splits
+  - metric_descriptions
+  - distribution_sciplex_code
+  - departures_eval_sciplex3_callsite
+  - departures_sciplex_config_code
+  confidence: code_backed
+  details: 'The reported name is preserved verbatim, while test_OT.py#L152-L160 computes the uniform mean of unsquared
+    gene-wise first-order Wasserstein distances comparing dose-matched predictions to pooled-dose observed cells.'
+- id: emd_de20_adamson
+  contexts:
+  - adamson_unseen_single_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - preprocessing_code
+    details: Adamson loads a preprocessed H5AD (pre-H5AD count normalization undocumented), applies sc.pp.log1p, and
+      retains 5,000 genes prior to slicing top 20 DEGs.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Clip negative generated gene expression values to zero (pred_cell_expr[pred_cell_expr < 0] = 0) prior
+        to computing gene-wise 1D Wasserstein distances.
+      evidence:
+      - departures_adamson_pred_clip_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - departures_adamson_pred_clip_code
+    details: Generated Adamson single-cell predictions are clipped at zero for negative values; pre-H5AD training
+      normalization remains partial.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    feature_universe_set: HVG
+    feature_universe_k: 5000
+    feature_universe_ranking: expression_variance
+    details: Top 20 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] filtered to the 5,000-gene
+      retained Adamson universe; the upstream statistical test generating the stored lists vs control is not in the
+      repository.
+    k: 20
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 20
+      top_k_rule: fixed
+      details: Top 20 precomputed DEGs vs unperturbed control sliced from adata.uns['rank_genes_groups_cov_all'] filtered
+        to the 5,000-gene Adamson universe; exact upstream DE test details are absent from the repository.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -521,45 +1213,52 @@ protocols:
         20 entries without excluding perturbed target genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    details: Adamson EMD compares exact matched cell counts (n_pred == n_obs = specific_type_cell.shape[0], skipping
+      < 10 cells) per perturbation-celltype condition.
+    evidence:
+    - datasets_and_splits
+    - metric_descriptions
+    - distribution_genetic_code
+    - departures_predict_genetic_matched
+    - departures_adamson_pred_clip_code
+    confidence: code_backed
   metric_family: marginal_distribution
   metric_reported: Earth Mover's squared Distance (DE20)
   metric_canonical: mean_marginal_wasserstein_1
   ranking_equivalence_family: mean-marginal-wasserstein-1
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
-    - distribution_sciplex_code
     - distribution_genetic_code
-    details: Code verifies exact top-20 slicing from adata.uns['rank_genes_groups_cov_all'] and adata.uns['lincs_DEGs'],
-      univariate first-order Wasserstein distance per gene, and uniform gene-wise averaging; the stored ordered
-      DEG lists are consumed rather than regenerated.
+    - departures_adamson_pred_clip_code
+    discrepancy:
+      kinds:
+      - formula_bug
+      ranking_impact: unknown
+      evidence:
+      - metric_descriptions
+      - distribution_genetic_code
+      summary: Manuscript text describes "Earth Mover's squared Distance (EMD)" (and Fig. 6 writes EMD^2) and defers
+        exact procedures to an absent Appendix, whereas test_OT.py#L228-L234 computes unsquared scipy.stats.wasserstein_distance
+        across the top 20 DEGs; ranking impact is unknown without the Appendix formula.
+    details: Code verifies exact top-20 slicing from adata.uns['rank_genes_groups_cov_all'], negative prediction clipping,
+      univariate unsquared first-order Wasserstein distance per gene, and uniform gene-wise averaging.
   evidence:
   - datasets_and_splits
   - metric_descriptions
-  - distribution_sciplex_code
   - distribution_genetic_code
+  - departures_adamson_pred_clip_code
   confidence: code_backed
-  details: Uniform mean of gene-wise first-order 1D Wasserstein distances across the top 20 precomputed DEGs per
-    perturbation condition, without squaring despite the paper's reported label.
-- id: emd_de40
+  details: Uniform mean of unsquared gene-wise first-order 1D Wasserstein distances across the top 20 precomputed
+    Adamson DEGs per perturbation condition, despite the paper's squared EMD label.
+- id: emd_de20_sciplex3
   contexts:
-  - adamson_unseen_single_gene
   - sciplex3_random_condition_holdout
   observed_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: unknown
-    steps: []
-    output:
-      population: SC
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: Adamson uses 5,000 HVGs and sciPlex3 uses 2,000 HVGs; the canonical manuscript does not specify the
-      expression transformation or DE-ranking procedure.
-  predicted_representation:
     input_state:
       population: SC
       space: GEX
@@ -571,18 +1270,164 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - datasets_and_splits
-    details: Adamson uses 5,000 HVGs and sciPlex3 uses 2,000 HVGs; the canonical manuscript does not specify the
-      expression transformation or DE-ranking procedure.
+    - preprocessing_code
+    details: sci-Plex3 uses a pre-prepared 2,000-HVG H5AD without an in-repo normalization or log1p call; pre-H5AD
+      normalization is undocumented.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Clip negative generated gene expression values to zero (pred_cell_expr[pred_cell_expr < 0] = 0) prior
+        to computing gene-wise 1D Wasserstein distances.
+      evidence:
+      - distribution_sciplex_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - distribution_sciplex_code
+    details: Generated sci-Plex3 single-cell predictions are clipped at zero for negative values; pre-H5AD training
+      normalization remains partial.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: Top 40 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson, filtered to the
-      retained gene universe) and adata.uns['lincs_DEGs'] (sci-Plex3); the upstream statistical test that generated
-      the stored lists is not in the repository.
+    feature_universe_set: HVG
+    feature_universe_k: 2000
+    feature_universe_ranking: unknown
+    details: Top 20 precomputed DEGs sliced from adata.uns['lincs_DEGs'] within the 2,000-gene sci-Plex3 HVG universe;
+      the upstream statistical test generating the stored lists vs control is not in the repository.
+    k: 20
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 20
+      top_k_rule: fixed
+      details: Top 20 precomputed DEGs vs vehicle control sliced from adata.uns['lincs_DEGs'] in the sci-Plex3 H5AD;
+        exact upstream DE test details are absent from the repository.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: code_backed
+      evidence:
+      - datasets_and_splits
+      - distribution_sciplex_code
+      details: sci-Plex3 evaluates small-molecule chemical perturbations, which have no endogenous genetic target
+        gene.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: other
+    details: In test_OT.py#L152,L161-L164 (active pred_ood=False branch), dose-matched predictions (n_pred = specific_type_dosage_cell.shape[0])
+      are compared against pooled-dose observed cells (real_array = specific_type_cell.X.toarray(), n_obs >= n_pred).
+    evidence:
+    - datasets_and_splits
+    - metric_descriptions
+    - distribution_sciplex_code
+    - departures_predict_sciplex3_matched
+    - departures_eval_sciplex3_callsite
+    - departures_sciplex_config_code
+    confidence: code_backed
+  metric_family: marginal_distribution
+  metric_reported: Earth Mover's squared Distance (DE20)
+  metric_canonical: mean_marginal_wasserstein_1
+  ranking_equivalence_family: mean-marginal-wasserstein-1
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - distribution_sciplex_code
+    - departures_eval_sciplex3_callsite
+    - departures_sciplex_config_code
+    discrepancy:
+      kinds:
+      - formula_bug
+      - aggregation_axis_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - metric_descriptions
+      - distribution_sciplex_code
+      - departures_eval_sciplex3_callsite
+      summary: In test_OT.py#L152,L161-L164, sci-Plex3 EMD-DE20 scores dose-matched predictions against pooled-dose
+        real_array = specific_type_cell.X.toarray() instead of dose-specific cells (changes rankings) and uses
+        unsquared 1D Wasserstein distances contrary to the paper's squared EMD label.
+    details: Code verifies exact top-20 slicing from adata.uns['lincs_DEGs'], negative prediction clipping, unsquared
+      1D Wasserstein distance, and the pooled-dose real_array bug on sci-Plex3.
+  evidence:
+  - datasets_and_splits
+  - metric_descriptions
+  - distribution_sciplex_code
+  - departures_eval_sciplex3_callsite
+  - departures_sciplex_config_code
+  confidence: code_backed
+  details: Uniform mean of unsquared gene-wise first-order 1D Wasserstein distances across the top 20 lincs_DEGs,
+    comparing dose-matched predictions against pooled-dose observed cells in sci-Plex3.
+- id: emd_de40_adamson
+  contexts:
+  - adamson_unseen_single_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - preprocessing_code
+    details: Adamson loads a preprocessed H5AD (pre-H5AD count normalization undocumented), applies sc.pp.log1p, and
+      retains 5,000 genes prior to slicing top 40 DEGs.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Clip negative generated gene expression values to zero (pred_cell_expr[pred_cell_expr < 0] = 0) prior
+        to computing gene-wise 1D Wasserstein distances.
+      evidence:
+      - departures_adamson_pred_clip_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - departures_adamson_pred_clip_code
+    details: Generated Adamson single-cell predictions are clipped at zero for negative values; pre-H5AD training
+      normalization remains partial.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    feature_universe_set: HVG
+    feature_universe_k: 5000
+    feature_universe_ranking: expression_variance
+    details: Top 40 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] filtered to the 5,000-gene
+      retained Adamson universe; the upstream statistical test generating the stored lists vs control is not in the
+      repository.
     k: 40
     de_definition:
       method: unknown
-      reference_population: none
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: unknown
       evaluated_object: top_k_set
@@ -591,9 +1436,8 @@ protocols:
       ranking_basis: significance
       top_k: 40
       top_k_rule: fixed
-      details: Top 40 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson, filtered to
-        the retained gene universe) and adata.uns['lincs_DEGs'] (sci-Plex3); the upstream statistical test that
-        generated the stored lists is not in the repository.
+      details: Top 40 precomputed DEGs vs unperturbed control sliced from adata.uns['rank_genes_groups_cov_all'] filtered
+        to the 5,000-gene Adamson universe; exact upstream DE test details are absent from the repository.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -603,53 +1447,66 @@ protocols:
         40 entries without excluding perturbed target genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    details: Adamson EMD compares exact matched cell counts (n_pred == n_obs = specific_type_cell.shape[0], skipping
+      < 10 cells) per perturbation-celltype condition.
+    evidence:
+    - datasets_and_splits
+    - metric_descriptions
+    - distribution_genetic_code
+    - departures_predict_genetic_matched
+    - departures_adamson_pred_clip_code
+    confidence: code_backed
   metric_family: marginal_distribution
   metric_reported: Earth Mover's squared Distance (DE40)
   metric_canonical: mean_marginal_wasserstein_1
   ranking_equivalence_family: mean-marginal-wasserstein-1
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
-    - distribution_sciplex_code
     - distribution_genetic_code
-    details: Code verifies exact top-40 slicing from adata.uns['rank_genes_groups_cov_all'] and adata.uns['lincs_DEGs'],
-      univariate first-order Wasserstein distance per gene, and uniform gene-wise averaging; the stored ordered
-      DEG lists are consumed rather than regenerated.
+    - departures_adamson_pred_clip_code
+    discrepancy:
+      kinds:
+      - formula_bug
+      ranking_impact: unknown
+      evidence:
+      - metric_descriptions
+      - distribution_genetic_code
+      summary: Manuscript text describes "Earth Mover's squared Distance (EMD)" (and Fig. 6 writes EMD^2) and defers
+        exact procedures to an absent Appendix, whereas test_OT.py#L235-L240 computes unsquared scipy.stats.wasserstein_distance
+        across the top 40 DEGs; ranking impact is unknown without the Appendix formula.
+    details: Code verifies exact top-40 slicing from adata.uns['rank_genes_groups_cov_all'], negative prediction clipping,
+      univariate unsquared first-order Wasserstein distance per gene, and uniform gene-wise averaging.
   evidence:
   - datasets_and_splits
   - metric_descriptions
-  - distribution_sciplex_code
   - distribution_genetic_code
+  - departures_adamson_pred_clip_code
   confidence: code_backed
-  details: Uniform mean of gene-wise first-order 1D Wasserstein distances across the top 40 precomputed DEGs per
-    perturbation condition, without squaring despite the paper's reported label.
-- id: activation_pcc_all
+  details: Uniform mean of unsquared gene-wise first-order 1D Wasserstein distances across the top 40 precomputed
+    Adamson DEGs per perturbation condition, despite the paper's squared EMD label.
+- id: emd_de40_sciplex3
   contexts:
-  - adamson_unseen_single_gene
   - sciplex3_random_condition_holdout
   observed_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: unknown
-    steps:
-    - operation: other
-      details: Threshold every gene in every cell at expression greater than zero, then average the binary indicators
-        across cells within each perturbation-context condition.
-      evidence:
-      - activation_sciplex_code
-      - activation_genetic_code
+    steps: []
     output:
-      population: PBULK
+      population: SC
       space: GEX
     pipeline_completeness: partial
     evidence:
+    - datasets_and_splits
     - preprocessing_code
-    - activation_sciplex_code
-    - activation_genetic_code
-    details: Code fully establishes the binary-activation aggregation, while preprocessing before the released H5AD
-      remains only partially documented.
+    details: sci-Plex3 uses a pre-prepared 2,000-HVG H5AD without an in-repo normalization or log1p call; pre-H5AD
+      normalization is undocumented.
   predicted_representation:
     input_state:
       population: SC
@@ -657,10 +1514,141 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: other
-      details: Threshold every generated gene value at greater than zero, then average the binary indicators across
-        generated cells within each perturbation-context condition.
+      details: Clip negative generated gene expression values to zero (pred_cell_expr[pred_cell_expr < 0] = 0) prior
+        to computing gene-wise 1D Wasserstein distances.
       evidence:
-      - activation_sciplex_code
+      - distribution_sciplex_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - distribution_sciplex_code
+    details: Generated sci-Plex3 single-cell predictions are clipped at zero for negative values; pre-H5AD training
+      normalization remains partial.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    feature_universe_set: HVG
+    feature_universe_k: 2000
+    feature_universe_ranking: unknown
+    details: Top 40 precomputed DEGs sliced from adata.uns['lincs_DEGs'] within the 2,000-gene sci-Plex3 HVG universe;
+      the upstream statistical test generating the stored lists vs control is not in the repository.
+    k: 40
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 40
+      top_k_rule: fixed
+      details: Top 40 precomputed DEGs vs vehicle control sliced from adata.uns['lincs_DEGs'] in the sci-Plex3 H5AD;
+        exact upstream DE test details are absent from the repository.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: code_backed
+      evidence:
+      - datasets_and_splits
+      - distribution_sciplex_code
+      details: sci-Plex3 evaluates small-molecule chemical perturbations, which have no endogenous genetic target
+        gene.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: other
+    details: In test_OT.py#L152,L167-L170 (active pred_ood=False branch), dose-matched predictions (n_pred = specific_type_dosage_cell.shape[0])
+      are compared against pooled-dose observed cells (real_array = specific_type_cell.X.toarray(), n_obs >= n_pred).
+    evidence:
+    - datasets_and_splits
+    - metric_descriptions
+    - distribution_sciplex_code
+    - departures_predict_sciplex3_matched
+    - departures_eval_sciplex3_callsite
+    - departures_sciplex_config_code
+    confidence: code_backed
+  metric_family: marginal_distribution
+  metric_reported: Earth Mover's squared Distance (DE40)
+  metric_canonical: mean_marginal_wasserstein_1
+  ranking_equivalence_family: mean-marginal-wasserstein-1
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - distribution_sciplex_code
+    - departures_eval_sciplex3_callsite
+    - departures_sciplex_config_code
+    discrepancy:
+      kinds:
+      - formula_bug
+      - aggregation_axis_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - metric_descriptions
+      - distribution_sciplex_code
+      - departures_eval_sciplex3_callsite
+      summary: In test_OT.py#L152,L167-L170, sci-Plex3 EMD-DE40 scores dose-matched predictions against pooled-dose
+        real_array = specific_type_cell.X.toarray() instead of dose-specific cells (changes rankings) and uses
+        unsquared 1D Wasserstein distances contrary to the paper's squared EMD label.
+    details: Code verifies exact top-40 slicing from adata.uns['lincs_DEGs'], negative prediction clipping, unsquared
+      1D Wasserstein distance, and the pooled-dose real_array bug on sci-Plex3.
+  evidence:
+  - datasets_and_splits
+  - metric_descriptions
+  - distribution_sciplex_code
+  - departures_eval_sciplex3_callsite
+  - departures_sciplex_config_code
+  confidence: code_backed
+  details: Uniform mean of unsquared gene-wise first-order 1D Wasserstein distances across the top 40 lincs_DEGs,
+    comparing dose-matched predictions against pooled-dose observed cells in sci-Plex3.
+- id: activation_pcc_all_adamson
+  contexts:
+  - adamson_unseen_single_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_code
+    - operation: other
+      details: Threshold every gene in every cell at expression greater than zero, then average the binary indicators
+        across cells within each Adamson perturbation-celltype condition (skipping < 10 cells).
+      evidence:
+      - activation_genetic_code
+      - departures_adamson_pred_clip_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - preprocessing_code
+    - activation_genetic_code
+    details: Code establishes Adamson log1p and binary-activation aggregation across cells, while preprocessing before
+      the released H5AD remains partial.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Clip negative generated expression predictions to zero (pred_cell_expr[pred_cell_expr < 0] = 0).
+      evidence:
+      - departures_adamson_pred_clip_code
+    - operation: other
+      details: Threshold every generated gene value at greater than zero, then average the binary indicators across
+        generated cells within each Adamson perturbation-celltype condition.
+      evidence:
       - activation_genetic_code
     output:
       population: PBULK
@@ -668,42 +1656,49 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing_code
-    - activation_sciplex_code
     - activation_genetic_code
-    details: Code fully establishes the binary-activation aggregation, while the upstream expression representation
-      remains only partially documented.
+    - departures_adamson_pred_clip_code
+    details: Code establishes negative clipping and binary-activation aggregation across generated cells, while upstream
+      pre-H5AD normalization remains partial.
   comparison_features:
     feature_set: All
+    feature_universe_set: HVG
+    feature_universe_k: 5000
+    feature_universe_ranking: expression_variance
     target_gene_policy:
-      policy: ordinary
+      policy: force_include_target
       confidence: code_backed
       evidence:
+      - departures_adamson_target_gene_code
       - activation_genetic_code
-      details: Pinned test_OT_mask.py computes activation-probability Pearson correlation across all retained genes
-        on Adamson without excluding perturbed target genes.
+      details: Dataset/Preprocess.py#L246-L259 constructs target = list(pert_gene_id) + list(top_hvg_id) up to 5,000
+        genes, force-including perturbed target genes before test_OT_mask.py evaluates all retained genes.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: PCC_all of gene activation probabilities
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
-    - activation_sciplex_code
     - activation_genetic_code
-    details: Released code verifies the greater-than-zero activation rule, cell averaging, and Pearson correlation.
+    - departures_adamson_target_gene_code
+    - departures_adamson_pred_clip_code
+    details: Released code verifies negative prediction clipping, the greater-than-zero activation rule, cell averaging,
+      < 10 cell filtering, force-included target genes, and Pearson correlation on Adamson.
   evidence:
   - activation_probability_pcc
-  - activation_sciplex_code
   - activation_genetic_code
+  - departures_adamson_target_gene_code
+  - departures_adamson_pred_clip_code
   confidence: code_backed
-  details: Pearson across genes between predicted and observed mean binary activation states, i.e. activation probabilities
-    rather than expression means.
-- id: activation_pcc_de20
+  details: Pearson across all 5,000 retained Adamson genes between predicted and observed mean binary activation states
+    (expression > 0, skipping conditions with < 10 cells).
+- id: activation_pcc_all_sciplex3
   contexts:
-  - adamson_unseen_single_gene
   - sciplex3_random_condition_holdout
   observed_representation:
     input_state:
@@ -713,10 +1708,9 @@ protocols:
     steps:
     - operation: other
       details: Threshold every gene in every cell at expression greater than zero, then average the binary indicators
-        across cells within each perturbation-context condition.
+        across dose-matched observed cells within each sci-Plex3 drug-celltype-dose condition (skipping < 5 cells).
       evidence:
       - activation_sciplex_code
-      - activation_genetic_code
     output:
       population: PBULK
       space: GEX
@@ -724,9 +1718,8 @@ protocols:
     evidence:
     - preprocessing_code
     - activation_sciplex_code
-    - activation_genetic_code
-    details: Code establishes the activation-probability construction; the selected top-20 panel is documented under
-      comparison_features and upstream source preprocessing remains partial.
+    details: Code establishes the binary-activation aggregation on dose-matched sci-Plex3 cells (test_OT_mask.py#L101-L130),
+      while preprocessing before the released 2,000-HVG H5AD remains partial.
   predicted_representation:
     input_state:
       population: SC
@@ -734,11 +1727,14 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: other
-      details: Threshold every generated gene value at greater than zero, then average the binary indicators across
-        generated cells within each perturbation-context condition.
+      details: Clip negative generated expression predictions to zero (pred_cell_expr[pred_cell_expr < 0] = 0).
       evidence:
       - activation_sciplex_code
-      - activation_genetic_code
+    - operation: other
+      details: Threshold every generated gene value at greater than zero, then average the binary indicators across
+        generated cells within each sci-Plex3 drug-celltype-dose condition.
+      evidence:
+      - activation_sciplex_code
     output:
       population: PBULK
       space: GEX
@@ -746,18 +1742,110 @@ protocols:
     evidence:
     - preprocessing_code
     - activation_sciplex_code
+    details: Code establishes negative clipping and binary-activation aggregation across generated cells, while upstream
+      pre-H5AD normalization remains partial.
+  comparison_features:
+    feature_set: All
+    feature_universe_set: HVG
+    feature_universe_k: 2000
+    feature_universe_ranking: unknown
+    target_gene_policy:
+      policy: not_applicable
+      confidence: code_backed
+      evidence:
+      - datasets_and_splits
+      - activation_sciplex_code
+      details: sci-Plex3 evaluates small-molecule chemical perturbations, which have no endogenous genetic target
+        gene.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: PCC_all of gene activation probabilities
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - activation_sciplex_code
+    - departures_sciplex_config_code
+    details: Released code verifies the active pred_ood=False branch, < 5 cell filter, negative clipping, greater-than-zero
+      activation rule, dose-matched cell averaging, and Pearson correlation on sci-Plex3.
+  evidence:
+  - activation_probability_pcc
+  - activation_sciplex_code
+  - departures_sciplex_config_code
+  confidence: code_backed
+  details: Pearson across all 2,000 retained sci-Plex3 genes between predicted and observed mean binary activation
+    states (expression > 0, skipping conditions with < 5 cells).
+- id: activation_pcc_de20_adamson
+  contexts:
+  - adamson_unseen_single_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_code
+    - operation: other
+      details: Threshold every gene in every cell at expression greater than zero, then average the binary indicators
+        across cells within each Adamson perturbation-celltype condition (skipping < 10 cells).
+      evidence:
+      - activation_genetic_code
+      - departures_adamson_pred_clip_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - preprocessing_code
     - activation_genetic_code
-    details: Code establishes the activation-probability construction; upstream source preprocessing remains partial.
+    details: Code establishes Adamson log1p and binary-activation aggregation; the top-20 panel is documented under
+      comparison_features and pre-H5AD normalization remains partial.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Clip negative generated expression predictions to zero (pred_cell_expr[pred_cell_expr < 0] = 0).
+      evidence:
+      - departures_adamson_pred_clip_code
+    - operation: other
+      details: Threshold every generated gene value at greater than zero, then average the binary indicators across
+        generated cells within each Adamson perturbation-celltype condition.
+      evidence:
+      - activation_genetic_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - preprocessing_code
+    - activation_genetic_code
+    - departures_adamson_pred_clip_code
+    details: Code establishes negative clipping and binary-activation aggregation across generated cells; upstream
+      pre-H5AD normalization remains partial.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: Top 20 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson, filtered to the
-      retained gene universe) and adata.uns['lincs_DEGs'] (sci-Plex3); the upstream statistical test that generated
-      the stored lists is not in the repository.
+    feature_universe_set: HVG
+    feature_universe_k: 5000
+    feature_universe_ranking: expression_variance
+    details: Top 20 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] filtered to the 5,000-gene
+      retained Adamson universe; the upstream statistical test generating the stored lists vs control is not in the
+      repository.
     k: 20
     de_definition:
       method: unknown
-      reference_population: none
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: unknown
       evaluated_object: top_k_set
@@ -766,9 +1854,8 @@ protocols:
       ranking_basis: significance
       top_k: 20
       top_k_rule: fixed
-      details: Top 20 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson, filtered to
-        the retained gene universe) and adata.uns['lincs_DEGs'] (sci-Plex3); the upstream statistical test that
-        generated the stored lists is not in the repository.
+      details: Top 20 precomputed DEGs vs unperturbed control sliced from adata.uns['rank_genes_groups_cov_all'] filtered
+        to the 5,000-gene Adamson universe; exact upstream DE test details are absent from the repository.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -782,25 +1869,25 @@ protocols:
   metric_reported: PCC_DE20 of gene activation probabilities
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
-    - activation_sciplex_code
     - activation_genetic_code
-    details: Released code verifies the greater-than-zero activation rule, cell averaging, exact top-20 slicing
-      from adata.uns['rank_genes_groups_cov_all'] and adata.uns['lincs_DEGs'], and Pearson correlation; generation
-      of the stored ordered DEG lists remains unavailable.
+    - departures_adamson_pred_clip_code
+    details: Released code verifies negative clipping, < 10 cell filtering, greater-than-zero activation rule, cell
+      averaging, exact top-20 slicing from rank_genes_groups_cov_all, if not isnan(corr) NaN exclusion, and Pearson
+      correlation; generation of stored DEG lists remains unavailable.
   evidence:
   - activation_probability_pcc
-  - activation_sciplex_code
   - activation_genetic_code
+  - departures_adamson_pred_clip_code
   confidence: code_backed
-  details: Pearson correlation across the top 20 precomputed DEGs between predicted and observed per-gene binary
-    activation probabilities (mean of expression > 0 across cells).
-- id: activation_pcc_de40
+  details: Pearson correlation across the top 20 precomputed Adamson DEGs between predicted and observed per-gene
+    binary activation probabilities (dropping NaN correlations via not isnan(corr)).
+- id: activation_pcc_de20_sciplex3
   contexts:
-  - adamson_unseen_single_gene
   - sciplex3_random_condition_holdout
   observed_representation:
     input_state:
@@ -810,10 +1897,9 @@ protocols:
     steps:
     - operation: other
       details: Threshold every gene in every cell at expression greater than zero, then average the binary indicators
-        across cells within each perturbation-context condition.
+        across dose-matched observed cells within each sci-Plex3 drug-celltype-dose condition (skipping < 5 cells).
       evidence:
       - activation_sciplex_code
-      - activation_genetic_code
     output:
       population: PBULK
       space: GEX
@@ -821,9 +1907,8 @@ protocols:
     evidence:
     - preprocessing_code
     - activation_sciplex_code
-    - activation_genetic_code
-    details: Code establishes the activation-probability construction; the selected top-40 panel is documented under
-      comparison_features and upstream source preprocessing remains partial.
+    details: Code establishes binary-activation aggregation on dose-matched sci-Plex3 cells; top-20 panel is documented
+      under comparison_features and pre-H5AD normalization remains partial.
   predicted_representation:
     input_state:
       population: SC
@@ -831,11 +1916,14 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: other
-      details: Threshold every generated gene value at greater than zero, then average the binary indicators across
-        generated cells within each perturbation-context condition.
+      details: Clip negative generated expression predictions to zero (pred_cell_expr[pred_cell_expr < 0] = 0).
       evidence:
       - activation_sciplex_code
-      - activation_genetic_code
+    - operation: other
+      details: Threshold every generated gene value at greater than zero, then average the binary indicators across
+        generated cells within each sci-Plex3 drug-celltype-dose condition.
+      evidence:
+      - activation_sciplex_code
     output:
       population: PBULK
       space: GEX
@@ -843,18 +1931,128 @@ protocols:
     evidence:
     - preprocessing_code
     - activation_sciplex_code
-    - activation_genetic_code
-    details: Code establishes the activation-probability construction; upstream source preprocessing remains partial.
+    details: Code establishes negative clipping and binary-activation aggregation across generated cells; upstream
+      pre-H5AD normalization remains partial.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: Top 40 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson, filtered to the
-      retained gene universe) and adata.uns['lincs_DEGs'] (sci-Plex3); the upstream statistical test that generated
-      the stored lists is not in the repository.
+    feature_universe_set: HVG
+    feature_universe_k: 2000
+    feature_universe_ranking: unknown
+    details: Top 20 precomputed DEGs sliced from adata.uns['lincs_DEGs'] within the 2,000-gene sci-Plex3 HVG universe;
+      the upstream statistical test generating the stored lists vs control is not in the repository.
+    k: 20
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 20
+      top_k_rule: fixed
+      details: Top 20 precomputed DEGs vs vehicle control sliced from adata.uns['lincs_DEGs'] in the sci-Plex3 H5AD;
+        exact upstream DE test details are absent from the repository.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: code_backed
+      evidence:
+      - datasets_and_splits
+      - activation_sciplex_code
+      details: sci-Plex3 evaluates small-molecule chemical perturbations, which have no endogenous genetic target
+        gene.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: PCC_DE20 of gene activation probabilities
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - activation_sciplex_code
+    - departures_sciplex_config_code
+    details: Released code verifies the active pred_ood=False branch, < 5 cell filter, negative clipping, greater-than-zero
+      activation rule, dose-matched cell averaging, top-20 lincs_DEGs slicing, if not isnan(corr) NaN exclusion,
+      and Pearson correlation.
+  evidence:
+  - activation_probability_pcc
+  - activation_sciplex_code
+  - departures_sciplex_config_code
+  confidence: code_backed
+  details: Pearson correlation across the top 20 precomputed lincs_DEGs between predicted and observed per-gene binary
+    activation probabilities in sci-Plex3 (dropping NaN correlations via not isnan(corr)).
+- id: activation_pcc_de40_adamson
+  contexts:
+  - adamson_unseen_single_gene
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - preprocessing_code
+    - operation: other
+      details: Threshold every gene in every cell at expression greater than zero, then average the binary indicators
+        across cells within each Adamson perturbation-celltype condition (skipping < 10 cells).
+      evidence:
+      - activation_genetic_code
+      - departures_adamson_pred_clip_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - preprocessing_code
+    - activation_genetic_code
+    details: Code establishes Adamson log1p and binary-activation aggregation; the top-40 panel is documented under
+      comparison_features and pre-H5AD normalization remains partial.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Clip negative generated expression predictions to zero (pred_cell_expr[pred_cell_expr < 0] = 0).
+      evidence:
+      - departures_adamson_pred_clip_code
+    - operation: other
+      details: Threshold every generated gene value at greater than zero, then average the binary indicators across
+        generated cells within each Adamson perturbation-celltype condition.
+      evidence:
+      - activation_genetic_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - preprocessing_code
+    - activation_genetic_code
+    - departures_adamson_pred_clip_code
+    details: Code establishes negative clipping and binary-activation aggregation across generated cells; upstream
+      pre-H5AD normalization remains partial.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    feature_universe_set: HVG
+    feature_universe_k: 5000
+    feature_universe_ranking: expression_variance
+    details: Top 40 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] filtered to the 5,000-gene
+      retained Adamson universe; the upstream statistical test generating the stored lists vs control is not in the
+      repository.
     k: 40
     de_definition:
       method: unknown
-      reference_population: none
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: unknown
       evaluated_object: top_k_set
@@ -863,9 +2061,8 @@ protocols:
       ranking_basis: significance
       top_k: 40
       top_k_rule: fixed
-      details: Top 40 precomputed DEGs sliced from adata.uns['rank_genes_groups_cov_all'] (Adamson, filtered to
-        the retained gene universe) and adata.uns['lincs_DEGs'] (sci-Plex3); the upstream statistical test that
-        generated the stored lists is not in the repository.
+      details: Top 40 precomputed DEGs vs unperturbed control sliced from adata.uns['rank_genes_groups_cov_all'] filtered
+        to the 5,000-gene Adamson universe; exact upstream DE test details are absent from the repository.
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -879,27 +2076,128 @@ protocols:
   metric_reported: PCC_DE40 of gene activation probabilities
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - activation_genetic_code
+    - departures_adamson_pred_clip_code
+    details: Released code verifies negative clipping, < 10 cell filtering, greater-than-zero activation rule, cell
+      averaging, exact top-40 slicing from rank_genes_groups_cov_all, if not isnan(corr) NaN exclusion, and Pearson
+      correlation; generation of stored DEG lists remains unavailable.
+  evidence:
+  - activation_probability_pcc
+  - activation_genetic_code
+  - departures_adamson_pred_clip_code
+  confidence: code_backed
+  details: Pearson correlation across the top 40 precomputed Adamson DEGs between predicted and observed per-gene
+    binary activation probabilities (dropping NaN correlations via not isnan(corr)).
+- id: activation_pcc_de40_sciplex3
+  contexts:
+  - sciplex3_random_condition_holdout
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Threshold every gene in every cell at expression greater than zero, then average the binary indicators
+        across dose-matched observed cells within each sci-Plex3 drug-celltype-dose condition (skipping < 5 cells).
+      evidence:
+      - activation_sciplex_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - preprocessing_code
+    - activation_sciplex_code
+    details: Code establishes binary-activation aggregation on dose-matched sci-Plex3 cells; top-40 panel is documented
+      under comparison_features and pre-H5AD normalization remains partial.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Clip negative generated expression predictions to zero (pred_cell_expr[pred_cell_expr < 0] = 0).
+      evidence:
+      - activation_sciplex_code
+    - operation: other
+      details: Threshold every generated gene value at greater than zero, then average the binary indicators across
+        generated cells within each sci-Plex3 drug-celltype-dose condition.
+      evidence:
+      - activation_sciplex_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - preprocessing_code
+    - activation_sciplex_code
+    details: Code establishes negative clipping and binary-activation aggregation across generated cells; upstream
+      pre-H5AD normalization remains partial.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    feature_universe_set: HVG
+    feature_universe_k: 2000
+    feature_universe_ranking: unknown
+    details: Top 40 precomputed DEGs sliced from adata.uns['lincs_DEGs'] within the 2,000-gene sci-Plex3 HVG universe;
+      the upstream statistical test generating the stored lists vs control is not in the repository.
+    k: 40
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: significance
+      top_k: 40
+      top_k_rule: fixed
+      details: Top 40 precomputed DEGs vs vehicle control sliced from adata.uns['lincs_DEGs'] in the sci-Plex3 H5AD;
+        exact upstream DE test details are absent from the repository.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: code_backed
+      evidence:
+      - datasets_and_splits
+      - activation_sciplex_code
+      details: sci-Plex3 evaluates small-molecule chemical perturbations, which have no endogenous genetic target
+        gene.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: PCC_DE40 of gene activation probabilities
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - activation_sciplex_code
-    - activation_genetic_code
-    details: Released code verifies the greater-than-zero activation rule, cell averaging, exact top-40 slicing
-      from adata.uns['rank_genes_groups_cov_all'] and adata.uns['lincs_DEGs'], and Pearson correlation; generation
-      of the stored ordered DEG lists remains unavailable.
+    - departures_sciplex_config_code
+    details: Released code verifies the active pred_ood=False branch, < 5 cell filter, negative clipping, greater-than-zero
+      activation rule, dose-matched cell averaging, top-40 lincs_DEGs slicing, if not isnan(corr) NaN exclusion,
+      and Pearson correlation.
   evidence:
   - activation_probability_pcc
   - activation_sciplex_code
-  - activation_genetic_code
+  - departures_sciplex_config_code
   confidence: code_backed
-  details: Pearson correlation across the top 40 precomputed DEGs between predicted and observed per-gene binary
-    activation probabilities (mean of expression > 0 across cells).
+  details: Pearson correlation across the top 40 precomputed lincs_DEGs between predicted and observed per-gene binary
+    activation probabilities in sci-Plex3 (dropping NaN correlations via not isnan(corr)).
 reporting_pipelines:
-- id: energy_all__reported
-  label: Reported E-distance (All)
+- id: energy_all_adamson__reported
+  label: Reported E-distance (All, Adamson)
   inputs:
-  - energy_all
+  - energy_all_adamson
   status: encoded
   steps:
   - operation: aggregation
@@ -909,15 +2207,15 @@ reporting_pipelines:
     evidence:
     - distribution_reporting_code
     confidence: code_backed
-    details: Equal-weight arithmetic mean across evaluated held-out perturbation-context conditions.
+    details: Equal-weight arithmetic mean across evaluated held-out Adamson perturbation-celltype conditions (Table 1).
   evidence:
   - distribution_reporting_code
   confidence: code_backed
   details: The evaluator prints the population standard deviation over the same condition scores alongside the mean.
-- id: energy_de20__reported
-  label: Reported E-distance (DE20)
+- id: energy_all_sciplex3__reported
+  label: Reported E-distance (All, sci-Plex3)
   inputs:
-  - energy_de20
+  - energy_all_sciplex3
   status: encoded
   steps:
   - operation: aggregation
@@ -927,15 +2225,15 @@ reporting_pipelines:
     evidence:
     - distribution_reporting_code
     confidence: code_backed
-    details: Equal-weight arithmetic mean across evaluated held-out perturbation-context conditions.
+    details: Equal-weight arithmetic mean across evaluated held-out sci-Plex3 drug-celltype-dose conditions (Table 1).
   evidence:
   - distribution_reporting_code
   confidence: code_backed
   details: The evaluator prints the population standard deviation over the same condition scores alongside the mean.
-- id: energy_de40__reported
-  label: Reported E-distance (DE40)
+- id: energy_de20_adamson__reported
+  label: Reported E-distance (DE20, Adamson)
   inputs:
-  - energy_de40
+  - energy_de20_adamson
   status: encoded
   steps:
   - operation: aggregation
@@ -945,15 +2243,15 @@ reporting_pipelines:
     evidence:
     - distribution_reporting_code
     confidence: code_backed
-    details: Equal-weight arithmetic mean across evaluated held-out perturbation-context conditions.
+    details: Equal-weight arithmetic mean across evaluated held-out Adamson perturbation-celltype conditions (Table 1).
   evidence:
   - distribution_reporting_code
   confidence: code_backed
   details: The evaluator prints the population standard deviation over the same condition scores alongside the mean.
-- id: emd_all__reported
-  label: Reported Earth Mover's squared Distance (All)
+- id: energy_de20_sciplex3__reported
+  label: Reported E-distance (DE20, sci-Plex3)
   inputs:
-  - emd_all
+  - energy_de20_sciplex3
   status: encoded
   steps:
   - operation: aggregation
@@ -963,16 +2261,70 @@ reporting_pipelines:
     evidence:
     - distribution_reporting_code
     confidence: code_backed
-    details: Equal-weight arithmetic mean across evaluated held-out perturbation-context conditions.
+    details: Equal-weight arithmetic mean across evaluated held-out sci-Plex3 drug-celltype-dose conditions (Table 1).
+  evidence:
+  - distribution_reporting_code
+  confidence: code_backed
+  details: The evaluator prints the population standard deviation over the same condition scores alongside the mean.
+- id: energy_de40_adamson__reported
+  label: Reported E-distance (DE40, Adamson)
+  inputs:
+  - energy_de40_adamson
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - distribution_reporting_code
+    confidence: code_backed
+    details: Equal-weight arithmetic mean across evaluated held-out Adamson perturbation-celltype conditions (Table 1).
+  evidence:
+  - distribution_reporting_code
+  confidence: code_backed
+  details: The evaluator prints the population standard deviation over the same condition scores alongside the mean.
+- id: energy_de40_sciplex3__reported
+  label: Reported E-distance (DE40, sci-Plex3)
+  inputs:
+  - energy_de40_sciplex3
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - distribution_reporting_code
+    confidence: code_backed
+    details: Equal-weight arithmetic mean across evaluated held-out sci-Plex3 drug-celltype-dose conditions (Table 1).
+  evidence:
+  - distribution_reporting_code
+  confidence: code_backed
+  details: The evaluator prints the population standard deviation over the same condition scores alongside the mean.
+- id: emd_all_adamson__reported
+  label: Reported Earth Mover's squared Distance (All, Adamson)
+  inputs:
+  - emd_all_adamson
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - distribution_reporting_code
+    confidence: code_backed
+    details: Equal-weight arithmetic mean across evaluated held-out Adamson perturbation-celltype conditions (Table 1).
   evidence:
   - distribution_reporting_code
   confidence: code_backed
   details: The evaluator prints the population standard deviation over the same condition scores alongside the mean;
-    the released code resolves the underspecified reported EMD name as mean marginal first-order Wasserstein distance.
-- id: emd_de20__reported
-  label: Reported Earth Mover's squared Distance (DE20)
+    released code resolves the underspecified reported EMD name as mean marginal first-order Wasserstein distance.
+- id: emd_all_sciplex3__reported
+  label: Reported Earth Mover's squared Distance (All, sci-Plex3)
   inputs:
-  - emd_de20
+  - emd_all_sciplex3
   status: encoded
   steps:
   - operation: aggregation
@@ -982,15 +2334,17 @@ reporting_pipelines:
     evidence:
     - distribution_reporting_code
     confidence: code_backed
-    details: Equal-weight arithmetic mean across evaluated held-out perturbation-context conditions.
+    details: Equal-weight arithmetic mean across evaluated held-out sci-Plex3 drug-celltype-dose conditions (Table 1).
   evidence:
   - distribution_reporting_code
   confidence: code_backed
-  details: The evaluator prints the population standard deviation over the same condition scores alongside the mean.
-- id: emd_de40__reported
-  label: Reported Earth Mover's squared Distance (DE40)
+  details: The evaluator prints the population standard deviation over the same condition scores alongside the mean;
+    in sci-Plex3 test_OT.py#L152 compares dose-matched predictions against pooled-dose observed cells using unsquared
+    1D Wasserstein distance.
+- id: emd_de20_adamson__reported
+  label: Reported Earth Mover's squared Distance (DE20, Adamson)
   inputs:
-  - emd_de40
+  - emd_de20_adamson
   status: encoded
   steps:
   - operation: aggregation
@@ -1000,15 +2354,69 @@ reporting_pipelines:
     evidence:
     - distribution_reporting_code
     confidence: code_backed
-    details: Equal-weight arithmetic mean across evaluated held-out perturbation-context conditions.
+    details: Equal-weight arithmetic mean across evaluated held-out Adamson perturbation-celltype conditions (Table 1).
   evidence:
   - distribution_reporting_code
   confidence: code_backed
   details: The evaluator prints the population standard deviation over the same condition scores alongside the mean.
-- id: activation_pcc_all__reported
-  label: Reported PCC_all of gene activation probabilities
+- id: emd_de20_sciplex3__reported
+  label: Reported Earth Mover's squared Distance (DE20, sci-Plex3)
   inputs:
-  - activation_pcc_all
+  - emd_de20_sciplex3
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - distribution_reporting_code
+    confidence: code_backed
+    details: Equal-weight arithmetic mean across evaluated held-out sci-Plex3 drug-celltype-dose conditions (Table 1).
+  evidence:
+  - distribution_reporting_code
+  confidence: code_backed
+  details: The evaluator prints the population standard deviation over the same condition scores alongside the mean.
+- id: emd_de40_adamson__reported
+  label: Reported Earth Mover's squared Distance (DE40, Adamson)
+  inputs:
+  - emd_de40_adamson
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - distribution_reporting_code
+    confidence: code_backed
+    details: Equal-weight arithmetic mean across evaluated held-out Adamson perturbation-celltype conditions (Table 1).
+  evidence:
+  - distribution_reporting_code
+  confidence: code_backed
+  details: The evaluator prints the population standard deviation over the same condition scores alongside the mean.
+- id: emd_de40_sciplex3__reported
+  label: Reported Earth Mover's squared Distance (DE40, sci-Plex3)
+  inputs:
+  - emd_de40_sciplex3
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - distribution_reporting_code
+    confidence: code_backed
+    details: Equal-weight arithmetic mean across evaluated held-out sci-Plex3 drug-celltype-dose conditions (Table 1).
+  evidence:
+  - distribution_reporting_code
+  confidence: code_backed
+  details: The evaluator prints the population standard deviation over the same condition scores alongside the mean.
+- id: activation_pcc_all_adamson__reported
+  label: Reported PCC_all of gene activation probabilities (Adamson)
+  inputs:
+  - activation_pcc_all_adamson
   status: encoded
   steps:
   - operation: aggregation
@@ -1018,15 +2426,15 @@ reporting_pipelines:
     evidence:
     - activation_reporting_code
     confidence: code_backed
-    details: Equal-weight arithmetic mean across evaluated held-out perturbation-context conditions.
+    details: Equal-weight arithmetic mean across evaluated held-out Adamson perturbation-celltype conditions (Table 2).
   evidence:
   - activation_reporting_code
   confidence: code_backed
   details: The evaluator prints the population standard deviation over the same condition scores alongside the mean.
-- id: activation_pcc_de20__reported
-  label: Reported PCC_DE20 of gene activation probabilities
+- id: activation_pcc_all_sciplex3__reported
+  label: Reported PCC_all of gene activation probabilities (sci-Plex3)
   inputs:
-  - activation_pcc_de20
+  - activation_pcc_all_sciplex3
   status: encoded
   steps:
   - operation: aggregation
@@ -1036,15 +2444,15 @@ reporting_pipelines:
     evidence:
     - activation_reporting_code
     confidence: code_backed
-    details: Equal-weight arithmetic mean across evaluated held-out perturbation-context conditions.
+    details: Equal-weight arithmetic mean across evaluated held-out sci-Plex3 drug-celltype-dose conditions (Table 2).
   evidence:
   - activation_reporting_code
   confidence: code_backed
   details: The evaluator prints the population standard deviation over the same condition scores alongside the mean.
-- id: activation_pcc_de40__reported
-  label: Reported PCC_DE40 of gene activation probabilities
+- id: activation_pcc_de20_adamson__reported
+  label: Reported PCC_DE20 of gene activation probabilities (Adamson)
   inputs:
-  - activation_pcc_de40
+  - activation_pcc_de20_adamson
   status: encoded
   steps:
   - operation: aggregation
@@ -1054,7 +2462,61 @@ reporting_pipelines:
     evidence:
     - activation_reporting_code
     confidence: code_backed
-    details: Equal-weight arithmetic mean across evaluated held-out perturbation-context conditions.
+    details: Equal-weight arithmetic mean across evaluated held-out Adamson perturbation-celltype conditions (Table 2).
+  evidence:
+  - activation_reporting_code
+  confidence: code_backed
+  details: The evaluator prints the population standard deviation over the same condition scores alongside the mean.
+- id: activation_pcc_de20_sciplex3__reported
+  label: Reported PCC_DE20 of gene activation probabilities (sci-Plex3)
+  inputs:
+  - activation_pcc_de20_sciplex3
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - activation_reporting_code
+    confidence: code_backed
+    details: Equal-weight arithmetic mean across evaluated held-out sci-Plex3 drug-celltype-dose conditions (Table 2).
+  evidence:
+  - activation_reporting_code
+  confidence: code_backed
+  details: The evaluator prints the population standard deviation over the same condition scores alongside the mean.
+- id: activation_pcc_de40_adamson__reported
+  label: Reported PCC_DE40 of gene activation probabilities (Adamson)
+  inputs:
+  - activation_pcc_de40_adamson
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - activation_reporting_code
+    confidence: code_backed
+    details: Equal-weight arithmetic mean across evaluated held-out Adamson perturbation-celltype conditions (Table 2).
+  evidence:
+  - activation_reporting_code
+  confidence: code_backed
+  details: The evaluator prints the population standard deviation over the same condition scores alongside the mean.
+- id: activation_pcc_de40_sciplex3__reported
+  label: Reported PCC_DE40 of gene activation probabilities (sci-Plex3)
+  inputs:
+  - activation_pcc_de40_sciplex3
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - activation_reporting_code
+    confidence: code_backed
+    details: Equal-weight arithmetic mean across evaluated held-out sci-Plex3 drug-celltype-dose conditions (Table 2).
   evidence:
   - activation_reporting_code
   confidence: code_backed

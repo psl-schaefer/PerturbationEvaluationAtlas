@@ -75,12 +75,26 @@ contexts:
 - id: tahoe_heldout_compounds
   datasets:
   - tahoe100m
+  dataset_selections:
+    tahoe100m:
+      subset_scope: selected
+      subset_details: Five cell lines (C32, HOP62, HepG2/C3A, Hs 766T, PANC-1), 268 compounds at 0.05, 0.5, and 5.0 uM; requiring >=20 cells per condition yields 3,662 conditions across 2,000 HVGs.
   evidence:
   - chemical_task
   details: Five-fold compound splits keep all doses of a compound together; a separate leave-one-mechanism-out analysis
     uses the same response score.
   intervention_compositions:
   - chemical: 1
+  target_context_data: perturbation_responses_available
+- id: replogle_target_calibrated_30pct
+  datasets:
+  - replogle_nadig_four_cell_lines
+  evidence:
+  - cross_context_splits
+  - target_calibration_code
+  details: Three source cell lines plus 30% of target-cell-line perturbations enter training/calibration, evaluating on the remaining 70% of target perturbations (Methods 4.5.3, Tables 18-19, 27-29).
+  intervention_compositions:
+  - genetic: 1
   target_context_data: perturbation_responses_available
 evidence:
 - id: response_construction
@@ -208,6 +222,98 @@ evidence:
     \            deltas[pn] = X[mask].mean(0) - ctrl_mean"
   interpretation: Confirms that genetic perturbation pseudobulk deltas are computed directly over the 2,000-HVG
     obsm['X_hvg'] matrix without target-gene exclusion or forced target inclusion.
+- id: double_unseen_reference_code
+  source_type: code
+  repo_url: https://github.com/xinyizhanglab/perturbation-decomposition
+  commit: a15214780619736d393f40240e56ba992fd416a3
+  file_path: figures/fig3_c.py
+  permalink: https://github.com/xinyizhanglab/perturbation-decomposition/blob/a15214780619736d393f40240e56ba992fd416a3/figures/fig3_c.py#L150-L171
+  excerpt: "    # Target test: double-unseen perts only\n    duV = np.array([get_emb(p) for p in du_perts])\n    duD = np.array([cl_data[tgt][p] for p in du_perts])\n    T_du = duD.mean(0)\n    p_r = pref(duD, r.predict(pca.transform(duV)), T_du)"
+  interpretation: Resolves the double-unseen evaluation reference as the observed target double-unseen perturbation centroid T_du = duD.mean(0), subtracted from both true and predicted deltas.
+- id: min_cells_paper
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.07.24.740459v1
+  document_sha256: d6f393e73041a53fdf2495c1ffd0db93408c2111d7c42da7a7e14ae2c61b1f52
+  line_start: 104
+  line_end: 105
+  locator: Methods 4.1.1
+  excerpt: Perturbations represented by fewer than 30 cells were excluded uniformly across the four datasets during data construction.
+  interpretation: States the 30-cell minimum per perturbation filter for K562, RPE1, HepG2, and Jurkat.
+- id: min_cells_code
+  source_type: code
+  repo_url: https://github.com/xinyizhanglab/perturbation-decomposition
+  commit: a15214780619736d393f40240e56ba992fd416a3
+  file_path: data/process.py
+  permalink: https://github.com/xinyizhanglab/perturbation-decomposition/blob/a15214780619736d393f40240e56ba992fd416a3/data/process.py#L22-L50
+  excerpt: "MIN_CELLS = 5\ndef process_genetic(h5ad_path, out_dir, dataset_name, min_cells=MIN_CELLS):\n        if n >= min_cells:\n            deltas[pn] = X[mask].mean(0) - ctrl_mean"
+  interpretation: Sets MIN_CELLS = 5 in data preprocessing, contradicting the paper's <30 cells exclusion statement.
+- id: fig4c_test_centroid_code
+  source_type: code
+  repo_url: https://github.com/xinyizhanglab/perturbation-decomposition
+  commit: a15214780619736d393f40240e56ba992fd416a3
+  file_path: figures/fig4_c.py
+  permalink: https://github.com/xinyizhanglab/perturbation-decomposition/blob/a15214780619736d393f40240e56ba992fd416a3/figures/fig4_c.py#L85-L155
+  excerpt: "    T = np.mean([cl_data[tgt][p] for p in valid_perts], axis=0)\n    pref_v = np.mean([\n        corr(yt_arr[j] - T, yp_arr[j] - T)\n        for j in range(len(yt_arr))\n    ])"
+  interpretation: Computes the +30% target-calibrated STATE decomposition centroid T from evaluated shared test perturbations rather than the 30% calibration training centroid stated in Methods 4.5.3.
+- id: target_calibration_code
+  source_type: code
+  repo_url: https://github.com/xinyizhanglab/perturbation-decomposition
+  commit: a15214780619736d393f40240e56ba992fd416a3
+  file_path: figures/fig3_supp1.py
+  permalink: https://github.com/xinyizhanglab/perturbation-decomposition/blob/a15214780619736d393f40240e56ba992fd416a3/figures/fig3_supp1.py#L526-L563
+  excerpt: "    # 30% split\n    n_calib = int(len(tgt_perts) * 0.3)\n    cV = tV[calib_idx]; cD = tD[calib_idx]\n    hV = tV[test_idx]; hD = tD[test_idx]\n    T_c = cD.mean(0)\n    res[\"Target-only 30%\"] = pref(hD, Ridge(10).fit(pca_t.transform(cV), cD).predict(pca_t.transform(hV)), T_c)"
+  interpretation: Implements the 30% calibration / 70% evaluation split using the disjoint 30% calibration centroid T_c = cD.mean(0) as reference.
+- id: standard_pearson_paper
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.07.24.740459v1
+  document_sha256: d6f393e73041a53fdf2495c1ffd0db93408c2111d7c42da7a7e14ae2c61b1f52
+  line_start: 190
+  line_end: 195
+  locator: Methods 4.2.3
+  excerpt: Standard Pearson correlation was computed between the predicted and true pseudobulk responses
+  interpretation: Defines standard Pearson correlation r_stdr on control-subtracted pseudobulk responses without perturbed-centroid subtraction.
+- id: supp_note9_paper
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.07.24.740459v1
+  document_sha256: d6f393e73041a53fdf2495c1ffd0db93408c2111d7c42da7a7e14ae2c61b1f52
+  line_start: 1402
+  line_end: 1407
+  locator: Supplementary Note 9
+  excerpt: Standard Pearson was higher in some settings, but this reflected recovery of shared response structure rather than perturbation specific residuals.
+  interpretation: Confirms standard Pearson is evaluated alongside perturbed-reference Pearson in cross-context transfer comparisons.
+- id: standard_pearson_code
+  source_type: code
+  repo_url: https://github.com/xinyizhanglab/perturbation-decomposition
+  commit: a15214780619736d393f40240e56ba992fd416a3
+  file_path: evaluation/metrics.py
+  permalink: https://github.com/xinyizhanglab/perturbation-decomposition/blob/a15214780619736d393f40240e56ba992fd416a3/evaluation/metrics.py#L13-L20
+  excerpt: "def std_r(true_deltas, pred_deltas):\n    \"\"\"Mean per-perturbation Pearson (standard correlation).\n    Inflated by template — use pref as primary metric.\"\"\"\n    return float(np.mean([\n        pearson(true_deltas[i], pred_deltas[i])\n        for i in range(len(true_deltas))\n    ]))"
+  interpretation: Computes standard per-perturbation Pearson correlation across genes on control-subtracted deltas and averages equally across perturbations.
+- id: pathway_pearson_paper
+  source_type: paper
+  source_url: https://www.biorxiv.org/content/10.64898/2026.07.24.740459v1
+  document_sha256: d6f393e73041a53fdf2495c1ffd0db93408c2111d7c42da7a7e14ae2c61b1f52
+  line_start: 516
+  line_end: 548
+  locator: Methods 4.7.6, Pathway-level prediction analysis
+  excerpt: we evaluated predictions using the 50 Hallmark gene sets from MSigDB ... For held-out perturbation p, the true and predicted centroid-relative pathway scores were defined as ... Pathway recovery was quantified as the Pearson correlation across perturbations
+  interpretation: Establishes the MSigDB Hallmark pathway-level Pearson correlation across perturbations per pathway (reported in Fig. 3f).
+- id: pathway_pearson_code
+  source_type: code
+  repo_url: https://github.com/xinyizhanglab/perturbation-decomposition
+  commit: a15214780619736d393f40240e56ba992fd416a3
+  file_path: benchmarks/pathway_prediction.py
+  permalink: https://github.com/xinyizhanglab/perturbation-decomposition/blob/a15214780619736d393f40240e56ba992fd416a3/benchmarks/pathway_prediction.py#L45-L144
+  excerpt: "def build_pathway_vectors(gene_sets, hvg_symbols, G):\n            vec = np.zeros(G, dtype=np.float32)\n            for g in overlap:\n                vec[symbol_to_idx[g]] = 1.0\n            vec /= np.linalg.norm(vec) + 1e-10\n        for pname, pvec in pvecs.items():\n            true_act = (tD - T_tgt) @ pvec\n            pred_act = (yp_ridge - T_tgt) @ pvec\n            results[(tgt, pname, \"Ridge\")] = corr(true_act, pred_act)"
+  interpretation: Projects centroid-removed deltas onto unit-normalized binary MSigDB Hallmark membership vectors and computes Pearson correlation across perturbations per pathway.
+- id: pathway_crosscl_reporting_code
+  source_type: code
+  repo_url: https://github.com/xinyizhanglab/perturbation-decomposition
+  commit: a15214780619736d393f40240e56ba992fd416a3
+  file_path: figures/fig_pathway_crosscl.py
+  permalink: https://github.com/xinyizhanglab/perturbation-decomposition/blob/a15214780619736d393f40240e56ba992fd416a3/figures/fig_pathway_crosscl.py#L52-L60
+  excerpt: "    # Average across CLs\n    pw_scores = {}\n    for pw in all_pathways:\n        for model in MODEL_ORDER:\n            vals = [results.get((cl, pw, model), np.nan) for cl in CLS]\n            if vals:\n                pw_scores[(pw, model)] = np.mean(vals)"
+  interpretation: Aggregates pathway-level Pearson correlations by uniform mean across the four evaluated cell lines (K562, RPE1, HepG2, Jurkat).
 protocols:
 - id: perturbed_reference_pearson
   contexts:
@@ -229,12 +335,13 @@ protocols:
       target:
         strategy: fixed
         value: 10000
-      evidence: &id001
+      evidence:
       - response_construction
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - response_construction
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -245,13 +352,13 @@ protocols:
     - operation: subtract_reference
       reference_population: other
       details: training-response centroid for within-context, Norman, and Tahoe evaluations; observed target-test
-        response centroid used evaluation-only for zero-shot cross-cell-line evaluation; the double-unseen subsection
-        does not separately restate which centroid is used
+        response centroid (T_tgt / T_du) used evaluation-only for zero-shot cross-cell-line and double-unseen evaluations
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - response_construction
     details: library-size 10,000 and log1p expression; 2,000 pooled-cell HVGs for the four-cell-line analysis; pseudobulk
       responses subtract cell-line-matched controls
   predicted_representation:
@@ -259,12 +366,12 @@ protocols:
       population: PBULK
       space: GEX
       expression_scale: log_expression
+      reference_population: control
     steps:
     - operation: subtract_reference
       reference_population: other
       details: training-response centroid for within-context, Norman, and Tahoe evaluations; observed target-test
-        response centroid used evaluation-only for zero-shot cross-cell-line evaluation; the double-unseen subsection
-        does not separately restate which centroid is used
+        response centroid (T_tgt / T_du) used evaluation-only for zero-shot cross-cell-line and double-unseen evaluations
     output:
       population: PBULK
       space: GEX
@@ -273,6 +380,7 @@ protocols:
     - response_construction
     - perturbed_reference_code
     - cross_context_reference_code
+    - double_unseen_reference_code
     details: Models supply predicted control-delta pseudobulk responses in the observed log-expression space; the
       evaluator subtracts the context-specific perturbed reference. Model-specific upstream prediction pipelines
       are outside this shared evaluator and remain partial.
@@ -297,7 +405,26 @@ protocols:
   metric_reported: perturbed-reference Pearson correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: other
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - response_construction
+    - cross_context_splits
+    - combination_task
+    - chemical_task
+    - perturbed_reference_code
+    - within_cell_line_code
+    - cross_context_reference_code
+    - double_unseen_reference_code
+    details: evaluation/metrics.py#L22-L34 subtracts one cell-line-matched observed centroid from both true_deltas
+      and pred_deltas (training-response centroid for within-context, Norman, and Tahoe; target-test centroid T_tgt
+      for zero-shot cross-cell-line in cross_cl.py#L66; double-unseen test centroid T_du = duD.mean(0) in fig3_c.py#L153).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -305,6 +432,17 @@ protocols:
     - pearson_edge_case_code
     - within_cell_line_code
     - cross_context_reference_code
+    - double_unseen_reference_code
+    - min_cells_code
+    discrepancy:
+      kinds:
+      - preprocessing_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - min_cells_paper
+      - min_cells_code
+      summary: Methods 4.1.1/4.2.1 state perturbations with fewer than 30 cells are excluded, whereas data/process.py#L22,L48
+        sets MIN_CELLS=5, which can alter evaluated perturbation sets and model rankings.
   evidence:
   - response_construction
   - cross_context_splits
@@ -315,14 +453,364 @@ protocols:
   - pearson_edge_case_code
   - within_cell_line_code
   - cross_context_reference_code
+  - double_unseen_reference_code
   confidence: code_backed
-  reference_details: training-response centroid for within-context, Norman, and Tahoe tasks; observed target-test
-    response centroid as an evaluation-only reference for zero-shot cross-cell-line tasks; exact double-unseen reference
-    not separately restated in the source or exposed by a dedicated public driver
-  details: Pearson correlation across genes after subtracting matched controls and the context-specific perturbed
-    reference, then averaged equally across held-out conditions. Constant or non-finite correlations are returned
-    as zero. The target-test centroid exception is explicitly documented by the paper and immutable code for zero-shot
-    transfer; the exact double-unseen reference is not separately restated.
+  details: Pearson correlation across genes after subtracting matched controls and the context-specific cell-line
+    perturbed reference, then averaged equally across held-out conditions. Constant or non-finite correlations are
+    returned as zero. Zero-shot and double-unseen cross-cell-line evaluations use the evaluation-only observed
+    target test centroid (cross_cl.py#L66, fig3_c.py#L153).
+- id: perturbed_reference_pearson_target_calibrated
+  contexts:
+  - replogle_target_calibrated_30pct
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - response_construction
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - response_construction
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: cell-line-matched non-targeting controls
+    - operation: subtract_reference
+      reference_population: other
+      details: 30% target-calibration split perturbation centroid T_c = cD.mean(0)
+      evidence:
+      - cross_context_splits
+      - target_calibration_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - response_construction
+    - target_calibration_code
+    details: library-size 10,000 and log1p expression; 2,000 pooled-cell HVGs; 70% test deltas subtract the disjoint 30% target-calibration centroid T_c.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+      reference_population: control
+    steps:
+    - operation: subtract_reference
+      reference_population: other
+      details: 30% target-calibration split perturbation centroid T_c = cD.mean(0)
+      evidence:
+      - cross_context_splits
+      - target_calibration_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - response_construction
+    - target_calibration_code
+    details: Models output control-delta pseudobulks in the 2,000-HVG space, centered by the disjoint 30% target-calibration centroid T_c in figures/fig3_supp1.py#L533,L553.
+  comparison_features:
+    feature_set: HVG
+    details: 2,000 HVGs selected from the four-cell-line Replogle-Nadig analysis
+    k: 2000
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - perturbed_reference_code
+      - pseudobulk_hvg_processing_code
+      details: Genetic deltas use all 2,000 HVGs in obsm['X_hvg'] without excluding or force-including perturbed target genes.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: perturbed-reference Pearson correlation (+30% target calibrated)
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
+  reference_population: other
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: split_observed
+    confidence: code_backed
+    evidence:
+    - cross_context_splits
+    - target_calibration_code
+    - perturbed_reference_code
+    details: Disjoint 30% target-cell-line calibration perturbations define T_c = cD.mean(0), subtracted from the remaining 70% evaluated target perturbations and predictions (split_observed).
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - target_calibration_code
+    - perturbed_reference_code
+    - pearson_edge_case_code
+    - fig4c_test_centroid_code
+    - min_cells_code
+    discrepancy:
+      kinds:
+      - reference_mismatch
+      - preprocessing_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - cross_context_splits
+      - fig4c_test_centroid_code
+      - min_cells_paper
+      - min_cells_code
+      summary: (1) Methods 4.1.1/4.2.1 state perturbations with fewer than 30 cells are excluded, whereas data/process.py#L22,L48
+        sets MIN_CELLS=5. (2) Methods 4.5.3 states +30% calibrated cross-cell-line evaluation centers using the 30%
+        target-calibration centroid (used in figures/fig3_supp1.py#L533), whereas figures/fig4_c.py#L130,L150-L153
+        computes the centroid from evaluated shared test perturbations. Both can alter evaluated perturbation sets and
+        model rankings.
+  evidence:
+  - response_construction
+  - cross_context_splits
+  - perturbed_reference_code
+  - target_calibration_code
+  confidence: code_backed
+  details: Perturbed-reference Pearson correlation on the held-out 70% target perturbations after 30% target calibration, using the disjoint 30% calibration centroid T_c.
+- id: standard_pearson
+  contexts:
+  - replogle_within_cell_line_unseen_genes
+  - replogle_zero_shot_cell_line
+  - tahoe_heldout_compounds
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - response_construction
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - response_construction
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: cell-line-matched non-targeting or DMSO controls
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - response_construction
+    - standard_pearson_paper
+    details: Library-size 10,000 and log1p expression over 2,000 HVGs; pseudobulk responses subtract cell-line-matched controls without perturbed-centroid centering.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - standard_pearson_paper
+    - standard_pearson_code
+    details: Models supply predicted control-delta pseudobulk responses in the 2,000-HVG log-expression space directly to std_r.
+  comparison_features:
+    feature_set: HVG
+    details: 2,000 HVGs selected according to each benchmark's preprocessing
+    k: 2000
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - standard_pearson_code
+      - pseudobulk_hvg_processing_code
+      details: std_r (evaluation/metrics.py#L13-L19) correlates true_deltas[i] and pred_deltas[i] across all 2,000 HVGs without excluding target genes (Tahoe-100M is a chemical screen).
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: standard Pearson correlation (r_stdr)
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - response_construction
+    - standard_pearson_paper
+    - standard_pearson_code
+    - pseudobulk_hvg_processing_code
+    details: Observed and predicted control-delta vectors share the same cell-line-matched control baseline (or model delta targets trained against that shared control baseline in data/process.py#L37-L49).
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - standard_pearson_code
+    - pearson_edge_case_code
+    - cross_context_reference_code
+    details: Implemented as std_r in evaluation/metrics.py#L13-L19 and invoked in benchmarks/cross_cl.py#L80 and model prediction scripts.
+  evidence:
+  - standard_pearson_paper
+  - supp_note9_paper
+  - chemical_task
+  - standard_pearson_code
+  - pearson_edge_case_code
+  - cross_context_reference_code
+  confidence: code_backed
+  details: Un-centered (control-delta) per-perturbation Pearson correlation across 2,000 HVGs, averaged uniformly across held-out perturbations (Methods 4.2.3, 4.7.4, Supplementary Note 9).
+- id: pathway_perturbed_reference_pearson
+  contexts:
+  - replogle_within_cell_line_unseen_genes
+  - replogle_zero_shot_cell_line
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - response_construction
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - response_construction
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: cell-line-matched non-targeting controls
+    - operation: subtract_reference
+      reference_population: other
+      details: cell-line-matched perturbed reference centroid T_ref
+      evidence:
+      - pathway_pearson_paper
+      - pathway_pearson_code
+    - operation: embed
+      target_space: BIO
+      method: other
+      resource: MSigDB Hallmark
+      fit_scope: not_applicable
+      evidence:
+      - pathway_pearson_paper
+      - pathway_pearson_code
+      details: Dot product with unit-normalized binary MSigDB Hallmark gene-set membership vectors a_k across pathways with >=5 overlapping HVGs (benchmarks/pathway_prediction.py#L45-L57,L134).
+    output:
+      population: PBULK
+      space: BIO
+    pipeline_completeness: partial
+    evidence:
+    - response_construction
+    - pathway_pearson_paper
+    - pathway_pearson_code
+    details: Projects control- and centroid-subtracted 2,000-HVG pseudobulk deltas onto unit-normalized MSigDB Hallmark pathway membership vectors.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+      reference_population: control
+    steps:
+    - operation: subtract_reference
+      reference_population: other
+      details: cell-line-matched perturbed reference centroid T_ref
+      evidence:
+      - pathway_pearson_paper
+      - pathway_pearson_code
+    - operation: embed
+      target_space: BIO
+      method: other
+      resource: MSigDB Hallmark
+      fit_scope: not_applicable
+      evidence:
+      - pathway_pearson_paper
+      - pathway_pearson_code
+      details: Dot product with unit-normalized binary MSigDB Hallmark gene-set membership vectors a_k (benchmarks/pathway_prediction.py#L135).
+    output:
+      population: PBULK
+      space: BIO
+    pipeline_completeness: partial
+    evidence:
+    - pathway_pearson_paper
+    - pathway_pearson_code
+    details: Projects predicted centroid-subtracted pseudobulk deltas onto MSigDB Hallmark pathway vectors.
+  comparison_features:
+    feature_set: Curated
+    details: 50 MSigDB Hallmark gene sets intersected with the 2,000-HVG space (excluding pathways with <5 overlapping HVGs)
+    k: 50
+    target_gene_policy:
+      policy: ordinary
+      confidence: code_backed
+      evidence:
+      - pathway_pearson_code
+      details: Pathway projections intersect MSigDB Hallmark symbols with the 2,000-HVG evaluation space without target-gene exclusion.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: pathway-level Pearson correlation
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_conditions_per_feature
+  reference_population: other
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - pathway_pearson_paper
+    - pathway_pearson_code
+    details: benchmarks/pathway_prediction.py#L106,L134-L135 subtracts the identical cell-line-matched centroid T_tgt from both true_deltas and predicted_deltas prior to Hallmark pathway projection.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - pathway_pearson_code
+    - pathway_crosscl_reporting_code
+    details: Implemented in benchmarks/pathway_prediction.py#L45-L144 and plotted across cell lines in figures/fig_pathway_crosscl.py#L52-L60;
+      benchmarks/pathway_prediction.py#L168-L174 releases only --setting cross_cl (within_cl is an unimplemented CLI
+      option, whereas Methods 4.7.6 d6f393e7:L547 describes pathway correlation across both within-cell-line and
+      cross-cell-line analyses).
+  evidence:
+  - pathway_pearson_paper
+  - pathway_pearson_code
+  - pathway_crosscl_reporting_code
+  confidence: code_backed
+  details: Pearson correlation across held-out perturbations for each MSigDB Hallmark pathway score (Fig. 3f, Methods
+    4.7.6); reported relative to DepMap Ridge in diff panels and averaged across the four cell lines. Methods 4.7.6
+    (d6f393e7:L547) describes pathway correlation across both within-cell-line (concatenated 5-fold OOF) and cross-cell-line
+    analyses, whereas released benchmarks/pathway_prediction.py#L168-L174 implements only --setting cross_cl.
 reporting_pipelines:
 - id: perturbed_reference_pearson__reported
   label: Reported perturbed-reference Pearson correlation
@@ -343,4 +831,60 @@ reporting_pipelines:
   - chemical_task
   - response_construction
   - perturbed_reference_code
+  confidence: code_backed
+- id: perturbed_reference_pearson_target_calibrated__reported
+  label: Reported perturbed-reference Pearson correlation (+30% target calibrated)
+  inputs:
+  - perturbed_reference_pearson_target_calibrated
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - cross_context_splits
+    - target_calibration_code
+    - perturbed_reference_code
+    confidence: code_backed
+  evidence:
+  - cross_context_splits
+  - target_calibration_code
+  confidence: code_backed
+- id: standard_pearson__reported
+  label: Reported standard Pearson correlation (r_stdr)
+  inputs:
+  - standard_pearson
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - standard_pearson_paper
+    - standard_pearson_code
+    confidence: code_backed
+  evidence:
+  - standard_pearson_paper
+  - standard_pearson_code
+  confidence: code_backed
+- id: pathway_perturbed_reference_pearson__reported
+  label: Reported MSigDB Hallmark pathway-level Pearson correlation
+  inputs:
+  - pathway_perturbed_reference_pearson
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - pathway_pearson_paper
+    - pathway_crosscl_reporting_code
+    confidence: code_backed
+    details: Averages per-pathway Pearson correlations across the four evaluated cell lines (K562, RPE1, HepG2, Jurkat) in figures/fig_pathway_crosscl.py#L52-L60.
+  evidence:
+  - pathway_pearson_paper
+  - pathway_crosscl_reporting_code
   confidence: code_backed

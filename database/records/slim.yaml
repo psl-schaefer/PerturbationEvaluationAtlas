@@ -175,6 +175,19 @@ evidence:
   interpretation: Aligns real and predicted AnnData objects on all shared genes without removing target genes, attaches
     observed control cells to `adata_combined` for predicted-control subtraction, and averages per-perturbation
     scores uniformly via `.mean()`.
+- id: code_slim_mmd_equal_subsample
+  source_type: code
+  repo_url: https://github.com/RasmussenLab/SLIM
+  commit: 5a7e9ade5d0a6b6331e6dbc81181450605047bcc
+  file_path: src/slim/eval.py
+  permalink: https://github.com/RasmussenLab/SLIM/blob/5a7e9ade5d0a6b6331e6dbc81181450605047bcc/src/slim/eval.py#L14-L28
+  excerpt: "def compute_mmd(\n    real: np.ndarray,\n    pred: np.ndarray,\n    kernel_mul: float = 2.0,\n    kernel_num:\
+    \ int = 5,\n    max_cells: int = 500,\n    seed: int = 42,\n) -> float:\n    \"\"\"MMD with multi-kernel Gaussian\
+    \ and median heuristic.\"\"\"\n    rng = np.random.default_rng(seed)\n\n    n = min(real.shape[0], pred.shape[0],\
+    \ max_cells)\n    real = real[rng.choice(real.shape[0], n, replace=False)]\n    pred = pred[rng.choice(pred.shape[0],\
+    \ n, replace=False)]\n"
+  interpretation: Proves compute_mmd sets n = min(real.shape[0], pred.shape[0], max_cells) with max_cells=500 and
+    draws n cells without replacement from both real and pred (seed 42).
 protocols:
 - id: pearson_delta_all
   contexts:
@@ -254,7 +267,18 @@ protocols:
   metric_reported: Pearson Delta
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - code_perturbation_metrics
+    - code_run_eval_genes_and_agg
+    details: matched observed control mean expression (`adata_real_ctrl`)
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -319,10 +343,21 @@ protocols:
         scores every gene uniformly without excluding or force-including perturbation targets.'
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 500
+    details: compute_mmd sets n = min(real.shape[0], pred.shape[0], 500) and subsamples n cells without replacement
+      from both real and pred (seed 42) before biased 5-kernel RBF MMD.
+    evidence:
+    - metric_definitions
+    - code_mmd
+    - code_slim_mmd_equal_subsample
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: MMD
   metric_canonical: biased_multibandwidth_rbf_mmd_squared
   ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -407,6 +442,7 @@ protocols:
   metric_reported: MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked

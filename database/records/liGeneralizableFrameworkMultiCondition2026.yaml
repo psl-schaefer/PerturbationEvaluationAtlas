@@ -3,7 +3,7 @@ paper:
   citekey: liGeneralizableFrameworkMultiCondition2026
   role: model_paper
   record_type: paper
-coverage: complete_direct_response_panel_excluding_ablations_runtime_biological_interpretation_inverse_design_and_unrelated_generation
+coverage: complete_direct_response_panel_including_table5_table19_wd_mmd_and_table20_mse_excluding_non_perturbation_generation_and_batch_correction_tasks
 contexts:
 - id: kang_ifnb_leave_one_cell_type_out
   datasets:
@@ -11,12 +11,17 @@ contexts:
   evidence:
   - metric_mse
   - metric_r2
-  details: Kang PBMC IFN-beta leave-one-cell-type-out prediction.
+  - code_sc_save_loo_split
+  - code_sc_save_repro_doc
+  details: Kang PBMC IFN-beta leave-one-cell-type-out prediction across seven cell types (CD8T, CD14+Mono, FCGR3A+Mono,
+    B, CD4T, Dendritic, NK).
   intervention_compositions:
   - biological: 1
   target_context_data: controls_only
-  split_provenance: Stimulated cells from one target cell type are absent from fitting while target-type control
-    cells supply the input population.
+  split_provenance: With train_with_ctrl=False (workflows/reproduce.py#L455; workflows/perturbation.py#L105-L111),
+    both stimulated and control cells of the held-out target cell type are excluded from VAE training, while
+    target-type control cells supply the test-time translation input (input_adata) and stimulated target cells
+    form the evaluation truth.
 evidence:
 - id: metric_pearson
   source_type: paper
@@ -62,25 +67,113 @@ evidence:
 - id: code_sc_save_perturbation_eval
   source_type: code
   repo_url: https://github.com/fdu-wangfeilab/sc-save
-  commit: 247b01ab0312dad8a2a5deec2c614b9b4843089f
-  file_path: src/sc_save_public/perturbation_prediction.py
-  permalink: https://github.com/fdu-wangfeilab/sc-save/blob/247b01ab0312dad8a2a5deec2c614b9b4843089f/src/sc_save_public/perturbation_prediction.py#L283-L290
-  excerpt: "pred_mean = np.asarray(pred_inverse.mean(axis=0)).flatten()\nstim_mean = np.asarray(np.array(stim_X).mean(axis=0)).flatten()\n\
-    return {\n    \"r2\": float(r2_score(pred_mean, stim_mean)),\n    \"mse\": float(mean_squared_error(pred_mean,\
-    \ stim_mean)),\n    \"pcc\": float(pearsonr(pred_mean, stim_mean)[0]),\n}"
-  interpretation: Computes pseudobulk means across predicted (inverse-scaled) and observed stimulated cells for
-    each held-out cell type over all genes, then evaluates sklearn r2_score(pred_mean, stim_mean) (notably passing
-    predicted means as the first argument y_true and ground-truth means as y_pred), mean_squared_error, and scipy
-    pearsonr.
+  commit: 9acafede4a2abdfaf5cc26726835c9eb35b91b98
+  file_path: src/sc_save/eval/perturbation.py
+  permalink: https://github.com/fdu-wangfeilab/sc-save/blob/9acafede4a2abdfaf5cc26726835c9eb35b91b98/src/sc_save/eval/perturbation.py#L18-L90
+  source_url: https://github.com/fdu-wangfeilab/sc-save/blob/9acafede4a2abdfaf5cc26726835c9eb35b91b98/src/sc_save/eval/perturbation.py#L18-L90
+  locator: src/sc_save/eval/perturbation.py lines 18-90
+  excerpt: "pred_inverse = train_scaler.inverse_transform(pred_x) ... pred_mean = pred_arr.mean(axis=0).flatten()\n\
+    stim_mean = stim_arr.mean(axis=0).flatten() ... pcc_val = float(pearsonr(pred_mean, stim_mean)[0])\ncombined\
+    \ = np.concatenate([pred_arr, stim_arr], axis=0) ... pc_func = PCA(n_components=n_pcs)\npc_func.fit(combined)\n\
+    eval_num = min(pred_pca.shape[0], stim_pca.shape[0]) ... for _ in range(max(1, n_wd_mmd_repeats)):\npred_idx\
+    \ = rng.choice(pred_pca.shape[0], eval_num, replace=False)\ngt_idx = rng.choice(stim_pca.shape[0], eval_num,\
+    \ replace=False) ... wd_vals.append(float(dist_metric[\"2-Wasserstein_PCA\"]))\nmmd_vals.append(float(dist_metric[\"\
+    RBF_MMD_PCA\"])) ... \"r2\": float(r2_score(pred_mean, stim_mean)), \"mse\": float(mean_squared_error(pred_mean,\
+    \ stim_mean))"
+  interpretation: Inverse-transforms predicted expression, computes pseudobulk Pearson/MSE/R2 (calling r2_score(pred_mean,
+    stim_mean) with reversed y_true/y_pred order at line 85), fits a pooled 30-PC PCA over concatenated pred and
+    stim cells, and averages 2-Wasserstein_PCA and RBF_MMD_PCA over 10 matched-size random subsamples.
 - id: code_sc_save_loo_summary
   source_type: code
   repo_url: https://github.com/fdu-wangfeilab/sc-save
-  commit: 247b01ab0312dad8a2a5deec2c614b9b4843089f
-  file_path: src/sc_save_public/perturbation_prediction.py
-  permalink: https://github.com/fdu-wangfeilab/sc-save/blob/247b01ab0312dad8a2a5deec2c614b9b4843089f/src/sc_save_public/perturbation_prediction.py#L508-L512
-  excerpt: "n = len(all_metrics)\navg = {\n    k: sum(m[k] for m in all_metrics.values()) / n\n    for k in (\"\
-    r2\", \"mse\", \"pcc\")\n}"
-  interpretation: Averages R2, MSE, and PCC equally across all held-out cell types in leave-one-out evaluation.
+  commit: 9acafede4a2abdfaf5cc26726835c9eb35b91b98
+  file_path: src/sc_save/workflows/perturbation.py
+  permalink: https://github.com/fdu-wangfeilab/sc-save/blob/9acafede4a2abdfaf5cc26726835c9eb35b91b98/src/sc_save/workflows/perturbation.py#L562-L583
+  source_url: https://github.com/fdu-wangfeilab/sc-save/blob/9acafede4a2abdfaf5cc26726835c9eb35b91b98/src/sc_save/workflows/perturbation.py#L562-L583
+  locator: src/sc_save/workflows/perturbation.py lines 562-583
+  excerpt: "metric_keys = (\"r2\", \"mse\", \"pcc\", \"wd\", \"mmd\")\navg = {}\nfor k in metric_keys:\n    vals\
+    \ = [m[k] for m in all_metrics.values() if k in m and not np.isnan(m[k])]\n    avg[k] = float(np.mean(vals))\
+    \ if vals else float(\"nan\")"
+  interpretation: Averages R2, MSE, PCC, WD, and MMD equally across all seven held-out PBMC cell types in leave-one-out
+    evaluation.
+- id: paper_preprocessing
+  source_type: paper
+  source_url: https://arxiv.org/abs/2604.16776
+  document_sha256: f9e7bb6853f2e06622cf2b53f0b4a3ee82a57180e5470de7a09b962be964a9a8
+  line_start: 182
+  line_end: 182
+  locator: Section 4.1 Experiment Setup
+  excerpt: Following standard bioinformatics protocols Wolf et al. (2018), the expression values for each cell were
+    normalized to a total of 10^4 counts and then log-transformed. Before being input into the neural network,
+    the scRNA-seq data underwent max-absolute normalization, scaling all values to the range [0, 1].
+  interpretation: Establishes the CP10K + log1p normalization and [0, 1] max-absolute scaling (inverted prior to
+    perturbation metric evaluation).
+- id: metric_wd_mmd_table19
+  source_type: paper
+  source_url: https://arxiv.org/abs/2604.16776
+  document_sha256: f9e7bb6853f2e06622cf2b53f0b4a3ee82a57180e5470de7a09b962be964a9a8
+  line_start: 578
+  line_end: 661
+  locator: Appendix J.1 Table 19
+  excerpt: 'J.1 WD and MMD of perturbation performance ... Table 19: Comparison of Wasserstein Distance (WD) and
+    Maximum Mean Discrepancy (MMD) across different cell types and methods ... CD8T CD14+Mono FCGR3A+Mono B
+    CD4T Dendritic NK Average'
+  interpretation: Establishes Appendix J.1 Table 19 reporting Wasserstein Distance (WD) and Maximum Mean Discrepancy
+    (MMD) on the seven held-out Kang PBMC IFN-beta cell types and their unweighted average.
+- id: code_sc_save_pbmc_ifn_prep
+  source_type: code
+  repo_url: https://github.com/fdu-wangfeilab/sc-save
+  commit: 9acafede4a2abdfaf5cc26726835c9eb35b91b98
+  file_path: src/sc_save/data/datasets/prepare.py
+  permalink: https://github.com/fdu-wangfeilab/sc-save/blob/9acafede4a2abdfaf5cc26726835c9eb35b91b98/src/sc_save/data/datasets/prepare.py#L494-L539
+  source_url: https://github.com/fdu-wangfeilab/sc-save/blob/9acafede4a2abdfaf5cc26726835c9eb35b91b98/src/sc_save/data/datasets/prepare.py#L494-L539
+  locator: src/sc_save/data/datasets/prepare.py lines 494-539
+  excerpt: 'def _prepare_table5_pbmc_ifn(...): adata = ad.concat([train_adata, valid_adata], join="inner", merge="first")
+    ... ensure_log1p_normalized(adata, preserve_counts_layer=False) hvg_target = spec.hvg_top_genes or 2000 adata
+    = _select_hvg_exact(adata, n_top_genes=hvg_target, batch_key="batch")'
+  interpretation: Confirms pbmc_ifn merges Kang train+valid, normalizes total counts to 1e4 + log1p, and selects
+    2,000 highly variable genes with batch_key="batch".
+- id: code_sc_save_dist_metrics
+  source_type: code
+  repo_url: https://github.com/fdu-wangfeilab/sc-save
+  commit: 9acafede4a2abdfaf5cc26726835c9eb35b91b98
+  file_path: src/sc_save/eval/metrics.py
+  permalink: https://github.com/fdu-wangfeilab/sc-save/blob/9acafede4a2abdfaf5cc26726835c9eb35b91b98/src/sc_save/eval/metrics.py#L115-L279
+  source_url: https://github.com/fdu-wangfeilab/sc-save/blob/9acafede4a2abdfaf5cc26726835c9eb35b91b98/src/sc_save/eval/metrics.py#L115-L279
+  locator: src/sc_save/eval/metrics.py lines 115-279
+  excerpt: 'def mix_rbf_mmd2(X: torch.Tensor, Y: torch.Tensor, sigma_list: list[float], biased: bool = True, ...)
+    ... result = ot.emd2(a, b, cost_np, numItermax=int(1e7)) if power == 2: result = math.sqrt(max(0.0, float(result)))
+    ... "2-Wasserstein": _wasserstein_from_dist_np(a, b, dist_np, power=2, inplace=True) ... metrics["RBF_MMD"]
+    = float(mix_rbf_mmd2(pred_equal, true_equal, sigma_list=[0.01, 0.1, 1, 10, 100]).item())'
+  interpretation: Confirms 2-Wasserstein_PCA computes exact 2-Wasserstein via POT ot.emd2 + sqrt, and RBF_MMD_PCA
+    computes biased multi-bandwidth RBF MMD^2 with sigma_list=[0.01, 0.1, 1, 10, 100].
+- id: code_sc_save_repro_doc
+  source_type: code
+  repo_url: https://github.com/fdu-wangfeilab/sc-save
+  commit: 9acafede4a2abdfaf5cc26726835c9eb35b91b98
+  file_path: REPRODUCIBILITY.md
+  permalink: https://github.com/fdu-wangfeilab/sc-save/blob/9acafede4a2abdfaf5cc26726835c9eb35b91b98/REPRODUCIBILITY.md#L66-L93
+  source_url: https://github.com/fdu-wangfeilab/sc-save/blob/9acafede4a2abdfaf5cc26726835c9eb35b91b98/REPRODUCIBILITY.md#L66-L93
+  locator: REPRODUCIBILITY.md lines 66-93
+  excerpt: 'Tables 1, 3, 4 (BEC), & 5: Counts normalized to 10^4 per cell (scanpy.pp.normalize_total(target_sum=1e4))
+    followed by log1p. ... Fit MaxAbsScaler on training expression to scale values into [0, 1] ... inverse-transform
+    predictions ... pbmc_ifn | Table 5 | 400 | HVG=2000 | ["condition", "cell_type"] ... Iteratively holds out
+    all stimulated and control cells of one target cell type'
+  interpretation: Documents the Table 5 pbmc_ifn normalization, 2,000-HVG universe, MaxAbsScaler inverse transform,
+    and LOO cell-type split.
+- id: code_sc_save_loo_split
+  source_type: code
+  repo_url: https://github.com/fdu-wangfeilab/sc-save
+  commit: 9acafede4a2abdfaf5cc26726835c9eb35b91b98
+  file_path: src/sc_save/workflows/perturbation.py
+  permalink: https://github.com/fdu-wangfeilab/sc-save/blob/9acafede4a2abdfaf5cc26726835c9eb35b91b98/src/sc_save/workflows/perturbation.py#L79-L116
+  source_url: https://github.com/fdu-wangfeilab/sc-save/blob/9acafede4a2abdfaf5cc26726835c9eb35b91b98/src/sc_save/workflows/perturbation.py#L79-L116
+  locator: src/sc_save/workflows/perturbation.py lines 79-116
+  excerpt: 'if train_with_ctrl: heldout = target_mask & (adata.obs[condition_key].astype(str) == str(target_condition))
+    train_adata = adata[~heldout].copy() else: train_adata = adata[~target_mask].copy() test_adata = target_data.copy()
+    input_adata = test_adata[test_adata.obs[condition_key].astype(str) == str(control_condition)].copy()'
+  interpretation: Shows how split_adata constructs train_adata (excluding target_mask when train_with_ctrl=False),
+    test_adata, and input_adata (target-type control cells).
 protocols:
 - id: pearson
   contexts:
@@ -89,70 +182,101 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - paper_preprocessing
+      - code_sc_save_pbmc_ifn_prep
+      - code_sc_save_repro_doc
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - paper_preprocessing
+      - code_sc_save_pbmc_ifn_prep
+      - code_sc_save_repro_doc
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - code_sc_save_perturbation_eval
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - paper_preprocessing
+    - code_sc_save_pbmc_ifn_prep
+    - code_sc_save_repro_doc
     - code_sc_save_perturbation_eval
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Observed Kang PBMC IFN-beta counts are normalized to 10,000 total counts per cell, log1p-transformed,
+      subset to 2,000 batch-aware HVGs, and averaged across stimulated cells per held-out cell type.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - code_sc_save_perturbation_eval
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - paper_preprocessing
+    - code_sc_save_repro_doc
     - code_sc_save_perturbation_eval
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Predicted single-cell profiles are inverse-transformed from [0, 1] MaxAbsScaler back to log1p(CP10K)
+      expression over the 2,000 HVG space and averaged across cells per held-out cell type.
   comparison_features:
-    feature_set: All
-    details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
-      by the DE object when applicable.
+    feature_set: HVG
+    k: 2000
+    details: Top 2,000 highly variable genes selected via Scanpy Seurat flavor across merged train+valid PBMC IFN-beta
+      with batch_key="batch" (prepare.py#L525-L526; n_pad=0).
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
       evidence: []
       details: Evaluates IFN-beta cytokine stimulation (non-genetic biological perturbation) on Kang PBMC across
-        all genes in perturbation_prediction.py#L283-L290; genetic target-gene policy is not applicable.
+        the 2,000 HVG panel in perturbation.py#L46-L90; genetic target-gene policy is not applicable.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Pearson correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_sc_save_perturbation_eval
     - code_sc_save_loo_summary
-    details: Pinned fdu-wangfeilab/sc-save perturbation_prediction.py#L283-L290 computes pseudobulk means across
-      all genes for each held-out cell type and evaluates r2_score(pred_mean, stim_mean) (reversed y_true/y_pred
-      argument order), mean_squared_error, and pearsonr, then averages equally across cell types (#L508-L512).
+    - code_sc_save_pbmc_ifn_prep
+    details: Pinned fdu-wangfeilab/sc-save@9acafed (src/sc_save/eval/perturbation.py#L46-L90) inverse-scales predictions
+      to log1p(CP10K), computes pseudobulk means across the 2,000 HVGs for each held-out cell type, evaluates
+      pearsonr(pred_mean, stim_mean), and averages equally across the 7 cell types (workflows/perturbation.py#L562-L583).
   evidence:
   - metric_pearson
+  - paper_preprocessing
+  - code_sc_save_pbmc_ifn_prep
+  - code_sc_save_repro_doc
   - code_sc_save_perturbation_eval
   - code_sc_save_loo_summary
   confidence: code_backed
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  details: Direct comparison of a predicted perturbation outcome with experimental truth (Table 5 PCC); ablations,
+    runtime, biological interpretation, inverse design, and unrelated generative tasks are excluded.
 - id: mse
   contexts:
   - kang_ifnb_leave_one_cell_type_out
@@ -160,70 +284,101 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - paper_preprocessing
+      - code_sc_save_pbmc_ifn_prep
+      - code_sc_save_repro_doc
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - paper_preprocessing
+      - code_sc_save_pbmc_ifn_prep
+      - code_sc_save_repro_doc
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - code_sc_save_perturbation_eval
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - paper_preprocessing
+    - code_sc_save_pbmc_ifn_prep
+    - code_sc_save_repro_doc
     - code_sc_save_perturbation_eval
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Observed Kang PBMC IFN-beta counts are normalized to 10,000 total counts per cell, log1p-transformed,
+      subset to 2,000 batch-aware HVGs, and averaged across stimulated cells per held-out cell type.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - code_sc_save_perturbation_eval
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - paper_preprocessing
+    - code_sc_save_repro_doc
     - code_sc_save_perturbation_eval
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Predicted single-cell profiles are inverse-transformed from [0, 1] MaxAbsScaler back to log1p(CP10K)
+      expression over the 2,000 HVG space and averaged across cells per held-out cell type.
   comparison_features:
-    feature_set: All
-    details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
-      by the DE object when applicable.
+    feature_set: HVG
+    k: 2000
+    details: Top 2,000 highly variable genes selected via Scanpy Seurat flavor across merged train+valid PBMC IFN-beta
+      with batch_key="batch" (prepare.py#L525-L526; n_pad=0).
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
       evidence: []
       details: Evaluates IFN-beta cytokine stimulation (non-genetic biological perturbation) on Kang PBMC across
-        all genes in perturbation_prediction.py#L283-L290; genetic target-gene policy is not applicable.
+        the 2,000 HVG panel in perturbation.py#L46-L90; genetic target-gene policy is not applicable.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Mean squared error
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_sc_save_perturbation_eval
     - code_sc_save_loo_summary
-    details: Pinned fdu-wangfeilab/sc-save perturbation_prediction.py#L283-L290 computes pseudobulk means across
-      all genes for each held-out cell type and evaluates r2_score(pred_mean, stim_mean) (reversed y_true/y_pred
-      argument order), mean_squared_error, and pearsonr, then averages equally across cell types (#L508-L512).
+    - code_sc_save_pbmc_ifn_prep
+    details: Pinned fdu-wangfeilab/sc-save@9acafed (src/sc_save/eval/perturbation.py#L46-L90) inverse-scales predictions
+      to log1p(CP10K), computes pseudobulk means across the 2,000 HVGs for each held-out cell type, evaluates
+      mean_squared_error(pred_mean, stim_mean) at line 86, and averages equally across the 7 cell types.
   evidence:
   - metric_mse
+  - paper_preprocessing
+  - code_sc_save_pbmc_ifn_prep
+  - code_sc_save_repro_doc
   - code_sc_save_perturbation_eval
   - code_sc_save_loo_summary
   confidence: code_backed
-  details: Direct comparison of a predicted perturbation outcome with experimental truth; ablations, runtime, biological
-    interpretation, inverse design, and unrelated generative tasks are excluded.
+  details: Direct comparison of a predicted perturbation outcome with experimental truth (Appendix J.2 Table 20
+    MSE); ablations, runtime, biological interpretation, inverse design, and unrelated generative tasks are excluded.
 - id: r2
   contexts:
   - kang_ifnb_leave_one_cell_type_out
@@ -231,65 +386,96 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - paper_preprocessing
+      - code_sc_save_pbmc_ifn_prep
+      - code_sc_save_repro_doc
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - paper_preprocessing
+      - code_sc_save_pbmc_ifn_prep
+      - code_sc_save_repro_doc
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_r2
+      - code_sc_save_perturbation_eval
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_r2
+    - paper_preprocessing
+    - code_sc_save_pbmc_ifn_prep
+    - code_sc_save_repro_doc
     - code_sc_save_perturbation_eval
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Observed Kang PBMC IFN-beta counts are normalized to 10,000 total counts per cell, log1p-transformed,
+      subset to 2,000 batch-aware HVGs, and averaged across stimulated cells per held-out cell type.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - metric_r2
+      - code_sc_save_perturbation_eval
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - metric_r2
+    - paper_preprocessing
+    - code_sc_save_repro_doc
     - code_sc_save_perturbation_eval
-    details: The source establishes the evaluated object and metric; unreported preprocessing choices remain explicit
-      uncertainty.
+    details: Predicted single-cell profiles are inverse-transformed from [0, 1] MaxAbsScaler back to log1p(CP10K)
+      expression over the 2,000 HVG space and averaged across cells per held-out cell type.
   comparison_features:
-    feature_set: All
-    details: The source-reported evaluation universe is retained; paper-specific DEG restrictions are represented
-      by the DE object when applicable.
+    feature_set: HVG
+    k: 2000
+    details: Top 2,000 highly variable genes selected via Scanpy Seurat flavor across merged train+valid PBMC IFN-beta
+      with batch_key="batch" (prepare.py#L525-L526; n_pad=0).
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
       evidence: []
       details: Evaluates IFN-beta cytokine stimulation (non-genetic biological perturbation) on Kang PBMC across
-        all genes in perturbation_prediction.py#L283-L290; genetic target-gene policy is not applicable.
+        the 2,000 HVG panel in perturbation.py#L46-L90; genetic target-gene policy is not applicable.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: R2
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - code_sc_save_perturbation_eval
     - code_sc_save_loo_summary
-    details: Pinned fdu-wangfeilab/sc-save perturbation_prediction.py#L283-L290 computes pseudobulk means across
-      all genes for each held-out cell type and evaluates r2_score(pred_mean, stim_mean) (reversed y_true/y_pred
-      argument order), mean_squared_error, and pearsonr, then averages equally across cell types (#L508-L512).
+    - code_sc_save_pbmc_ifn_prep
+    details: Pinned fdu-wangfeilab/sc-save@9acafed (src/sc_save/eval/perturbation.py#L46-L90) inverse-scales predictions
+      to log1p(CP10K), computes pseudobulk means across the 2,000 HVGs for each held-out cell type, evaluates
+      r2_score(pred_mean, stim_mean) at line 85 (reversed y_true/y_pred argument order, persisting from earlier
+      commit 247b01ab#L287), and averages equally across the 7 cell types.
     discrepancy:
       kinds:
       - formula_bug
@@ -297,20 +483,255 @@ protocols:
       evidence:
       - metric_r2
       - code_sc_save_perturbation_eval
-      summary: Paper defines standard R2 with observed-variance denominator, but pinned perturbation_prediction.py
+      summary: Paper defines standard R2 with observed-variance denominator, but pinned src/sc_save/eval/perturbation.py#L85
         calls sklearn.metrics.r2_score(pred_mean, stim_mean) with reversed (y_true, y_pred) arguments, dividing
         SSE by Var(pred) instead of Var(true); because the denominator varies per model, rankings can change.
   evidence:
   - metric_r2
+  - paper_preprocessing
+  - code_sc_save_pbmc_ifn_prep
+  - code_sc_save_repro_doc
   - code_sc_save_perturbation_eval
   - code_sc_save_loo_summary
   confidence: code_backed
-  details: Evaluates sklearn.metrics.r2_score(pred_mean, stim_mean) on uncentered pseudobulk gene means in perturbation_prediction.py#L287,
-    notably reversing standard sklearn argument order (passing predicted means as y_true and ground-truth stimulated
-    means as y_pred).
+  details: Evaluates sklearn.metrics.r2_score(pred_mean, stim_mean) on uncentered pseudobulk gene means in src/sc_save/eval/perturbation.py#L85
+    (Table 5), notably reversing standard sklearn argument order (passing predicted means as y_true and ground-truth
+    stimulated means as y_pred).
+- id: wd_pca30
+  contexts:
+  - kang_ifnb_leave_one_cell_type_out
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - paper_preprocessing
+      - code_sc_save_pbmc_ifn_prep
+      - code_sc_save_repro_doc
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - paper_preprocessing
+      - code_sc_save_pbmc_ifn_prep
+      - code_sc_save_repro_doc
+    - operation: embed
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: pooled_observed_and_predicted
+      evidence:
+      - code_sc_save_perturbation_eval
+      details: sklearn PCA(n_components=min(30, n_cells, n_genes)) fit on concatenated predicted and observed
+        stimulated cells (perturbation.py#L58-L64).
+    output:
+      population: SC
+      space: PCA
+    pipeline_completeness: complete
+    evidence:
+    - paper_preprocessing
+    - code_sc_save_pbmc_ifn_prep
+    - code_sc_save_repro_doc
+    - code_sc_save_perturbation_eval
+    details: Observed Kang PBMC IFN-beta counts are normalized to 10,000 total counts per cell, log1p-transformed,
+      subset to 2,000 batch-aware HVGs, and projected onto 30 pooled PCs.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: embed
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: pooled_observed_and_predicted
+      evidence:
+      - code_sc_save_perturbation_eval
+      details: sklearn PCA(n_components=min(30, n_cells, n_genes)) fit on concatenated predicted and observed
+        stimulated cells after MaxAbsScaler.inverse_transform (perturbation.py#L34-L35, #L58-L64).
+    output:
+      population: SC
+      space: PCA
+    pipeline_completeness: complete
+    evidence:
+    - paper_preprocessing
+    - code_sc_save_repro_doc
+    - code_sc_save_perturbation_eval
+    details: Predicted single-cell profiles are inverse-transformed to log1p(CP10K) over 2,000 HVGs and projected
+      onto the shared 30 pooled PCs.
+  comparison_features:
+    feature_set: HVG
+    k: 2000
+    details: Top 2,000 highly variable genes selected via Scanpy Seurat flavor across merged train+valid PBMC IFN-beta
+      with batch_key="batch" (prepare.py#L525-L526; n_pad=0) prior to 30-PC projection.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Evaluates IFN-beta cytokine stimulation (non-genetic biological perturbation) on Kang PBMC; genetic
+        target-gene policy is not applicable.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    confidence: code_backed
+    evidence:
+    - code_sc_save_perturbation_eval
+    details: eval_num = min(pred_pca.shape[0], stim_pca.shape[0]) cells drawn uniformly without replacement per
+      side per repeat; averaging over the n_wd_mmd_repeats=10 repeats is modeled in wd_mmd_loo_equal_mean__reported
+      (perturbation.py#L65-L82).
+  metric_family: joint_distribution
+  metric_reported: WD
+  metric_canonical: exact_wasserstein_2
+  ranking_equivalence_family: wasserstein-2
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - code_sc_save_perturbation_eval
+    - code_sc_save_dist_metrics
+    - code_sc_save_loo_summary
+    details: Pinned fdu-wangfeilab/sc-save@9acafed implements 2-Wasserstein_PCA via POT ot.emd2 with squared Euclidean
+      cost followed by square root in 30 pooled PCs, averaged across 10 equal-size subsamples and across 7 held-out
+      PBMC cell types.
+  evidence:
+  - metric_wd_mmd_table19
+  - paper_preprocessing
+  - code_sc_save_pbmc_ifn_prep
+  - code_sc_save_perturbation_eval
+  - code_sc_save_dist_metrics
+  - code_sc_save_loo_summary
+  confidence: code_backed
+  details: Appendix J.1 Table 19 exact 2-Wasserstein distance in pooled 30-PC space over 10 equal-size random subsamples
+    per held-out Kang PBMC cell type.
+- id: mmd_rbf_pca30
+  contexts:
+  - kang_ifnb_leave_one_cell_type_out
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - paper_preprocessing
+      - code_sc_save_pbmc_ifn_prep
+      - code_sc_save_repro_doc
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - paper_preprocessing
+      - code_sc_save_pbmc_ifn_prep
+      - code_sc_save_repro_doc
+    - operation: embed
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: pooled_observed_and_predicted
+      evidence:
+      - code_sc_save_perturbation_eval
+      details: sklearn PCA(n_components=min(30, n_cells, n_genes)) fit on concatenated predicted and observed
+        stimulated cells (perturbation.py#L58-L64).
+    output:
+      population: SC
+      space: PCA
+    pipeline_completeness: complete
+    evidence:
+    - paper_preprocessing
+    - code_sc_save_pbmc_ifn_prep
+    - code_sc_save_repro_doc
+    - code_sc_save_perturbation_eval
+    details: Observed Kang PBMC IFN-beta counts are normalized to 10,000 total counts per cell, log1p-transformed,
+      subset to 2,000 batch-aware HVGs, and projected onto 30 pooled PCs.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: embed
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: pooled_observed_and_predicted
+      evidence:
+      - code_sc_save_perturbation_eval
+      details: sklearn PCA(n_components=min(30, n_cells, n_genes)) fit on concatenated predicted and observed
+        stimulated cells after MaxAbsScaler.inverse_transform (perturbation.py#L34-L35, #L58-L64).
+    output:
+      population: SC
+      space: PCA
+    pipeline_completeness: complete
+    evidence:
+    - paper_preprocessing
+    - code_sc_save_repro_doc
+    - code_sc_save_perturbation_eval
+    details: Predicted single-cell profiles are inverse-transformed to log1p(CP10K) over 2,000 HVGs and projected
+      onto the shared 30 pooled PCs.
+  comparison_features:
+    feature_set: HVG
+    k: 2000
+    details: Top 2,000 highly variable genes selected via Scanpy Seurat flavor across merged train+valid PBMC IFN-beta
+      with batch_key="batch" (prepare.py#L525-L526; n_pad=0) prior to 30-PC projection.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Evaluates IFN-beta cytokine stimulation (non-genetic biological perturbation) on Kang PBMC; genetic
+        target-gene policy is not applicable.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    confidence: code_backed
+    evidence:
+    - code_sc_save_perturbation_eval
+    details: eval_num = min(pred_pca.shape[0], stim_pca.shape[0]) cells drawn uniformly without replacement per
+      side per repeat; averaging over the n_wd_mmd_repeats=10 repeats is modeled in wd_mmd_loo_equal_mean__reported
+      (perturbation.py#L65-L82).
+  metric_family: joint_distribution
+  metric_reported: MMD
+  metric_canonical: biased_multibandwidth_rbf_mmd_squared
+  ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - code_sc_save_perturbation_eval
+    - code_sc_save_dist_metrics
+    - code_sc_save_loo_summary
+    details: Pinned fdu-wangfeilab/sc-save@9acafed implements RBF_MMD_PCA via mix_rbf_mmd2(sigma_list=[0.01,
+      0.1, 1, 10, 100], biased=True) in 30 pooled PCs, averaged across 10 equal-size subsamples and across 7 held-out
+      PBMC cell types.
+  evidence:
+  - metric_wd_mmd_table19
+  - paper_preprocessing
+  - code_sc_save_pbmc_ifn_prep
+  - code_sc_save_perturbation_eval
+  - code_sc_save_dist_metrics
+  - code_sc_save_loo_summary
+  confidence: code_backed
+  details: Appendix J.1 Table 19 biased multi-bandwidth RBF squared MMD in pooled 30-PC space over 10 equal-size
+    random subsamples per held-out Kang PBMC cell type.
 reporting_pipelines:
 - id: loo_cell_type_equal_mean
-  label: Leave-one-cell-type-out unweighted mean
+  label: Leave-one-cell-type-out unweighted mean (PCC, MSE, R2)
   inputs:
   - pearson
   - mse
@@ -319,6 +740,9 @@ reporting_pipelines:
   confidence: code_backed
   evidence:
   - code_sc_save_loo_summary
+  - metric_pearson
+  - metric_mse
+  - metric_r2
   steps:
   - operation: aggregation
     unit: context
@@ -327,5 +751,40 @@ reporting_pipelines:
     evidence:
     - code_sc_save_loo_summary
     confidence: code_backed
-    details: Unweighted arithmetic mean across held-out PBMC cell types (perturbation_prediction.py#L508-L512).
-  details: Leave-one-cell-type-out summary averages R2, MSE, and PCC equally across all evaluated cell types.
+    details: Unweighted arithmetic mean across the 7 held-out PBMC cell types (workflows/perturbation.py#L562-L583)
+      for PCC/R2 (Table 5) and MSE (Appendix J.2 Table 20).
+  details: Leave-one-cell-type-out summary averages PCC, R2, and MSE equally across all seven evaluated PBMC
+    cell types.
+- id: wd_mmd_loo_equal_mean__reported
+  label: Leave-one-cell-type-out 10-resample and 7-cell-type unweighted mean (WD, MMD)
+  inputs:
+  - wd_pca30
+  - mmd_rbf_pca30
+  status: encoded
+  confidence: code_backed
+  evidence:
+  - code_sc_save_perturbation_eval
+  - code_sc_save_loo_summary
+  - metric_wd_mmd_table19
+  steps:
+  - operation: aggregation
+    unit: resample
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_sc_save_perturbation_eval
+    confidence: code_backed
+    details: Unweighted arithmetic mean over n_wd_mmd_repeats=10 matched-size random cell subsamples (eval_num
+      = min(pred_pca.shape[0], stim_pca.shape[0])) per held-out cell type (src/sc_save/eval/perturbation.py#L65-L82).
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - code_sc_save_loo_summary
+    - metric_wd_mmd_table19
+    confidence: code_backed
+    details: Unweighted arithmetic mean across the 7 held-out Kang PBMC cell types (CD8T, CD14+Mono, FCGR3A+Mono,
+      B, CD4T, Dendritic, NK) reported in Appendix J.1 Table 19 Average (src/sc_save/workflows/perturbation.py#L562-L583).
+  details: "Two-stage aggregation for Appendix J.1 Table 19 WD and MMD: averages 10 matched-size random cell
+    draws per held-out cell type before averaging equally across the 7 held-out PBMC cell types."

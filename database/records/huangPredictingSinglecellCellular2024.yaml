@@ -11,34 +11,56 @@ contexts:
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      additional_subset_details: Drug-disjoint split; every cell associated with one drug occurs exclusively in
-        train, validation, or test.
+      subset_details: Filtered to control and 10 uM (dose == 10000 nM) treated cells across A549, K562, and MCF7
+        and restricted to 2,000 HVGs (sciplex_filter.py#L47,#L124-L128); 9 ood_drugs held out strictly in test,
+        while 33 validation_drugs appear across train and valid (195,558 train / 14,634 valid / 7,894 test cells).
+  split_provenance: Custom drug-disjoint split at 10 uM across A549, K562, and MCF7; 9 ood_drugs are held out strictly
+    in test while 33 validation_drugs span train and validation.
   evidence:
   - single_cell_tasks
-  details: Drug-disjoint split; every cell associated with one drug occurs exclusively in train, validation, or
-    test.
+  - sciplex3_preprocessing_code
+  details: Unseen-compound evaluation at 10 uM across three cancer cell lines; 9 held-out ood_drugs appear strictly
+    in test while validation_drugs span train and validation.
   intervention_compositions:
   - chemical: 1
   target_context_data: perturbation_responses_available
 - id: replogle_k562_essential_unseen_gene
   datasets:
   - replogle2022_k562_essential
+  dataset_selections:
+    replogle2022_k562_essential:
+      subset_scope: selected
+      subset_details: Restricted to perturbations whose target gene appears in var.gene_name and subset to 1,500
+        genes (is_pert union 1,141 HVGs in split.py#L52-L72); 39 valid_and_test_pert conditions are absent from
+        train and split 50/50 by cell between valid and test (111,392 train / 2,294 valid / 2,264 test cells).
+  split_provenance: Custom perturbation-disjoint split on Replogle K562 essential; 39 valid_and_test_pert conditions
+    are excluded from training and split 50/50 by cell between validation and test.
   evidence:
   - single_cell_tasks
   - released_dataset_paths
-  details: Gene-perturbation-disjoint split following the paper's stated drug-level partition strategy; the released
-    configuration identifies the K562 essential-gene screen.
+  - replogle_preprocessing_code
+  details: Gene-perturbation-disjoint split on K562 essential-gene screen; 39 held-out perturbations are absent from
+    training and split between validation and test.
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
 - id: replogle_rpe1_essential_unseen_gene
   datasets:
   - replogle2022_rpe1_essential
+  dataset_selections:
+    replogle2022_rpe1_essential:
+      subset_scope: selected
+      subset_details: Restricted to perturbations whose target gene appears in var.gene_name and subset to 1,500
+        genes (is_pert union 945 HVGs in split.py#L54-L72); 98 valid_and_test_pert conditions are absent from train
+        and split 50/50 by cell between valid and test (126,024 train / 1,828 valid / 1,756 test cells).
+  split_provenance: Custom perturbation-disjoint split on Replogle RPE1 essential; 98 valid_and_test_pert conditions
+    are excluded from training and split 50/50 by cell between validation and test.
   evidence:
   - single_cell_tasks
   - released_rpe1_dataset_paths
-  details: Gene-perturbation-disjoint split following the paper's stated drug-level partition strategy; the released
-    configuration identifies the RPE1 essential-gene screen.
+  - replogle_rpe1_preprocessing_code
+  details: Gene-perturbation-disjoint split on RPE1 essential-gene screen; 98 held-out perturbations are absent from
+    training and split between validation and test.
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -115,13 +137,16 @@ evidence:
   repo_url: https://github.com/hliulab/cycleCDR
   commit: 0e4db79469882c898410a1111f9ce229a9f1ef4b
   file_path: preprocessing/sciplex3/sciplex_filter.py
-  line_start: 92
-  line_end: 95
-  permalink: https://github.com/hliulab/cycleCDR/blob/0e4db79469882c898410a1111f9ce229a9f1ef4b/preprocessing/sciplex3/sciplex_filter.py#L92-L95
-  locator: sci-Plex3 expression preprocessing
-  excerpt: sc.pp.normalize_per_cell(adata) ... sc.pp.log1p(adata)
-  interpretation: The released sci-Plex3 path normalizes each cell and applies log1p before the model and evaluator
-    receive expression values; the implicit normalization target is not pinned in the repository.
+  line_start: 47
+  line_end: 128
+  permalink: https://github.com/hliulab/cycleCDR/blob/0e4db79469882c898410a1111f9ce229a9f1ef4b/preprocessing/sciplex3/sciplex_filter.py#L47-L128
+  locator: sci-Plex3 expression preprocessing and 2,000-HVG subsetting
+  excerpt: adata = adata[(adata.obs.control == 1) | (adata.obs.dose.isin([10000]))].copy() ... sc.pp.normalize_per_cell(adata)
+    ... sc.pp.log1p(adata) ... sc.pp.highly_variable_genes(adata, n_top_genes=2000, subset=False) ... adata = adata[:,
+    (adata.var.highly_variable)].copy()
+  interpretation: Filters to control and 10 uM cells, normalizes counts per cell via Scanpy default counts_per_cell_after=None
+    (median_input_total), applies natural-log log1p, and subsets the matrix to 2,000 HVGs rather than genome-wide
+    expression.
 - id: replogle_preprocessing_code
   source_type: code
   source_url: https://github.com/hliulab/cycleCDR
@@ -129,14 +154,15 @@ evidence:
   commit: 0e4db79469882c898410a1111f9ce229a9f1ef4b
   file_path: preprocessing/replogle_k562_essential/split.py
   line_start: 12
-  line_end: 70
-  permalink: https://github.com/hliulab/cycleCDR/blob/0e4db79469882c898410a1111f9ce229a9f1ef4b/preprocessing/replogle_k562_essential/split.py#L12-L70
-  locator: Replogle processed-input loading
-  excerpt: adata = sc.read_h5ad('./datasets/row/replogle_k562_essential/perturb_processed.h5ad') ... [commented]
-    sc.pp.normalize_per_cell(adata) ... [commented] sc.pp.log1p(adata)
-  interpretation: The released genetic-perturbation path begins from an already processed GEARS-style H5AD and does
-    not execute its commented normalization calls, so the upstream count-normalization history is not recoverable
-    from this repository.
+  line_end: 72
+  permalink: https://github.com/hliulab/cycleCDR/blob/0e4db79469882c898410a1111f9ce229a9f1ef4b/preprocessing/replogle_k562_essential/split.py#L12-L72
+  locator: Replogle K562 processed-input loading and 1,500-gene subsetting
+  excerpt: adata = sc.read_h5ad('./datasets/row/replogle_k562_essential/perturb_processed.h5ad') ... sc.pp.normalize_per_cell(adata)
+    ... sc.pp.log1p(adata) ... sc.pp.highly_variable_genes(adata, n_top_genes=1141, subset=False) ... adata = adata[:,
+    (adata.var.is_pert) | (adata.var.highly_variable)].copy()
+  interpretation: Loads pre-normalized GEARS-style Replogle K562 H5AD (with normalize_per_cell and log1p commented
+    out) and subsets to 1,500 genes (is_pert union 1,141 HVGs) rather than the entire transcriptome; upstream count-normalization
+    history is not recoverable from this repository.
 - id: mean_aggregation_code
   source_type: code
   source_url: https://github.com/hliulab/cycleCDR
@@ -323,6 +349,81 @@ evidence:
     was defined as the logarithmic fold change >1 (log_2|fc| >= 1).
   interpretation: Defines the top-50 DEG panel using a log2 fold-change magnitude threshold (|log2 fc| >= 1), contrasting
     with the pinned code's unthresholded absolute mean-difference ranking.
+- id: replogle_rpe1_preprocessing_code
+  source_type: code
+  source_url: https://github.com/hliulab/cycleCDR
+  repo_url: https://github.com/hliulab/cycleCDR
+  commit: 0e4db79469882c898410a1111f9ce229a9f1ef4b
+  file_path: preprocessing/replogle_rpe1_essential/split.py
+  line_start: 12
+  line_end: 72
+  permalink: https://github.com/hliulab/cycleCDR/blob/0e4db79469882c898410a1111f9ce229a9f1ef4b/preprocessing/replogle_rpe1_essential/split.py#L12-L72
+  locator: Replogle RPE1 processed-input loading and 1,500-gene subsetting
+  excerpt: adata = sc.read_h5ad('./datasets/row/replogle_rpe1_essential/perturb_processed.h5ad') ... sc.pp.normalize_per_cell(adata)
+    ... sc.pp.log1p(adata) ... sc.pp.highly_variable_genes(adata, n_top_genes=945, subset=False) ... adata = adata[:,
+    (adata.var.is_pert) | (adata.var.highly_variable)].copy()
+  interpretation: Loads pre-normalized GEARS-style Replogle RPE1 H5AD (with normalize_per_cell and log1p commented
+    out) and subsets to 1,500 genes (is_pert union 945 HVGs) rather than the entire transcriptome.
+- id: sciplex3_model_architecture_code
+  source_type: code
+  source_url: https://github.com/hliulab/cycleCDR
+  repo_url: https://github.com/hliulab/cycleCDR
+  commit: 0e4db79469882c898410a1111f9ce229a9f1ef4b
+  file_path: cycleCDR/model/sciplex3_model.py
+  line_start: 9
+  line_end: 60
+  permalink: https://github.com/hliulab/cycleCDR/blob/0e4db79469882c898410a1111f9ce229a9f1ef4b/cycleCDR/model/sciplex3_model.py#L9-L60
+  locator: sci-Plex3 autoencoder input/output dimensions and ReLU output
+  excerpt: "class Encode(nn.Module):\n    def __init__(self, config: Dict, dtype=torch.float32):\n        super().__init__()\n\
+    \        self.net = nn.Sequential(\n            nn.Linear(2000, 1024, dtype=dtype),\n            nn.Linear(1024,\
+    \ 2000, dtype=dtype),\n            nn.ReLU(),\n        )"
+  interpretation: Hardcodes 2,000-gene input/output dimensions and ReLU-activated decoder outputs on the log-expression
+    sci-Plex3 matrix.
+- id: replogle_model_architecture_code
+  source_type: code
+  source_url: https://github.com/hliulab/cycleCDR
+  repo_url: https://github.com/hliulab/cycleCDR
+  commit: 0e4db79469882c898410a1111f9ce229a9f1ef4b
+  file_path: cycleCDR/model/rep1k562_model.py
+  line_start: 9
+  line_end: 60
+  permalink: https://github.com/hliulab/cycleCDR/blob/0e4db79469882c898410a1111f9ce229a9f1ef4b/cycleCDR/model/rep1k562_model.py#L9-L60
+  locator: Replogle autoencoder input/output dimensions and ReLU output
+  excerpt: "class Encode(nn.Module):\n    def __init__(self, config: Dict, dtype=torch.float32):\n        super().__init__()\n\
+    \        self.net = nn.Sequential(\n            nn.Linear(1500, 1024, dtype=dtype),\n            nn.Linear(1024,\
+    \ 1500, dtype=dtype),\n            nn.ReLU(),\n        )"
+  interpretation: Hardcodes 1,500-gene input/output dimensions and ReLU-activated decoder outputs on the log-expression
+    Replogle K562 matrix (matching rep1_model.py#L9-L60 for RPE1).
+- id: replogle_k562_top50_code
+  source_type: code
+  source_url: https://github.com/hliulab/cycleCDR
+  repo_url: https://github.com/hliulab/cycleCDR
+  commit: 0e4db79469882c898410a1111f9ce229a9f1ef4b
+  file_path: preprocessing/replogle_k562_essential/helper.py
+  line_start: 5
+  line_end: 38
+  permalink: https://github.com/hliulab/cycleCDR/blob/0e4db79469882c898410a1111f9ce229a9f1ef4b/preprocessing/replogle_k562_essential/helper.py#L5-L38
+  locator: Replogle K562 rank_genes_groups_by_cov top-50 DEG selection
+  excerpt: "def rank_genes_groups_by_cov(adata: AnnData, groupby, control_group, covariate, pool_doses=False,\
+    \ n_genes=50, rankby_abs=True, key_added=\"rank_genes_groups_cov\", return_dict=False):\n    drug_mean = df.iloc[:,\
+    \ :-1].mean()\n    de_idx = np.argsort(abs(drug_mean - control))[-n_genes:]"
+  interpretation: Selects the top 50 genes per perturbation on Replogle K562 by largest absolute mean shift within
+    the 1,500-gene matrix without a |log2 fc| >= 1 filter.
+- id: replogle_rpe1_top50_code
+  source_type: code
+  source_url: https://github.com/hliulab/cycleCDR
+  repo_url: https://github.com/hliulab/cycleCDR
+  commit: 0e4db79469882c898410a1111f9ce229a9f1ef4b
+  file_path: preprocessing/replogle_rpe1_essential/helper.py
+  line_start: 5
+  line_end: 38
+  permalink: https://github.com/hliulab/cycleCDR/blob/0e4db79469882c898410a1111f9ce229a9f1ef4b/preprocessing/replogle_rpe1_essential/helper.py#L5-L38
+  locator: Replogle RPE1 rank_genes_groups_by_cov top-50 DEG selection
+  excerpt: "def rank_genes_groups_by_cov(adata: AnnData, groupby, control_group, covariate, pool_doses=False,\
+    \ n_genes=50, rankby_abs=True, key_added=\"rank_genes_groups_cov\", return_dict=False):\n    drug_mean = df.iloc[:,\
+    \ :-1].mean()\n    de_idx = np.argsort(abs(drug_mean - control))[-n_genes:]"
+  interpretation: Selects the top 50 genes per perturbation on Replogle RPE1 by largest absolute mean shift within
+    the 1,500-gene matrix without a |log2 fc| >= 1 filter.
 protocols:
 - id: clipped_r2_all_mean
   contexts:
@@ -333,7 +434,7 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -350,14 +451,17 @@ protocols:
     - pseudobulk_implementation_code
     - sciplex3_preprocessing_code
     - replogle_preprocessing_code
-    details: The evaluator averages processed cell-level expression within each context and perturbation. The released
-      sci-Plex3 path performs per-cell normalization and log1p, whereas the Replogle paths begin from already processed
-      GEARS-style H5AD files whose upstream normalization history is not recovered.
+    - replogle_rpe1_preprocessing_code
+    details: The evaluator averages processed log-expression cell vectors within each context and perturbation.
+      For sci-Plex3, preprocessing explicitly runs normalize_per_cell (median_input_total), log1p, and 2,000-HVG
+      subsetting; remains partial overall because the Replogle K562 and RPE1 paths load pre-normalized GEARS-style
+      perturb_processed.h5ad files (with commented normalize_per_cell/log1p) and subset to 1,500 is_pert | HVG
+      genes.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -374,9 +478,13 @@ protocols:
     - pseudobulk_implementation_code
     - sciplex3_preprocessing_code
     - replogle_preprocessing_code
-    details: Cell-level predictions are produced on the same processed-expression scale as their observed targets
-      and averaged within context and perturbation. Dataset-specific preprocessing is only fully visible for sci-Plex3;
-      the Replogle source H5AD provenance remains incomplete.
+    - replogle_rpe1_preprocessing_code
+    - sciplex3_model_architecture_code
+    - replogle_model_architecture_code
+    details: Cell-level predictions are produced on the log-expression target space (ReLU decoder outputs of width
+      2,000 on sci-Plex3 and 1,500 on Replogle) and averaged within context and perturbation; remains partial because
+      compared baselines (chemCPA, GEARS) use heterogeneous external architectures and Replogle source H5AD normalization
+      history is upstream.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -384,15 +492,19 @@ protocols:
       confidence: code_backed
       evidence:
       - pseudobulk_implementation_code
-      details: In cycleCDR/utils/evaluate.py (lines 18-35, 137-209), evaluate() scores all genes in the dataset's
-        evaluated gene matrix (temp_true_treats, temp_pred_treats) without excluding the perturbed target gene at
-        evaluation time (for sciplex3_unseen_drugs, perturbations are purely chemical).
+      - sciplex3_preprocessing_code
+      - replogle_preprocessing_code
+      - replogle_rpe1_preprocessing_code
+      details: In cycleCDR/utils/evaluate.py (lines 18-34, 137-209), evaluate() scores all genes in the dataset's
+        processed expression matrix (2,000 HVGs on sci-Plex3 chemical perturbations; 1,500 is_pert | HVG genes on
+        Replogle K562/RPE1) without excluding perturbed target genes at evaluation time.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Mean r2 (All genes)
   metric_canonical: r2_clipped_at_zero
   ranking_equivalence_family: clipped-r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -400,6 +512,26 @@ protocols:
     - mean_aggregation_code
     - metric_implementation_code
     - pseudobulk_implementation_code
+    - sciplex3_preprocessing_code
+    - sciplex3_model_architecture_code
+    - replogle_preprocessing_code
+    - replogle_rpe1_preprocessing_code
+    - replogle_model_architecture_code
+    discrepancy:
+      kinds:
+      - feature_selection_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - metric_panel
+      - sciplex3_preprocessing_code
+      - sciplex3_model_architecture_code
+      - replogle_preprocessing_code
+      - replogle_rpe1_preprocessing_code
+      - replogle_model_architecture_code
+      summary: Paper Sections 3.1 and 3.5 state evaluation uses genome-wide expression profiles or the entire
+        transcriptome, whereas pinned preprocessing and model architectures restrict the evaluated universe to
+        2,000 HVGs on sci-Plex3 and 1,500 genes (is_pert union HVG) on Replogle K562 and RPE1, changing the evaluated
+        feature set and potentially model rankings.
   evidence:
   - metric_panel
   - single_cell_tasks
@@ -407,8 +539,9 @@ protocols:
   - pseudobulk_implementation_code
   - mean_aggregation_code
   confidence: code_backed
-  details: All means every feature in the paper's processed expression matrix, not raw counts. Values below zero
-    are clipped to zero by the released evaluator, so this is not ranking-equivalent to ordinary unclipped R2.
+  details: All means every feature in the paper's processed expression matrix (2,000 HVGs on sci-Plex3; 1,500 genes
+    on Replogle K562/RPE1), contrary to the paper's genome-wide prose. Values below zero are clipped to zero by
+    the released evaluator, so this is not ranking-equivalent to ordinary unclipped R2.
 - id: clipped_r2_top50_mean
   contexts:
   - sciplex3_unseen_compound
@@ -418,7 +551,7 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -435,14 +568,16 @@ protocols:
     - pseudobulk_implementation_code
     - sciplex3_preprocessing_code
     - replogle_preprocessing_code
-    details: The evaluator averages processed cell-level expression within each context and perturbation. The released
-      sci-Plex3 path performs per-cell normalization and log1p, whereas the Replogle paths begin from already processed
-      GEARS-style H5AD files whose upstream normalization history is not recovered.
+    - replogle_rpe1_preprocessing_code
+    details: The evaluator averages processed log-expression cell vectors within each context and perturbation.
+      For sci-Plex3, preprocessing explicitly runs normalize_per_cell (median_input_total), log1p, and 2,000-HVG
+      subsetting; remains partial overall because the Replogle K562 and RPE1 paths load pre-normalized GEARS-style
+      perturb_processed.h5ad files and subset to 1,500 is_pert | HVG genes.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -459,13 +594,18 @@ protocols:
     - pseudobulk_implementation_code
     - sciplex3_preprocessing_code
     - replogle_preprocessing_code
-    details: Cell-level predictions are produced on the same processed-expression scale as their observed targets
-      and averaged within context and perturbation. Dataset-specific preprocessing is only fully visible for sci-Plex3;
-      the Replogle source H5AD provenance remains incomplete.
+    - replogle_rpe1_preprocessing_code
+    - sciplex3_model_architecture_code
+    - replogle_model_architecture_code
+    details: Cell-level predictions are produced on the log-expression target space (ReLU decoder outputs of width
+      2,000 on sci-Plex3 and 1,500 on Replogle) and averaged within context and perturbation; remains partial because
+      compared baselines (chemCPA, GEARS) use heterogeneous external architectures and Replogle source H5AD normalization
+      history is upstream.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
-    details: largest absolute observed perturbation-control mean shift
+    details: largest absolute observed perturbation-control mean shift within the 2,000-HVG (sci-Plex3) or 1,500-gene
+      (Replogle) universe
     k: 50
     de_definition:
       method: effect_size_only
@@ -486,17 +626,23 @@ protocols:
       confidence: code_backed
       evidence:
       - top50_selection_code
+      - replogle_k562_top50_code
+      - replogle_rpe1_top50_code
       - pseudobulk_implementation_code
-      details: In preprocessing/sciplex3/helper.py (lines 5-38), preprocessing/replogle_k562_essential/helper.py
-        (lines 25-37), and cycleCDR/utils/evaluate.py (lines 18-35, 137-209), top-50 DE genes per perturbation are
-        selected by np.argsort(abs(drug_mean - control))[-50:] and scored via de_gene_idxs_dict[pert] without excluding
-        or force-including the perturbed target gene.
+      - replogle_preprocessing_code
+      - replogle_rpe1_preprocessing_code
+      details: In preprocessing/sciplex3/helper.py (lines 5-38), preprocessing/replogle_k562_essential/helper.py (lines 5-38),
+        preprocessing/replogle_rpe1_essential/helper.py (lines 5-38), and cycleCDR/utils/evaluate.py (lines 18-34, 137-209),
+        top-50 DE genes per perturbation are selected by np.argsort(abs(drug_mean - control))[-50:] within the 2,000-HVG
+        or 1,500-gene matrix and scored via de_gene_idxs_dict[pert] without excluding or force-including the perturbed
+        target gene.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Mean r2 (DEGs)
   metric_canonical: r2_clipped_at_zero
   ranking_equivalence_family: clipped-r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -505,26 +651,38 @@ protocols:
     - metric_implementation_code
     - pseudobulk_implementation_code
     - top50_selection_code
+    - replogle_k562_top50_code
+    - replogle_rpe1_top50_code
     discrepancy:
       kinds:
       - feature_selection_mismatch
       ranking_impact: changes_rankings
       evidence:
       - deg_fold_change_definition
+      - metric_panel
       - top50_selection_code
-      summary: Paper defines DEGs by a log2 fold-change threshold (|log2 fc| >= 1), whereas pinned evaluation code
-        selects the top 50 genes purely by largest absolute mean expression difference abs(drug_mean - control)
-        without a fold-change filter, changing the evaluated gene panel and potentially model rankings.
+      - replogle_k562_top50_code
+      - replogle_rpe1_top50_code
+      - sciplex3_preprocessing_code
+      - replogle_preprocessing_code
+      - replogle_rpe1_preprocessing_code
+      summary: Paper defines DEGs by a log2 fold-change threshold (|log2 fc| >= 1) on genome-wide profiles, whereas
+        pinned code restricts the candidate universe to 2,000 HVGs (sci-Plex3) or 1,500 is_pert | HVG genes (Replogle
+        K562/RPE1) and selects the top 50 genes purely by largest absolute mean expression difference abs(drug_mean
+        - control) without a fold-change filter, changing the evaluated gene panel and potentially model rankings.
   evidence:
   - metric_panel
   - single_cell_tasks
   - top50_selection_code
+  - replogle_k562_top50_code
+  - replogle_rpe1_top50_code
   - metric_implementation_code
   - pseudobulk_implementation_code
   - mean_aggregation_code
   confidence: code_backed
-  details: The paper calls these top-50 DEGs and mentions a fold-change threshold, but the released preprocessing
-    ranks the 50 largest absolute observed mean shifts. R2 is clipped below at zero.
+  details: The paper calls these top-50 DEGs and mentions a fold-change threshold on genome-wide profiles, but
+    released preprocessing restricts to 2,000 HVGs / 1,500 genes and ranks the 50 largest absolute observed mean
+    shifts. R2 is clipped below at zero.
 - id: clipped_r2_all_median
   contexts:
   - sciplex3_unseen_compound
@@ -532,8 +690,20 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: other
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+        value: null
+      evidence:
+      - sciplex3_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - sciplex3_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -543,20 +713,19 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - single_cell_tasks
     - pseudobulk_implementation_code
     - sciplex3_preprocessing_code
-    - replogle_preprocessing_code
-    details: The evaluator averages processed cell-level expression within each context and perturbation. The released
-      sci-Plex3 path performs per-cell normalization and log1p, whereas the Replogle paths begin from already processed
-      GEARS-style H5AD files whose upstream normalization history is not recovered.
+    details: The released sci-Plex3 preprocessing filters to control and 10 uM cells, normalizes counts per cell
+      to median_input_total via sc.pp.normalize_per_cell(adata), applies natural-log log1p, subsets to 2,000 HVGs,
+      and averages cell-level expression within each perturbation condition.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -572,10 +741,9 @@ protocols:
     - single_cell_tasks
     - pseudobulk_implementation_code
     - sciplex3_preprocessing_code
-    - replogle_preprocessing_code
-    details: Cell-level predictions are produced on the same processed-expression scale as their observed targets
-      and averaged within context and perturbation. Dataset-specific preprocessing is only fully visible for sci-Plex3;
-      the Replogle source H5AD provenance remains incomplete.
+    - sciplex3_model_architecture_code
+    details: Cell-level predictions are produced in the 2,000-HVG log-expression space (ReLU decoder output in sciplex3_model.py)
+      and averaged per perturbation; remains partial because compared baselines (chemCPA) use external architectures.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -589,20 +757,35 @@ protocols:
   metric_reported: Median r2 (All genes)
   metric_canonical: r2_clipped_at_zero
   ranking_equivalence_family: clipped-r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - metric_implementation_code
     - pseudobulk_implementation_code
+    - sciplex3_preprocessing_code
+    - sciplex3_model_architecture_code
+    discrepancy:
+      kinds:
+      - feature_selection_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - metric_panel
+      - sciplex3_preprocessing_code
+      - sciplex3_model_architecture_code
+      summary: Paper Section 3.1 states evaluation uses genome-wide expression profiles, whereas pinned sci-Plex3
+        preprocessing (sciplex_filter.py#L124-L128) and sciplex3_model.py restrict evaluation to 2,000 HVGs, changing
+        the evaluated feature set and potentially model rankings.
   evidence:
   - metric_panel
   - single_cell_tasks
   - metric_implementation_code
   - pseudobulk_implementation_code
   confidence: explicit
-  details: Main Table 2 reports the median across held-out drug-cell-line condition scores; the released test logger
-    exposes only the mean reducer, so the median reducer is paper-backed rather than code-backed.
+  details: Main Table 2 reports the median across held-out drug-cell-line condition scores over the 2,000-HVG sci-Plex3
+    matrix; the released test logger exposes only the mean reducer, so the median reducer is paper-backed rather
+    than code-backed.
 - id: clipped_r2_top50_median
   contexts:
   - sciplex3_unseen_compound
@@ -610,8 +793,20 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: other
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+        value: null
+      evidence:
+      - sciplex3_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - sciplex3_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -621,20 +816,19 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - single_cell_tasks
     - pseudobulk_implementation_code
     - sciplex3_preprocessing_code
-    - replogle_preprocessing_code
-    details: The evaluator averages processed cell-level expression within each context and perturbation. The released
-      sci-Plex3 path performs per-cell normalization and log1p, whereas the Replogle paths begin from already processed
-      GEARS-style H5AD files whose upstream normalization history is not recovered.
+    details: The released sci-Plex3 preprocessing filters to control and 10 uM cells, normalizes counts per cell
+      to median_input_total via sc.pp.normalize_per_cell(adata), applies natural-log log1p, subsets to 2,000 HVGs,
+      and averages cell-level expression within each perturbation condition.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -650,14 +844,13 @@ protocols:
     - single_cell_tasks
     - pseudobulk_implementation_code
     - sciplex3_preprocessing_code
-    - replogle_preprocessing_code
-    details: Cell-level predictions are produced on the same processed-expression scale as their observed targets
-      and averaged within context and perturbation. Dataset-specific preprocessing is only fully visible for sci-Plex3;
-      the Replogle source H5AD provenance remains incomplete.
+    - sciplex3_model_architecture_code
+    details: Cell-level predictions are produced in the 2,000-HVG log-expression space (ReLU decoder output in sciplex3_model.py)
+      and averaged per perturbation; remains partial because compared baselines (chemCPA) use external architectures.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
-    details: largest absolute observed perturbation-control mean shift
+    details: largest absolute observed perturbation-control mean shift within the 2,000-HVG sci-Plex3 universe
     k: 50
     de_definition:
       method: effect_size_only
@@ -684,6 +877,7 @@ protocols:
   metric_reported: Median r2 (DEGs)
   metric_canonical: r2_clipped_at_zero
   ranking_equivalence_family: clipped-r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -691,16 +885,22 @@ protocols:
     - metric_implementation_code
     - pseudobulk_implementation_code
     - top50_selection_code
+    - sciplex3_preprocessing_code
+    - sciplex3_model_architecture_code
     discrepancy:
       kinds:
       - feature_selection_mismatch
       ranking_impact: changes_rankings
       evidence:
       - deg_fold_change_definition
+      - metric_panel
       - top50_selection_code
-      summary: Paper defines DEGs by a log2 fold-change threshold (|log2 fc| >= 1), whereas pinned evaluation code
-        selects the top 50 genes purely by largest absolute mean expression difference abs(drug_mean - control)
-        without a fold-change filter, changing the evaluated gene panel and potentially model rankings.
+      - sciplex3_preprocessing_code
+      - sciplex3_model_architecture_code
+      summary: Paper defines DEGs by a log2 fold-change threshold (|log2 fc| >= 1) on genome-wide profiles, whereas
+        pinned sci-Plex3 code restricts the candidate universe to 2,000 HVGs (sciplex_filter.py#L124-L128) and selects
+        the top 50 genes purely by largest absolute mean expression difference abs(drug_mean - control) without
+        a fold-change filter, changing the evaluated gene panel and potentially model rankings.
   evidence:
   - metric_panel
   - single_cell_tasks
@@ -716,7 +916,7 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -731,16 +931,16 @@ protocols:
     evidence:
     - single_cell_tasks
     - pseudobulk_implementation_code
-    - sciplex3_preprocessing_code
     - replogle_preprocessing_code
-    details: The evaluator averages processed cell-level expression within each context and perturbation. The released
-      sci-Plex3 path performs per-cell normalization and log1p, whereas the Replogle paths begin from already processed
-      GEARS-style H5AD files whose upstream normalization history is not recovered.
+    - replogle_rpe1_preprocessing_code
+    details: The evaluator averages processed log-expression cell vectors within each Replogle context and perturbation;
+      remains partial because both K562 and RPE1 paths load pre-normalized GEARS-style perturb_processed.h5ad files
+      (with commented normalize_per_cell/log1p) and subset to 1,500 is_pert | HVG genes.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -755,11 +955,12 @@ protocols:
     evidence:
     - single_cell_tasks
     - pseudobulk_implementation_code
-    - sciplex3_preprocessing_code
     - replogle_preprocessing_code
-    details: Cell-level predictions are produced on the same processed-expression scale as their observed targets
-      and averaged within context and perturbation. Dataset-specific preprocessing is only fully visible for sci-Plex3;
-      the Replogle source H5AD provenance remains incomplete.
+    - replogle_rpe1_preprocessing_code
+    - replogle_model_architecture_code
+    details: Cell-level predictions are produced in the 1,500-gene log-expression space (ReLU decoder output in rep1k562_model.py
+      and rep1_model.py) and averaged per perturbation; remains partial because compared baselines (GEARS) use external
+      architectures and upstream GEARS H5AD normalization is external.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -767,15 +968,18 @@ protocols:
       confidence: code_backed
       evidence:
       - pseudobulk_implementation_code
-      details: In cycleCDR/utils/evaluate.py (lines 18-35, 137-209), evaluate() scores all genes in the dataset's
-        evaluated gene matrix (temp_true_treats, temp_pred_treats) without excluding the perturbed target gene at
-        evaluation time (for sciplex3_unseen_drugs, perturbations are purely chemical).
+      - replogle_preprocessing_code
+      - replogle_rpe1_preprocessing_code
+      details: In cycleCDR/utils/evaluate.py (lines 18-34, 137-209), evaluate() scores all 1,500 genes in the Replogle
+        K562 and RPE1 processed gene matrices (is_pert | HVG) without excluding the perturbed target gene at evaluation
+        time.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Mean EV (All genes)
   metric_canonical: explained_variance
   ranking_equivalence_family: explained-variance
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -783,6 +987,23 @@ protocols:
     - mean_aggregation_code
     - metric_implementation_code
     - pseudobulk_implementation_code
+    - replogle_preprocessing_code
+    - replogle_rpe1_preprocessing_code
+    - replogle_model_architecture_code
+    discrepancy:
+      kinds:
+      - feature_selection_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - metric_panel
+      - single_cell_tasks
+      - replogle_preprocessing_code
+      - replogle_rpe1_preprocessing_code
+      - replogle_model_architecture_code
+      summary: Paper Sections 3.1 and 3.5 state Replogle K562 and RPE1 evaluations score the entire transcriptome
+        / genome-wide expression profiles, whereas pinned preprocessing (split.py#L70-L72) and model architectures
+        (rep1k562_model.py, rep1_model.py) restrict evaluation to 1,500 genes (is_pert union HVG), changing the evaluated
+        feature set and potentially model rankings.
   evidence:
   - metric_panel
   - single_cell_tasks
@@ -798,7 +1019,7 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -813,16 +1034,16 @@ protocols:
     evidence:
     - single_cell_tasks
     - pseudobulk_implementation_code
-    - sciplex3_preprocessing_code
     - replogle_preprocessing_code
-    details: The evaluator averages processed cell-level expression within each context and perturbation. The released
-      sci-Plex3 path performs per-cell normalization and log1p, whereas the Replogle paths begin from already processed
-      GEARS-style H5AD files whose upstream normalization history is not recovered.
+    - replogle_rpe1_preprocessing_code
+    details: The evaluator averages processed log-expression cell vectors within each Replogle context and perturbation;
+      remains partial because both K562 and RPE1 paths load pre-normalized GEARS-style perturb_processed.h5ad files
+      (with commented normalize_per_cell/log1p) and subset to 1,500 is_pert | HVG genes.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -837,15 +1058,16 @@ protocols:
     evidence:
     - single_cell_tasks
     - pseudobulk_implementation_code
-    - sciplex3_preprocessing_code
     - replogle_preprocessing_code
-    details: Cell-level predictions are produced on the same processed-expression scale as their observed targets
-      and averaged within context and perturbation. Dataset-specific preprocessing is only fully visible for sci-Plex3;
-      the Replogle source H5AD provenance remains incomplete.
+    - replogle_rpe1_preprocessing_code
+    - replogle_model_architecture_code
+    details: Cell-level predictions are produced in the 1,500-gene log-expression space (ReLU decoder output in rep1k562_model.py
+      and rep1_model.py) and averaged per perturbation; remains partial because compared baselines (GEARS) use external
+      architectures and upstream GEARS H5AD normalization is external.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
-    details: largest absolute observed perturbation-control mean shift
+    details: largest absolute observed perturbation-control mean shift within the 1,500-gene Replogle universe
     k: 50
     de_definition:
       method: effect_size_only
@@ -865,18 +1087,22 @@ protocols:
       policy: ordinary
       confidence: code_backed
       evidence:
-      - top50_selection_code
+      - replogle_k562_top50_code
+      - replogle_rpe1_top50_code
       - pseudobulk_implementation_code
-      details: In preprocessing/sciplex3/helper.py (lines 5-38), preprocessing/replogle_k562_essential/helper.py
-        (lines 25-37), and cycleCDR/utils/evaluate.py (lines 18-35, 137-209), top-50 DE genes per perturbation are
-        selected by np.argsort(abs(drug_mean - control))[-50:] and scored via de_gene_idxs_dict[pert] without excluding
-        or force-including the perturbed target gene.
+      - replogle_preprocessing_code
+      - replogle_rpe1_preprocessing_code
+      details: In preprocessing/replogle_k562_essential/helper.py (lines 5-38), preprocessing/replogle_rpe1_essential/helper.py
+        (lines 5-38), and cycleCDR/utils/evaluate.py (lines 18-34, 137-209), top-50 DE genes per perturbation are
+        selected by np.argsort(abs(drug_mean - control))[-50:] within the 1,500-gene matrix and scored via de_gene_idxs_dict[pert]
+        without excluding or force-including the perturbed target gene.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Mean EV (DEGs)
   metric_canonical: explained_variance
   ranking_equivalence_family: explained-variance
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -884,21 +1110,29 @@ protocols:
     - mean_aggregation_code
     - metric_implementation_code
     - pseudobulk_implementation_code
-    - top50_selection_code
+    - replogle_k562_top50_code
+    - replogle_rpe1_top50_code
     discrepancy:
       kinds:
       - feature_selection_mismatch
       ranking_impact: changes_rankings
       evidence:
       - deg_fold_change_definition
-      - top50_selection_code
-      summary: Paper defines DEGs by a log2 fold-change threshold (|log2 fc| >= 1), whereas pinned evaluation code
-        selects the top 50 genes purely by largest absolute mean expression difference abs(drug_mean - control)
-        without a fold-change filter, changing the evaluated gene panel and potentially model rankings.
+      - metric_panel
+      - replogle_k562_top50_code
+      - replogle_rpe1_top50_code
+      - replogle_preprocessing_code
+      - replogle_rpe1_preprocessing_code
+      - replogle_model_architecture_code
+      summary: Paper defines DEGs by a log2 fold-change threshold (|log2 fc| >= 1) on the entire transcriptome,
+        whereas pinned Replogle K562 and RPE1 code restricts the candidate universe to 1,500 genes (is_pert union
+        HVG) and selects the top 50 genes purely by largest absolute mean expression difference abs(drug_mean -
+        control) without a fold-change filter, changing the evaluated gene panel and potentially model rankings.
   evidence:
   - metric_panel
   - single_cell_tasks
-  - top50_selection_code
+  - replogle_k562_top50_code
+  - replogle_rpe1_top50_code
   - metric_implementation_code
   - pseudobulk_implementation_code
   - mean_aggregation_code
@@ -946,12 +1180,13 @@ reporting_pipelines:
     - mean_aggregation_code
     confidence: code_backed
   - operation: aggregation
-    unit: replicate
+    unit: fold
     function: mean
     weight_source: uniform
     evidence:
     - metric_panel
     confidence: explicit
+    details: Mean over ten repeated random splits; the accompanying standard deviation is descriptive uncertainty.
   evidence:
   - mean_aggregation_code
   - metric_panel
@@ -971,12 +1206,13 @@ reporting_pipelines:
     - single_cell_tasks
     confidence: explicit
   - operation: aggregation
-    unit: replicate
+    unit: fold
     function: mean
     weight_source: uniform
     evidence:
     - metric_panel
     confidence: explicit
+    details: Mean over ten repeated random splits; the accompanying standard deviation is descriptive uncertainty.
   evidence:
   - metric_panel
   - single_cell_tasks
@@ -995,12 +1231,13 @@ reporting_pipelines:
     - single_cell_tasks
     confidence: explicit
   - operation: aggregation
-    unit: replicate
+    unit: fold
     function: mean
     weight_source: uniform
     evidence:
     - metric_panel
     confidence: explicit
+    details: Mean over ten repeated random splits; the accompanying standard deviation is descriptive uncertainty.
   evidence:
   - metric_panel
   - single_cell_tasks
@@ -1020,12 +1257,13 @@ reporting_pipelines:
     - mean_aggregation_code
     confidence: code_backed
   - operation: aggregation
-    unit: replicate
+    unit: fold
     function: mean
     weight_source: uniform
     evidence:
     - metric_panel
     confidence: explicit
+    details: Mean over ten repeated random splits; the accompanying standard deviation is descriptive uncertainty.
   evidence:
   - mean_aggregation_code
   - metric_panel
@@ -1046,12 +1284,13 @@ reporting_pipelines:
     - mean_aggregation_code
     confidence: code_backed
   - operation: aggregation
-    unit: replicate
+    unit: fold
     function: mean
     weight_source: uniform
     evidence:
     - metric_panel
     confidence: explicit
+    details: Mean over ten repeated random splits; the accompanying standard deviation is descriptive uncertainty.
   evidence:
   - mean_aggregation_code
   - metric_panel

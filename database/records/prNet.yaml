@@ -3,8 +3,10 @@ paper:
   citekey: prNet
   role: model_paper
   record_type: paper
-coverage: primary_single_cell_sciplex_response_metric; verified in Perturbation-Response-Prediction/PRnet (noting
-  reversed r2_score(pred, true) argument order in released analysis scripts)
+coverage: complete_primary_sciplex3_and_lincs_l1000_ood_response_panels; random_split_excluded_as_non_condition_disjoint_cell_or_observation_holdout;
+  pediatric_aml_cohort_excluded_pending_dataset_registration_and_pcrs_split_resolution; downstream_disease_signature_reversal_and_viability_screening_excluded;
+  verified in Perturbation-Response-Prediction/PRnet (retaining reversed r2_score argument order, DMSO control group
+  inclusion in sci-Plex3 analysis, and LINCS preprocessing/logFC discrepancies)
 contexts:
 - id: sciplex3_unseen_compound
   datasets:
@@ -12,11 +14,16 @@ contexts:
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      additional_subset_details: Compound-disjoint split; test compounds do not occur in training.
+      subset_details: Sci-Plex3 subsetted to 290,888 cells, randomly subsampled to half size, 5,000 Scanpy HVGs
+        selected, invalid SMILES and unpaired observations removed (2,244 cell-line x compound x dose conditions across
+        A549, K562, MCF7 at 10-10,000 nM); compound-disjoint 6:2:2 split across 5 folds.
   evidence:
   - sciplex_results
   - split_settings
-  details: Compound-disjoint split; test compounds do not occur in training.
+  - preprocessing
+  details: Compound-disjoint 6:2:2 train/val/test split across 5-fold cross-validation; test compounds do not occur
+    in training.
+  split_provenance: Compound-disjoint 6:2:2 train/val/test split grouped by canonical SMILES across 5-fold cross-validation.
   intervention_compositions:
   - chemical: 1
   target_context_data: perturbation_responses_available
@@ -26,14 +33,55 @@ contexts:
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      additional_subset_details: Pathway-disjoint split holds out compounds grouped by pathway.
+      subset_details: Sci-Plex3 subsetted to 290,888 cells, randomly subsampled to half size, 5,000 Scanpy HVGs
+        selected, invalid SMILES and unpaired observations removed (2,244 cell-line x compound x dose conditions across
+        A549, K562, MCF7 at 10-10,000 nM); pathway-disjoint 6:2:2 split across 5 folds.
   evidence:
   - sciplex_results
   - split_settings
-  details: Pathway-disjoint split holds out compounds grouped by pathway.
+  - preprocessing
+  details: Pathway-disjoint 6:2:2 train/val/test split across 5-fold cross-validation holding out compounds grouped
+    by pathway.
+  split_provenance: Pathway-disjoint 6:2:2 train/val/test split grouped by pathway across 5-fold cross-validation.
   intervention_compositions:
   - chemical: 1
   target_context_data: perturbation_responses_available
+- id: lincs_unseen_compound
+  datasets:
+  - lincs_l1000_phase1_level3
+  dataset_selections:
+    lincs_l1000_phase1_level3:
+      subset_scope: selected
+      subset_details: 836,352 paired L1000 Level-3 observations over 978 landmark genes, 82 cell lines, and 17,202
+        compounds (175,549 conditions with >=5 observations, valid RDKit SMILES, and paired cell-line controls).
+  evidence:
+  - lincs_results
+  - split_settings
+  - preprocessing
+  details: Compound-disjoint 6:2:2 train/val/test split across 5-fold cross-validation on bulk L1000 Level-3 profiles.
+  split_provenance: Compound-disjoint 6:2:2 train/val/test split grouped by canonical SMILES across 5-fold cross-validation.
+  intervention_compositions:
+  - chemical: 1
+  target_context_data: perturbation_responses_available
+- id: lincs_unseen_cell_line
+  datasets:
+  - lincs_l1000_phase1_level3
+  dataset_selections:
+    lincs_l1000_phase1_level3:
+      subset_scope: selected
+      subset_details: 836,352 paired L1000 Level-3 observations over 978 landmark genes, 82 cell lines, and 17,202
+        compounds (175,549 conditions with >=5 observations, valid RDKit SMILES, and paired cell-line controls).
+  evidence:
+  - lincs_results
+  - split_settings
+  - preprocessing
+  - control_pairing_code
+  details: Cell-line-disjoint 6:2:2 train/val/test split across 5-fold cross-validation; each test observation is
+    paired with an unperturbed control profile from the same held-out cell line as model input.
+  split_provenance: Cell-line-disjoint 6:2:2 train/val/test split grouped by cell line across 5-fold cross-validation.
+  intervention_compositions:
+  - chemical: 1
+  target_context_data: controls_only
 evidence:
 - id: sciplex_results
   source_type: paper
@@ -98,13 +146,15 @@ evidence:
   repo_url: https://github.com/Perturbation-Response-Prediction/PRnet
   commit: f19174bde3ed2633f54c7831799cc38c4ffc7a0d
   file_path: analysis_sciplex.py
-  permalink: https://github.com/Perturbation-Response-Prediction/PRnet/blob/f19174bde3ed2633f54c7831799cc38c4ffc7a0d/analysis_sciplex.py#L67-L90
-  excerpt: "for cond, df in tqdm(all_pre_df.groupby('condition')):\n    drug_mean = df.mean(numeric_only=True)\n\
-    \    condition_exp_mean_pre[cond] = drug_mean\nfor cond, df in tqdm(all_true_df.groupby('condition')):\n   \
-    \ drug_mean = df.mean(numeric_only=True)\n    condition_exp_mean_t[cond] = drug_mean\nresults_dict['condition_r2_score']\
+  permalink: https://github.com/Perturbation-Response-Prediction/PRnet/blob/f19174bde3ed2633f54c7831799cc38c4ffc7a0d/analysis_sciplex.py#L60-L90
+  excerpt: "control_df['condition'] = 'DMSO'\nall_pre_df = pd.concat([pre_df, control_df], ignore_index=True)\nall_true_df\
+    \ = pd.concat([true_df, control_df], ignore_index=True)\nfor cond, df in tqdm(all_pre_df.groupby('condition')):\n\
+    \    drug_mean = df.mean(numeric_only=True)\n    condition_exp_mean_pre[cond] = drug_mean\nfor cond, df in tqdm(all_true_df.groupby('condition')):\n\
+    \    drug_mean = df.mean(numeric_only=True)\n    condition_exp_mean_t[cond] = drug_mean\nresults_dict['condition_r2_score']\
     \ = r2_mean(condition_exp_mean_pre_df.to_numpy(), condition_exp_mean_t_df.to_numpy())"
-  interpretation: Verifies averaging single-cell predictions and observations per compound via groupby('condition').mean()
-    and calling r2_mean(pre, true).
+  interpretation: Verifies averaging single-cell predictions and observations per compound via groupby('condition').mean(),
+    concatenating control_df ('DMSO') into both all_pre_df and all_true_df before grouping, and calling r2_mean(pre,
+    true).
 - id: r2_mean_and_cov_group_code
   source_type: code
   repo_url: https://github.com/Perturbation-Response-Prediction/PRnet
@@ -117,7 +167,74 @@ evidence:
     \  drug_mean = df.mean(numeric_only=True)\n        condition_exp_mean[cond] = drug_mean"
   interpretation: Verifies uniform arithmetic mean of sklearn.metrics.r2_score across grouped conditions and per-(cell_type,
     compound) mean construction. Note that callers pass (pred, true) into r2_mean(data1, data2), reversing sklearn's
-    (y_true, y_pred) argument order.
+    (y_true, y_pred) argument order, and condition_fc_groups_by_cov computes drug_mean - control_mean on log1p profiles.
+- id: lincs_results
+  source_type: paper
+  source_url: https://www.nature.com/articles/s41467-024-53457-1
+  document_sha256: 670a043f66546a9cc37f30bc1fc68c42e1cee8a297d9cfe4b74b6b5d76d8072c
+  line_start: 42
+  line_end: 48
+  locator: Results, L1000 evaluation and Figure 2
+  excerpt: Five-fold cross-validation was applied in each split strategy, and the average performance over five folds
+    was computed ... bulk high-throughput screening data from the L1000 project ... 836,352 paired bulk RNAseq observations
+    ... 978 landmark genes ... 82 cell lines ... Pearson of log(FC) in compounds ... Pearson of log(FC) in cov_compounds.
+  interpretation: Establishes the 5-fold cross-validation average across all Figure 2 metrics and defines the L1000
+    bulk evaluation and both log(FC) Pearson protocols.
+- id: lincs_logfc_metrics
+  source_type: paper
+  source_url: https://www.nature.com/articles/s41467-024-53457-1
+  document_sha256: 670a043f66546a9cc37f30bc1fc68c42e1cee8a297d9cfe4b74b6b5d76d8072c
+  line_start: 229
+  line_end: 270
+  locator: Methods, Model evaluation (fold-change and Pearson of log(FC))
+  excerpt: fc_i = (x_i + 1) / x_i^u ... Pearson of log(FC) in compounds ... average logarithm of the fold-change ...
+    Pearson of log(FC) in cov_compounds ... within the same cell line.
+  interpretation: Defines per-observation ratio fold change, log(FC) averaging per compound or per (cell line, compound)
+    condition, and equal averaging of Pearson correlations across test conditions.
+- id: control_pairing_code
+  source_type: code
+  repo_url: https://github.com/Perturbation-Response-Prediction/PRnet
+  commit: f19174bde3ed2633f54c7831799cc38c4ffc7a0d
+  file_path: data/Dataset.py
+  permalink: https://github.com/Perturbation-Response-Prediction/PRnet/blob/f19174bde3ed2633f54c7831799cc38c4ffc7a0d/data/Dataset.py#L46-L78
+  locator: DrugDoseAnnDataset control pairing, lines 46-78
+  excerpt: "self.paired_control_index = self.drug_adata.obs['paired_control_index'].tolist() ... outputs['control']\
+    \ = self.dense_data[control_index,:]"
+  interpretation: Verifies that every perturbed observation is paired with an unperturbed control profile from the
+    same cell line as model input.
+- id: prnet_inference_code
+  source_type: code
+  repo_url: https://github.com/Perturbation-Response-Prediction/PRnet
+  commit: f19174bde3ed2633f54c7831799cc38c4ffc7a0d
+  file_path: trainer/PRnetTrainer.py
+  permalink: https://github.com/Perturbation-Response-Prediction/PRnet/blob/f19174bde3ed2633f54c7831799cc38c4ffc7a0d/trainer/PRnetTrainer.py#L411-L454
+  locator: PRnetTrainer.test, lines 411-454
+  excerpt: "gene_reconstructions = self.modelPGM(control, encode_label, noise).detach() ... dist = normal.Normal(...)\
+    \ ... nb_sample = dist.sample().cpu().numpy()"
+  interpretation: Verifies that PRnet outputs sampled single-cell predictions directly in log-normalized expression
+    space (no post-prediction normalize_total or log1p is applied).
+- id: lincs_preprocess_code
+  source_type: code
+  repo_url: https://github.com/Perturbation-Response-Prediction/PRnet
+  commit: f19174bde3ed2633f54c7831799cc38c4ffc7a0d
+  file_path: test_lincs.py
+  permalink: https://github.com/Perturbation-Response-Prediction/PRnet/blob/f19174bde3ed2633f54c7831799cc38c4ffc7a0d/test_lincs.py#L59-L61
+  locator: test_lincs preprocessing, lines 59-61
+  excerpt: "adata = sc.read('./dataset/Lincs_L1000.h5ad')\nsc.pp.normalize_total(adata)\nsc.pp.log1p(adata)"
+  interpretation: Shows that released L1000 evaluation executes sc.pp.normalize_total followed by sc.pp.log1p, contradicting
+    Methods which describe log-only normalization for bulk L1000 Level 3 data.
+- id: lincs_analysis_code
+  source_type: code
+  repo_url: https://github.com/Perturbation-Response-Prediction/PRnet
+  commit: f19174bde3ed2633f54c7831799cc38c4ffc7a0d
+  file_path: analysis_lincs.py
+  permalink: https://github.com/Perturbation-Response-Prediction/PRnet/blob/f19174bde3ed2633f54c7831799cc38c4ffc7a0d/analysis_lincs.py#L63-L84
+  locator: analysis_lincs condition_fc_groups_by_cov and pearson_mean, lines 63-84
+  excerpt: "all_pre_df = pd.concat([pre_df, control_df], ignore_index=True) ... condition_fc_groups_by_cov(all_pre_df,\
+    \ groupby='cov_drug_name', covariate='cell_type', control_group='DMSO') ... results_dict['foldchange_pearson']\
+    \ = pearson_mean(fold_change_pre_df.to_numpy(), fold_change_t_df.to_numpy())"
+  interpretation: Shows that L1000 analysis computes logFC as drug_mean - control_mean within cov_drug_name (using
+    shared observed control_df) and omits compound-only logFC Pearson.
 protocols:
 - id: r2_in_compounds_hvg5000
   contexts:
@@ -162,25 +279,12 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - preprocessing
-      - sciplex_preprocess_code
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - preprocessing
-      - sciplex_preprocess_code
     - operation: mean_expression_across_cells
       group_by:
       - perturbation
-      details: per-compound pseudobulk mean via all_*_df.groupby('condition').mean(numeric_only=True)
+      details: per-compound pseudobulk mean via all_pre_df.groupby('condition').mean(numeric_only=True)
       evidence:
       - sciplex_compound_eval_code
     output:
@@ -188,11 +292,11 @@ protocols:
       space: GEX
     pipeline_completeness: complete
     evidence:
-    - preprocessing
-    - sciplex_preprocess_code
+    - prnet_inference_code
     - sciplex_compound_eval_code
-    details: The single-cell sci-Plex experiment retains 5,000 highly variable genes and evaluates average post-perturbation
-      expression.
+    details: PRnet outputs sampled single-cell profiles directly in log1p-normalized 5,000-HVG expression space
+      (PRnetTrainer.test); analysis_sciplex.py averages these predicted cells by condition without re-applying count
+      normalization or log1p.
   comparison_features:
     feature_set: HVG
     k: 5000
@@ -207,42 +311,49 @@ protocols:
   metric_reported: R2 in compounds
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - sciplex_preprocess_code
+    - prnet_inference_code
     - sciplex_compound_eval_code
     - r2_mean_and_cov_group_code
     details: 'Verified in Perturbation-Response-Prediction/PRnet (commit f19174bde3ed2633f54c7831799cc38c4ffc7a0d):
-      test_sciplex.py applies normalize_total + log1p; analysis_sciplex.py and data/_utils.py average single-cell
-      profiles by condition and compute r2_mean via sklearn.metrics.r2_score. Discrepancy noted: analysis scripts
-      call r2_mean(pre, true), which passes (y_true=pred, y_pred=true) to sklearn.metrics.r2_score; canonical r2
-      retains the paper''s intended definition.'
+      test_sciplex.py applies normalize_total + log1p; PRnetTrainer.test emits sampled log1p profiles; analysis_sciplex.py
+      averages single-cell profiles by condition and computes r2_mean via sklearn.metrics.r2_score. Discrepancies
+      noted: (1) r2_mean(pre, true) passes (y_true=pred, y_pred=true) to sklearn.metrics.r2_score; (2) analysis_sciplex.py
+      concatenates control_df (condition=''DMSO'') into both all_pre_df and all_true_df before grouping, injecting
+      a synthetic DMSO group with r2_score = 1.0. Canonical r2 retains the paper''s intended definition.'
     discrepancy:
       kinds:
       - formula_bug
+      - other
       ranking_impact: changes_rankings
       evidence:
       - metric_reducers
       - sciplex_compound_eval_code
       - r2_mean_and_cov_group_code
-      summary: Paper reports standard R2 against ground-truth gene means, but pinned code calls r2_mean(pre, true)
-        -> sklearn.metrics.r2_score(pred, true) with reversed (y_true, y_pred) arguments, dividing SSE by Var(pred)
-        instead of Var(true) and allowing relative model rankings to change.
+      summary: Paper defines standard R2 averaged over the T test compounds, whereas pinned code (1) calls r2_mean(pre,
+        true) -> sklearn.metrics.r2_score(pred, true) with reversed (y_true, y_pred) arguments, dividing SSE by
+        Var(pred) instead of Var(true), and (2) concatenates control_df (condition='DMSO') into both all_pre_df
+        and all_true_df before groupby('condition'), injecting a synthetic identical DMSO group (r2_score = 1.0)
+        into the condition average; both divergences can alter model rankings.
   evidence:
   - sciplex_results
   - split_settings
   - metric_reducers
   - preprocessing
   - sciplex_preprocess_code
+  - prnet_inference_code
   - sciplex_compound_eval_code
   - r2_mean_and_cov_group_code
   confidence: code_backed
   details: Paper defines sklearn-style R2 between true and predicted pseudobulk mean profiles across the 5,000 HVGs
     pooled per compound. In the released code (analysis_sciplex.py, data/_utils.py), r2_mean(pred, true) invokes
-    r2_score(data1[i], data2[i]) with reversed (y_true=pred, y_pred=true) arguments, which scales residuals by Var(pred)
-    rather than Var(true) and can alter model rankings.
+    r2_score(data1[i], data2[i]) with reversed (y_true=pred, y_pred=true) arguments and analysis_sciplex.py injects
+    a synthetic 'DMSO' control group with identical predicted/true profiles into the condition average.
 - id: r2_in_cov_compounds_hvg5000
   contexts:
   - sciplex3_unseen_compound
@@ -272,53 +383,43 @@ protocols:
       - perturbation
       details: per-(cell_type, compound) pseudobulk mean via df.mean(numeric_only=True)
       evidence:
-      - r2_mean_and_cov_group_code
+      - metric_reducers
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: complete
+    pipeline_completeness: partial
     evidence:
     - preprocessing
+    - metric_reducers
     - sciplex_preprocess_code
-    - r2_mean_and_cov_group_code
-    details: The single-cell sci-Plex experiment retains 5,000 highly variable genes and evaluates average post-perturbation
-      expression.
+    details: The single-cell sci-Plex experiment retains 5,000 highly variable genes normalized with sc.pp.normalize_total
+      and log1p (test_sciplex.py), and Methods define per-(cell_line, compound) post-perturbation averaging; exact
+      executed cov_compounds grouping and DMSO-control handling remain unverified because analysis_sciplex.py omits
+      cov_compounds evaluation.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - preprocessing
-      - sciplex_preprocess_code
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - preprocessing
-      - sciplex_preprocess_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
       details: per-(cell_type, compound) pseudobulk mean via df.mean(numeric_only=True)
       evidence:
-      - r2_mean_and_cov_group_code
+      - metric_reducers
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: complete
+    pipeline_completeness: partial
     evidence:
-    - preprocessing
-    - sciplex_preprocess_code
-    - r2_mean_and_cov_group_code
-    details: The single-cell sci-Plex experiment retains 5,000 highly variable genes and evaluates average post-perturbation
-      expression.
+    - metric_reducers
+    - prnet_inference_code
+    details: PRnet outputs sampled single-cell profiles directly in log1p-normalized 5,000-HVG expression space
+      (PRnetTrainer.test), and Methods define per-(cell_line, compound) averaging; exact executed cov_compounds
+      aggregation and DMSO-control handling remain unverified because analysis_sciplex.py imports condition_fc_groups_by_cov
+      without invoking it.
   comparison_features:
     feature_set: HVG
     k: 5000
@@ -333,42 +434,263 @@ protocols:
   metric_reported: R2 in cov_compounds
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - sciplex_preprocess_code
-    - sciplex_compound_eval_code
-    - r2_mean_and_cov_group_code
-    details: 'Verified in Perturbation-Response-Prediction/PRnet (commit f19174bde3ed2633f54c7831799cc38c4ffc7a0d):
-      test_sciplex.py applies normalize_total + log1p; analysis_sciplex.py and data/_utils.py average single-cell
-      profiles by condition and compute r2_mean via sklearn.metrics.r2_score. Discrepancy noted: analysis scripts
-      call r2_mean(pre, true), which passes (y_true=pred, y_pred=true) to sklearn.metrics.r2_score; canonical r2
-      retains the paper''s intended definition.'
-    discrepancy:
-      kinds:
-      - formula_bug
-      ranking_impact: changes_rankings
-      evidence:
-      - metric_reducers
-      - sciplex_compound_eval_code
-      - r2_mean_and_cov_group_code
-      summary: Paper reports standard R2 against ground-truth gene means, but pinned code calls r2_mean(pre, true)
-        -> sklearn.metrics.r2_score(pred, true) with reversed (y_true, y_pred) arguments, dividing SSE by Var(pred)
-        instead of Var(true) and allowing relative model rankings to change.
+    outcome: no_verifiable_code
+    details: 'Inspected Perturbation-Response-Prediction/PRnet (commit f19174bde3ed2633f54c7831799cc38c4ffc7a0d):
+      test_sciplex.py applies normalize_total + log1p and PRnetTrainer.test emits sampled log1p profiles, but
+      analysis_sciplex.py imports condition_fc_groups_by_cov without calling it and computes only compound-level
+      condition_r2_score; no executed sci-Plex3 script evaluates R2 in cov_compounds (data/_utils.py#L188-L249
+      defines r2_mean and condition_fc_groups_by_cov unexecuted for sci-Plex3 cov_compounds).'
   evidence:
   - sciplex_results
   - split_settings
   - metric_reducers
   - preprocessing
   - sciplex_preprocess_code
-  - sciplex_compound_eval_code
+  - prnet_inference_code
+  confidence: explicit
+  details: Paper defines sklearn-style R2 between true and predicted pseudobulk mean profiles across the 5,000 HVGs
+    within each cell-line/compound condition (Fig. 2e). In Perturbation-Response-Prediction/PRnet@f19174bd,
+    test_sciplex.py and PRnetTrainer.test execute preprocessing and log1p-space inference, whereas analysis_sciplex.py
+    imports condition_fc_groups_by_cov without calling it and computes only compound-level R2, leaving executed
+    cov_compounds grouping and DMSO-control handling unverified.
+- id: pearson_logfc_in_compounds
+  contexts:
+  - lincs_unseen_compound
+  - lincs_unseen_cell_line
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: per-observation log fold change log((x_i + 1) / x_i^u) against paired cell-line control profile
+      evidence:
+      - lincs_logfc_metrics
+      - control_pairing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - perturbation
+      details: average log(fc) across observations sharing the same compound
+      evidence:
+      - lincs_logfc_metrics
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing
+    - lincs_logfc_metrics
+    - control_pairing_code
+    details: Methods specify log-transformed L1000 Level-3 profiles over 978 landmark genes, per-observation fold
+      change fc_i = (x_i + 1) / x_i^u, and mean log(fc) per compound.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: per-observation predicted log fold change log((x_hat_i + 1) / x_hat_i^u)
+      evidence:
+      - lincs_logfc_metrics
+    - operation: mean_expression_across_cells
+      group_by:
+      - perturbation
+      details: average predicted log(fc) across observations sharing the same compound
+      evidence:
+      - lincs_logfc_metrics
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - lincs_logfc_metrics
+    - prnet_inference_code
+    details: Methods define per-observation predicted fold change fc_hat_i = (x_hat_i + 1) / x_hat_i^u averaged
+      per compound; PRnetTrainer.test emits sampled predictions in log-normalized expression space.
+  comparison_features:
+    feature_set: All
+    k: 978
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Chemical compound evaluation with no gene perturbation target.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Pearson of log(FC) in compounds
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - lincs_logfc_metrics
+    - control_pairing_code
+    details: Paired unperturbed control profile from the same cell line (paired_control_index in data/Dataset.py);
+      Methods write x_hat_i^u for predicted fold change without an implemented compound-level script in analysis_lincs.py.
+    unresolved_reason: Methods define predicted fold change using x_hat_i^u without an implemented compound-level
+      script in analysis_lincs.py, leaving whether observed controls or separate baseline controls were intended in
+      the unimplemented compound-level calculation unresolved.
+  code_review:
+    outcome: no_verifiable_code
+    details: 'Inspected Perturbation-Response-Prediction/PRnet (commit f19174bde3ed2633f54c7831799cc38c4ffc7a0d): analysis_lincs.py
+      computes foldchange_pearson only over cov_drug_name via condition_fc_groups_by_cov and omits compound-level
+      log(FC) Pearson, while test_lincs.py applies sc.pp.normalize_total + sc.pp.log1p contrary to Methods.'
+  evidence:
+  - lincs_results
+  - split_settings
+  - lincs_logfc_metrics
+  - preprocessing
+  - control_pairing_code
+  confidence: explicit
+  details: Pearson correlation across 978 L1000 landmark genes between true and predicted compound-averaged log(FC)
+    profiles (Fig. 2a); compound-level log(FC) Pearson is not implemented in released analysis_lincs.py.
+- id: pearson_logfc_in_cov_compounds
+  contexts:
+  - lincs_unseen_compound
+  - lincs_unseen_cell_line
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: per-observation log fold change log((x_i + 1) / x_i^u) against paired cell-line control profile
+      evidence:
+      - lincs_logfc_metrics
+      - control_pairing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: average log(fc) across observations sharing the same (cell_line, compound) condition
+      evidence:
+      - lincs_logfc_metrics
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - preprocessing
+    - lincs_logfc_metrics
+    - control_pairing_code
+    details: Methods specify log-transformed L1000 Level-3 profiles over 978 landmark genes, per-observation fold
+      change fc_i = (x_i + 1) / x_i^u, and mean log(fc) per (cell_line, compound) condition; released test_lincs.py
+      additionally applies normalize_total + log1p and condition_fc_groups_by_cov computes drug_mean - control_mean.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: per-observation predicted log fold change against paired cell-line control profile
+      evidence:
+      - lincs_logfc_metrics
+      - lincs_analysis_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      details: average log(fc) across observations sharing the same (cell_line, compound) condition
+      evidence:
+      - lincs_logfc_metrics
+      - lincs_analysis_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - lincs_logfc_metrics
+    - prnet_inference_code
+    - lincs_analysis_code
+    details: Methods define per-observation predicted log(FC) averaged per (cell_line, compound) condition; released
+      PRnetTrainer.test emits sampled log1p predictions and analysis_lincs.py / condition_fc_groups_by_cov computes
+      drug_mean - control_mean using shared observed control_df.
+  comparison_features:
+    feature_set: All
+    k: 978
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Chemical compound evaluation with no gene perturbation target.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Pearson of log(FC) in cov_compounds
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - lincs_logfc_metrics
+    - control_pairing_code
+    - lincs_analysis_code
+    - r2_mean_and_cov_group_code
+    details: Both observed and predicted profiles subtract the same cell-line-matched observed DMSO control mean
+      in analysis_lincs.py / condition_fc_groups_by_cov.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - lincs_preprocess_code
+    - lincs_analysis_code
+    - r2_mean_and_cov_group_code
+    details: 'Verified in Perturbation-Response-Prediction/PRnet (commit f19174bde3ed2633f54c7831799cc38c4ffc7a0d):
+      test_lincs.py loads Lincs_L1000.h5ad and runs normalize_total + log1p; analysis_lincs.py calls condition_fc_groups_by_cov
+      on cov_drug_name and computes pearson_mean(fold_change_pre, fold_change_t). Discrepancies noted: (1) test_lincs.py
+      applies normalize_total + log1p contrary to Methods log-only preprocessing; (2) condition_fc_groups_by_cov
+      computes drug_mean - control_mean on log1p values instead of averaging per-observation ratio log((x+1)/x^u).'
+    discrepancy:
+      kinds:
+      - preprocessing_mismatch
+      - formula_bug
+      ranking_impact: changes_rankings
+      evidence:
+      - preprocessing
+      - lincs_logfc_metrics
+      - lincs_preprocess_code
+      - lincs_analysis_code
+      - r2_mean_and_cov_group_code
+      summary: Methods specify log-only normalization for L1000 Level 3 and per-observation ratio log((x+1)/x^u)
+        averaged per condition, whereas test_lincs.py runs sc.pp.normalize_total + sc.pp.log1p and condition_fc_groups_by_cov
+        computes drug_mean - control_mean on log1p values, which can alter model rankings.
+  evidence:
+  - lincs_results
+  - split_settings
+  - lincs_logfc_metrics
+  - preprocessing
+  - control_pairing_code
+  - prnet_inference_code
+  - lincs_preprocess_code
+  - lincs_analysis_code
   - r2_mean_and_cov_group_code
   confidence: code_backed
-  details: Paper defines sklearn-style R2 between true and predicted pseudobulk mean profiles across the 5,000 HVGs
-    within each cell-line/compound condition. In the released code (analysis_sciplex.py, data/_utils.py), r2_mean(pred,
-    true) invokes r2_score(data1[i], data2[i]) with reversed (y_true=pred, y_pred=true) arguments, which scales
-    residuals by Var(pred) rather than Var(true) and can alter model rankings.
+  details: Pearson correlation across 978 L1000 landmark genes between true and predicted (cell_line, compound)-averaged
+    log(FC) profiles (Fig. 2b). Released code applies normalize_total + log1p and computes drug_mean - control_mean
+    on log1p values.
 reporting_pipelines:
 - id: r2_in_compounds_hvg5000__reported
   label: Reported R2 in compounds
@@ -385,9 +707,21 @@ reporting_pipelines:
     - sciplex_compound_eval_code
     - r2_mean_and_cov_group_code
     confidence: code_backed
-    details: Equal mean of compound-specific coefficient-of-determination scores over test compounds.
+    details: Equal mean of compound-specific coefficient-of-determination scores over test compounds (released
+      analysis_sciplex.py#L60-L90 concatenates a synthetic 'DMSO' group into the condition average).
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - lincs_results
+    - split_settings
+    confidence: explicit
+    details: Mean +/- SD across 5-fold cross-validation in Figure 2d.
   evidence:
   - metric_reducers
+  - lincs_results
+  - split_settings
   - sciplex_compound_eval_code
   - r2_mean_and_cov_group_code
   confidence: code_backed
@@ -403,10 +737,78 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - metric_reducers
-    - r2_mean_and_cov_group_code
-    confidence: code_backed
-    details: Equal mean of coefficient-of-determination scores over test compound-cell-line conditions.
+    confidence: explicit
+    details: Equal mean of coefficient-of-determination scores over Q test compound-cell-line conditions per Methods
+      (analysis_sciplex.py omits the cov_compounds evaluation).
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - lincs_results
+    - split_settings
+    confidence: explicit
+    details: Mean +/- SD across 5-fold cross-validation in Figure 2e.
   evidence:
   - metric_reducers
-  - r2_mean_and_cov_group_code
+  - lincs_results
+  - split_settings
+  confidence: explicit
+- id: pearson_logfc_in_compounds__reported
+  label: Reported Pearson of log(FC) in compounds
+  inputs:
+  - pearson_logfc_in_compounds
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - lincs_logfc_metrics
+    confidence: explicit
+    details: Equal mean of compound-specific Pearson correlations over m test compounds.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - lincs_results
+    - split_settings
+    confidence: explicit
+    details: Mean +/- SD across 5-fold cross-validation in Figure 2a.
+  evidence:
+  - lincs_results
+  - split_settings
+  - lincs_logfc_metrics
+  confidence: explicit
+- id: pearson_logfc_in_cov_compounds__reported
+  label: Reported Pearson of log(FC) in cov_compounds
+  inputs:
+  - pearson_logfc_in_cov_compounds
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - lincs_logfc_metrics
+    - lincs_analysis_code
+    confidence: code_backed
+    details: Equal mean of Pearson correlations over z test (cell_line, compound) conditions.
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - lincs_results
+    - split_settings
+    confidence: explicit
+    details: Mean +/- SD across 5-fold cross-validation in Figure 2b.
+  evidence:
+  - lincs_results
+  - split_settings
+  - lincs_logfc_metrics
+  - lincs_analysis_code
   confidence: code_backed

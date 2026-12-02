@@ -3,12 +3,18 @@ paper:
   citekey: cellot
   role: model_paper
   record_type: paper
-coverage: principal scRNA-seq response metrics for drug and unseen-patient tasks; cross-species and developmental
-  tasks excluded from the current scope
+coverage: principal scRNA-seq response metrics for unseen-patient (lupus, glioblastoma) and cross-species (Hagai
+  LPS) generalization tasks; i.i.d. cell-split tasks (SciPlex 3 and i.i.d. arms), 4i protein-imaging tasks, and
+  non-screen developmental differentiation (statefate) are excluded from the current scope
 contexts:
 - id: kang_lupus_unseen_patient
   datasets:
   - kang2018
+  dataset_selections:
+    kang2018:
+      subset_scope: selected
+      subset_details: Leave-one-patient-out evaluation across eight lupus patients (IFN-beta vs untreated control)
+        using 1,000 training-derived HVGs.
   evidence:
   - unseen_patient_tasks
   details: Leave-one-patient-out prediction of IFN-beta response.
@@ -21,14 +27,31 @@ contexts:
   dataset_selections:
     zhao2020_glioblastoma_drug_screen:
       subset_scope: selected
-      additional_subset_details: Panobinostat-treated and matched vehicle-control slices from the evaluated patient
-        cohort.
+      subset_details: Panobinostat-treated and matched vehicle-control slices from the 7-patient cohort in Extended
+        Data Fig. 6 (PW030, PW032, PW034, PW036, PW040, PW051, PW053), using 1,000 training-derived HVGs; configs/tasks/gbm-ood.yaml
+        lists a 5-patient subset (PW034, PW036, PW040, PW051, PW053).
   evidence:
   - task_scope
   - unseen_patient_tasks
+  - gbm_ood_config_code
   details: Leave-one-patient-out prediction of panobinostat response in a seven-patient cohort.
   intervention_compositions:
   - chemical: 1
+  target_context_data: controls_only
+- id: hagai_cross_species_lps
+  datasets:
+  - hagai2018_cross_species_lps
+  dataset_selections:
+    hagai2018_cross_species_lps:
+      subset_scope: selected
+      subset_details: Rat and mouse held out individually from the four-species Hagai 2018 LPS dataset (pig,
+        rabbit, mouse, rat) using ~1,000 training-derived HVGs.
+  evidence:
+  - cross_species_task
+  - crossspecies_ood_config_code
+  details: Leave-one-species-out prediction of 6-hour LPS innate immune response in rat or mouse phagocytes.
+  intervention_compositions:
+  - biological: 1
   target_context_data: controls_only
 evidence:
 - id: task_scope
@@ -119,9 +142,10 @@ evidence:
   commit: df112863fb7b22a7a94ea57d404a7f57ae3bddd9
   file_path: scripts/evaluate.py
   permalink: https://github.com/bunnech/cellot/blob/df112863fb7b22a7a94ea57d404a7f57ae3bddd9/scripts/evaluate.py#L129-L171
-  excerpt: 'sel_mg = data.varm[key][config.data.target].sort_values().index; feats = markers[:int(k)]; for r in
-    range(n_reps): trt = treateddf[feats].sample(ncells); imp = imputeddf[feats].sample(ncells). Without n_markers,
-    treateddf.sample(ncells) and imputeddf.sample(ncells) retain all features.'
+  excerpt: "sel_mg = (\n                data.varm[key][config.data.target]\n                .sort_values()\n\
+    \                .index\n            )\nfeats = markers[:int(k)]\nfor r in range(n_reps):\n    trt = treateddf[feats].sample(ncells)\n\
+    \    imp = imputeddf[feats].sample(ncells)\nelse:\n    for r in range(n_reps):\n        trt = treateddf.sample(ncells)\n\
+    \        imp = imputeddf.sample(ncells)"
   interpretation: Applies the stored observed-condition marker ranking for top-K evaluation, retains all features
     for centroid metrics, and independently resamples observed and predicted cells for each evaluation repetition.
 - id: released_mmd_estimator
@@ -134,11 +158,103 @@ evidence:
     + yy.mean() - 2 * xy.mean()
   interpretation: The released evaluator includes within-sample kernel diagonals and therefore implements the biased
     squared-MMD V-statistic, contrary to the manuscript's description of an unbiased estimate.
+- id: code_cellot_ncells_flag
+  source_type: code
+  repo_url: https://github.com/bunnech/cellot
+  commit: df112863fb7b22a7a94ea57d404a7f57ae3bddd9
+  file_path: scripts/evaluate.py
+  permalink: https://github.com/bunnech/cellot/blob/df112863fb7b22a7a94ea57d404a7f57ae3bddd9/scripts/evaluate.py#L19-L23
+  excerpt: "flags.DEFINE_string(\n        'n_cells', '100,250,500,1000,1500',\n        'comma seperated list of\
+    \ integers')\n\nflags.DEFINE_integer('n_reps', 10, 'number of evaluation repetitions')"
+  interpretation: Proves scripts/evaluate.py sweeps a configurable --n_cells list (default '100,250,500,1000,1500')
+    over n_reps=10 repetitions.
+- id: code_cellot_equal_sampling
+  source_type: code
+  repo_url: https://github.com/bunnech/cellot
+  commit: df112863fb7b22a7a94ea57d404a7f57ae3bddd9
+  file_path: scripts/evaluate.py
+  permalink: https://github.com/bunnech/cellot/blob/df112863fb7b22a7a94ea57d404a7f57ae3bddd9/scripts/evaluate.py#L156-L163
+  excerpt: "                for ncells in all_ncells:\n                    if ncells > min(len(treateddf), len(imputeddf)):\n\
+    \                        break\n                    for r in range(n_reps):\n                        trt = treateddf[feats].sample(ncells)\n\
+    \                        imp = imputeddf[feats].sample(ncells)\n                        yield ncells, k, trt,\
+    \ imp\n"
+  interpretation: Proves scripts/evaluate.py skips ncells exceeding min(len(treateddf), len(imputeddf)) and samples
+    the exact same ncells from both treateddf and imputeddf in each repetition.
+- id: cross_species_task
+  source_type: paper
+  source_url: https://www.nature.com/articles/s41592-023-01969-x
+  document_sha256: 7b86ba796307b4b4bb68d93a940a1785581776fa0a50312661d21f679a4c9c91
+  line_start: 94
+  line_end: 109
+  locator: Results, cross-species LPS generalization and Fig. 4d-g
+  excerpt: Hagai et al.45 that studies the evolution of innate immunity programs of mononuclear phagocytes within
+    different species, including pigs, rabbits, mice and rats ... stimulated using LPS ... holdout set thereby consists
+    of cells derived from either rat or mouse ... average correlation coefficient r2 computed between o.o.d. predictions
+    and holdout observations across all genes (Fig. 4f) ... low levels of MMD (Fig. 4f) ... Data are depicted as
+    the mean +/- s.d. across n=10 bootstraps of the test set.
+  interpretation: Establishes the holdout-species LPS task (rat and mouse), reports r2 feature means and MMD in
+    Fig. 4f, and documents mean +/- s.d. across n=10 test-set bootstraps.
+- id: lupus_l2_supp_caption
+  source_type: supplement
+  source_url: https://www.nature.com/articles/s41592-023-01969-x
+  document_sha256: d39a090836ff88b98666fd95cbfe12bc4e63fce0d2d3e7a66407268af8514cdf
+  line_start: 120
+  line_end: 120
+  locator: Supplementary Figure 8 caption
+  excerpt: 'Supplementary Figure 8: l2 feature means between the predicted distribution and the observed treated
+    distribution for the lupus patients dataset across all holdout samples in the i.i.d. and o.o.s. settings. Boxplots
+    show the median and quartiles of the distribution for 10x bootstraps for each of the n=8 samples.'
+  interpretation: Confirms l2 feature means in lupus holdout samples are evaluated across 10 test-set bootstraps
+    per patient (n=8).
+- id: cellot_latent_decode_code
+  source_type: code
+  repo_url: https://github.com/bunnech/cellot
+  commit: df112863fb7b22a7a94ea57d404a7f57ae3bddd9
+  file_path: cellot/utils/evaluate.py
+  permalink: https://github.com/bunnech/cellot/blob/df112863fb7b22a7a94ea57d404a7f57ae3bddd9/cellot/utils/evaluate.py#L332-L338
+  excerpt: "        else:\n            imputed = transport(config, model, to_pushfwd).to_df()\n\n        # think about\
+    \ how to project\n        if config.model.name == \"cellot\" and where == \"data_space\":\n            imputed\
+    \ = decode(imputed)"
+  interpretation: CellOT transports cells in latent space and decodes predicted profiles back to gene-expression data
+    space on the log-normalized expression scale.
+- id: cellot_ae_encode_code
+  source_type: code
+  repo_url: https://github.com/bunnech/cellot
+  commit: df112863fb7b22a7a94ea57d404a7f57ae3bddd9
+  file_path: cellot/data/cell.py
+  permalink: https://github.com/bunnech/cellot/blob/df112863fb7b22a7a94ea57d404a7f57ae3bddd9/cellot/data/cell.py#L149-L170
+  excerpt: "    if \"ae_emb\" in config.data:\n        assert config.get(\"model.name\", \"cellot\") == \"cellot\"\n\
+    \        ae_model, _ = load_autoencoder_model(\n            config_ae, restore=path_ae / \"cache/model.pt\", **model_kwargs\n\
+    \        )\n        inputs = torch.Tensor(\n            data.X if not sparse.issparse(data.X) else data.X.todense()\n\
+    \        )\n        data = anndata.AnnData(\n            ae_model.eval().encode(inputs).detach().numpy(),"
+  interpretation: Encodes pre-normalized log1p gene expression profiles through the autoencoder prior to optimal
+    transport.
+- id: crossspecies_ood_config_code
+  source_type: code
+  repo_url: https://github.com/bunnech/cellot
+  commit: df112863fb7b22a7a94ea57d404a7f57ae3bddd9
+  file_path: configs/tasks/crossspecies-ood.yaml
+  permalink: https://github.com/bunnech/cellot/blob/df112863fb7b22a7a94ea57d404a7f57ae3bddd9/configs/tasks/crossspecies-ood.yaml#L1-L19
+  excerpt: "data:\n  type: cell\n  source: unst\n  target: LPS\n  condition: condition\n  path: datasets/scrna-crossspecies/hvg-top1k-train-only.h5ad\n\
+    datasplit:\n  holdout: rat\n  key: species\n  groupby: ['species', 'condition']\n  name: toggle_ood\n  mode: ood"
+  interpretation: Configures the leave-one-species-out cross-species LPS task on 1,000 training-derived HVGs.
+- id: gbm_ood_config_code
+  source_type: code
+  repo_url: https://github.com/bunnech/cellot
+  commit: df112863fb7b22a7a94ea57d404a7f57ae3bddd9
+  file_path: configs/tasks/gbm-ood.yaml
+  permalink: https://github.com/bunnech/cellot/blob/df112863fb7b22a7a94ea57d404a7f57ae3bddd9/configs/tasks/gbm-ood.yaml#L1-L21
+  excerpt: "data:\n  type: cell\n  source: control\n  target: panobinostat\n  condition: perturbation\n  path: datasets/scrna-gbm/hvg-top1k-train-only.h5ad\n\
+    datasplit:\n  holdout: PW034\n  key: sample\n  mode: ood\n  subset:\n    sample: ['PW034', 'PW036', 'PW040',\
+    \ 'PW051', 'PW053']"
+  interpretation: Configures the leave-one-patient-out glioblastoma panobinostat task on 1,000 training-derived HVGs
+    and documents the 5-patient subset in configs/tasks/gbm-ood.yaml (vs 7 patients in Extended Data Fig. 6).
 protocols:
 - id: mmd_rbf_top50_de
   contexts:
   - kang_lupus_unseen_patient
   - glioblastoma_unseen_patient
+  - hagai_cross_species_lps
   observed_representation:
     input_state:
       population: SC
@@ -148,7 +264,8 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
       - preprocessing
       details: The source states count normalization but does not provide a controlled target.
@@ -169,28 +286,19 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - preprocessing
+      expression_scale: log_expression
+    steps: []
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - preprocessing
-    details: Library-size normalization, cell and gene filtering, log1p transformation, and 1,000 training-derived
-      HVGs for the scRNA-seq tasks.
+    - cellot_ae_encode_code
+    - cellot_latent_decode_code
+    details: CellOT encodes input log-normalized profiles into a 50-dimensional autoencoder latent space (100-dimensional
+      in Supplementary Table 1 hyperparameter selection), transports control cells in latent space, and decodes
+      predicted profiles directly back to GEX on the log_expression scale (cellot/utils/evaluate.py#L332-L338) without
+      re-running count normalization or log1p.
   comparison_features:
     feature_set: DEG
     details: Observed condition-specific Scanpy rank_genes_groups against untreated controls; the source does not
@@ -216,10 +324,21 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    details: scripts/evaluate.py sweeps configurable --n_cells (default 100,250,500,1000,1500; stopping when ncells
+      > min(len(treateddf), len(imputeddf))) and samples the exact same ncells without replacement from both treateddf
+      and imputeddf across n_reps=10 repetitions.
+    evidence:
+    - released_feature_resampling
+    - code_cellot_ncells_flag
+    - code_cellot_equal_sampling
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: MMD
   metric_canonical: biased_multibandwidth_rbf_mmd_squared
   ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -243,6 +362,7 @@ protocols:
   - metric_definitions
   - feature_selection
   - unseen_patient_tasks
+  - cross_species_task
   - code_availability
   - released_metric_evaluator
   - released_feature_resampling
@@ -264,7 +384,8 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
       - preprocessing
       details: The source states count normalization but does not provide a controlled target.
@@ -289,20 +410,8 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -310,11 +419,14 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - preprocessing
-    details: Library-size normalization, cell and gene filtering, log1p transformation, and 1,000 training-derived
-      HVGs for the scRNA-seq tasks.
+    - cellot_ae_encode_code
+    - cellot_latent_decode_code
+    details: CellOT encodes input log-normalized profiles into a 50-dimensional autoencoder latent space (100-dimensional
+      in Supplementary Table 1 hyperparameter selection), transports control cells in latent space, decodes predicted
+      profiles directly back to GEX on the log_expression scale (cellot/utils/evaluate.py#L332-L338), and averages
+      across predicted cells per condition.
   comparison_features:
     feature_set: All
     k: 1000
@@ -329,6 +441,7 @@ protocols:
   metric_reported: l2 feature means
   metric_canonical: l2_distance
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -341,6 +454,7 @@ protocols:
   - metric_definitions
   - feature_selection
   - unseen_patient_tasks
+  - lupus_l2_supp_caption
   - code_availability
   - released_metric_evaluator
   - released_feature_resampling
@@ -351,6 +465,7 @@ protocols:
   contexts:
   - kang_lupus_unseen_patient
   - glioblastoma_unseen_patient
+  - hagai_cross_species_lps
   observed_representation:
     input_state:
       population: SC
@@ -360,7 +475,8 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
+        strategy: unknown
+        value: null
       evidence:
       - preprocessing
       details: The source states count normalization but does not provide a controlled target.
@@ -385,20 +501,8 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence:
-      - preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence:
-      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -406,11 +510,14 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
-    - preprocessing
-    details: Library-size normalization, cell and gene filtering, log1p transformation, and 1,000 training-derived
-      HVGs for the scRNA-seq tasks.
+    - cellot_ae_encode_code
+    - cellot_latent_decode_code
+    details: CellOT encodes input log-normalized profiles into a 50-dimensional autoencoder latent space (100-dimensional
+      in Supplementary Table 1 hyperparameter selection), transports control cells in latent space, decodes predicted
+      profiles directly back to GEX on the log_expression scale (cellot/utils/evaluate.py#L332-L338), and averages
+      across predicted cells per condition.
   comparison_features:
     feature_set: All
     k: 1000
@@ -425,6 +532,7 @@ protocols:
   metric_reported: average correlation coefficient r2 of the feature means
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -436,6 +544,7 @@ protocols:
   evidence:
   - metric_definitions
   - feature_selection
+  - cross_species_task
   - code_availability
   - released_metric_evaluator
   - released_feature_resampling
@@ -443,4 +552,67 @@ protocols:
   details: The paper denotes this score r2 while describing a correlation coefficient. The publication-era evaluator
     calls pandas Series.corr on the observed and predicted feature-mean vectors and does not square the result;
     the canonical metric is therefore Pearson correlation rather than squared Pearson.
-reporting_pipelines: []
+reporting_pipelines:
+- id: mmd_rbf_top50_de__reported
+  label: Reported MMD across n=10 test-set resamples
+  inputs:
+  - mmd_rbf_top50_de
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: resample
+    function: mean
+    weight_source: uniform
+    evidence:
+    - cross_species_task
+    - released_feature_resampling
+    confidence: code_backed
+    details: Mean across n=10 test-set resamples (bootstraps) reported in Fig. 4f (cross-species rat and mouse)
+      and Extended Data Fig. 6f-g (glioblastoma PW034 and PW053); patient-level boxplots in Fig. 4c and Extended
+      Data Fig. 6e also display distributions across patients/resamples.
+  evidence:
+  - cross_species_task
+  - released_feature_resampling
+  confidence: code_backed
+- id: l2_feature_means_all__reported
+  label: Reported l2 feature means across n=10 test-set resamples
+  inputs:
+  - l2_feature_means_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: resample
+    function: mean
+    weight_source: uniform
+    evidence:
+    - lupus_l2_supp_caption
+    - released_feature_resampling
+    confidence: code_backed
+    details: Mean across n=10 test-set resamples (bootstraps) reported in Extended Data Fig. 6f-g (glioblastoma
+      PW034 and PW053); Supplementary Fig. 8 and Extended Data Fig. 6e also display boxplots across 10x bootstraps
+      and patients.
+  evidence:
+  - lupus_l2_supp_caption
+  - released_feature_resampling
+  confidence: code_backed
+- id: r2_feature_means_all__reported
+  label: Reported r2 feature means across n=10 test-set resamples
+  inputs:
+  - r2_feature_means_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: resample
+    function: mean
+    weight_source: uniform
+    evidence:
+    - cross_species_task
+    - released_feature_resampling
+    confidence: code_backed
+    details: Mean across n=10 test-set resamples (bootstraps) reported in Fig. 4f (cross-species rat and mouse)
+      and Extended Data Fig. 6f-g (glioblastoma PW034 and PW053); Extended Data Fig. 6e also displays boxplots across
+      patients.
+  evidence:
+  - cross_species_task
+  - released_feature_resampling
+  confidence: code_backed

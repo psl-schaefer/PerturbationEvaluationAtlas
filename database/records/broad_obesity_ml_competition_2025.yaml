@@ -11,22 +11,51 @@ contexts:
   - broad_obesity_adipocyte_crispr
   evidence:
   - task_and_dataset
-  details: Crunch 1 predicts held-out single-gene perturbations at day 14 of adipocyte differentiation; the combinatorial
-    and inverse-design crunches are outside this forward-response protocol record.
+  details: Crunch 1 predicts held-out single-gene perturbations at day 14 of adipocyte differentiation; Crunch 2 (broad-obesity-2
+    combinatorial double-gene forward prediction in crunchdao/competitions) and Crunch 3 (inverse design) are excluded
+    from this Crunch-1-scoped record.
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
 evidence:
 - id: task_and_dataset
-  source_type: project_documentation
-  source_url: https://www.ericandwendyschmidtcenter.org/cppc-challenges/obesity-machine-learning-competition-tackling-metabolic-diseases
-  locator: Challenge overview, dataset, and evaluation
-  excerpt: Crunch 1 predicts single-cell transcriptomic responses for held-out single-gene perturbations. The dataset
-    targets 157 genes, including 150 transcription factors, at day 14 of adipocyte differentiation. The announced
-    metrics are Pearson delta, MMD over predicted and observed cell distributions, and an L1 program-proportion
-    loss.
-  interpretation: Establishes the forward single-gene task, adipocyte dataset, and three independently ranked challenge
-    targets.
+  source_type: paper
+  source_url: https://www.broadinstitute.org/videos/obesity-machine-learning-competition-tackling-metabolic-diseases-overview
+  document_sha256: 0f77a1c600dcc59df255d01e46d9c228ae504733c1e8342abe66aa4db8be0f33
+  line_start: 31
+  line_end: 78
+  locator: Updated Crunch 1 competition overview, Dataset and Evaluation
+  excerpt: >
+    In this Crunch, we will explore how well we can predict the single-cell transcriptomic response to single-gene
+    perturbations ... The dataset includes perturbations targeting 157 genes, of which 150 are transcription factors
+    (TFs). ... Normalized gene expression values are stored in . X. Raw counts were normalized to a target sum of
+    100,000 per cell, followed by a log2(1+x) transformation ... Top 1000 highly variable genes ... For each gene
+    perturbation, we ask you to predict the gene expression profiles for 100 cells ... Perturbed Mean (X_PM): Mean
+    gene expression of all the perturbed cells (those receiving a single gene perturbation) in the training dataset.
+    ... Pearson Delta ... Maximum mean discrepancy (MMD) ... where k(a, b) is the Gaussian kernel with the bandwidth
+    from the following list: [581.5, 1163.0, 2326.0, 4652.0, 9304.0]. ... Let S_p^R be the vector that has the proportion
+    of the cell states [preadipo, adipo, other]. Let S_p^L denote the condition probability of a cell being in the
+    lipogenic state given the adipogenic state, i.e, S_p^L = lipo/adipo. ... Participants are welcome (but not required)
+    to use the provided program_analysis.ipynb script to derive the proportion of cells enriched for each program.
+  interpretation: Establishes the updated Crunch 1 single-gene task, 100,000 total-count normalization and log2(1+x)
+    preprocessing, 100-cell prediction requirement, top 1,000 HVG specification, Perturbed Mean reference, MMD bandwidths
+    [581.5, 1163.0, 2326.0, 4652.0, 9304.0], and program-proportion L1 loss.
+- id: earlier_crunch1_specification
+  source_type: paper
+  source_url: https://www.broadinstitute.org/videos/obesity-machine-learning-competition-tackling-metabolic-diseases-overview
+  document_sha256: e544f6ee0227dc9d88517a29fb228a11d71f15e40cd292511f0f8a589616677c
+  line_start: 38
+  line_end: 75
+  locator: Earlier Crunch 1 webpage specification, Dataset and Evaluation
+  excerpt: >
+    Normalized gene expression values are stored in .X after per-cell total count normalization followed by
+    log2(1+x) transformation ... Top 5000 highly variable genes: In our evaluation, we only compute the evaluation
+    metrics over the highly variable genes (wherever applicable). We provide the list of the highly variable genes
+    in the file hvg_gene.csv. ... 2,864 gene perturbations ... [286,400 x 21,590] ... where k(a, b) is the Gaussian
+    kernel with the bandwidth from the following list: [375,750,1500,3000,6000].
+  interpretation: Documents the earlier Crunch 1 specification (5,000 HVGs in hvg_gene.csv and MMD bandwidths [375,
+    750, 1500, 3000, 6000]), subsequently updated in the revised specification to 1,000 HVGs and [581.5, 1163.0,
+    2326.0, 4652.0, 9304.0] matching the executed scorer.
 - id: scoring_loop
   source_type: code
   repo_url: https://github.com/crunchdao/competitions
@@ -134,56 +163,98 @@ evidence:
 
     '
   interpretation: Defines the exact 0.75/0.25 program loss and its equal mean over perturbations.
+- id: submission_cell_count_check_code
+  source_type: code
+  repo_url: https://github.com/crunchdao/competitions
+  commit: 25d8b4e2f76f122c8fe21b82e9556308ba8d8988
+  file_path: competitions/broad-obesity-1/scoring/scoring.py
+  permalink: https://github.com/crunchdao/competitions/blob/25d8b4e2f76f122c8fe21b82e9556308ba8d8988/competitions/broad-obesity-1/scoring/scoring.py#L75-L85
+  excerpt: "                line_count_per_gene = prediction.obs.value_counts()\\\n                    .reset_index()\\\
+    \n                    .set_index(\"gene\", drop=True)[\"count\"]\\\n                    .to_dict()\n\n     \
+    \           print(\"line_count_per_gene\", line_count_per_gene)\n\n                for gene in expected_genes:\n\
+    \                    if line_count_per_gene[gene] != 100:\n                        raise ParticipantVisibleError(\"\
+    There is an invalid number of lines (`.obs`) for a gene. Perhaps the wrong ones were predicted?\")\n"
+  interpretation: Validates that every submitted perturbation contains exactly 100 predicted cells, so prefix truncation
+    to min(num_gtruth, num_pred) acts as a matched_equal cap at 100 cells per side.
 protocols:
 - id: pearson_delta_perturbed_mean
   contexts:
   - broad_obesity_heldout_single_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 100000
+      evidence:
+      - task_and_dataset
     - operation: log_transform
       base: 2
       pseudocount: 1
-      evidence: &id001
+      evidence:
       - task_and_dataset
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
       - scoring_loop
+      - pearson_code
     - operation: subtract_reference
       reference_population: training_perturbations
-      details: same hidden training-perturbation centroid subtracted from observed and predicted perturbation centroids
+      evidence:
+      - task_and_dataset
+      - scoring_loop
+      - pearson_code
+      details: Subtracts the global perturbed-training centroid (tf150_gtruth.h5ad uns['perturbed_centroid_train']
+        sliced by scoring_gene_mask) from the observed perturbation mean.
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: The challenge distributes per-cell total-normalized log2(1+x) expression; the official scorer reads
-      the hidden scoring-gene mask from the ground-truth AnnData and evaluates submitted and observed cells on that
-      common panel
+    pipeline_completeness: complete
+    evidence:
+    - task_and_dataset
+    - scoring_loop
+    - pearson_code
+    details: Raw single-cell counts are normalized to 100,000 per cell and log2(1+x)-transformed; the official scorer
+      (scoring.py#L172-L246) reads log2(1+x) cells on scoring_gene_mask, averages across cells per perturbation, and
+      subtracts perturbed_centroid_train.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
-    - operation: log_transform
-      base: 2
-      pseudocount: 1
-      evidence: &id002
-      - task_and_dataset
-      - scoring_loop
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pearson_code
     - operation: subtract_reference
       reference_population: training_perturbations
-      details: same hidden training-perturbation centroid subtracted from observed and predicted perturbation centroids
+      evidence:
+      - scoring_loop
+      - pearson_code
+      details: Subtracts the same shared observed perturbed-training centroid (perturbed_centroid_train) from the
+        predicted perturbation mean.
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
-    details: The challenge distributes per-cell total-normalized log2(1+x) expression; the official scorer reads
-      the hidden scoring-gene mask from the ground-truth AnnData and evaluates submitted and observed cells on that
-      common panel
+    evidence:
+    - task_and_dataset
+    - scoring_loop
+    - pearson_code
+    - submission_cell_count_check_code
+    details: Participants submit 100 predicted single cells per gene on log2(1+x) scale in prediction.h5ad from heterogeneous
+      upstream model pipelines; the official scorer (scoring.py#L188-L246) slices by scoring_gene_mask, averages
+      across predicted cells per perturbation, and subtracts perturbed_centroid_train.
   comparison_features:
     feature_set: Other
     details: official hidden scoring_gene_mask embedded in the ground-truth AnnData
@@ -207,7 +278,19 @@ protocols:
   metric_reported: pearson-delta
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: training_perturbations
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - task_and_dataset
+    - scoring_loop
+    - pearson_code
+    details: Single unstratified global mean across all perturbed cells in the training split (tf150_gtruth.h5ad uns['perturbed_centroid_train'],
+      scoring.py#L174,L244-245; 0f77a1c6...:L60), subtracted identically from observed and predicted perturbation centroids
+      without batch or replicate matching.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -215,13 +298,13 @@ protocols:
     - scoring_loop
   evidence:
   - task_and_dataset
+  - earlier_crunch1_specification
   - scoring_loop
   - pearson_code
   confidence: code_backed
-  reference_details: same hidden training-perturbation centroid subtracted from observed and predicted perturbation
-    centroids
-  details: The webpage describes 5,000 HVGs, whereas the executable scorer uses a hidden scoring_gene_mask. The
-    executed code is treated as authoritative for the leaderboard protocol.
+  details: The earlier webpage describes 5,000 HVGs (e544f6ee...:L43,L65) and the updated specification describes
+    top 1,000 HVGs (0f77a1c6...:L43,L64), whereas the executable scorer uses the static scoring_gene_mask stored
+    in tf150_gtruth.h5ad. The executed code is treated as authoritative for the leaderboard protocol.
 - id: multibandwidth_rbf_mmd
   contexts:
   - broad_obesity_heldout_single_gene
@@ -229,40 +312,47 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: log_expression
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 100000
+      evidence:
+      - task_and_dataset
     - operation: log_transform
       base: 2
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - task_and_dataset
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: The challenge distributes per-cell total-normalized log2(1+x) expression; the official scorer reads
-      the hidden scoring-gene mask from the ground-truth AnnData and evaluates submitted and observed cells on that
-      common panel
+    pipeline_completeness: complete
+    evidence:
+    - task_and_dataset
+    - scoring_loop
+    details: Raw single-cell counts are normalized to 100,000 per cell and log2(1+x)-transformed; the official scorer
+      (scoring.py#L187,L249-L308) evaluates those single-cell profiles directly on scoring_gene_mask without an additional
+      log transform.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: log_expression
-    steps:
-    - operation: log_transform
-      base: 2
-      pseudocount: 1
-      evidence: &id003
-      - task_and_dataset
-      - scoring_loop
+    steps: []
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
-    details: The challenge distributes per-cell total-normalized log2(1+x) expression; the official scorer reads
-      the hidden scoring-gene mask from the ground-truth AnnData and evaluates submitted and observed cells on that
-      common panel
+    evidence:
+    - task_and_dataset
+    - scoring_loop
+    - submission_cell_count_check_code
+    details: Participants submit 100 predicted single cells per gene on log2(1+x) scale in prediction.h5ad from heterogeneous
+      upstream model pipelines; the official scorer (scoring.py#L188,L249-L308) evaluates submitted single-cell profiles
+      directly on scoring_gene_mask without re-logging.
   comparison_features:
     feature_set: Other
     details: official hidden scoring_gene_mask embedded in the ground-truth AnnData
@@ -282,10 +372,21 @@ protocols:
         scoring_gene_mask cannot be verified from pinned code.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 100
+    details: Submission validation enforces exactly 100 predicted cells per perturbation, and balance_source_target_sample_per_perturbation
+      deterministically prefix-slices both observed and predicted matrices to min(num_gtruth, 100) before biased
+      multi-bandwidth RBF MMD.
+    evidence:
+    - mmd_sampling_code
+    - submission_cell_count_check_code
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: mmd
   metric_canonical: biased_multibandwidth_rbf_mmd_squared
   ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -296,63 +397,68 @@ protocols:
     - scoring_loop
   evidence:
   - task_and_dataset
+  - earlier_crunch1_specification
   - scoring_loop
   - mmd_code
   - mmd_estimator_code
   - mmd_sampling_code
   confidence: code_backed
   details: Observed and predicted cell sets are truncated to the smaller sample count before the biased MMD. The
-    five code-derived bandwidth denominators are 581.5, 1163, 2326, 4652, and 9304; this differs from the older
-    webpage list.
+    updated challenge specification (0f77a1c6...:L72) lists bandwidths [581.5, 1163.0, 2326.0, 4652.0, 9304.0], aligning
+    with scoring.py#L294-L296 (fix_sigma = 2326) and superseding the earlier webpage list [375, 750, 1500, 3000,
+    6000] (e544f6ee...:L74).
 - id: program_proportion_l1
   contexts:
   - broad_obesity_heldout_single_gene
   observed_representation:
     input_state:
-      population: COMP
-      space: BIO
-      expression_scale: log_expression
+      population: SC
+      space: GEX
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 100000
+      evidence:
+      - task_and_dataset
     - operation: log_transform
       base: 2
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - task_and_dataset
     - operation: compute_cell_state_composition
-    - operation: embed
-      target_space: BIO
-      method: other
+      evidence:
+      - task_and_dataset
+      details: Per-perturbation cell-state proportions (pre_adipo, adipo, lipo, other) derived using signature_genes.csv
+        and the unreleased program_analysis.ipynb workflow.
     output:
       population: COMP
       space: BIO
     pipeline_completeness: partial
-    evidence: *id001
-    details: The challenge distributes per-cell total-normalized log2(1+x) expression; the official scorer reads
-      the hidden scoring-gene mask from the ground-truth AnnData and evaluates submitted and observed cells on that
-      common panel
+    evidence:
+    - task_and_dataset
+    - scoring_loop
+    details: Raw single-cell counts are normalized to 100,000 per cell, log2(1+x)-transformed, and scored for adipocyte
+      program enrichment (signature_genes.csv) to yield program_proportion_gtruth.csv; remains partial because program_analysis.ipynb
+      is absent from the public repository.
   predicted_representation:
     input_state:
       population: COMP
       space: BIO
-      expression_scale: log_expression
-    steps:
-    - operation: log_transform
-      base: 2
-      pseudocount: 1
-      evidence: &id004
-      - task_and_dataset
-      - scoring_loop
-    - operation: compute_cell_state_composition
-    - operation: embed
-      target_space: BIO
-      method: other
+      expression_scale: not_applicable
+    steps: []
     output:
       population: COMP
       space: BIO
     pipeline_completeness: partial
-    evidence: *id004
-    details: The challenge distributes per-cell total-normalized log2(1+x) expression; the official scorer reads
-      the hidden scoring-gene mask from the ground-truth AnnData and evaluates submitted and observed cells on that
-      common panel
+    evidence:
+    - task_and_dataset
+    - program_l1_code
+    details: Participants submit predict_program_proportion.csv directly as predicted program proportions (pre_adipo,
+      adipo, lipo, other) derived by participant-chosen methods (0f77a1c6...:L78); the official scorer reads those
+      proportions directly without transforming expression values.
   comparison_features:
     feature_set: Curated
     details: expert-curated pre-adipocyte, adipocyte, lipogenic, and other programs
@@ -370,6 +476,7 @@ protocols:
   metric_reported: l1-distance
   metric_canonical: weighted_program_proportion_l1
   ranking_equivalence_family: weighted-program-proportion-L1
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -382,7 +489,9 @@ protocols:
   - program_l1_code
   confidence: code_backed
   details: 'For each perturbation: 0.75 times the summed absolute errors for pre-adipocyte, adipocyte, and other
-    proportions plus 0.25 times absolute error of the lipogenic/adipocyte ratio; then equal mean over perturbations.'
+    proportions plus 0.25 times absolute error of the lipogenic/adipocyte ratio; then equal mean over perturbations.
+    Note that Crunch 1 scoring.py#L87-L102 enforces a 5-column submission schema (gene, adipo, pre_adipo, lipo, other,
+    without the webpage''s lipo_adipo column) and computes lipo / (adipo + 1e-20) internally (scoring.py#L333-L335).'
 reporting_pipelines:
 - id: pearson_delta_perturbed_mean__reported
   label: Reported pearson-delta

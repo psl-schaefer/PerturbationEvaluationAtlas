@@ -8,27 +8,50 @@ contexts:
 - id: replogle_k562_essential_target_held_out
   datasets:
   - replogle2022_k562_essential
+  dataset_selections:
+    replogle2022_k562_essential:
+      subset_scope: selected
+      subset_details: Top 200 targets by cell count with >=60 cells (188 targets retained after min_cells_per_guide=30,
+        min_knockdown_efficiency=0.05, rank_tol=1e-2) in K562_essential_normalized_singlecell_01.h5ad; top 3,000
+        variance HVGs plus forced target genes (3,142 total features); 5-fold target-grouped nested CV.
   evidence:
   - screen_selection
   - target_grouped_cv
+  - released_feature_construction
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
 - id: replogle_rpe1_essential_target_held_out
   datasets:
   - replogle2022_rpe1_essential
+  dataset_selections:
+    replogle2022_rpe1_essential:
+      subset_scope: selected
+      subset_details: Top 200 targets by cell count with >=60 cells (153 targets retained after min_cells_per_guide=30,
+        min_knockdown_efficiency=0.05, rank_tol=1e-2) in rpe1_normalized_singlecell_01.h5ad; top 3,000 variance
+        HVGs plus forced target genes (3,114 total features); 5-fold target-grouped nested CV.
   evidence:
   - screen_selection
   - target_grouped_cv
+  - rpe1_feature_construction_code
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
 - id: jost2020_target_held_out
   datasets:
   - jost2019_k562_crispri_titration
+  dataset_selections:
+    jost2019_k562_crispri_titration:
+      subset_scope: selected
+      subset_details: Jost 2020 singly assigned sgRNA cells (min_counts=200, genes min_cells=10), 25 target genes
+        and 122 retained per-sgRNA conditions (min_cells_per_guide=10, min_control_detection_rate=0.05,
+        min_knockdown_efficiency=0.05, aggregate_replicate_guides=False); top 3,000 Seurat HVGs plus forced target
+        genes (3,018 total features); 5-fold target-grouped nested CV.
   evidence:
   - screen_selection
   - target_grouped_cv
+  - jost_measurement_code
+  - jost_preprocessing_code
   details: The forward comparator predicts entirely held-out target directions; the paper's separate guide-level
     dose interpolation analysis is outside this record.
   intervention_compositions:
@@ -117,7 +140,7 @@ evidence:
   repo_url: https://github.com/manarai/Anchor-op
   commit: 37e12bb38e1af25293294ac6173ad1921add7721
   file_path: reproduction/51_comparator_panel.py
-  permalink: https://github.com/manarai/Anchor-op/blob/37e12bb38e1af25293294ac6173ad1921add7721/reproduction/51_comparator_panel.py#L385-L423
+  permalink: https://github.com/manarai/Anchor-op/blob/37e12bb38e1af25293294ac6173ad1921add7721/reproduction/51_comparator_panel.py#L385-L428
   excerpt: 'Y_pred_full[:, k_te] = Y_pred_test_targets[te_targets_idx[tgt]]
 
     Y_test_true = _pseudobulk_target_response(adata, guide_key, target_key, control_label, te_targets)
@@ -144,49 +167,142 @@ evidence:
   repo_url: https://github.com/manarai/Anchor-op
   commit: 37e12bb38e1af25293294ac6173ad1921add7721
   file_path: reproduction/03_fig3_k562_essential.py
-  permalink: https://github.com/manarai/Anchor-op/blob/37e12bb38e1af25293294ac6173ad1921add7721/reproduction/03_fig3_k562_essential.py#L23-L51
-  excerpt: N_HVG = 3000 ... top_hvg = np.argsort(-gene_var)[:N_HVG] ... keep_feats = np.union1d(top_hvg, extra_idx)
-  interpretation: The released feature construction starts from 3,000 highest-variance genes and then adds any perturbation
-    target genes not already selected. The analogous RPE1 and Jost scripts use the same rule.
+  permalink: https://github.com/manarai/Anchor-op/blob/37e12bb38e1af25293294ac6173ad1921add7721/reproduction/03_fig3_k562_essential.py#L23-L70
+  excerpt: "N_HVG = 3000\n...\ntop_hvg = np.argsort(-gene_var)[:N_HVG]\n...\nkeep_feats = np.union1d(top_hvg, extra_idx)\n\
+    ...\nmeasurement = ao.measure_operator(\n    adata_hvg, basis,\n    guide_key=\"guide\", target_key=\"target_gene\",\
+    \ control_label=\"non-targeting\",\n    min_cells_per_guide=30, min_knockdown_efficiency=0.05,\n    reg=\"tsvd\",\
+    \ reg_param=\"path\", rank_tol=1e-2"
+  interpretation: The released K562 feature construction starts from 3,000 highest-variance genes, force-includes
+    perturbation target genes, and calls measure_operator without batch stratification (batches=None).
+- id: rpe1_feature_construction_code
+  source_type: code
+  repo_url: https://github.com/manarai/Anchor-op
+  commit: 37e12bb38e1af25293294ac6173ad1921add7721
+  file_path: reproduction/04_fig4_rpe1_essential.py
+  permalink: https://github.com/manarai/Anchor-op/blob/37e12bb38e1af25293294ac6173ad1921add7721/reproduction/04_fig4_rpe1_essential.py#L29-L60
+  excerpt: "qualifying = target_counts[target_counts >= 60].index.tolist()[:N_TARGETS_KEEP]\n...\n\
+    top_hvg = np.argsort(-gene_var)[:N_HVG]\n...\nkeep_feats = np.union1d(top_hvg, extra_idx)\n...\n\
+    measurement = ao.measure_operator(\n    adata_hvg, basis,\n    guide_key=\"guide\", target_key=\"target_gene\",\
+    \ control_label=\"non-targeting\",\n    min_cells_per_guide=30, min_knockdown_efficiency=0.05"
+  interpretation: Code-backs RPE1 essential target selection (top 200 targets >=60 cells), 3,000-HVG plus forced-target
+    feature construction, control-only 30D PCA basis, and unstratified measure_operator call.
+- id: jost_measurement_code
+  source_type: code
+  repo_url: https://github.com/manarai/Anchor-op
+  commit: 37e12bb38e1af25293294ac6173ad1921add7721
+  file_path: reproduction/37_recheck_F3_jost_end_to_end.py
+  permalink: https://github.com/manarai/Anchor-op/blob/37e12bb38e1af25293294ac6173ad1921add7721/reproduction/37_recheck_F3_jost_end_to_end.py#L115-L188
+  excerpt: "sc.pp.filter_genes(adata, min_cells=10)\nsc.pp.normalize_total(adata, target_sum=1e4)\nsc.pp.log1p(adata)\n\
+    sc.pp.highly_variable_genes(adata, n_top_genes=N_HVG, flavor=\"seurat\")\n...\nadata.var[\"highly_variable\"]\
+    \ = adata.var[\"highly_variable\"] | force_keep\n...\nmeas = ao.measure_operator(\n    adata, basis,\n    \
+    guide_key=\"guide\", target_key=\"target_gene\", control_label=\"non-targeting\",\n    min_cells_per_guide=MIN_CELLS_PER_GUIDE,\
+    \ min_knockdown_efficiency=0.05,\n    aggregate_replicate_guides=False"
+  interpretation: Code-backs Jost 2020 raw-count normalization to 10,000 per cell, log1p transformation, 3,000 Seurat
+    HVGs with forced targets, and unstratified per-sgRNA measurement (aggregate_replicate_guides=False).
+- id: jost_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/manarai/Anchor-op
+  commit: 37e12bb38e1af25293294ac6173ad1921add7721
+  file_path: reproduction/51_comparator_panel.py
+  permalink: https://github.com/manarai/Anchor-op/blob/37e12bb38e1af25293294ac6173ad1921add7721/reproduction/51_comparator_panel.py#L493-L531
+  excerpt: "def _load_adata_for_learned(cfg):\n...\nif cfg[\"kind\"] == \"replogle\":\n    adata = ao.load_replogle_h5ad(str(DATA / cfg[\"h5ad\"]))\n\
+    ...\nelse:  # jost\n    mat = sio.mmread(JD / \"GSE132080_10X_matrix.mtx.gz\").T.tocsr()\n...\n\
+        sc.pp.filter_cells(a, min_counts=200)\n    sc.pp.filter_genes(a, min_cells=10)\n    sc.pp.normalize_total(a, target_sum=1e4)\n\
+    \    sc.pp.log1p(a)"
+  interpretation: Proves that the learned-encoding comparator loads pre-scaled Replogle h5ad inputs directly while
+    preprocessing Jost 2020 raw 10x counts via min_counts=200, min_cells=10, normalize_total(1e4), and log1p.
+- id: matched_mean_code
+  source_type: code
+  repo_url: https://github.com/manarai/Anchor-op
+  commit: 37e12bb38e1af25293294ac6173ad1921add7721
+  file_path: src/anchorop/measure.py
+  permalink: https://github.com/manarai/Anchor-op/blob/37e12bb38e1af25293294ac6173ad1921add7721/src/anchorop/measure.py#L45-L65
+  excerpt: "def _matched_mean(\n    values: np.ndarray,\n    *,\n    perturbed_mask: np.ndarray,\n    control_mask: np.ndarray,\n\
+    \    batches: np.ndarray | None,\n) -> np.ndarray:\n    if batches is None:\n        return values[control_mask].mean(axis=0)"
+  interpretation: Proves that when batches is None (as in all three comparator-panel screens), _matched_mean returns
+    the unstratified global non-targeting control mean.
+- id: measure_response_code
+  source_type: code
+  repo_url: https://github.com/manarai/Anchor-op
+  commit: 37e12bb38e1af25293294ac6173ad1921add7721
+  file_path: src/anchorop/measure.py
+  permalink: https://github.com/manarai/Anchor-op/blob/37e12bb38e1af25293294ac6173ad1921add7721/src/anchorop/measure.py#L485-L515
+  excerpt: "matched_z = _matched_mean(\n    z,\n    perturbed_mask=perturbed,\n    control_mask=controls,\n    batches=batches,\n\
+    )\n...\nresponse = z[perturbed].mean(axis=0) - matched_z"
+  interpretation: Code-backs single-cell averaging per perturbation and global control-mean subtraction in measure_operator.
+- id: learned_forward_code
+  source_type: code
+  repo_url: https://github.com/manarai/Anchor-op
+  commit: 37e12bb38e1af25293294ac6173ad1921add7721
+  file_path: reproduction/51_comparator_panel.py
+  permalink: https://github.com/manarai/Anchor-op/blob/37e12bb38e1af25293294ac6173ad1921add7721/reproduction/51_comparator_panel.py#L375-L386
+  excerpt: "b_out = Y_train.mean(axis=0, keepdims=True)\n...\nB_gene = np.linalg.solve(XtX + best_lam * np.eye(de), XtY_c)\n\
+    ...\nY_pred_test_targets = te_embed @ B_gene + b_out"
+  interpretation: Proves that the learned forward model outputs pre-centered control-relative deltas directly (fitted
+    on control-centered Y_train) with no post-prediction control subtraction.
 protocols:
 - id: normalized_frobenius_program
   contexts:
   - replogle_k562_essential_target_held_out
-  - replogle_rpe1_essential_target_held_out
-  - jost2020_target_held_out
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - released_pseudobulk_response
+      - measure_response_code
     - operation: subtract_reference
       reference_population: control
-      details: non-targeting controls
+      details: Unstratified global mean of non-targeting control cells (batches=None).
+      evidence:
+      - released_pseudobulk_response
+      - matched_mean_code
+      - measure_response_code
     - operation: embed
       target_space: PCA
-      method: 30-dimensional PCA basis fit on non-targeting controls
+      method: pca
+      dimensions: 30
+      fit_scope: controls_only
+      details: 30-dimensional PCA basis fitted on non-targeting control cells.
+      evidence:
+      - screen_inputs
+      - released_feature_construction
     output:
       population: PBULK
       space: PCA
-    pipeline_completeness: partial
-    evidence: &id001
+    pipeline_completeness: complete
+    evidence:
     - screen_inputs
     - response_representation
-    details: dataset-specific released inputs; Replogle essential screens use pre-scaled residual expression and
-      all forward responses are represented relative to non-targeting controls
+    - released_feature_construction
+    - measure_response_code
+    details: Replogle K562 essential pre-scaled residual single-cell expression (standardized_expression) is averaged
+      per perturbation, centered by the global non-targeting control mean, and projected into the 30-dimensional
+      control-fitted PCA basis.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
-    steps:
-    - operation: subtract_reference
+      expression_scale: standardized_expression
       reference_population: control
-      details: non-targeting controls
+    steps:
     - operation: embed
       target_space: PCA
-      method: 30-dimensional PCA basis fit on non-targeting controls
+      method: pca
+      dimensions: 30
+      fit_scope: controls_only
+      details: Learned encoding predicts control-centered GEX deltas (te_embed @ B_gene + b_out) and projects via
+        W.T; fixed and footprint encodings directly predict 30-dimensional control-centered program deltas (B @ U + b_out).
+      evidence:
+      - response_representation
+      - released_forward_metrics
+      - learned_forward_code
     output:
       population: PBULK
       space: PCA
@@ -194,13 +310,15 @@ protocols:
     evidence:
     - screen_inputs
     - response_representation
-    details: dataset-specific released inputs; Replogle essential screens use pre-scaled residual expression and
-      all forward responses are represented relative to non-targeting controls
+    - released_forward_metrics
+    - learned_forward_code
+    details: All three forward comparator encodings output pre-centered control-relative deltas without a post-prediction
+      subtract_reference step; partial reflects the mixed pathway between direct 30D PCA predictions (fixed/footprint)
+      and GEX-to-PCA projection (learned).
   comparison_features:
     feature_set: HVG
-    k: 3,000 base HVGs + forced targets (3,018–3,142 total)
-    details: The released panels contain 3,142 genes for Replogle K562, 3,114 for Replogle RPE1, and 3,018 for Jost;
-      each starts from 3,000 highest-variance genes and force-includes target genes.
+    k: 3142
+    details: 3,000 highest-variance genes on Replogle K562 essential plus forced target genes (3,142 total genes).
     target_gene_policy:
       policy: force_include_target
       confidence: code_backed
@@ -208,23 +326,38 @@ protocols:
       - screen_inputs
       - released_pseudobulk_response
       - released_feature_construction
-      details: The released panels contain 3,142 genes for Replogle K562, 3,114 for Replogle RPE1, and 3,018 for
-        Jost; each starts from 3,000 highest-variance genes and force-includes target genes.; the union is the actual
-        evaluated feature matrix, not only a model-input vocabulary.
+      details: The 3,142-gene union (3,000 highest-variance genes plus forced target genes) is the actual evaluated
+        feature matrix, not only a model-input vocabulary.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: rho_fwd (program space)
   metric_canonical: normalized_frobenius_error
   ranking_equivalence_family: squared-error
-  cross_perturbation_group: pooled_response
+  comparison_axis: across_conditions_and_features
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_representation
+    - released_pseudobulk_response
+    - matched_mean_code
+    - measure_response_code
+    - learned_forward_code
+    details: Observed test responses subtract the unstratified global non-targeting control mean (batches=None in
+      03_fig3_k562_essential.py#L64-L69 and measure.py#L45-L65), while forward comparator models output pre-centered
+      control-relative deltas directly at evaluation time (fitted on training targets centered by the same global
+      ctrl_mean).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - released_pseudobulk_response
     - released_forward_metrics
     - released_feature_construction
+    - measure_response_code
+    - learned_forward_code
     details: Paper release v0.3.2 constructs control-relative target pseudobulks, projects predictions and truth
       through the control-derived basis, and computes one pooled normalized Frobenius error across outer folds.
   evidence:
@@ -235,54 +368,67 @@ protocols:
   - released_pseudobulk_response
   - released_forward_metrics
   - released_feature_construction
-  confidence: explicit
-  details: 'One score pools all held-out perturbations. It divides the total prediction-error magnitude by the observed-response
-    magnitude after projection into 30 control-derived principal components. Lower is better: 0 is perfect, 1 matches
-    predicting no response, and values above 1 are worse than predicting no response.'
+  - matched_mean_code
+  - measure_response_code
+  - learned_forward_code
+  confidence: code_backed
+  details: 'One score pools all held-out perturbations on Replogle K562 essential. It divides the total prediction-error
+    magnitude by the observed-response magnitude after projection into 30 control-derived principal components.
+    Lower is better: 0 is perfect, 1 matches predicting no response, and values above 1 are worse than predicting
+    no response.'
 - id: normalized_frobenius_gene
   contexts:
   - replogle_k562_essential_target_held_out
-  - replogle_rpe1_essential_target_held_out
-  - jost2020_target_held_out
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - released_pseudobulk_response
     - operation: subtract_reference
       reference_population: control
-      details: non-targeting controls
+      details: Unstratified global mean of non-targeting control cells (ctrl_mean = X[ctrl_mask].mean(axis=0)).
+      evidence:
+      - released_pseudobulk_response
+      - matched_mean_code
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: dataset-specific released inputs; Replogle essential screens use pre-scaled residual expression and
-      all forward responses are represented relative to non-targeting controls
+    pipeline_completeness: complete
+    evidence:
+    - screen_inputs
+    - response_representation
+    - released_pseudobulk_response
+    details: Replogle K562 essential pre-scaled residual single-cell expression (standardized_expression) is averaged
+      per perturbation and centered by the global non-targeting control mean across the 3,142 evaluated genes.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
-    steps:
-    - operation: subtract_reference
+      expression_scale: standardized_expression
       reference_population: control
-      details: non-targeting controls
+    steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - screen_inputs
     - response_representation
-    details: dataset-specific released inputs; Replogle essential screens use pre-scaled residual expression and
-      all forward responses are represented relative to non-targeting controls
+    - released_forward_metrics
+    - learned_forward_code
+    details: Learned linear encoding directly predicts control-relative gene-space deltas (Y_pred_test_targets =
+      te_embed @ B_gene + b_out) with no post-prediction subtract_reference step.
   comparison_features:
     feature_set: HVG
-    k: 3,000 base HVGs + forced targets (3,018–3,142 total)
-    details: The released panels contain 3,142 genes for Replogle K562, 3,114 for Replogle RPE1, and 3,018 for Jost;
-      each starts from 3,000 highest-variance genes and force-includes target genes.
+    k: 3142
+    details: 3,000 highest-variance genes on Replogle K562 essential plus forced target genes (3,142 total genes).
     target_gene_policy:
       policy: force_include_target
       confidence: code_backed
@@ -290,23 +436,35 @@ protocols:
       - screen_inputs
       - released_pseudobulk_response
       - released_feature_construction
-      details: The released panels contain 3,142 genes for Replogle K562, 3,114 for Replogle RPE1, and 3,018 for
-        Jost; each starts from 3,000 highest-variance genes and force-includes target genes.; the union is the actual
-        evaluated feature matrix, not only a model-input vocabulary.
+      details: The 3,142-gene union (3,000 highest-variance genes plus forced target genes) is the actual evaluated
+        gene-space feature matrix.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: rho_fwd (gene space)
   metric_canonical: normalized_frobenius_error
   ranking_equivalence_family: squared-error
-  cross_perturbation_group: pooled_response
+  comparison_axis: across_conditions_and_features
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_representation
+    - released_pseudobulk_response
+    - matched_mean_code
+    - learned_forward_code
+    details: Observed test responses subtract the unstratified global non-targeting control mean (51_comparator_panel.py#L276-L287),
+      while the learned model outputs pre-centered control-relative deltas directly at evaluation time (fitted on
+      training targets centered by the same global ctrl_mean).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - released_pseudobulk_response
     - released_forward_metrics
     - released_feature_construction
+    - learned_forward_code
     details: Paper release v0.3.2 constructs control-relative target pseudobulks and computes one pooled normalized
       Frobenius error in gene space across all outer folds.
   evidence:
@@ -317,8 +475,527 @@ protocols:
   - released_pseudobulk_response
   - released_forward_metrics
   - released_feature_construction
-  confidence: explicit
-  details: 'Reported for the learned encoding. One score pools all held-out perturbations and genes by dividing
-    the total prediction-error magnitude by the observed-response magnitude. Lower is better: 0 is perfect, 1 matches
-    predicting no response, and values above 1 are worse than predicting no response.'
+  - matched_mean_code
+  - learned_forward_code
+  confidence: code_backed
+  details: 'Reported for the learned encoding on Replogle K562 essential. One score pools all held-out perturbations
+    and 3,142 genes by dividing the total prediction-error magnitude by the observed-response magnitude. Lower is
+    better: 0 is perfect, 1 matches predicting no response, and values above 1 are worse than predicting no response.'
+- id: normalized_frobenius_program_rpe1
+  contexts:
+  - replogle_rpe1_essential_target_held_out
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: standardized_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - released_pseudobulk_response
+      - measure_response_code
+    - operation: subtract_reference
+      reference_population: control
+      details: Unstratified global mean of non-targeting control cells (batches=None).
+      evidence:
+      - released_pseudobulk_response
+      - matched_mean_code
+      - measure_response_code
+    - operation: embed
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: controls_only
+      details: 30-dimensional PCA basis fitted on non-targeting control cells.
+      evidence:
+      - screen_inputs
+      - rpe1_feature_construction_code
+    output:
+      population: PBULK
+      space: PCA
+    pipeline_completeness: complete
+    evidence:
+    - screen_inputs
+    - response_representation
+    - rpe1_feature_construction_code
+    - measure_response_code
+    details: Replogle RPE1 essential pre-scaled residual single-cell expression (standardized_expression) is averaged
+      per perturbation, centered by the global non-targeting control mean, and projected into the 30-dimensional
+      control-fitted PCA basis.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps:
+    - operation: embed
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: controls_only
+      details: Learned encoding predicts control-centered GEX deltas (te_embed @ B_gene + b_out) and projects via
+        W.T; fixed and footprint encodings directly predict 30-dimensional control-centered program deltas (B @ U + b_out).
+      evidence:
+      - response_representation
+      - released_forward_metrics
+      - learned_forward_code
+    output:
+      population: PBULK
+      space: PCA
+    pipeline_completeness: partial
+    evidence:
+    - screen_inputs
+    - response_representation
+    - released_forward_metrics
+    - learned_forward_code
+    details: All three forward comparator encodings output pre-centered control-relative deltas without a post-prediction
+      subtract_reference step; partial reflects the mixed pathway between direct 30D PCA predictions (fixed/footprint)
+      and GEX-to-PCA projection (learned).
+  comparison_features:
+    feature_set: HVG
+    k: 3114
+    details: 3,000 highest-variance genes on Replogle RPE1 essential plus forced target genes (3,114 total genes).
+    target_gene_policy:
+      policy: force_include_target
+      confidence: code_backed
+      evidence:
+      - screen_inputs
+      - released_pseudobulk_response
+      - rpe1_feature_construction_code
+      details: The 3,114-gene union (3,000 highest-variance genes plus forced target genes) is the actual evaluated
+        feature matrix.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: rho_fwd (program space)
+  metric_canonical: normalized_frobenius_error
+  ranking_equivalence_family: squared-error
+  comparison_axis: across_conditions_and_features
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_representation
+    - released_pseudobulk_response
+    - matched_mean_code
+    - measure_response_code
+    - learned_forward_code
+    details: Observed test responses subtract the unstratified global non-targeting control mean (batches=None in
+      04_fig4_rpe1_essential.py#L54-L60 and measure.py#L45-L65), while forward comparator models output pre-centered
+      control-relative deltas directly at evaluation time (fitted on training targets centered by the same global
+      ctrl_mean).
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - released_pseudobulk_response
+    - released_forward_metrics
+    - rpe1_feature_construction_code
+    - measure_response_code
+    - learned_forward_code
+    details: Paper release v0.3.2 constructs control-relative target pseudobulks on RPE1 essential, projects predictions
+      and truth through the control-derived basis, and computes one pooled normalized Frobenius error across outer
+      folds.
+  evidence:
+  - response_representation
+  - comparator_results
+  - screen_inputs
+  - code_availability
+  - released_pseudobulk_response
+  - released_forward_metrics
+  - rpe1_feature_construction_code
+  - matched_mean_code
+  - measure_response_code
+  - learned_forward_code
+  confidence: code_backed
+  details: 'One score pools all held-out perturbations on Replogle RPE1 essential. It divides the total prediction-error
+    magnitude by the observed-response magnitude after projection into 30 control-derived principal components.
+    Lower is better: 0 is perfect, 1 matches predicting no response, and values above 1 are worse than predicting
+    no response.'
+- id: normalized_frobenius_gene_rpe1
+  contexts:
+  - replogle_rpe1_essential_target_held_out
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: standardized_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - released_pseudobulk_response
+    - operation: subtract_reference
+      reference_population: control
+      details: Unstratified global mean of non-targeting control cells (ctrl_mean = X[ctrl_mask].mean(axis=0)).
+      evidence:
+      - released_pseudobulk_response
+      - matched_mean_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - screen_inputs
+    - response_representation
+    - released_pseudobulk_response
+    details: Replogle RPE1 essential pre-scaled residual single-cell expression (standardized_expression) is averaged
+      per perturbation and centered by the global non-targeting control mean across the 3,114 evaluated genes.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - screen_inputs
+    - response_representation
+    - released_forward_metrics
+    - learned_forward_code
+    details: Learned linear encoding directly predicts control-relative gene-space deltas (Y_pred_test_targets =
+      te_embed @ B_gene + b_out) with no post-prediction subtract_reference step.
+  comparison_features:
+    feature_set: HVG
+    k: 3114
+    details: 3,000 highest-variance genes on Replogle RPE1 essential plus forced target genes (3,114 total genes).
+    target_gene_policy:
+      policy: force_include_target
+      confidence: code_backed
+      evidence:
+      - screen_inputs
+      - released_pseudobulk_response
+      - rpe1_feature_construction_code
+      details: The 3,114-gene union (3,000 highest-variance genes plus forced target genes) is the actual evaluated
+        gene-space feature matrix.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: rho_fwd (gene space)
+  metric_canonical: normalized_frobenius_error
+  ranking_equivalence_family: squared-error
+  comparison_axis: across_conditions_and_features
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_representation
+    - released_pseudobulk_response
+    - matched_mean_code
+    - learned_forward_code
+    details: Observed test responses subtract the unstratified global non-targeting control mean (51_comparator_panel.py#L276-L287),
+      while the learned model outputs pre-centered control-relative deltas directly at evaluation time (fitted on
+      training targets centered by the same global ctrl_mean).
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - released_pseudobulk_response
+    - released_forward_metrics
+    - rpe1_feature_construction_code
+    - learned_forward_code
+    details: Paper release v0.3.2 constructs control-relative target pseudobulks on RPE1 essential and computes one
+      pooled normalized Frobenius error in gene space across all outer folds.
+  evidence:
+  - response_representation
+  - comparator_results
+  - screen_inputs
+  - code_availability
+  - released_pseudobulk_response
+  - released_forward_metrics
+  - rpe1_feature_construction_code
+  - matched_mean_code
+  - learned_forward_code
+  confidence: code_backed
+  details: 'Reported for the learned encoding on Replogle RPE1 essential. One score pools all held-out perturbations
+    and 3,114 genes by dividing the total prediction-error magnitude by the observed-response magnitude. Lower is
+    better: 0 is perfect, 1 matches predicting no response, and values above 1 are worse than predicting no response.'
+- id: normalized_frobenius_program_jost
+  contexts:
+  - jost2020_target_held_out
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - jost_measurement_code
+      - jost_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - jost_measurement_code
+      - jost_preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - released_pseudobulk_response
+      - measure_response_code
+    - operation: subtract_reference
+      reference_population: control
+      details: Unstratified global mean of non-targeting control cells (batches=None).
+      evidence:
+      - released_pseudobulk_response
+      - matched_mean_code
+      - measure_response_code
+    - operation: embed
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: controls_only
+      details: 30-dimensional PCA basis fitted on log1p-CP10K non-targeting control cells.
+      evidence:
+      - screen_inputs
+      - jost_measurement_code
+    output:
+      population: PBULK
+      space: PCA
+    pipeline_completeness: complete
+    evidence:
+    - screen_inputs
+    - response_representation
+    - jost_measurement_code
+    - jost_preprocessing_code
+    - measure_response_code
+    details: Jost 2020 raw 10x single-cell UMI counts are normalized to 10,000 per cell, log1p-transformed, averaged
+      per sgRNA condition (aggregate_replicate_guides=False), centered by the global non-targeting control mean,
+      and projected into the 30-dimensional control-fitted PCA basis.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+      reference_population: control
+    steps:
+    - operation: embed
+      target_space: PCA
+      method: pca
+      dimensions: 30
+      fit_scope: controls_only
+      details: Learned encoding predicts control-centered GEX deltas (te_embed @ B_gene + b_out) and projects via
+        W.T; fixed and footprint encodings directly predict 30-dimensional control-centered program deltas (B @ U + b_out).
+      evidence:
+      - response_representation
+      - released_forward_metrics
+      - learned_forward_code
+    output:
+      population: PBULK
+      space: PCA
+    pipeline_completeness: partial
+    evidence:
+    - screen_inputs
+    - response_representation
+    - released_forward_metrics
+    - learned_forward_code
+    details: All three forward comparator encodings output pre-centered control-relative deltas without a post-prediction
+      subtract_reference step; partial reflects the mixed pathway between direct 30D PCA predictions (fixed/footprint)
+      and GEX-to-PCA projection (learned).
+  comparison_features:
+    feature_set: HVG
+    k: 3018
+    details: 3,000 highest-variance Seurat HVGs on Jost 2020 plus forced target genes (3,018 total genes).
+    target_gene_policy:
+      policy: force_include_target
+      confidence: code_backed
+      evidence:
+      - screen_inputs
+      - released_pseudobulk_response
+      - jost_measurement_code
+      details: The 3,018-gene union (3,000 Seurat HVGs plus forced target genes) is the actual evaluated feature matrix.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: rho_fwd (program space)
+  metric_canonical: normalized_frobenius_error
+  ranking_equivalence_family: squared-error
+  comparison_axis: across_conditions_and_features
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_representation
+    - released_pseudobulk_response
+    - matched_mean_code
+    - measure_response_code
+    - jost_measurement_code
+    - learned_forward_code
+    details: Observed test responses subtract the unstratified global non-targeting control mean (batches=None in
+      37_recheck_F3_jost_end_to_end.py#L182-L188 and measure.py#L45-L65), while forward comparator models output pre-centered
+      control-relative deltas directly at evaluation time (fitted on training targets centered by the same global
+      ctrl_mean).
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - released_pseudobulk_response
+    - released_forward_metrics
+    - jost_measurement_code
+    - jost_preprocessing_code
+    - measure_response_code
+    - learned_forward_code
+    details: Paper release v0.3.2 constructs control-relative per-sgRNA responses on Jost 2020, projects predictions
+      and truth through the control-derived basis, and computes one pooled normalized Frobenius error across outer
+      folds.
+  evidence:
+  - response_representation
+  - comparator_results
+  - screen_inputs
+  - code_availability
+  - released_pseudobulk_response
+  - released_forward_metrics
+  - jost_measurement_code
+  - jost_preprocessing_code
+  - matched_mean_code
+  - measure_response_code
+  - learned_forward_code
+  confidence: code_backed
+  details: 'One score pools all 122 held-out sgRNA columns across 25 targets on Jost 2020 (for the learned encoding,
+    51_comparator_panel.py#L389-L405 broadcasts per-target predictions to per-guide columns in Y_pred_full, weighting
+    multi-guide targets by retained sgRNA count). Lower is better: 0 is perfect, 1 matches predicting no response,
+    and values above 1 are worse than predicting no response.'
+- id: normalized_frobenius_gene_jost
+  contexts:
+  - jost2020_target_held_out
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - jost_measurement_code
+      - jost_preprocessing_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - jost_measurement_code
+      - jost_preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - released_pseudobulk_response
+    - operation: subtract_reference
+      reference_population: control
+      details: Unstratified global mean of non-targeting control cells (ctrl_mean = X[ctrl_mask].mean(axis=0)).
+      evidence:
+      - released_pseudobulk_response
+      - matched_mean_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - screen_inputs
+    - response_representation
+    - jost_preprocessing_code
+    - released_pseudobulk_response
+    details: Jost 2020 raw 10x single-cell UMI counts are normalized to 10,000 per cell, log1p-transformed, averaged
+      per target perturbation, and centered by the global non-targeting control mean across the 3,018 evaluated genes.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - screen_inputs
+    - response_representation
+    - released_forward_metrics
+    - learned_forward_code
+    details: Learned linear encoding directly predicts control-relative gene-space deltas (Y_pred_test_targets =
+      te_embed @ B_gene + b_out) with no post-prediction subtract_reference step.
+  comparison_features:
+    feature_set: HVG
+    k: 3018
+    details: 3,000 highest-variance Seurat HVGs on Jost 2020 plus forced target genes (3,018 total genes).
+    target_gene_policy:
+      policy: force_include_target
+      confidence: code_backed
+      evidence:
+      - screen_inputs
+      - released_pseudobulk_response
+      - jost_measurement_code
+      details: The 3,018-gene union (3,000 Seurat HVGs plus forced target genes) is the actual evaluated gene-space
+        feature matrix.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: rho_fwd (gene space)
+  metric_canonical: normalized_frobenius_error
+  ranking_equivalence_family: squared-error
+  comparison_axis: across_conditions_and_features
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - response_representation
+    - released_pseudobulk_response
+    - matched_mean_code
+    - learned_forward_code
+    details: Observed test responses subtract the unstratified global non-targeting control mean (51_comparator_panel.py#L276-L287),
+      while the learned model outputs pre-centered control-relative deltas directly at evaluation time (fitted on
+      training targets centered by the same global ctrl_mean).
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - released_pseudobulk_response
+    - released_forward_metrics
+    - jost_measurement_code
+    - jost_preprocessing_code
+    - learned_forward_code
+    details: Paper release v0.3.2 constructs control-relative target pseudobulks on Jost 2020 and computes one pooled
+      normalized Frobenius error in gene space across all outer folds.
+  evidence:
+  - response_representation
+  - comparator_results
+  - screen_inputs
+  - code_availability
+  - released_pseudobulk_response
+  - released_forward_metrics
+  - jost_measurement_code
+  - jost_preprocessing_code
+  - matched_mean_code
+  - learned_forward_code
+  confidence: code_backed
+  details: 'Reported for the learned encoding on Jost 2020. One score pools all 122 held-out guide columns and
+    3,018 genes (Y_pred_full and Y_test_full in 51_comparator_panel.py#L389-L405 broadcast per-target profiles across
+    each target''s retained sgRNAs, weighting multi-guide targets by sgRNA count). Lower is better: 0 is perfect,
+    1 matches predicting no response, and values above 1 are worse than predicting no response.'
 reporting_pipelines: []

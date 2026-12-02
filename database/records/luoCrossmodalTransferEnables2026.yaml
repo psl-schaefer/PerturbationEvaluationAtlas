@@ -3,31 +3,45 @@ paper:
   citekey: luoCrossmodalTransferEnables2026
   role: model_paper
   record_type: paper
-coverage: complete_reported_atomic_prediction_accuracy_panel; response_structure_and_atlas_analyses_excluded
+coverage: complete_reported_atomic_prediction_accuracy_panel_including_adaptation_source_table_rmse; response_structure_mechanism_and_atlas_analyses_excluded
 contexts:
 - id: lincs_leave_one_cell_line_out_drug_prediction
   datasets:
   - lincs_l1000_level5
+  dataset_selections:
+    lincs_l1000_level5:
+      subset_scope: selected
+      subset_details: Five LINCS L1000 cancer cell lines (A375, A549, HT29, MCF7, PC3) aligned to the fixed 976-gene
+        panel, holding out 644 query drugs per target cell line (641 with non-constant Top20 measured windows); 2,576
+        non-query drugs serve as the anchor pool in adaptation experiments.
   evidence:
   - task_and_data
   - split_and_aggregation
-  details: Leave one of A375, A549, HT29, MCF7, and PC3 out as the target context. Genetic responses in the target
-    and drug responses in the four sources are available; target drug responses are withheld for evaluation.
+  details: Leave one of A375, A549, HT29, MCF7, and PC3 out as the target context. Target-context genetic perturbation
+    responses (4,156 to 4,994 perturbations) and source-context drug responses are available in both D0 and adaptation;
+    target drug queries are withheld for evaluation (zero target drug responses in D0; sampled non-query target drug
+    anchors in adaptation).
   intervention_compositions:
   - chemical: 1
-  target_context_data: controls_only
+  target_context_data: perturbation_responses_available
 - id: external_context_drug_prediction
   datasets:
   - lincs_l1000_level5
+  dataset_selections:
+    lincs_l1000_level5:
+      subset_scope: selected
+      subset_details: Five external target contexts (HepG2, MCF10A, Jurkat, K562, HAP1) evaluated on LINCS2020 beta
+        Level-5 chemical signatures aligned to the fixed 976-gene panel (4,530, 1,484, 1,404, 96, and 86 query drugs,
+        respectively), paired with external genetic perturbation measurements.
   evidence:
   - task_and_data
   - split_and_aggregation
   details: Predict LINCS2020 level-5 drug signatures in HepG2, MCF10A, Jurkat, K562, and HAP1 using five LINCS source
-    contexts plus target-context genetic perturbation measurements, several of which originate from single-cell
-    screens.
+    contexts plus target-context genetic perturbation measurements (21 to 508 genetic perturbations, several from single-cell
+    screens) and, in adaptation, non-query target drug anchors. Target drug queries are withheld for evaluation.
   intervention_compositions:
   - chemical: 1
-  target_context_data: controls_only
+  target_context_data: perturbation_responses_available
 evidence:
 - id: task_and_data
   source_type: paper
@@ -37,12 +51,13 @@ evidence:
   line_end: 309
   locator: Methods, Prediction task and datasets
   excerpt: GRAFT predicts mean drug-induced transcriptional responses in a target cellular context from genetic
-    perturbation responses measured in that context ... In D0, [target-context drug] measurements are reserved for
-    evaluation ... Source data comprised LINCS L1000 Level-5 response signatures for A375, A549, HT29, MCF7 and
-    PC3 ... aligned to a fixed 976-gene LINCS panel, and signatures sharing a cellular context and perturbation
-    identifier were averaged arithmetically ... External genetic perturbation data comprised HepG2 and Jurkat ...
-    K562 ... MCF10A ... HAP1 ... External drug responses for evaluation were obtained from LINCS2020 beta Level-5
-    chemical signatures.
+    perturbation responses measured in that context. ... In D0, these measurements are reserved for evaluation
+    and excluded from training and model selection; source measurements of the same drugs remain available. ...
+    Source data comprised LINCS L1000 Level-5 response signatures for A375, A549, HT29, MCF7 and PC3 ... aligned
+    to a fixed 976-gene LINCS panel, and signatures sharing a cellular context and perturbation identifier were
+    averaged arithmetically. ... External genetic perturbation data comprised HepG2 and Jurkat ... K562 ... MCF10A
+    ... HAP1 ... External drug responses for evaluation were obtained from LINCS2020 beta Level-5 chemical
+    signatures
   interpretation: Defines the eligible response target, internal and external target contexts, fixed gene panel,
     and use of single-cell genetic measurements as substantive target-context inputs.
 - id: split_and_aggregation
@@ -66,13 +81,13 @@ evidence:
   line_start: 443
   line_end: 451
   locator: Methods, Evaluation metrics
-  excerpt: Prediction accuracy was evaluated on mean drug-context response profiles. Strong-response windows selected
-    genes with the largest absolute measured responses in the target context, with window sizes K in {20,50,100}.
+  excerpt: 'Prediction accuracy was evaluated on mean drug-context response profiles. Strong-response windows selected
+    genes with the largest absolute measured responses in the target context, with window sizes satisfying $K \in\{20,50,100\}$.
     Pearson and Spearman correlations, MSE and MAE were calculated on signed responses within each window. TopK
-    recall was the overlap between measured and predicted absolute-response TopK gene sets divided by K. Positive
+    recall was the overlap between measured and predicted absolute-response TopK gene sets divided by $K$. Positive
     and negative precision similarly used genes with the largest and smallest signed responses, respectively. Sign20
     measured sign agreement within the measured Top20 window, while all-gene correlation used the complete gene
-    panel (G=976).
+    panel $(G=976)$.'
   interpretation: Defines the complete atomic prediction-accuracy panel, its feature selection, and exact set-overlap
     denominator.
 - id: reduction_pipeline
@@ -93,9 +108,11 @@ evidence:
   commit: 31877d3c3d0934b8345373170edcf90eda314229
   file_path: experiments/metrics.py
   permalink: https://github.com/Royoone/GRAFT-reproducibility/blob/31877d3c3d0934b8345373170edcf90eda314229/experiments/metrics.py#L14-L49
-  excerpt: r=corr(yy,pp); rho=corr(rankdata(yy,method='average',axis=1),rankdata(pp,method='average',axis=1)); vals={'r':r,'rho':rho,'mse':((pp-yy)**2).mean(1),'mae':np.abs(pp-yy).mean(1)};
-    vals['recall']=np.array([np.intersect1d(a,b,assume_unique=True).size/k for a,b in zip(ix,jx)]); vals[key]=np.array([np.intersect1d(aa,bb,assume_unique=True).size/k
-    for aa,bb in zip(a,b)]); per['sign20']=np.mean(np.sign(yy)==np.sign(pp),axis=1); per['all_r']=corr(y,p,constant_pred_zero=False)
+  excerpt: "r=corr(yy,pp);rho=corr(rankdata(yy,method='average',axis=1),rankdata(pp,method='average',axis=1))\
+    \ ... if k==20:r[np.isin(names,EXCLUDED)]=np.nan;rho[np.isin(names,EXCLUDED)]=np.nan ... vals={'r':r,'rho':rho,'mse':((pp-yy)**2).mean(1),'mae':np.abs(pp-yy).mean(1)}\
+    \ ... vals['recall']=np.array([np.intersect1d(a,b,assume_unique=True).size/k for a,b in zip(ix,jx)]) ...\
+    \ vals[key]=np.array([np.intersect1d(aa,bb,assume_unique=True).size/k for aa,bb in zip(a,b)]) ... per['sign20']=np.mean(np.sign(yy)==np.sign(pp),axis=1)\
+    \ ... per['all_r']=corr(y,p,constant_pred_zero=False)"
   interpretation: Resolves all 23 atomic metric constructions, feature-selection sides and directions, set-overlap
     denominators, fixed-query exclusions, sign handling, and constant-vector behavior at the manuscript release.
 - id: external_reporting_code
@@ -104,9 +121,9 @@ evidence:
   commit: 31877d3c3d0934b8345373170edcf90eda314229
   file_path: figures/figure3/code/draw_figure3.py
   permalink: https://github.com/Royoone/GRAFT-reproducibility/blob/31877d3c3d0934b8345373170edcf90eda314229/figures/figure3/code/draw_figure3.py#L32-L65
-  excerpt: METRICS=['r20','rho20','r50','r100','all_r','recall20','pos_p20','neg_p20','sign20','mse20','mae20','mae50'];
-    values=runs.groupby(['method','cell'])[METRICS].mean().groupby('method').mean(); ranks[metric]=values[metric].rank(ascending=metric.startswith(('mse','mae')),method='average');
-    np.testing.assert_allclose(ranks.mean(axis=1).loc[overall.index],overall.mean_rank,rtol=0,atol=1e-12)
+  excerpt: "METRICS=['r20','rho20','r50','r100','all_r','recall20','pos_p20','neg_p20','sign20','mse20','mae20','mae50']\
+    \ ... values=runs.groupby(['method','cell'])[METRICS].mean().groupby('method').mean() ... ranks[metric]=values[metric].rank(ascending=metric.startswith(('mse','mae')),method='average')\
+    \ ... np.testing.assert_allclose(ranks.mean(axis=1).loc[overall.index],overall.mean_rank,rtol=0,atol=1e-12)"
   interpretation: Supplies the exact twelve external ranking inputs that the paper reports only by count, and confirms
     the seed, context, and metric reduction order.
 - id: constant_prediction_rule
@@ -120,6 +137,75 @@ evidence:
     measurements were assigned zero correlation.
   interpretation: States that constant predictions against non-constant measured profiles receive correlation 0,
     contradicting the pinned evaluator's constant_pred_zero=False setting for all_r.
+- id: representation_input_code
+  source_type: code
+  repo_url: https://github.com/Royoone/GRAFT-reproducibility
+  commit: 31877d3c3d0934b8345373170edcf90eda314229
+  file_path: experiments/backbone/data.py
+  permalink: https://github.com/Royoone/GRAFT-reproducibility/blob/31877d3c3d0934b8345373170edcf90eda314229/experiments/backbone/data.py#L44-L62
+  excerpt: 'panel = _strings(archive["genes"], f"{cell} genes") if len(panel) != 976: raise ValueError(f"{cell}
+    requires the frozen 976-gene panel") ... for modality in ("genetic", "chemical"): ... y = archive[f"{modality}_native"]'
+  interpretation: Confirms that evaluation reads precomputed float32 976-gene signed response matrices directly without
+    further transformation or control subtraction before scoring.
+- id: internal_reporting_code
+  source_type: code
+  repo_url: https://github.com/Royoone/GRAFT-reproducibility
+  commit: 31877d3c3d0934b8345373170edcf90eda314229
+  file_path: figures/figure2b/code/draw_main_grids.py
+  permalink: https://github.com/Royoone/GRAFT-reproducibility/blob/31877d3c3d0934b8345373170edcf90eda314229/figures/figure2b/code/draw_main_grids.py#L43-L59
+  excerpt: "cols=M2;cells=INTERNAL ... value=b.groupby(['method','cell'])[cols].mean().groupby('method').mean()\n\
+    ranks=pd.DataFrame({c:value[c].rank(method='average',ascending=c.startswith(('mse','mae'))) for c in cols})\n\
+    summary=pd.DataFrame({'mean_rank':ranks.mean(1),'first_place_count':ranks.eq(1).sum(1),'r20':value.r20})"
+  interpretation: Verifies the 21-metric Figure 2b internal ranking pipeline across the five LINCS target cells and
+    three seeds using average ties and uniform mean rank across M2 (r, rho, recall, pos_p, neg_p, mse, mae at K=20,
+    50, 100).
+- id: adaptation_metric_code
+  source_type: code
+  repo_url: https://github.com/Royoone/GRAFT-reproducibility
+  commit: 31877d3c3d0934b8345373170edcf90eda314229
+  file_path: experiments/adaptation/evaluate_fixed.py
+  permalink: https://github.com/Royoone/GRAFT-reproducibility/blob/31877d3c3d0934b8345373170edcf90eda314229/experiments/adaptation/evaluate_fixed.py#L48-L72
+  excerpt: "def metric_arrays(y, p, names, full=True): ... err = v-t\nout[f'mse{k}'] = np.mean(err**2, axis=1)\n\
+    out[f'rmse{k}'] = np.sqrt(out[f'mse{k}'])\nout[f'mae{k}'] = np.mean(np.abs(err), axis=1)"
+  interpretation: Implements Top20/50/100 adaptation metrics per query drug, computing rmse{k} directly as per-drug
+    sqrt(mse{k}) on the observed-magnitude TopK gene window.
+- id: adaptation_rmse_definition_code
+  source_type: code
+  repo_url: https://github.com/Royoone/GRAFT-reproducibility
+  commit: 31877d3c3d0934b8345373170edcf90eda314229
+  file_path: experiments/adaptation/evaluate_fixed.py
+  permalink: https://github.com/Royoone/GRAFT-reproducibility/blob/31877d3c3d0934b8345373170edcf90eda314229/experiments/adaptation/evaluate_fixed.py#L337-L345
+  excerpt: "info = dict( ... primary_k=PRIMARY_K, seeds=SEEDS, draws=args.draws ... sampling='same 30 nested random\
+    \ lists across three model seeds; frozen query split', rmse_definition='mean of per-drug sqrt(MSE), not sqrt\
+    \ of pooled MSE')"
+  interpretation: Documents the 30-draw, 3-seed frozen-split adaptation protocol and clarifies that adaptation RMSE
+    is the mean of per-drug sqrt(MSE) rather than sqrt of pooled MSE.
+- id: adaptation_ranking_code
+  source_type: code
+  repo_url: https://github.com/Royoone/GRAFT-reproducibility
+  commit: 31877d3c3d0934b8345373170edcf90eda314229
+  file_path: experiments/adaptation/ranking.py
+  permalink: https://github.com/Royoone/GRAFT-reproducibility/blob/31877d3c3d0934b8345373170edcf90eda314229/experiments/adaptation/ranking.py#L9-L44
+  excerpt: 'SIX = ["r20", "r50", "mse20", "mse50", "mae20", "mae50"]
+
+    EIGHTEEN = [f"{p}{k}" for p in ("r", "rho", "recall", "mse", "rmse", "mae") for k in (20, 50, 100)] ... ranks[metric]
+    = means[metric].rank(ascending=metric.startswith(("mse", "rmse", "mae")), method="average")
+
+    aggregate = pd.DataFrame({"mean_rank": ranks.mean(axis=1), "first_place_count": ranks.eq(1).sum(axis=1), "r20":
+    means.r20})'
+  interpretation: Defines both the displayed 6-metric adaptation ranking and the complete 18-metric source-table ranking
+    with equal weights and average tie ranks.
+- id: figure4_ranking_code
+  source_type: code
+  repo_url: https://github.com/Royoone/GRAFT-reproducibility
+  commit: 31877d3c3d0934b8345373170edcf90eda314229
+  file_path: figures/figure4/code/render.py
+  permalink: https://github.com/Royoone/GRAFT-reproducibility/blob/31877d3c3d0934b8345373170edcf90eda314229/figures/figure4/code/render.py#L55-L71
+  excerpt: "def draw_ranking(output): ... selection=json.loads((DATA/'ranking_contract.json').read_text()) ... metrics=selection['metrics']\
+    \ ... means=d.groupby(['method','metric'])['mean'].mean().unstack().loc[methods,metrics] ... for m in metrics:ranks[m]=means[m].rank(ascending=m.startswith(('mse','rmse','mae')),method='average')\n\
+    overall=pd.DataFrame({'mean_rank':ranks.mean(axis=1),"
+  interpretation: Verifies that Figure 4b renders the 6-metric adaptation ranking (r20, r50, mse20, mse50, mae20, mae50)
+    using raw context macro-averages and average-tie equal-weight mean rank.
 protocols:
 - id: pearson_top20_observed_response
   contexts:
@@ -129,30 +215,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -185,7 +276,21 @@ protocols:
   metric_reported: Top20 Pearson r
   metric_canonical: pearson
   ranking_equivalence_family: pearson
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -196,10 +301,10 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Released v0.1.0 selects the observed K=20 window by absolute measured response, computes Pearson correlation
     on signed measured and predicted responses per query, and averages with missing values omitted. The released
-    fixed three-query exclusion is applied at K=20.
+    fixed three-query exclusion is applied at K=20 (excludes 3 zero-variance Top20 query drugs BRD-K43389675,
+    BRD-K49371609, and BRD-K17516382 in internal LINCS folds, leaving 641/644 queries).
 - id: spearman_top20_observed_response
   contexts:
   - lincs_leave_one_cell_line_out_drug_prediction
@@ -208,30 +313,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -264,7 +374,21 @@ protocols:
   metric_reported: Top20 Spearman rho
   metric_canonical: spearman
   ranking_equivalence_family: spearman
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -275,10 +399,10 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Released v0.1.0 selects the observed K=20 window by absolute measured response, applies SciPy average-tie
     ranks to signed responses, computes their Pearson correlation per query, and averages with missing values omitted.
-    The released fixed three-query exclusion is applied at K=20.
+    The released fixed three-query exclusion is applied at K=20 (excludes 3 zero-variance Top20 query drugs
+    BRD-K43389675, BRD-K49371609, and BRD-K17516382 in internal LINCS folds, leaving 641/644 queries).
 - id: mse_top20_observed_response
   contexts:
   - lincs_leave_one_cell_line_out_drug_prediction
@@ -287,30 +411,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -343,7 +472,21 @@ protocols:
   metric_reported: Top20 MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -354,7 +497,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Released v0.1.0 computes the per-query mean squared error on signed measured and predicted responses
     in the observed-selected K=20 absolute-response window.
 - id: mae_top20_observed_response
@@ -365,30 +507,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -421,7 +568,21 @@ protocols:
   metric_reported: Top20 MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -432,7 +593,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Released v0.1.0 computes the per-query mean absolute error on signed measured and predicted responses
     in the observed-selected K=20 absolute-response window.
 - id: pearson_top50_observed_response
@@ -443,30 +603,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -499,7 +664,21 @@ protocols:
   metric_reported: Top50 Pearson r
   metric_canonical: pearson
   ranking_equivalence_family: pearson
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -510,7 +689,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Released v0.1.0 selects the observed K=50 window by absolute measured response, computes Pearson correlation
     on signed measured and predicted responses per query, and averages with missing values omitted.
 - id: spearman_top50_observed_response
@@ -521,30 +699,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -577,7 +760,21 @@ protocols:
   metric_reported: Top50 Spearman rho
   metric_canonical: spearman
   ranking_equivalence_family: spearman
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -588,7 +785,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Released v0.1.0 selects the observed K=50 window by absolute measured response, applies SciPy average-tie
     ranks to signed responses, computes their Pearson correlation per query, and averages with missing values omitted.
 - id: mse_top50_observed_response
@@ -599,30 +795,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -655,7 +856,21 @@ protocols:
   metric_reported: Top50 MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -666,7 +881,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Released v0.1.0 computes the per-query mean squared error on signed measured and predicted responses
     in the observed-selected K=50 absolute-response window.
 - id: mae_top50_observed_response
@@ -677,30 +891,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -733,7 +952,21 @@ protocols:
   metric_reported: Top50 MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -744,7 +977,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Released v0.1.0 computes the per-query mean absolute error on signed measured and predicted responses
     in the observed-selected K=50 absolute-response window.
 - id: pearson_top100_observed_response
@@ -755,30 +987,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -811,7 +1048,21 @@ protocols:
   metric_reported: Top100 Pearson r
   metric_canonical: pearson
   ranking_equivalence_family: pearson
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -822,7 +1073,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Released v0.1.0 selects the observed K=100 window by absolute measured response, computes Pearson correlation
     on signed measured and predicted responses per query, and averages with missing values omitted.
 - id: spearman_top100_observed_response
@@ -833,30 +1083,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -889,7 +1144,21 @@ protocols:
   metric_reported: Top100 Spearman rho
   metric_canonical: spearman
   ranking_equivalence_family: spearman
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -900,7 +1169,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Released v0.1.0 selects the observed K=100 window by absolute measured response, applies SciPy average-tie
     ranks to signed responses, computes their Pearson correlation per query, and averages with missing values omitted.
 - id: mse_top100_observed_response
@@ -911,30 +1179,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -967,7 +1240,21 @@ protocols:
   metric_reported: Top100 MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -978,7 +1265,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Released v0.1.0 computes the per-query mean squared error on signed measured and predicted responses
     in the observed-selected K=100 absolute-response window.
 - id: mae_top100_observed_response
@@ -989,30 +1275,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -1045,7 +1336,21 @@ protocols:
   metric_reported: Top100 MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1056,7 +1361,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Released v0.1.0 computes the per-query mean absolute error on signed measured and predicted responses
     in the observed-selected K=100 absolute-response window.
 - id: absolute_response_recall_top20
@@ -1067,30 +1371,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -1123,7 +1432,21 @@ protocols:
   metric_reported: Top20 recall
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1134,7 +1457,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Intersection of independently constructed measured and predicted K=20 absolute-response sets, divided
     by K; released v0.1.0 uses NumPy argpartition for both sets.
 - id: absolute_response_recall_top50
@@ -1145,30 +1467,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -1201,7 +1528,21 @@ protocols:
   metric_reported: Top50 recall
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1212,7 +1553,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Intersection of independently constructed measured and predicted K=50 absolute-response sets, divided
     by K; released v0.1.0 uses NumPy argpartition for both sets.
 - id: absolute_response_recall_top100
@@ -1223,30 +1563,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -1279,7 +1624,21 @@ protocols:
   metric_reported: Top100 recall
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1290,7 +1649,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Intersection of independently constructed measured and predicted K=100 absolute-response sets, divided
     by K; released v0.1.0 uses NumPy argpartition for both sets.
 - id: positive_response_precision_top20
@@ -1301,30 +1659,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -1357,7 +1720,21 @@ protocols:
   metric_reported: Positive precision Top20
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1368,7 +1745,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Intersection of independently constructed measured and predicted K=20 largest signed-response sets, divided
     by K; released v0.1.0 uses NumPy argpartition.
 - id: positive_response_precision_top50
@@ -1379,30 +1755,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -1435,7 +1816,21 @@ protocols:
   metric_reported: Positive precision Top50
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1446,7 +1841,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Intersection of independently constructed measured and predicted K=50 largest signed-response sets, divided
     by K; released v0.1.0 uses NumPy argpartition.
 - id: positive_response_precision_top100
@@ -1457,30 +1851,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -1513,7 +1912,21 @@ protocols:
   metric_reported: Positive precision Top100
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1524,7 +1937,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Intersection of independently constructed measured and predicted K=100 largest signed-response sets,
     divided by K; released v0.1.0 uses NumPy argpartition.
 - id: negative_response_precision_top20
@@ -1535,30 +1947,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -1591,7 +2008,21 @@ protocols:
   metric_reported: Negative precision Top20
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1602,7 +2033,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Intersection of independently constructed measured and predicted K=20 smallest signed-response sets,
     divided by K; released v0.1.0 applies NumPy argpartition to the negated responses.
 - id: negative_response_precision_top50
@@ -1613,30 +2043,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -1669,7 +2104,21 @@ protocols:
   metric_reported: Negative precision Top50
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1680,7 +2129,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Intersection of independently constructed measured and predicted K=50 smallest signed-response sets,
     divided by K; released v0.1.0 applies NumPy argpartition to the negated responses.
 - id: negative_response_precision_top100
@@ -1691,30 +2139,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -1747,7 +2200,21 @@ protocols:
   metric_reported: Negative precision Top100
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1758,7 +2225,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Intersection of independently constructed measured and predicted K=100 smallest signed-response sets,
     divided by K; released v0.1.0 applies NumPy argpartition to the negated responses.
 - id: sign_agreement_top20_observed_response
@@ -1769,30 +2235,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -1825,7 +2296,21 @@ protocols:
   metric_reported: Sign20
   metric_canonical: direction_accuracy
   ranking_equivalence_family: direction-agreement
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1836,7 +2321,6 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Fraction of the measured top-20 absolute-response genes whose predicted signed response agrees in direction.
     Released v0.1.0 uses NumPy sign, so exact zero agrees only with exact zero.
 - id: pearson_all_976_genes
@@ -1847,30 +2331,35 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
     details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
       without further control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: standardized_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - task_and_data
     - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
     details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
       them directly with the prepared measured responses.
   comparison_features:
@@ -1887,7 +2376,21 @@ protocols:
   metric_reported: all-gene correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
-  reference_population: none
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - metric_implementation_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1908,11 +2411,316 @@ protocols:
   - reduction_pipeline
   - metric_implementation_code
   confidence: code_backed
-  reference_details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
   details: Pearson correlation over the complete fixed 976-gene LINCS panel. The paper assigns zero to a constant
     prediction against a non-constant measurement, but released v0.1.0 calls corr with constant_pred_zero=False
     for all_r, yielding a missing value that is omitted from the aggregate; this paper-code discrepancy can change
     reported means.
+- id: rmse_top20_observed_response
+  contexts:
+  - lincs_leave_one_cell_line_out_drug_prediction
+  - external_context_drug_prediction
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - representation_input_code
+    details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
+      without further control subtraction.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
+    details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
+      them directly with the prepared measured responses.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    k: 20
+    details: Top 20 genes ranked per drug by absolute observed moderated z-score response magnitude via np.argpartition(np.abs(y), -20, axis=1).
+    de_definition:
+      method: effect_size_only
+      reference_population: none
+      multiple_testing: not_applicable
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: effect_size
+      ranking_direction: descending
+      top_k: 20
+      top_k_rule: fixed
+      details: Deterministic observed-only K=20 selection by descending absolute measured signed response; no hypothesis
+        test, threshold, or multiple-testing correction.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: No evaluated context in this protocol has a gene perturbation target.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Top20 RMSE
+  metric_canonical: rmse
+  ranking_equivalence_family: mean-per-perturbation-rmse
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - adaptation_metric_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - adaptation_metric_code
+    - adaptation_rmse_definition_code
+    - metric_implementation_code
+    details: 'Verified in GRAFT-reproducibility experiments/adaptation/evaluate_fixed.py#L48-L72 and #L337-L345 (commit
+      31877d3c3d0934b8345373170edcf90eda314229), which computes per-drug sqrt(MSE) on the Top20 observed-magnitude
+      genes for the 18-metric adaptation source table (whereas backbone metrics.py#L44 records sqrt of pooled MSE in
+      flat summaries without displaying it in Figs. 2b or 3).'
+  evidence:
+  - split_and_aggregation
+  - metric_definitions
+  - adaptation_metric_code
+  - adaptation_rmse_definition_code
+  confidence: code_backed
+  details: Root mean squared error evaluated per drug on the Top 20 genes by absolute observed response and averaged
+    across drugs (mean of per-drug sqrt(MSE)) for the 18-metric GRAFT-Adapt source analysis tables.
+- id: rmse_top50_observed_response
+  contexts:
+  - lincs_leave_one_cell_line_out_drug_prediction
+  - external_context_drug_prediction
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - representation_input_code
+    details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
+      without further control subtraction.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
+    details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
+      them directly with the prepared measured responses.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    k: 50
+    details: Top 50 genes ranked per drug by absolute observed moderated z-score response magnitude via np.argpartition(np.abs(y), -50, axis=1).
+    de_definition:
+      method: effect_size_only
+      reference_population: none
+      multiple_testing: not_applicable
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: effect_size
+      ranking_direction: descending
+      top_k: 50
+      top_k_rule: fixed
+      details: Deterministic observed-only K=50 selection by descending absolute measured signed response; no hypothesis
+        test, threshold, or multiple-testing correction.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: No evaluated context in this protocol has a gene perturbation target.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Top50 RMSE
+  metric_canonical: rmse
+  ranking_equivalence_family: mean-per-perturbation-rmse
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - adaptation_metric_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - adaptation_metric_code
+    - adaptation_rmse_definition_code
+    - metric_implementation_code
+    details: 'Verified in GRAFT-reproducibility experiments/adaptation/evaluate_fixed.py#L48-L72 and #L337-L345 (commit
+      31877d3c3d0934b8345373170edcf90eda314229), which computes per-drug sqrt(MSE) on the Top50 observed-magnitude
+      genes for the 18-metric adaptation source table (whereas backbone metrics.py#L44 records sqrt of pooled MSE in
+      flat summaries without displaying it in Figs. 2b or 3).'
+  evidence:
+  - split_and_aggregation
+  - metric_definitions
+  - adaptation_metric_code
+  - adaptation_rmse_definition_code
+  confidence: code_backed
+  details: Root mean squared error evaluated per drug on the Top 50 genes by absolute observed response and averaged
+    across drugs (mean of per-drug sqrt(MSE)) for the 18-metric GRAFT-Adapt source analysis tables.
+- id: rmse_top100_observed_response
+  contexts:
+  - lincs_leave_one_cell_line_out_drug_prediction
+  - external_context_drug_prediction
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - representation_input_code
+    details: Prepared signed LINCS Level-5 response profiles on the fixed 976-gene panel, used directly for scoring
+      without further control subtraction.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - representation_input_code
+    - metric_implementation_code
+    details: Model-predicted signed response profiles on the same fixed 976-gene panel; the scoring code compares
+      them directly with the prepared measured responses.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    k: 100
+    details: Top 100 genes ranked per drug by absolute observed moderated z-score response magnitude via np.argpartition(np.abs(y), -100, axis=1).
+    de_definition:
+      method: effect_size_only
+      reference_population: none
+      multiple_testing: not_applicable
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: effect_size
+      ranking_direction: descending
+      top_k: 100
+      top_k_rule: fixed
+      details: Deterministic observed-only K=100 selection by descending absolute measured signed response; no hypothesis
+        test, threshold, or multiple-testing correction.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: No evaluated context in this protocol has a gene perturbation target.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Top100 RMSE
+  metric_canonical: rmse
+  ranking_equivalence_family: mean-per-perturbation-rmse
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - task_and_data
+    - metric_definitions
+    - adaptation_metric_code
+    - representation_input_code
+    details: Prepared signed Level-5 response profile; no additional scoring-stage reference population.
+    unresolved_reason: Scoring inputs are precomputed LINCS2020 Level-5 moderated z-scores read directly from prepared
+      archives; neither the manuscript nor GRAFT-reproducibility documents upstream plate/replicate control-matching
+      factors.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - adaptation_metric_code
+    - adaptation_rmse_definition_code
+    - metric_implementation_code
+    details: 'Verified in GRAFT-reproducibility experiments/adaptation/evaluate_fixed.py#L48-L72 and #L337-L345 (commit
+      31877d3c3d0934b8345373170edcf90eda314229), which computes per-drug sqrt(MSE) on the Top100 observed-magnitude
+      genes for the 18-metric adaptation source table (whereas backbone metrics.py#L44 records sqrt of pooled MSE in
+      flat summaries without displaying it in Figs. 2b or 3).'
+  evidence:
+  - split_and_aggregation
+  - metric_definitions
+  - adaptation_metric_code
+  - adaptation_rmse_definition_code
+  confidence: code_backed
+  details: Root mean squared error evaluated per drug on the Top 100 genes by absolute observed response and averaged
+    across drugs (mean of per-drug sqrt(MSE)) for the 18-metric GRAFT-Adapt source analysis tables.
 reporting_pipelines:
 - id: pearson_top20_observed_response__reported
   label: Reported Top20 Pearson r
@@ -2705,13 +3513,18 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - reduction_pipeline
-    confidence: explicit
+    - internal_reporting_code
+    - metric_implementation_code
+    confidence: code_backed
     details: Rank methods per reported metric after target-context macro-averaging, then average 21 ranks equally.
   evidence:
   - reduction_pipeline
-  confidence: explicit
-  details: Kept separate from atomic representation-metric protocols; not all auxiliary magnitude metrics entering
-    the 21-column source table are reconstructable from the manuscript text.
+  - internal_reporting_code
+  - metric_implementation_code
+  confidence: code_backed
+  details: 'Kept separate from atomic representation-metric protocols. Verified in figures/figure2b/code/draw_main_grids.py#L43-L59
+    and score_predictions.py#L15 (commit 31877d3c3d0934b8345373170edcf90eda314229): all 21 columns (r, rho, recall,
+    pos_p, neg_p, mse, mae at K=20, 50, 100) are uniformly ranked across methods after target-context macro-averaging.'
 - id: external_equal_mean_metric_rank
   label: External 12-metric mean-rank summary
   inputs:
@@ -2744,3 +3557,301 @@ reporting_pipelines:
   details: Kept separate from atomic representation-metric protocols. Released v0.1.0 resolves the paper's count-only
     statement to Pearson Top20/50/100, Spearman Top20, all-gene Pearson, absolute recall Top20, positive and negative
     precision Top20, Sign20, MSE Top20, and MAE Top20/50.
+- id: rmse_top20_observed_response__reported
+  label: Reported Top20 RMSE (GRAFT-Adapt source table)
+  inputs:
+  - rmse_top20_observed_response
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: resample
+    function: mean
+    weight_source: uniform
+    evidence:
+    - adaptation_metric_code
+    - adaptation_rmse_definition_code
+    confidence: code_backed
+    details: Equal mean across 30 nested random anchor draws per model seed and query drug in GRAFT-Adapt.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - adaptation_metric_code
+    - adaptation_ranking_code
+    confidence: code_backed
+    details: Equal mean across three model seeds per cohort, cell line, and query drug.
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_and_aggregation
+    - adaptation_ranking_code
+    confidence: code_backed
+    details: Equal mean across query drugs within each target context.
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_and_aggregation
+    - adaptation_ranking_code
+    confidence: code_backed
+    details: Equal macro-average across the five target contexts within each cohort (LINCS or External).
+  evidence:
+  - split_and_aggregation
+  - adaptation_metric_code
+  - adaptation_rmse_definition_code
+  - adaptation_ranking_code
+  confidence: code_backed
+  details: Separate reporting pipeline capturing the per-drug RMSE aggregation across 30 anchor draws, 3 seeds, query
+    drugs, and 5 target contexts for the 18-metric adaptation source table.
+- id: rmse_top50_observed_response__reported
+  label: Reported Top50 RMSE (GRAFT-Adapt source table)
+  inputs:
+  - rmse_top50_observed_response
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: resample
+    function: mean
+    weight_source: uniform
+    evidence:
+    - adaptation_metric_code
+    - adaptation_rmse_definition_code
+    confidence: code_backed
+    details: Equal mean across 30 nested random anchor draws per model seed and query drug in GRAFT-Adapt.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - adaptation_metric_code
+    - adaptation_ranking_code
+    confidence: code_backed
+    details: Equal mean across three model seeds per cohort, cell line, and query drug.
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_and_aggregation
+    - adaptation_ranking_code
+    confidence: code_backed
+    details: Equal mean across query drugs within each target context.
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_and_aggregation
+    - adaptation_ranking_code
+    confidence: code_backed
+    details: Equal macro-average across the five target contexts within each cohort (LINCS or External).
+  evidence:
+  - split_and_aggregation
+  - adaptation_metric_code
+  - adaptation_rmse_definition_code
+  - adaptation_ranking_code
+  confidence: code_backed
+  details: Separate reporting pipeline capturing the per-drug RMSE aggregation across 30 anchor draws, 3 seeds, query
+    drugs, and 5 target contexts for the 18-metric adaptation source table.
+- id: rmse_top100_observed_response__reported
+  label: Reported Top100 RMSE (GRAFT-Adapt source table)
+  inputs:
+  - rmse_top100_observed_response
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: resample
+    function: mean
+    weight_source: uniform
+    evidence:
+    - adaptation_metric_code
+    - adaptation_rmse_definition_code
+    confidence: code_backed
+    details: Equal mean across 30 nested random anchor draws per model seed and query drug in GRAFT-Adapt.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - adaptation_metric_code
+    - adaptation_ranking_code
+    confidence: code_backed
+    details: Equal mean across three model seeds per cohort, cell line, and query drug.
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_and_aggregation
+    - adaptation_ranking_code
+    confidence: code_backed
+    details: Equal mean across query drugs within each target context.
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_and_aggregation
+    - adaptation_ranking_code
+    confidence: code_backed
+    details: Equal macro-average across the five target contexts within each cohort (LINCS or External).
+  evidence:
+  - split_and_aggregation
+  - adaptation_metric_code
+  - adaptation_rmse_definition_code
+  - adaptation_ranking_code
+  confidence: code_backed
+  details: Separate reporting pipeline capturing the per-drug RMSE aggregation across 30 anchor draws, 3 seeds, query
+    drugs, and 5 target contexts for the 18-metric adaptation source table.
+- id: anchor_adaptation_equal_mean_metric_rank
+  label: GRAFT-Adapt 6-metric mean-rank summary
+  inputs:
+  - pearson_top20_observed_response
+  - pearson_top50_observed_response
+  - mse_top20_observed_response
+  - mse_top50_observed_response
+  - mae_top20_observed_response
+  - mae_top50_observed_response
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: resample
+    function: mean
+    weight_source: uniform
+    evidence:
+    - adaptation_metric_code
+    - adaptation_rmse_definition_code
+    confidence: code_backed
+    details: Equal mean across 30 nested random anchor draws per model seed and query drug.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - adaptation_metric_code
+    - adaptation_ranking_code
+    confidence: code_backed
+    details: Equal mean across three model seeds per cohort, cell line, and query drug.
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_and_aggregation
+    - adaptation_ranking_code
+    confidence: code_backed
+    details: Equal mean across query drugs within each target context.
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_and_aggregation
+    - adaptation_ranking_code
+    - figure4_ranking_code
+    confidence: code_backed
+    details: Equal macro-average across the five target contexts within each cohort (LINCS or External).
+  - operation: aggregation
+    unit: metric
+    function: mean_rank
+    weight_source: uniform
+    evidence:
+    - split_and_aggregation
+    - reduction_pipeline
+    - adaptation_ranking_code
+    - figure4_ranking_code
+    confidence: code_backed
+    details: Rank methods per metric with average ties (lower better for MSE/MAE, higher better for Pearson), then average
+      across the six displayed metrics (r20, r50, mse20, mse50, mae20, mae50).
+  evidence:
+  - split_and_aggregation
+  - reduction_pipeline
+  - adaptation_metric_code
+  - adaptation_ranking_code
+  - figure4_ranking_code
+  confidence: code_backed
+  details: Captures the Figure 4b GRAFT-Adapt 6-metric ranking summary across 30 anchor draws, 3 seeds, query drugs,
+    and 5 target contexts per cohort.
+- id: anchor_adaptation_eighteen_metric_rank
+  label: GRAFT-Adapt 18-metric source-table mean-rank summary
+  inputs:
+  - pearson_top20_observed_response
+  - pearson_top50_observed_response
+  - pearson_top100_observed_response
+  - spearman_top20_observed_response
+  - spearman_top50_observed_response
+  - spearman_top100_observed_response
+  - absolute_response_recall_top20
+  - absolute_response_recall_top50
+  - absolute_response_recall_top100
+  - mse_top20_observed_response
+  - mse_top50_observed_response
+  - mse_top100_observed_response
+  - rmse_top20_observed_response
+  - rmse_top50_observed_response
+  - rmse_top100_observed_response
+  - mae_top20_observed_response
+  - mae_top50_observed_response
+  - mae_top100_observed_response
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: resample
+    function: mean
+    weight_source: uniform
+    evidence:
+    - adaptation_metric_code
+    - adaptation_rmse_definition_code
+    confidence: code_backed
+    details: Equal mean across 30 nested random anchor draws per model seed and query drug.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - adaptation_metric_code
+    - adaptation_ranking_code
+    confidence: code_backed
+    details: Equal mean across three model seeds per cohort, cell line, and query drug.
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_and_aggregation
+    - adaptation_ranking_code
+    confidence: code_backed
+    details: Equal mean across query drugs within each target context.
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    evidence:
+    - split_and_aggregation
+    - adaptation_ranking_code
+    confidence: code_backed
+    details: Equal macro-average across the five target contexts within each cohort (LINCS or External).
+  - operation: aggregation
+    unit: metric
+    function: mean_rank
+    weight_source: uniform
+    evidence:
+    - split_and_aggregation
+    - reduction_pipeline
+    - adaptation_ranking_code
+    confidence: code_backed
+    details: Rank methods per metric with average ties (lower better for MSE/RMSE/MAE, higher better for Pearson/Spearman/Recall),
+      then average across all 18 adaptation metrics in the source analysis tables.
+  evidence:
+  - split_and_aggregation
+  - reduction_pipeline
+  - adaptation_metric_code
+  - adaptation_rmse_definition_code
+  - adaptation_ranking_code
+  confidence: code_backed
+  details: Captures the complete 18-metric GRAFT-Adapt source-table ranking summary (r, rho, recall, mse, rmse, mae
+    at K=20, 50, 100) across 30 anchor draws, 3 seeds, query drugs, and 5 target contexts per cohort.

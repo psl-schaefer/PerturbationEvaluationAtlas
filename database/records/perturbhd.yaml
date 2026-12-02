@@ -11,12 +11,28 @@ contexts:
   - replogle2022_rpe1_essential
   - nadig2025_hepg2
   - nadig2025_jurkat
+  dataset_selections:
+    replogle2022_k562_essential:
+      subset_scope: selected
+      subset_details: Cells >=1,000 counts and >=500 genes, genes in >=5 cells, perturbations >=20 cells, top 5,000 Seurat HVGs, intersected across evaluated models; all GEM groups retained while K562 genome-wide serves as biological replicate.
+    replogle2022_rpe1_essential:
+      subset_scope: selected
+      subset_details: Same QC, >=20-cell perturbation, top-5,000 HVG, and model-overlap filters as K562, further restricted to the 50% g1 GEM-group split (random_state=0) so g2 serves as technical replicate.
+    nadig2025_hepg2:
+      subset_scope: selected
+      subset_details: Same QC, >=20-cell perturbation, top-5,000 HVG, and model-overlap filters as K562, further restricted to the 50% g1 GEM-group split (random_state=0) so g2 serves as technical replicate.
+    nadig2025_jurkat:
+      subset_scope: selected
+      subset_details: Same QC, >=20-cell perturbation, top-5,000 HVG, and model-overlap filters as K562, further restricted to the 50% g1 GEM-group split (random_state=0) so g2 serves as technical replicate.
+  split_provenance: GEARS simulation split (75% train+val / 25% test perturbations) across seeds 1, 2, and 3.
   evidence:
   - dataset_design
   - split_design
-  details: Three random perturbation-disjoint splits per dataset, each holding out 25% of perturbation identities.
+  - hvg_preprocessing_code
+  - gem_split_code
+  details: Three random perturbation-disjoint GEARS simulation splits per dataset (seeds 1, 2, 3), each holding out 25% of perturbation identities.
     The overlapping K562 genome-wide screen is used only as an experimental replicate for K562 essential, not as
-    another prediction task.
+    another prediction task, while RPE1, HepG2, and Jurkat are evaluated on the 50% g1 GEM-group split with g2 reserved as technical replicate.
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -349,6 +365,82 @@ evidence:
     \ None:\n        sc.pp.highly_variable_genes(adata, n_top_genes=5000, subset=True)"
   interpretation: Selects the top 5,000 highly variable genes via standard Scanpy highly_variable_genes subsetting
     without force-including perturbation target genes.
+- id: gem_split_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: analysis/scripts/01_preprocess_data/perturbseq/03_split_technical_replicates.py
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/scripts/01_preprocess_data/perturbseq/03_split_technical_replicates.py#L25-L54
+  excerpt: |
+    for dkey in DATASET_KEYS:
+        processed_dir = full_dir / f"{dkey}_full"
+        outdir = g1_dir / f"{dkey}_full"
+        ...
+            gem_split_df = get_gem_splits(adata)
+            gem_split_df.to_parquet(gem_split_path)
+            g1 = set(gem_split_df[gem_split_df["split"] == "g1"]["gem"])
+            adata_g1 = adata[adata.obs["gem_group"].isin(g1)]
+            adata_g1.write_h5ad(g1_path)
+
+    def get_gem_splits(adata):
+        gem_split1, gem_split2 = train_test_split(adata.obs["gem_group"].unique(), train_size=0.5, random_state=0)
+  interpretation: Splits GEM groups 50/50 (random_state=0) into g1 and g2; RPE1, HepG2, and Jurkat train and evaluate on g1 while reserving g2 as the held-out technical-replicate comparator.
+- id: gene_mean_effect_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: analysis/scripts/01_preprocess_data/perturbseq/06_save_mean_effects.py
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/scripts/01_preprocess_data/perturbseq/06_save_mean_effects.py#L57-L87
+  excerpt: |
+    def compute_sumstats_df(adata, gem_groups=None):
+        adata.obs["condition"] = adata.obs["condition"].str.replace("+ctrl", "")
+        adata.obs["condition"] = adata.obs["condition"].str.replace("ctrl+", "")
+
+        if gem_groups is not None:
+            adata = adata[adata.obs["gem_group"].isin(gem_groups)]
+
+        control_perts = list(adata.obs[adata.obs["control"] == 1]["condition"].unique())
+        assert len(control_perts) == 1
+        control_pert = control_perts[0]
+
+        df = adata.to_df()
+        df.columns = adata.var["gene_name"]
+        df["condition"] = adata.obs["condition"]
+        means = df.groupby("condition").mean()
+        mean_diffs = means - means.loc[control_pert]
+  interpretation: Pools all cells per condition within each dataset (all GEM groups for K562, or the g1 50% GEM-group split for RPE1, HepG2, and Jurkat) and subtracts the unstratified non-targeting control mean without batch or GEM-group matching.
+- id: train_mean_reference_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: analysis/scripts/03_save_analysis_data/02_aggregate_pred_gene_mean_effects.py
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/scripts/03_save_analysis_data/02_aggregate_pred_gene_mean_effects.py#L144-L149
+  excerpt: |
+    def get_train_mean_preds(df):
+        train_means = df[df["split"] == "train"].groupby("pheno")["mean_diff"].mean()
+        train_means = train_means.reset_index()
+        pred_df = df[["pert", "pheno", "split"]]
+        pred_df = pred_df.merge(train_means, on="pheno", how="left")
+        return pred_df
+  interpretation: Computes the Systema training-perturbation reference vector as the equal-weight mean of observed mean_diff across all training perturbations within each dataset and split seed.
+- id: aucell_sumstats_code
+  source_type: code
+  repo_url: https://github.com/snap-stanford/perturb-hd
+  commit: 36620ca45f18fb088dd894cea5336744524dff0a
+  file_path: analysis/scripts/01_preprocess_data/perturbseq/07_save_aucell.py
+  permalink: https://github.com/snap-stanford/perturb-hd/blob/36620ca45f18fb088dd894cea5336744524dff0a/analysis/scripts/01_preprocess_data/perturbseq/07_save_aucell.py#L134-L143
+  excerpt: |
+    def get_sumstat_df(cell_df):
+        mean_df = cell_df.drop(columns=["gem_group"]).groupby("pert").mean()
+        mean_diff_df = mean_df - mean_df.loc["non-targeting"]
+
+        mean_df = pd.melt(mean_df.reset_index(), id_vars="pert").rename(columns={"Regulon": "pheno", "value": "mean"})
+        mean_diff_df = pd.melt(mean_diff_df.reset_index(), id_vars="pert").rename(columns={"Regulon": "pheno", "value": "mean_diff"})
+
+        sumstat_df = pd.merge(mean_df, mean_diff_df, on=["pert", "pheno"])
+        sumstat_df = sumstat_df[sumstat_df["pert"] != "non-targeting"]
+        return sumstat_df
+  interpretation: Averages per-cell AUCell scores by perturbation without GEM-group stratification and subtracts the unstratified non-targeting control mean.
 protocols:
 - id: mae_all
   contexts:
@@ -366,30 +458,39 @@ protocols:
         value: 10000
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - gene_mean_effect_code
     - operation: subtract_reference
       reference_population: control
-      details: non-targeting controls
+      details: unstratified non-targeting controls (all GEM groups for K562; g1 50% GEM split for RPE1, HepG2, and Jurkat)
+      evidence:
+      - gene_mean_effect_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: complete
     evidence:
     - dataset_design
-    details: library-size-10000 + log1p + 5000 HVGs
+    - hvg_preprocessing_code
+    - gene_mean_effect_code
+    details: library-size-10000 + log1p + 5000 HVGs; mean_expression_across_cells and control subtraction from 06_save_mean_effects.py
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -418,19 +519,31 @@ protocols:
   metric_reported: MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - dataset_design
+    - regression_input_code
+    - gene_mean_effect_code
+    details: Unstratified pool of all non-targeting control cells within each dataset (all GEM groups for K562; g1 50% GEM-group split for RPE1, HepG2, and Jurkat). Scoring consumes precomputed mean_diff deltas directly (GEARS subtracts the same observed control mean upstream; linear and train_mean baselines emit deltas directly).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - regression_metric_code
     - reported_metric_selection
     - regression_input_code
+    - gene_mean_effect_code
   evidence:
   - regression_metrics
   - regression_metric_code
   - reported_metric_selection
   - dataset_design
   - regression_input_code
+  - gene_mean_effect_code
   confidence: code_backed
 - id: mse_all
   contexts:
@@ -448,30 +561,39 @@ protocols:
         value: 10000
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - gene_mean_effect_code
     - operation: subtract_reference
       reference_population: control
-      details: non-targeting controls
+      details: unstratified non-targeting controls (all GEM groups for K562; g1 50% GEM split for RPE1, HepG2, and Jurkat)
+      evidence:
+      - gene_mean_effect_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: complete
     evidence:
     - dataset_design
-    details: library-size-10000 + log1p + 5000 HVGs
+    - hvg_preprocessing_code
+    - gene_mean_effect_code
+    details: library-size-10000 + log1p + 5000 HVGs; mean_expression_across_cells and control subtraction from 06_save_mean_effects.py
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -500,19 +622,31 @@ protocols:
   metric_reported: MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - dataset_design
+    - regression_input_code
+    - gene_mean_effect_code
+    details: Unstratified pool of all non-targeting control cells within each dataset (all GEM groups for K562; g1 50% GEM-group split for RPE1, HepG2, and Jurkat). Scoring consumes precomputed mean_diff deltas directly (GEARS subtracts the same observed control mean upstream; linear and train_mean baselines emit deltas directly).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - regression_metric_code
     - reported_metric_selection
     - regression_input_code
+    - gene_mean_effect_code
   evidence:
   - regression_metrics
   - regression_metric_code
   - reported_metric_selection
   - dataset_design
   - regression_input_code
+  - gene_mean_effect_code
   confidence: code_backed
 - id: pearson_all
   contexts:
@@ -530,30 +664,39 @@ protocols:
         value: 10000
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - gene_mean_effect_code
     - operation: subtract_reference
       reference_population: control
-      details: non-targeting controls
+      details: unstratified non-targeting controls (all GEM groups for K562; g1 50% GEM split for RPE1, HepG2, and Jurkat)
+      evidence:
+      - gene_mean_effect_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: complete
     evidence:
     - dataset_design
-    details: library-size-10000 + log1p + 5000 HVGs
+    - hvg_preprocessing_code
+    - gene_mean_effect_code
+    details: library-size-10000 + log1p + 5000 HVGs; mean_expression_across_cells and control subtraction from 06_save_mean_effects.py
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -582,20 +725,33 @@ protocols:
   metric_reported: Pearson correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - dataset_design
+    - regression_input_code
+    - gene_mean_effect_code
+    details: Unstratified pool of all non-targeting control cells within each dataset (all GEM groups for K562; g1 50% GEM-group split for RPE1, HepG2, and Jurkat). Scoring consumes precomputed mean_diff deltas directly (GEARS subtracts the same observed control mean upstream; linear and train_mean baselines emit deltas directly).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - regression_metric_code
     - reported_metric_selection
     - regression_input_code
+    - gene_mean_effect_code
   evidence:
   - regression_metrics
   - regression_metric_code
   - reported_metric_selection
   - dataset_design
   - regression_input_code
+  - gene_mean_effect_code
   confidence: code_backed
+  details: SciPy Pearson correlation across all 5,000 HVG phenotypes per test perturbation; packages/perturb-hd/src/perturb_hd/regression.py (lines 88-92) replaces NaN correlations with 0 when y_hat is constant across genes (such as zero, whereas per-gene train_mean is non-constant and constant y with non-constant y_hat leaves corr as NaN).
 - id: mae_top100
   contexts:
   - four_crispri_screens_unseen_gene
@@ -612,30 +768,39 @@ protocols:
         value: 10000
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - gene_mean_effect_code
     - operation: subtract_reference
       reference_population: control
-      details: non-targeting controls
+      details: unstratified non-targeting controls (all GEM groups for K562; g1 50% GEM split for RPE1, HepG2, and Jurkat)
+      evidence:
+      - gene_mean_effect_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: complete
     evidence:
     - dataset_design
-    details: library-size-10000 + log1p + 5000 HVGs
+    - hvg_preprocessing_code
+    - gene_mean_effect_code
+    details: library-size-10000 + log1p + 5000 HVGs; mean_expression_across_cells and control subtraction from 06_save_mean_effects.py
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -679,19 +844,31 @@ protocols:
   metric_reported: MAE (Top 100)
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - dataset_design
+    - regression_input_code
+    - gene_mean_effect_code
+    details: Unstratified pool of all non-targeting control cells within each dataset (all GEM groups for K562; g1 50% GEM-group split for RPE1, HepG2, and Jurkat). Scoring consumes precomputed mean_diff deltas directly (GEARS subtracts the same observed control mean upstream; linear and train_mean baselines emit deltas directly).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - regression_metric_code
     - reported_metric_selection
     - regression_input_code
+    - gene_mean_effect_code
   evidence:
   - regression_metrics
   - regression_metric_code
   - reported_metric_selection
   - dataset_design
   - regression_input_code
+  - gene_mean_effect_code
   confidence: code_backed
 - id: mse_top100
   contexts:
@@ -709,30 +886,39 @@ protocols:
         value: 10000
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - gene_mean_effect_code
     - operation: subtract_reference
       reference_population: control
-      details: non-targeting controls
+      details: unstratified non-targeting controls (all GEM groups for K562; g1 50% GEM split for RPE1, HepG2, and Jurkat)
+      evidence:
+      - gene_mean_effect_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: complete
     evidence:
     - dataset_design
-    details: library-size-10000 + log1p + 5000 HVGs
+    - hvg_preprocessing_code
+    - gene_mean_effect_code
+    details: library-size-10000 + log1p + 5000 HVGs; mean_expression_across_cells and control subtraction from 06_save_mean_effects.py
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -776,19 +962,31 @@ protocols:
   metric_reported: MSE (Top 100)
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - dataset_design
+    - regression_input_code
+    - gene_mean_effect_code
+    details: Unstratified pool of all non-targeting control cells within each dataset (all GEM groups for K562; g1 50% GEM-group split for RPE1, HepG2, and Jurkat). Scoring consumes precomputed mean_diff deltas directly (GEARS subtracts the same observed control mean upstream; linear and train_mean baselines emit deltas directly).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - regression_metric_code
     - reported_metric_selection
     - regression_input_code
+    - gene_mean_effect_code
   evidence:
   - regression_metrics
   - regression_metric_code
   - reported_metric_selection
   - dataset_design
   - regression_input_code
+  - gene_mean_effect_code
   confidence: code_backed
 - id: pearson_top100
   contexts:
@@ -806,30 +1004,39 @@ protocols:
         value: 10000
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - gene_mean_effect_code
     - operation: subtract_reference
       reference_population: control
-      details: non-targeting controls
+      details: unstratified non-targeting controls (all GEM groups for K562; g1 50% GEM split for RPE1, HepG2, and Jurkat)
+      evidence:
+      - gene_mean_effect_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: complete
     evidence:
     - dataset_design
-    details: library-size-10000 + log1p + 5000 HVGs
+    - hvg_preprocessing_code
+    - gene_mean_effect_code
+    details: library-size-10000 + log1p + 5000 HVGs; mean_expression_across_cells and control subtraction from 06_save_mean_effects.py
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -873,20 +1080,33 @@ protocols:
   metric_reported: Pearson correlation (Top 100)
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - dataset_design
+    - regression_input_code
+    - gene_mean_effect_code
+    details: Unstratified pool of all non-targeting control cells within each dataset (all GEM groups for K562; g1 50% GEM-group split for RPE1, HepG2, and Jurkat). Scoring consumes precomputed mean_diff deltas directly (GEARS subtracts the same observed control mean upstream; linear and train_mean baselines emit deltas directly).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - regression_metric_code
     - reported_metric_selection
     - regression_input_code
+    - gene_mean_effect_code
   evidence:
   - regression_metrics
   - regression_metric_code
   - reported_metric_selection
   - dataset_design
   - regression_input_code
+  - gene_mean_effect_code
   confidence: code_backed
+  details: SciPy Pearson correlation on the top-100 genes by largest observed absolute effect per test perturbation; packages/perturb-hd/src/perturb_hd/regression.py (lines 88-92) replaces NaN correlations with 0 when y_hat is constant across genes (such as zero, whereas per-gene train_mean is non-constant and constant y with non-constant y_hat leaves corr as NaN).
 - id: systema_pearson_all
   contexts:
   - four_crispri_screens_unseen_gene
@@ -903,48 +1123,58 @@ protocols:
         value: 10000
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
       evidence:
       - dataset_design
+      - gene_mean_effect_code
     - operation: subtract_reference
       reference_population: control
-      details: non-targeting-control mean
+      details: unstratified non-targeting-control mean
       evidence:
       - dataset_design
       - regression_input_code
+      - gene_mean_effect_code
     - operation: subtract_reference
       reference_population: training_perturbations
       details: equal-weight mean of observed training-perturbation effects
       evidence:
       - regression_metric_code
+      - train_mean_reference_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: complete
     evidence:
     - dataset_design
+    - hvg_preprocessing_code
+    - gene_mean_effect_code
     - regression_input_code
     - regression_metric_code
+    - train_mean_reference_code
     details: Observed control-centered effects are additionally centered on the observed training-effect mean.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps:
     - operation: subtract_reference
       reference_population: training_perturbations
       details: same equal-weight observed training-effect mean used for the observed profile
       evidence:
       - regression_metric_code
+      - train_mean_reference_code
     output:
       population: PBULK
       space: GEX
@@ -952,6 +1182,7 @@ protocols:
     evidence:
     - regression_input_code
     - regression_metric_code
+    - train_mean_reference_code
     details: Model-provided mean_diff effect centered on the observed training-perturbation mean.
   comparison_features:
     feature_set: HVG
@@ -972,21 +1203,34 @@ protocols:
   metric_reported: Corr Systema
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: training_perturbations
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - dataset_design
+    - regression_input_code
+    - regression_metric_code
+    - train_mean_reference_code
+    details: Equal-weight mean of observed control-centered effects across all training perturbations within each dataset and split seed, subtracted identically from both observed and predicted vectors.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - regression_metric_code
     - reported_metric_selection
     - regression_input_code
+    - train_mean_reference_code
   evidence:
   - regression_metrics
   - regression_metric_code
   - reported_metric_selection
   - dataset_design
   - regression_input_code
+  - train_mean_reference_code
   confidence: code_backed
-  reference_details: equal-weight mean of observed training-perturbation effects
+  details: Systema Pearson correlation across all 5,000 HVG phenotypes after subtracting the training-perturbation mean effect; packages/perturb-hd/src/perturb_hd/regression.py (lines 69-72, 88-92) replaces NaN correlations with 0 when y_hat - ref is constant across genes (such as train_mean, where y_hat == ref yields y_hat - ref == 0, whereas zero has y_hat - ref == -ref and remains non-constant; constant y - ref with non-constant y_hat - ref leaves corr as NaN).
 - id: systema_pearson_top100
   contexts:
   - four_crispri_screens_unseen_gene
@@ -1003,48 +1247,58 @@ protocols:
         value: 10000
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
       evidence:
       - dataset_design
+      - gene_mean_effect_code
     - operation: subtract_reference
       reference_population: control
-      details: non-targeting-control mean
+      details: unstratified non-targeting-control mean
       evidence:
       - dataset_design
       - regression_input_code
+      - gene_mean_effect_code
     - operation: subtract_reference
       reference_population: training_perturbations
       details: equal-weight mean of observed training-perturbation effects
       evidence:
       - regression_metric_code
+      - train_mean_reference_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: complete
     evidence:
     - dataset_design
+    - hvg_preprocessing_code
+    - gene_mean_effect_code
     - regression_input_code
     - regression_metric_code
+    - train_mean_reference_code
     details: Observed control-centered effects are additionally centered on the observed training-effect mean.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps:
     - operation: subtract_reference
       reference_population: training_perturbations
       details: same equal-weight observed training-effect mean used for the observed profile
       evidence:
       - regression_metric_code
+      - train_mean_reference_code
     output:
       population: PBULK
       space: GEX
@@ -1052,6 +1306,7 @@ protocols:
     evidence:
     - regression_input_code
     - regression_metric_code
+    - train_mean_reference_code
     details: Model-provided mean_diff effect centered on the observed training-perturbation mean.
   comparison_features:
     feature_set: DEG
@@ -1087,21 +1342,34 @@ protocols:
   metric_reported: Corr Systema (Top 100)
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: training_perturbations
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - dataset_design
+    - regression_input_code
+    - regression_metric_code
+    - train_mean_reference_code
+    details: Equal-weight mean of observed control-centered effects across all training perturbations within each dataset and split seed, subtracted identically from both observed and predicted vectors.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - regression_metric_code
     - reported_metric_selection
     - regression_input_code
+    - train_mean_reference_code
   evidence:
   - regression_metrics
   - regression_metric_code
   - reported_metric_selection
   - dataset_design
   - regression_input_code
+  - train_mean_reference_code
   confidence: code_backed
-  reference_details: equal-weight mean of observed training-perturbation effects
+  details: Systema Pearson correlation on the top-100 genes by largest observed absolute perturbation-centered effect after subtracting the training-perturbation mean effect; packages/perturb-hd/src/perturb_hd/regression.py (lines 69-72, 88-92) replaces NaN correlations with 0 when y_hat - ref is constant across genes (such as train_mean, where y_hat == ref yields y_hat - ref == 0, whereas zero has y_hat - ref == -ref and remains non-constant; constant y - ref with non-constant y_hat - ref leaves corr as NaN).
 - id: hit_prioritization_recall_budget_5pct
   contexts:
   - four_crispri_screens_unseen_gene
@@ -1118,14 +1386,19 @@ protocols:
         value: 10000
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: embed
       target_space: BIO
-      method: MSigDB Hallmark AUCell per cell with seed 0
+      method: aucell
+      resource: MSigDB Hallmark
+      fit_scope: not_applicable
+      details: MSigDB Hallmark (2026.1.Hs) gene sets filtered to the 5,000 HVGs; AUCell activity computed per cell with seed 0.
       evidence:
       - aucell_construction_code
     - operation: mean_expression_across_cells
@@ -1134,33 +1407,42 @@ protocols:
       - perturbation
       evidence:
       - aucell_construction_code
+      - aucell_sumstats_code
     - operation: subtract_reference
       reference_population: control
-      details: non-targeting-control mean AUCell activity
+      details: unstratified non-targeting-control mean AUCell activity (all GEM groups for K562; g1 50% GEM split for RPE1, HepG2, and Jurkat)
       evidence:
       - aucell_construction_code
+      - aucell_sumstats_code
     output:
       population: PBULK
       space: BIO
     pipeline_completeness: complete
     evidence:
     - dataset_design
+    - hvg_preprocessing_code
     - aucell_construction_code
-    details: Hallmark AUCell activity is computed per cell before condition averaging and control subtraction.
+    - aucell_sumstats_code
+    details: MSigDB Hallmark (2026.1.Hs) gene sets are filtered to the 5,000 HVGs before per-cell AUCell (seed=0), perturbation averaging, and unstratified control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps:
     - operation: embed
       target_space: PCA
-      method: up to 100 principal components fit on training prediction effects
+      method: pca
+      fit_scope: training_split
+      details: Up to 100 principal components fitted on training prediction effects.
       evidence:
       - hit_prediction_code
     - operation: embed
       target_space: BIO
-      method: phenotype-specific TabPFN regressor fit on observed training AUCell effects
+      method: other
+      fit_scope: training_split
+      details: Phenotype-specific TabPFN regressor fitted on observed training AUCell effects.
       evidence:
       - hit_prediction_code
     output:
@@ -1171,7 +1453,7 @@ protocols:
     - regression_input_code
     - hit_prediction_code
     details: Condition-level gene effects are projected with training-fit PCA and mapped to phenotype effects by
-      TabPFN.
+      TabPFN; constant gene-level predictors (train_mean) fall back to predicting the mean observed training AUCell effect (01_generate_aucell_preds.py lines 135-140), while Claude Opus 4.6 outputs 0-100 hit_score values directly from training AUCell hit tables (02_generate_llm_hit_preds.py).
   comparison_features:
     feature_set: Curated
     target_gene_policy:
@@ -1186,12 +1468,23 @@ protocols:
   metric_reported: Recall at experiment budget = 5%
   metric_canonical: recall_at_budget
   ranking_equivalence_family: recall-at-budget
+  comparison_axis: across_conditions_per_feature
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - aucell_construction_code
+    - aucell_sumstats_code
+    - hit_prediction_code
+    details: Unstratified pool of all non-targeting control cells within each dataset (all GEM groups for K562; g1 50% GEM-group split for RPE1, HepG2, and Jurkat) for observed AUCell centering; TabPFN regressors are trained on those observed control-centered AUCell effects.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - hit_prioritization_metric_code
     - aucell_construction_code
+    - aucell_sumstats_code
     - hit_prediction_code
     - hit_truth_code
   evidence:
@@ -1200,6 +1493,7 @@ protocols:
   - discovery_phenotype_aggregation_code
   - discovery_seed_aggregation_code
   - aucell_construction_code
+  - aucell_sumstats_code
   - hit_prediction_code
   - hit_truth_code
   confidence: code_backed
@@ -1231,14 +1525,19 @@ protocols:
         value: 10000
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - dataset_design
+      - hvg_preprocessing_code
     - operation: embed
       target_space: BIO
-      method: MSigDB Hallmark AUCell per cell with seed 0
+      method: aucell
+      resource: MSigDB Hallmark
+      fit_scope: not_applicable
+      details: MSigDB Hallmark (2026.1.Hs) gene sets filtered to the 5,000 HVGs; AUCell activity computed per cell with seed 0.
       evidence:
       - aucell_construction_code
     - operation: mean_expression_across_cells
@@ -1247,33 +1546,42 @@ protocols:
       - perturbation
       evidence:
       - aucell_construction_code
+      - aucell_sumstats_code
     - operation: subtract_reference
       reference_population: control
-      details: non-targeting-control mean AUCell activity
+      details: unstratified non-targeting-control mean AUCell activity (all GEM groups for K562; g1 50% GEM split for RPE1, HepG2, and Jurkat)
       evidence:
       - aucell_construction_code
+      - aucell_sumstats_code
     output:
       population: PBULK
       space: BIO
     pipeline_completeness: complete
     evidence:
     - dataset_design
+    - hvg_preprocessing_code
     - aucell_construction_code
-    details: Hallmark AUCell activity is computed per cell before condition averaging and control subtraction.
+    - aucell_sumstats_code
+    details: MSigDB Hallmark (2026.1.Hs) gene sets are filtered to the 5,000 HVGs before per-cell AUCell (seed=0), perturbation averaging, and unstratified control subtraction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: other
+      expression_scale: log_expression
+      reference_population: control
     steps:
     - operation: embed
       target_space: PCA
-      method: up to 100 principal components fit on training prediction effects
+      method: pca
+      fit_scope: training_split
+      details: Up to 100 principal components fitted on training prediction effects.
       evidence:
       - hit_prediction_code
     - operation: embed
       target_space: BIO
-      method: phenotype-specific TabPFN regressor fit on observed training AUCell effects
+      method: other
+      fit_scope: training_split
+      details: Phenotype-specific TabPFN regressor fitted on observed training AUCell effects.
       evidence:
       - hit_prediction_code
     output:
@@ -1284,7 +1592,7 @@ protocols:
     - regression_input_code
     - hit_prediction_code
     details: Condition-level gene effects are projected with training-fit PCA and mapped to phenotype effects by
-      TabPFN.
+      TabPFN; constant gene-level predictors (train_mean) fall back to predicting the mean observed training AUCell effect (01_generate_aucell_preds.py lines 135-140), while Claude Opus 4.6 outputs 0-100 hit_score values directly from training AUCell hit tables (02_generate_llm_hit_preds.py).
   comparison_features:
     feature_set: Curated
     target_gene_policy:
@@ -1299,12 +1607,23 @@ protocols:
   metric_reported: Maximum recall at empirical FDR = 20%
   metric_canonical: max_recall_at_empirical_fdr
   ranking_equivalence_family: recall-at-fdr
+  comparison_axis: across_conditions_per_feature
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - aucell_construction_code
+    - aucell_sumstats_code
+    - hit_prediction_code
+    details: Unstratified pool of all non-targeting control cells within each dataset (all GEM groups for K562; g1 50% GEM-group split for RPE1, HepG2, and Jurkat) for observed AUCell centering; TabPFN regressors are trained on those observed control-centered AUCell effects.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - hit_simulation_metric_code
     - aucell_construction_code
+    - aucell_sumstats_code
     - hit_prediction_code
     - hit_truth_code
   evidence:
@@ -1313,6 +1632,7 @@ protocols:
   - discovery_phenotype_aggregation_code
   - discovery_seed_aggregation_code
   - aucell_construction_code
+  - aucell_sumstats_code
   - hit_prediction_code
   - hit_truth_code
   confidence: code_backed

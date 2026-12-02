@@ -3,10 +3,12 @@ paper:
   citekey: houAccessibleReproducibleDeployment2026
   role: independent_benchmark
   record_type: paper
-coverage: Partial. Revised bioRxiv v2, Figure 5e Norman and Replogle RPE1 cohorts. The precise identity of the K562
-  Replogle screen is not established in the main manuscript, so this record omits that cohort. The response-retrieval
-  endpoint ranks measured response genes after single-TF perturbation. Static or control-derived gene representations
-  supply the predictions. The main paper delegates the study-level aggregation details to Supplementary Methods.
+coverage: Partial. Revised bioRxiv v2, Figure 5e Norman and Replogle RPE1 cohorts, encoding both AUROC and
+  prevalence-normalized AUPRC (AUPRC lift) response-retrieval endpoints. The precise identity of the K562 Replogle
+  screen is not established in the main manuscript, so this record omits that cohort. The response-retrieval endpoint
+  ranks measured response genes after single-TF perturbation. Static or control-derived gene representations supply
+  the predictions. The main paper delegates the study-level aggregation and cohort-pooling details to Supplementary
+  Methods.
 contexts:
 - id: norman_single_tf
   datasets:
@@ -24,7 +26,7 @@ contexts:
   dataset_selections:
     norman2019:
       subset_scope: selected
-      additional_subset_details: 43 Norman K562 single-TF CRISPRa conditions.
+      subset_details: 43 Norman K562 single-TF CRISPRa conditions.
 - id: replogle_rpe1_single_tf
   datasets:
   - replogle2022_rpe1_essential
@@ -41,7 +43,7 @@ contexts:
   dataset_selections:
     replogle2022_rpe1_essential:
       subset_scope: selected
-      additional_subset_details: 278 Replogle RPE1 single-TF CRISPRi conditions.
+      subset_details: 278 Replogle RPE1 single-TF CRISPRi conditions.
 evidence:
 - id: split
   source_type: paper
@@ -105,7 +107,7 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: other
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
@@ -132,11 +134,25 @@ protocols:
   metric_reported: AUROC for retrieval of observed response genes
   metric_canonical: auroc
   ranking_equivalence_family: auroc
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - score
+    - split
+    - report
+    details: Mean expression in matched control cells.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors; requires targeted paper/code audit to resolve.
   code_review:
     outcome: no_verifiable_code
-    details: The public Svvord/scFoundry release provides model deployment workflows. A pinned implementation of
-      the revised Figure 5e response-retrieval scorer was not identified.
+    details: Inspected Svvord/scFoundry at commit acb4918370b9b4d0f464fef4918cb0a775f1ca2f (v0.2.1; main.nf dispatches
+      download, check, embed, transfer, finetune, benchmark, and geometry). The public release implements cell-embedding
+      bio-conservation/batch-mixing metrics and deployment workflows, and omits the Figure 5e gene-level response-retrieval
+      scorer.
   evidence:
   - score
   - split
@@ -151,6 +167,106 @@ protocols:
     evaluated_object: top_k_set
     thresholds: []
     ranking_basis: effect_size
+    ranking_direction: descending
+    top_k: 100
+    top_k_rule: fixed
+    applies_to: observed
+    details: Top 100 by absolute mean-expression change, irrespective of direction.
+- id: response_gene_auprc_lift
+  contexts:
+  - norman_single_tf
+  - replogle_rpe1_single_tf
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: Mean expression in matched control cells.
+    - operation: compute_differential_expression
+      details: Assign positives to the 100 largest absolute changes within the candidate universe.
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - score
+    details: Observed positives for one TF perturbation (100 genes with largest absolute mean-expression change
+      relative to control).
+  predicted_representation:
+    input_state:
+      population: DE
+      space: GEX
+      expression_scale: not_applicable
+    steps: []
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - split
+    - score
+    details: Predicted gene-ranking scores derived from static or control-cell contextual gene representations.
+      The main paper does not specify every candidate-universe or scoring detail.
+  comparison_features:
+    feature_set: Other
+    details: Candidate response genes after gene-identity matching, with the top 100 measured changes labeled positive.
+    target_gene_policy:
+      policy: unspecified
+      confidence: uncertain
+      evidence:
+      - score
+      details: The sources do not specify a separate rule for scoring the directly perturbed gene.
+      unresolved_reason: Panel eligibility alone does not establish target-specific handling.
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Prevalence-normalized AUPRC (AUPRC lift)
+  metric_canonical: auprc
+  ranking_equivalence_family: auprc
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - score
+    - split
+    - report
+    details: Mean expression in matched control cells.
+    unresolved_reason: Main paper delegates control matching/filtering details to unavailable Supplementary Methods.
+  code_review:
+    outcome: no_verifiable_code
+    details: Inspected Svvord/scFoundry at commit acb4918370b9b4d0f464fef4918cb0a775f1ca2f (v0.2.1; main.nf dispatches
+      download, check, embed, transfer, finetune, benchmark, and geometry). The public release implements cell-embedding
+      bio-conservation/batch-mixing metrics and deployment workflows, and omits the Figure 5e gene-level response-retrieval
+      scorer.
+  evidence:
+  - score
+  - split
+  - report
+  confidence: explicit
+  details: One prevalence-normalized AUPRC (AUPRC divided by positive prevalence 100/N) per single-TF perturbation,
+    comparing ranked gene scores with the 100-gene measured response set (equivalent to a constant-scale rescaling
+    of AUPRC within a fixed candidate gene universe).
+  de_definition:
+    method: effect_size_only
+    reference_population: control
+    multiple_testing: not_applicable
+    evidence_basis: effect_size
+    evaluated_object: top_k_set
+    thresholds: []
+    ranking_basis: effect_size
+    ranking_direction: descending
+    top_k: 100
+    top_k_rule: fixed
     applies_to: observed
     details: Top 100 by absolute mean-expression change, irrespective of direction.
 reporting_pipelines:
@@ -167,3 +283,17 @@ reporting_pipelines:
   confidence: uncertain
   details: Figure 5e reports retrieval results; the main-text methods do not establish the exact study-level AUROC
     reducer.
+- id: response_gene_auprc_lift_reporting
+  inputs:
+  - response_gene_auprc_lift
+  label: Mean prevalence-normalized AUPRC lift across single-TF perturbations (Figure 5e).
+  steps: []
+  status: unresolved
+  evidence:
+  - report
+  - score
+  confidence: uncertain
+  details: Results (8055c63e:L120) report "mean AUPRC lifts" across the 570 single-TF CRISPR perturbations (Norman
+    n=43, Replogle K562 n=249, Replogle RPE1 n=278), while Methods §4.6.4 (8055c63e:L663) explicitly delegates
+    "study-level aggregation" (whether perturbations are pooled uniformly across the 570 perturbations or averaged
+    per cohort/study first) to unavailable Supplementary Methods (10.64898/2026.01.06.698060v2).

@@ -11,8 +11,8 @@ contexts:
   dataset_selections:
     nadig2025_hepg2:
       subset_scope: selected
-      additional_subset_details: 611 HepG2 test perturbations, disjoint from 103 validation perturbations; each
-        test gene is observed during training in Jurkat and/or RPE1 but not in HepG2.
+      subset_details: 611 HepG2 test perturbations, disjoint from 103 validation perturbations; each test gene is
+        observed during training in Jurkat and/or RPE1 but not in HepG2.
   evidence:
   - benchmark_design
   details: Cross-context few-shot prediction. HepG2 and each target perturbation are individually observed during
@@ -26,8 +26,8 @@ contexts:
   dataset_selections:
     replogle2022_k562_essential:
       subset_scope: selected
-      additional_subset_details: 528 RHJ test perturbations scored on 6,640 genes; an additional matched 80-gene
-        panel is reported for comparison with H1.
+      subset_details: 528 RHJ test perturbations scored on 6,640 genes; an additional matched 80-gene panel is reported
+        for comparison with H1.
   evidence:
   - benchmark_design
   details: K562 is absent from predictor training, while its CRISPRi assay family is represented by RHJ RPE1; the
@@ -41,8 +41,7 @@ contexts:
   dataset_selections:
     arc2025_virtual_cell_challenge_h1:
       subset_scope: selected
-      additional_subset_details: 80 perturbations observed in at least one RHJ training cell line and scored on
-        6,535 genes.
+      subset_details: 80 perturbations observed in at least one RHJ training cell line and scored on 6,535 genes.
   evidence:
   - benchmark_design
   details: H1 and its assay are absent from predictor training; the RHJ-trained predictor is evaluated without fine-tuning.
@@ -55,9 +54,9 @@ contexts:
   dataset_selections:
     norman2019:
       subset_scope: selected
-      additional_subset_details: 111 held-out double perturbations containing constituent single-gene perturbations
-        observed in training; 20 disjoint doubles are reserved for checkpoint selection. Results additionally stratify
-        36 strongly additive and 36 weakly additive test doubles, leaving 39 intermediate responses.
+      subset_details: 111 held-out double perturbations containing constituent single-gene perturbations observed
+        in training; 20 disjoint doubles are reserved for checkpoint selection. Results additionally stratify 36
+        strongly additive and 36 weakly additive test doubles, leaving 39 intermediate responses.
   evidence:
   - benchmark_design
   details: The model is fitted only on 105 single-gene conditions and composes two single-perturbation predictions
@@ -307,7 +306,25 @@ protocols:
   metric_reported: Pearson delta
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: split_observed
+    confidence: uncertain
+    evidence:
+    - benchmark_design
+    - split_half_scoring
+    - metric_definitions
+    - aggregation
+    - headline_results
+    - split_half_runner_code
+    - cell_eval_adapter_code
+    - cell_eval_pdex_call_code
+    - pdex_bh_fdr_code
+    details: Half-A measured perturbation delta using A controls; the prediction delta uses the disjoint B controls.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -326,8 +343,6 @@ protocols:
   - cell_eval_pdex_call_code
   - pdex_bh_fdr_code
   confidence: code_backed
-  reference_details: Half-A measured perturbation delta using A controls; the prediction delta uses the disjoint
-    B controls.
   details: Pearson correlation across measured genes between the predicted B delta and the observed A delta, computed
     per perturbation. It measures relative response shape, not calibrated effect magnitude.
 - id: mean_expression_mae
@@ -405,6 +420,7 @@ protocols:
   metric_reported: Mean absolute error
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -510,9 +526,27 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: L1 discrimination
-  metric_canonical: transposed_retrieval_rank_l1
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: transposed-retrieval-rank-MAE
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: split_observed
+    confidence: uncertain
+    evidence:
+    - benchmark_design
+    - split_half_scoring
+    - metric_definitions
+    - aggregation
+    - headline_results
+    - split_half_runner_code
+    - cell_eval_adapter_code
+    - cell_eval_pdex_call_code
+    - pdex_bh_fdr_code
+    details: Half-A measured deltas form the retrieval candidates; each predicted B delta is the query.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -531,9 +565,13 @@ protocols:
   - cell_eval_pdex_call_code
   - pdex_bh_fdr_code
   confidence: code_backed
-  reference_details: Half-A measured deltas form the retrieval candidates; each predicted B delta is the query.
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: l1
+    candidate_pool: held_out_only
+    tie_handling: index_order
+    rank_denominator: n
   details: Rank all half-A measured perturbation deltas by L1 distance to the predicted B delta and convert the
     correct identity's rank to a discrimination score with chance performance 0.5.
 - id: overlap_at_n
@@ -627,7 +665,26 @@ protocols:
   metric_reported: Overlap@N
   metric_canonical: set_overlap_at_truth_size
   ranking_equivalence_family: set-overlap-at-truth-size
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: split_observed
+    confidence: uncertain
+    evidence:
+    - benchmark_design
+    - split_half_scoring
+    - metric_definitions
+    - aggregation
+    - headline_results
+    - split_half_runner_code
+    - cell_eval_adapter_code
+    - cell_eval_pdex_call_code
+    - pdex_bh_fdr_code
+    details: Half-A perturbation versus half-A controls defines the truth-sized reference DEG set; predictions use
+      measured B controls.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -646,8 +703,6 @@ protocols:
   - cell_eval_pdex_call_code
   - pdex_bh_fdr_code
   confidence: code_backed
-  reference_details: Half-A perturbation versus half-A controls defines the truth-sized reference DEG set; predictions
-    use measured B controls.
   details: Intersection size between A's N reference DEGs and the comparison's top-N significant genes, divided
     by N. Empty reference or comparison lists score zero.
   de_definition:

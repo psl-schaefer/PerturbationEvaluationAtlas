@@ -4,9 +4,11 @@ paper:
   role: model_paper
   record_type: paper
 coverage: complete_reported_norman_adamson_response_metric_panel_with_later_author_code; processed matrices are
-  already log-normalized; the later evaluator resolves metric, perturbation averaging, and top-20 ranking semantics,
-  but its metric commit postdates the v1 preprint and cannot establish the exact revision used for the original
-  tables
+  already log-normalized (upstream PertData raw-to-lognorm target unspecified); the later evaluator resolves metric,
+  perturbation averaging, and top-20 ranking semantics, but commit 5847c57e postdates the v1 preprint; uncentered
+  pearson_all and pearson_top20 defined in Methods are not quantitatively reported in Tables 3-39 and are excluded;
+  qualitative Methods n=300 gene-prediction text vs PertData quantitative evaluation and Table 2 Norman perturbation
+  count typo (131 vs 121) are documented
 contexts:
 - id: norman_unseen_single_gene
   datasets:
@@ -82,12 +84,12 @@ evidence:
   source_url: https://www.biorxiv.org/content/10.1101/2024.10.23.619972v1
   document_sha256: 4833348a3a0eac22f38433066f000f9c206d178a4f21c2111f0c3bf0e795c414
   line_start: 264
-  line_end: 264
+  line_end: 273
   locator: MSE definition
   excerpt: MSE between the mean true and predicted gene expression profiles after perturbation ... whole set of
     genes ... top 20 differentially expressed genes ... average MSE over all perturbation conditions.
   interpretation: Defines uncentered condition-mean MSE on all retained genes and observed top-20 DE genes, followed
-    by an equal perturbation mean.
+    by an equal perturbation mean (equations on lines 266-273).
 - id: pearson_definition
   source_type: paper
   source_url: https://www.biorxiv.org/content/10.1101/2024.10.23.619972v1
@@ -175,12 +177,14 @@ evidence:
   commit: 3e32fe1640561b434b59664d6532dadfec851508
   file_path: gears/inference.py
   permalink: https://github.com/snap-stanford/GEARS/blob/3e32fe1640561b434b59664d6532dadfec851508/gears/inference.py#L386-L491
-  locator: Control mean and top-20 selection, lines 386-407 and 476-491
-  excerpt: condition2mean_expression[i] = np.mean(adata.X[j], axis = 0) ... ctrl = mean_expression[...] ... de_idx
-    = ... rank_genes_groups_cov_all ... [:20] ... pearsonr(pred_mean - ctrl, truth_mean - ctrl) ... pearsonr(pred_mean[de_idx]
-    - ctrl[de_idx], truth_mean[de_idx] - ctrl[de_idx])
-  interpretation: Implements the shared observed control mean, condition-specific first-20 observed ranked genes,
-    and control-centered Pearson on all genes and the top-20 panel.
+  locator: Control mean and top-20 selection, lines 386-491
+  excerpt: "    condition2mean_expression = {}\n    for i, j in conditions2index.items():\n        condition2mean_expression[i]\
+    \ = np.mean(adata.X[j], axis = 0)\n    ctrl = mean_expression[np.where(pert_list == 'ctrl')[0]]\n        de_idx\
+    \ = [geneid2idx[i] for i in adata.uns['rank_genes_groups_cov_all'][pert2pert_full_id[pert]][:20]]\n           \
+    \     val = fct(test_res['pred'][p_idx].mean(0)- ctrl[0], test_res['truth'][p_idx].mean(0)-ctrl[0])[0]\n     \
+    \           val = fct(test_res['pred'][p_idx].mean(0)[de_idx] - ctrl[0][de_idx], test_res['truth'][p_idx].mean(0)[de_idx]-ctrl[0][de_idx])[0]"
+  interpretation: Implements the shared observed control mean ctrl[0] across all ctrl cells in adata, condition-specific
+    top-20 observed ranked genes, and control-centered Pearson on all genes and the top-20 panel.
 - id: gears_de_ranking
   source_type: code
   source_url: https://github.com/snap-stanford/GEARS/blob/3e32fe1640561b434b59664d6532dadfec851508/gears/data_utils.py#L15-L66
@@ -215,32 +219,43 @@ protocols:
   - adamson_unseen_single_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: &id001
-    - datasets_and_splits
-    details: GEARS-processed Norman and Adamson matrices are log-normalized and restricted to the top 5,000 highly
-      variable genes.
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_splits
-    details: GEARS-processed Norman and Adamson matrices are log-normalized and restricted to the top 5,000 highly
-      variable genes.
+    - gears_metric_core
+    details: GEARS-processed Norman and Adamson single-cell matrices are already log-normalized on 5,000 HVGs (upstream
+      count normalization target unspecified), then averaged across cells per perturbation in gears.inference.compute_metrics.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - scgenept_direct_evaluation_arrays
+    - gears_metric_core
+    details: scGenePT emits single-cell predictions directly in GEARS log-normalized 5,000-HVG space and averages
+      across predicted cells per perturbation in gears.inference.compute_metrics.
   comparison_features:
     feature_set: HVG
     k: 5000
@@ -260,6 +275,7 @@ protocols:
   metric_reported: MSE All
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -289,31 +305,43 @@ protocols:
   - adamson_unseen_single_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: GEARS-processed Norman and Adamson matrices are log-normalized and restricted to the top 5,000 highly
-      variable genes.
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_splits
-    details: GEARS-processed Norman and Adamson matrices are log-normalized and restricted to the top 5,000 highly
-      variable genes.
+    - gears_metric_core
+    details: GEARS-processed Norman and Adamson single-cell matrices are already log-normalized on 5,000 HVGs (upstream
+      count normalization target unspecified), then averaged across cells per perturbation in gears.inference.compute_metrics.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - scgenept_direct_evaluation_arrays
+    - gears_metric_core
+    details: scGenePT emits single-cell predictions directly in GEARS log-normalized 5,000-HVG space and averages
+      across predicted cells per perturbation in gears.inference.compute_metrics.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -349,6 +377,7 @@ protocols:
   metric_reported: MSE Top20
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -373,172 +402,6 @@ protocols:
   - gears_de_ranking
   - scanpy_de_default
   confidence: explicit
-- id: pearson_all
-  contexts:
-  - norman_unseen_single_gene
-  - norman_unseen_gene_combinations__support_0_of_2
-  - norman_unseen_gene_combinations__support_1_of_2
-  - norman_unseen_gene_combinations__support_2_of_2
-  - adamson_unseen_single_gene
-  observed_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: GEARS-processed Norman and Adamson matrices are log-normalized and restricted to the top 5,000 highly
-      variable genes.
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence:
-    - datasets_and_splits
-    details: GEARS-processed Norman and Adamson matrices are log-normalized and restricted to the top 5,000 highly
-      variable genes.
-  comparison_features:
-    feature_set: HVG
-    k: 5000
-    target_gene_policy:
-      policy: ordinary
-      confidence: code_backed
-      evidence:
-      - datasets_and_splits
-      - scgenept_direct_evaluation_arrays
-      - gears_metric_core
-      details: compute_metrics (gears/inference.py and utils/evaluation.py) evaluates pearsonr and mse across the
-        full 5,000-gene mean expression vectors (results['pred'][p_idx].mean(0), results['truth'][p_idx].mean(0))
-        without excluding the perturbed target gene(s).
-  feature_weighting:
-    weighting: uniform
-  metric_family: centroid
-  metric_reported: Pearson Correlation All
-  metric_canonical: pearson
-  ranking_equivalence_family: pearson
-  reference_population: none
-  code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - scgenept_evaluation_wrapper
-    - scgenept_direct_evaluation_arrays
-    - scgenept_gears_pin
-    - gears_metric_core
-    details: The later author release passes model predictions and batch targets directly to the pinned GEARS 0.0.2
-      metric core. The metric commit postdates the v1 preprint, so it verifies the released implementation but is
-      not an immutable record of the exact revision used to produce the v1 table.
-  evidence:
-  - datasets_and_splits
-  - pearson_definition
-  - code_availability
-  - scgenept_evaluation_wrapper
-  - scgenept_direct_evaluation_arrays
-  - scgenept_gears_pin
-  - gears_metric_core
-  confidence: explicit
-- id: pearson_top20
-  contexts:
-  - norman_unseen_single_gene
-  - norman_unseen_gene_combinations__support_0_of_2
-  - norman_unseen_gene_combinations__support_1_of_2
-  - norman_unseen_gene_combinations__support_2_of_2
-  - adamson_unseen_single_gene
-  observed_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: GEARS-processed Norman and Adamson matrices are log-normalized and restricted to the top 5,000 highly
-      variable genes.
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence:
-    - datasets_and_splits
-    details: GEARS-processed Norman and Adamson matrices are log-normalized and restricted to the top 5,000 highly
-      variable genes.
-  comparison_features:
-    feature_set: DEG
-    feature_ranking_basis: significance
-    details: observed condition-specific top 20 genes ranked by absolute Scanpy t-test score against matched controls
-    k: 20
-    de_definition:
-      method: t_test
-      reference_population: control
-      multiple_testing: benjamini_hochberg
-      evidence_basis: test_statistic
-      evaluated_object: top_k_set
-      thresholds: []
-      applies_to: observed
-      ranking_basis: test_statistic
-      top_k: 20
-      top_k_rule: fixed
-      details: GEARS calls Scanpy rank_genes_groups on log-normalized values with matched cell-type controls, rankby_abs=true,
-        and all retained genes; the fixed top 20 use absolute t-test score order without a significance threshold.
-        Scanpy also computes BH-adjusted p values, but they do not filter this top-k set.
-    target_gene_policy:
-      policy: ordinary
-      confidence: code_backed
-      evidence:
-      - scgenept_direct_evaluation_arrays
-      - gears_metric_core
-      - gears_de_ranking
-      details: evaluate and compute_metrics (gears/inference.py and utils/evaluation.py) slice batch.de_idx (the
-        top-20 t-test DE genes from rank_genes_groups_cov_all) and compute pearsonr and mse without excluding or
-        force-including the perturbed target gene(s).
-  feature_weighting:
-    weighting: uniform
-  metric_family: centroid
-  metric_reported: Pearson Correlation Top20
-  metric_canonical: pearson
-  ranking_equivalence_family: pearson
-  reference_population: none
-  code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - scgenept_evaluation_wrapper
-    - scgenept_direct_evaluation_arrays
-    - scgenept_gears_pin
-    - gears_metric_core
-    - gears_de_ranking
-    - scanpy_de_default
-    details: The later author release passes the observed DE-indexed predictions and targets directly to the pinned
-      GEARS 0.0.2 metric core. The metric commit postdates the v1 preprint, so it verifies the released implementation
-      but is not an immutable record of the exact revision used to produce the v1 table.
-  evidence:
-  - datasets_and_splits
-  - pearson_definition
-  - code_availability
-  - scgenept_evaluation_wrapper
-  - scgenept_direct_evaluation_arrays
-  - scgenept_gears_pin
-  - gears_metric_core
-  - gears_de_ranking
-  - scanpy_de_default
-  confidence: explicit
 - id: pearson_delta_all
   contexts:
   - norman_unseen_single_gene
@@ -548,37 +411,50 @@ protocols:
   - adamson_unseen_single_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
     - operation: subtract_reference
       reference_population: control
-      details: control cells
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: GEARS-processed Norman and Adamson matrices are log-normalized and restricted to the top 5,000 highly
-      variable genes.
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps:
-    - operation: subtract_reference
-      reference_population: control
-      details: control cells
+      details: subtracts shared observed control pseudobulk ctrl[0] across all ctrl cells in adata
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_splits
-    details: GEARS-processed Norman and Adamson matrices are log-normalized and restricted to the top 5,000 highly
-      variable genes.
+    - gears_delta_and_de_selection
+    details: GEARS-processed Norman and Adamson single-cell matrices are already log-normalized on 5,000 HVGs (upstream
+      count normalization target unspecified), then averaged across cells per perturbation and centered by ctrl[0] in
+      gears.inference.deeper_analysis.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: subtracts shared observed control pseudobulk ctrl[0] across all ctrl cells in adata
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - scgenept_direct_evaluation_arrays
+    - gears_delta_and_de_selection
+    details: scGenePT emits single-cell predictions directly in GEARS log-normalized 5,000-HVG space, averages across
+      predicted cells per perturbation, and subtracts the shared observed control pseudobulk ctrl[0].
   comparison_features:
     feature_set: HVG
     k: 5000
@@ -597,7 +473,24 @@ protocols:
   metric_reported: Pearson Correlation Delta All
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - datasets_and_splits
+    - pearson_delta_definition
+    - code_availability
+    - scgenept_evaluation_wrapper
+    - scgenept_direct_evaluation_arrays
+    - scgenept_gears_pin
+    - gears_delta_and_de_selection
+    details: GEARS deeper_analysis computes ctrl = mean_expression[np.where(pert_list == 'ctrl')[0]] across all observed
+      control cells in the single-cell-line K562 screen (no matching or subsampling) and subtracts ctrl[0] from both
+      observed and predicted perturbation pseudobulks (shared_observed). Caveat - scGenePT metric commit 5847c57e
+      postdates the v1 preprint, though code_availability explicitly cites GEARS 0.0.2.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -627,37 +520,50 @@ protocols:
   - adamson_unseen_single_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
     - operation: subtract_reference
       reference_population: control
-      details: control cells
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: GEARS-processed Norman and Adamson matrices are log-normalized and restricted to the top 5,000 highly
-      variable genes.
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps:
-    - operation: subtract_reference
-      reference_population: control
-      details: control cells
+      details: subtracts shared observed control pseudobulk ctrl[0] across all ctrl cells in adata
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_splits
-    details: GEARS-processed Norman and Adamson matrices are log-normalized and restricted to the top 5,000 highly
-      variable genes.
+    - gears_delta_and_de_selection
+    details: GEARS-processed Norman and Adamson single-cell matrices are already log-normalized on 5,000 HVGs (upstream
+      count normalization target unspecified), then averaged across cells per perturbation and centered by ctrl[0] in
+      gears.inference.deeper_analysis.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    - operation: subtract_reference
+      reference_population: control
+      details: subtracts shared observed control pseudobulk ctrl[0] across all ctrl cells in adata
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_splits
+    - scgenept_direct_evaluation_arrays
+    - gears_delta_and_de_selection
+    details: scGenePT emits single-cell predictions directly in GEARS log-normalized 5,000-HVG space, averages across
+      predicted cells per perturbation, and subtracts the shared observed control pseudobulk ctrl[0].
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -693,7 +599,26 @@ protocols:
   metric_reported: Pearson Correlation Delta Top20
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - datasets_and_splits
+    - pearson_delta_definition
+    - code_availability
+    - scgenept_evaluation_wrapper
+    - scgenept_direct_evaluation_arrays
+    - scgenept_gears_pin
+    - gears_delta_and_de_selection
+    - gears_de_ranking
+    - scanpy_de_default
+    details: GEARS deeper_analysis computes ctrl = mean_expression[np.where(pert_list == 'ctrl')[0]] across all observed
+      control cells in the single-cell-line K562 screen (no matching or subsampling) and subtracts ctrl[0] from both
+      observed and predicted perturbation pseudobulks (shared_observed). Caveat - scGenePT metric commit 5847c57e
+      postdates the v1 preprint, though code_availability explicitly cites GEARS 0.0.2.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -752,38 +677,6 @@ reporting_pipelines:
   evidence:
   - mse_definition
   confidence: explicit
-- id: pearson_all__reported
-  label: Reported Pearson Correlation All
-  inputs:
-  - pearson_all
-  status: encoded
-  steps:
-  - operation: aggregation
-    unit: perturbation
-    function: mean
-    weight_source: uniform
-    evidence:
-    - pearson_definition
-    confidence: explicit
-  evidence:
-  - pearson_definition
-  confidence: explicit
-- id: pearson_top20__reported
-  label: Reported Pearson Correlation Top20
-  inputs:
-  - pearson_top20
-  status: encoded
-  steps:
-  - operation: aggregation
-    unit: perturbation
-    function: mean
-    weight_source: uniform
-    evidence:
-    - pearson_definition
-    confidence: explicit
-  evidence:
-  - pearson_definition
-  confidence: explicit
 - id: pearson_delta_all__reported
   label: Reported Pearson Correlation Delta All
   inputs:
@@ -795,10 +688,12 @@ reporting_pipelines:
     function: mean
     weight_source: uniform
     evidence:
-    - pearson_definition
+    - pearson_delta_definition
+    - scgenept_evaluation_wrapper
     confidence: explicit
   evidence:
-  - pearson_definition
+  - pearson_delta_definition
+  - scgenept_evaluation_wrapper
   confidence: explicit
 - id: pearson_delta_top20__reported
   label: Reported Pearson Correlation Delta Top20
@@ -811,8 +706,10 @@ reporting_pipelines:
     function: mean
     weight_source: uniform
     evidence:
-    - pearson_definition
+    - pearson_delta_definition
+    - scgenept_evaluation_wrapper
     confidence: explicit
   evidence:
-  - pearson_definition
+  - pearson_delta_definition
+  - scgenept_evaluation_wrapper
   confidence: explicit

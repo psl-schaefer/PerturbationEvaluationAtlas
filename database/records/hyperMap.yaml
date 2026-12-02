@@ -8,6 +8,10 @@ contexts:
 - id: ipsc_unseen_donor
   datasets:
   - hypermap2026_ipsc_ten_donors
+  dataset_selections:
+    hypermap2026_ipsc_ten_donors:
+      subset_scope: selected
+      subset_details: Ten human iPSC donors across 436 genetic perturbations and 2,500 HVGs; leave-one-donor-out adapts on 10 seed perturbations and evaluates 426 held-out perturbations.
   evidence:
   - dataset_designs
   details: Leave one donor out, adapt on 10 seed perturbations, and evaluate the remaining 426 perturbations that
@@ -21,12 +25,8 @@ contexts:
   dataset_selections:
     sciplex3:
       subset_scope: selected
-      subset_ids:
-      - a549
-      - k562
-      - mcf7
-      additional_subset_details: Leave one of A549, K562, and MCF-7 out, adapt on 20 seed compounds, and evaluate
-        the remaining 168 compounds at 10 micromolar.
+      subset_details: Leave one of A549, K562, and MCF-7 out, adapt on 20 seed compounds, and evaluate the remaining
+        168 compounds at 10 micromolar.
   evidence:
   - dataset_designs
   details: Leave one of A549, K562, and MCF-7 out, adapt on 20 seed compounds, and evaluate the remaining 168 compounds
@@ -37,6 +37,10 @@ contexts:
 - id: genetic_unseen_cell_line
   datasets:
   - replogle_nadig_four_cell_lines
+  dataset_selections:
+    replogle_nadig_four_cell_lines:
+      subset_scope: selected
+      subset_details: 1,742 CRISPRi perturbations shared across RPE1, K562, HepG2, and Jurkat over 2,947 genes (union of per-line HVGs plus top pooled HEGs); each fold leaves one cell line out, adapts on 20 seeds, and evaluates 1,722 perturbations.
   evidence:
   - dataset_designs
   details: Leave one of RPE1, K562, HepG2, and Jurkat out, adapt on 20 seed perturbations, and evaluate the remaining
@@ -47,11 +51,14 @@ contexts:
 - id: ipsc_jointly_unseen_donor_and_perturbation
   datasets:
   - hypermap2026_ipsc_ten_donors
+  dataset_selections:
+    hypermap2026_ipsc_ten_donors:
+      subset_scope: selected
+      subset_details: Ten human iPSC donors over 2,500 HVGs; nine donors trained on 200 perturbations, and the held-out donor adapts on 10 seeds from those 200 and evaluates 236 perturbations absent from every training donor.
   evidence:
   - unseen_perturbation_design
   details: The donor is held out and all models train on only 200 perturbations in the other nine donors; adaptation
-    uses 10 seeds from those 200 and evaluation uses 236 perturbations absent from every training donor. The frozen
-    v1 task vocabulary represents the joint unseen-context and unseen-perturbation target as mixed.
+    uses 10 seeds from those 200 and evaluation uses 236 perturbations absent from every training donor.
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -179,6 +186,45 @@ evidence:
   interpretation: Confirms that plot_context_boxplot computes per-(donor, pert) top-k Pearson correlation on finite
     delta vectors via _resolve_idx and scipy.stats.pearsonr, preserving the full per-perturbation per-donor distribution
     without donor or perturbation averaging.
+- id: extended_data_fig2_reporting
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.04.23.720505
+  document_sha256: 337a9c34d74b4cf216b4d79ee8823f7384425e6c25150c00da38b0c5af036108
+  line_start: 116
+  line_end: 118
+  locator: Extended Data Fig. 2d-g captions
+  excerpt: Model performance of HyperMap compared against two baselines (training donor mean and control baseline) aggregated across all donors. d) Pearson correlation between the predicted and true change in expression, computed for the top 20 differentially expressed genes. e) Precision in recovery of differentially expressed (DE) genes across all donors. The y-axis shows the fraction of correctly predicted DE genes relative to observed DE genes. f) Error of predicted perturbation profiles across all donors. The y-axis shows the mean squared error between predicted and true perturbation profiles. g) Mean absolute error of predicted perturbation profiles across all donors.
+  interpretation: Directly supports Extended Data Fig. 2e DE Precision and Extended Data Fig. 2g MAE on ipsc_unseen_donor aggregated across all donors.
+- id: preprocess_code
+  source_type: code
+  source_url: https://github.com/bhavya1929/HyperMap/blob/d15e11ff349a257c51957e77b537c091c744ebd5/hypermap/hypermap/trainer.py#L260-L282
+  repo_url: https://github.com/bhavya1929/HyperMap
+  commit: d15e11ff349a257c51957e77b537c091c744ebd5
+  file_path: hypermap/hypermap/trainer.py
+  permalink: https://github.com/bhavya1929/HyperMap/blob/d15e11ff349a257c51957e77b537c091c744ebd5/hypermap/hypermap/trainer.py#L260-L282
+  locator: trainer.py lines 260-282
+  excerpt: "ctrl_mask = self.adata.obs['condition'] == 'ctrl'\nfor ctx in self.adata.obs['context_cell'].unique():\n    ctx_ctrl_mask = (self.adata.obs['context_cell'] == ctx) & ctrl_mask\n    self._context_means[ctx] = np.mean(self.adata[ctx_ctrl_mask].X, axis=0)\nfor ctx in self.adata.obs['context_cell'].unique():\n    ctx_mask = self.adata.obs['context_cell'] == ctx\n    normalized_exp[ctx_mask] = (\n        self.adata[ctx_mask].X - self._context_means[ctx]\n    )"
+  interpretation: Proves control means are computed per context_cell (donor in iPSC; cell_line in SciPlex3 and 4-cell-line genetic) using observed control cells only.
+- id: top_genes_global_code
+  source_type: code
+  source_url: https://github.com/bhavya1929/HyperMap/blob/d15e11ff349a257c51957e77b537c091c744ebd5/hypermap/hypermap/evaluate.py#L628-L686
+  repo_url: https://github.com/bhavya1929/HyperMap
+  commit: d15e11ff349a257c51957e77b537c091c744ebd5
+  file_path: hypermap/hypermap/evaluate.py
+  permalink: https://github.com/bhavya1929/HyperMap/blob/d15e11ff349a257c51957e77b537c091c744ebd5/hypermap/hypermap/evaluate.py#L628-L686
+  locator: evaluate.py lines 628-686
+  excerpt: "def top_genes_global(\n    adata,\n    pert: str,\n    contexts: List[str],\n    n_top: int = 20,\n    layer: Optional[str] = None,\n) -> List[str]:\n    if pert in adata.var_names:\n        pert_idx = list(adata.var_names).index(pert)\n        mean_delta[pert_idx] = 0\n    top_idx = np.argsort(np.abs(mean_delta))[-n_top:]\n    return list(adata.var_names[top_idx])"
+  interpretation: Proves the released gene-selection helper top_genes_global explicitly excludes the perturbed target gene by zeroing mean_delta[pert_idx], whereas the notebook-loaded top_20_*.pkl builder script is not released.
+- id: drug_genetic_sampling_code
+  source_type: code
+  source_url: https://github.com/bhavya1929/HyperMap/blob/d15e11ff349a257c51957e77b537c091c744ebd5/hypermap/hypermap/utils.py#L339-L424
+  repo_url: https://github.com/bhavya1929/HyperMap
+  commit: d15e11ff349a257c51957e77b537c091c744ebd5
+  file_path: hypermap/hypermap/utils.py
+  permalink: https://github.com/bhavya1929/HyperMap/blob/d15e11ff349a257c51957e77b537c091c744ebd5/hypermap/hypermap/utils.py#L339-L424
+  locator: utils.py lines 339-424
+  excerpt: "def sample_cells(\n    adata,\n    condition_key: str = 'condition',\n    context_key: str = 'context_cell',\n    upper_limit: int = 400,\n    keep_all_ctrl: bool = True,\n    equalize: bool = False,\n    random_seed: int = 42,\n):\n    if equalize:\n        replace = len(cell_indices) < upper_limit\n        sampled = np.random.choice(cell_indices, size=upper_limit, replace=replace)"
+  interpretation: Confirms sample_cells equalizes control and perturbed cell counts per (context_cell, condition) when keep_all_ctrl=False and equalize=True (used with upper_limit=500 in SciPlex3 and 200 in 4-cell-line genetic notebooks).
 protocols:
 - id: pearson_top20_cross_context
   contexts:
@@ -210,11 +256,15 @@ protocols:
       - perturbation
       evidence:
       - evaluation_design
+      - preprocess_code
+      - drug_genetic_sampling_code
     - operation: subtract_reference
       reference_population: control
-      details: matched controls within each held-out context
+      details: matched controls within each held-out context_cell (donor or cell_line); SciPlex3 equalizes to 500 cells and 4-cell-line to 200 cells via sample_cells
       evidence:
       - evaluation_design
+      - preprocess_code
+      - drug_genetic_sampling_code
     output:
       population: PBULK
       space: GEX
@@ -222,14 +272,16 @@ protocols:
     evidence:
     - dataset_designs
     - context_boxplot_pearson_code
+    - preprocess_code
+    - drug_genetic_sampling_code
     details: Raw UMI counts are normalized per cell to median total counts and log-transformed before condition
-      averaging and control subtraction; log base and pseudocount are not specified in the manuscript and pinned
-      notebooks load pre-normalized h5ad files.
+      averaging and per-context_cell control subtraction; sample_cells equalizes cells to 500 in SciPlex3 and 200 in 4-cell-line genetic (iPSC is unsubsampled); log base and pseudocount are not specified in the manuscript and pinned notebooks load pre-normalized h5ad files.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
       expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -237,9 +289,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_designs
-    details: HyperMap directly predicts log-scale control-delta profiles while compared baselines (GEARS, scPRAM,
-      scGPT) emit predictions in the pre-normalized log-expression space via heterogeneous model architectures;
-      exact upstream log base is undocumented.
+    - preprocess_code
+    details: HyperMap trainer.py#L998-L1001 averages cell-level predicted deltas to pseudobulk control-delta profiles before evaluate.py, while compared baselines emit predictions in the pre-normalized log-expression space; exact upstream log base is undocumented.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -258,21 +309,35 @@ protocols:
       top_k_rule: fixed
       details: observed Wilcoxon perturbed-versus-control test ranked by absolute statistic
     target_gene_policy:
-      policy: ordinary
-      confidence: code_backed
+      policy: unspecified
+      confidence: uncertain
       evidence:
+      - evaluation_design
       - donor_averaged_metric_code
       - resolve_idx_code
-      details: _resolve_idx and get_donor_averaged_metrics (hypermap/hypermap/evaluate.py) select top-20 gene indices
-        directly from top_genes_dict or abs-delta _get_idx(true, 20) without dropping or force-including the perturbed
-        target gene.
+      - top_genes_global_code
+      details: Example notebooks pass precomputed top_20_*.pkl Wilcoxon gene dictionaries into _resolve_idx without releasing the builder script, while evaluate.py:top_genes_global explicitly excludes the perturbed target gene (mean_delta[pert_idx] = 0).
+      unresolved_reason: Pinned bhavya1929/HyperMap at commit d15e11ff349a257c51957e77b537c091c744ebd5 loads precomputed top_20_*.pkl Wilcoxon gene dicts in Hypermap_ipsc.ipynb and HyperMap_drug_genetic.ipynb without releasing the builder script, whereas evaluate.py:top_genes_global explicitly zeros out the perturbed target gene and Methods do not state target-gene handling.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: top-20 Pearson
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - donor
+    - cell_line
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - evaluation_design
+    - preprocess_code
+    - drug_genetic_sampling_code
+    details: Per-context_cell observed control mean (donor in iPSC, cell_line in SciPlex3 and 4-cell-line genetic) subtracted in trainer.py#L267-L281; sample_cells equalizes control and perturbed cells to 500 in SciPlex3 and 200 in 4-cell-line (iPSC is unsubsampled); models output control-centered deltas directly (observed_only).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -335,6 +400,7 @@ protocols:
       population: PBULK
       space: GEX
       expression_scale: log_expression
+      reference_population: control
     steps:
     - operation: compute_differential_expression
       definition: protocol_de_definition
@@ -362,7 +428,7 @@ protocols:
       evidence_basis: effect_size
       evaluated_object: top_k_set
       thresholds: []
-      applies_to: observed
+      applies_to: both
       ranking_basis: effect
       top_k: 20
       top_k_rule: fixed
@@ -383,7 +449,22 @@ protocols:
   metric_reported: recovery of top response genes
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - donor
+    - cell_line
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - evaluation_design
+    - topk_recall_code
+    - donor_averaged_metric_code
+    - preprocess_code
+    - drug_genetic_sampling_code
+    details: Per-context_cell observed control mean (donor in iPSC, cell_line in SciPlex3 and 4-cell-line genetic) subtracted in trainer.py#L267-L281; sample_cells equalizes control and perturbed cells to 500 in SciPlex3 and 200 in 4-cell-line (iPSC is unsubsampled); models output control-centered deltas directly (observed_only).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -455,11 +536,15 @@ protocols:
       - perturbation
       evidence:
       - evaluation_design
+      - preprocess_code
+      - drug_genetic_sampling_code
     - operation: subtract_reference
       reference_population: control
-      details: matched controls within each held-out context
+      details: matched controls within each held-out context_cell (donor or cell_line); SciPlex3 equalizes to 500 cells and 4-cell-line to 200 cells via sample_cells
       evidence:
       - evaluation_design
+      - preprocess_code
+      - drug_genetic_sampling_code
     output:
       population: PBULK
       space: GEX
@@ -467,14 +552,16 @@ protocols:
     evidence:
     - dataset_designs
     - context_boxplot_pearson_code
+    - preprocess_code
+    - drug_genetic_sampling_code
     details: Raw UMI counts are normalized per cell to median total counts and log-transformed before condition
-      averaging and control subtraction; log base and pseudocount are not specified in the manuscript and pinned
-      notebooks load pre-normalized h5ad files.
+      averaging and per-context_cell control subtraction; sample_cells equalizes cells to 500 in SciPlex3 and 200 in 4-cell-line genetic (iPSC is unsubsampled); log base and pseudocount are not specified in the manuscript and pinned notebooks load pre-normalized h5ad files.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
       expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -482,9 +569,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_designs
-    details: HyperMap directly predicts log-scale control-delta profiles while compared baselines (GEARS, scPRAM,
-      scGPT) emit predictions in the pre-normalized log-expression space via heterogeneous model architectures;
-      exact upstream log base is undocumented.
+    - preprocess_code
+    details: HyperMap trainer.py#L998-L1001 averages cell-level predicted deltas to pseudobulk control-delta profiles before evaluate.py, while compared baselines emit predictions in the pre-normalized log-expression space; exact upstream log base is undocumented.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -503,21 +589,35 @@ protocols:
       top_k_rule: fixed
       details: observed Wilcoxon perturbed-versus-control test ranked by absolute statistic
     target_gene_policy:
-      policy: ordinary
-      confidence: code_backed
+      policy: unspecified
+      confidence: uncertain
       evidence:
+      - evaluation_design
       - donor_averaged_metric_code
       - resolve_idx_code
-      details: _resolve_idx and get_donor_averaged_metrics (hypermap/hypermap/evaluate.py) select top-20 gene indices
-        directly from top_genes_dict or abs-delta _get_idx(true, 20) without dropping or force-including the perturbed
-        target gene.
+      - top_genes_global_code
+      details: Example notebooks pass precomputed top_20_*.pkl Wilcoxon gene dictionaries into _resolve_idx without releasing the builder script, while evaluate.py:top_genes_global explicitly excludes the perturbed target gene (mean_delta[pert_idx] = 0).
+      unresolved_reason: Pinned bhavya1929/HyperMap at commit d15e11ff349a257c51957e77b537c091c744ebd5 loads precomputed top_20_*.pkl Wilcoxon gene dicts in Hypermap_ipsc.ipynb and HyperMap_drug_genetic.ipynb without releasing the builder script, whereas evaluate.py:top_genes_global explicitly zeros out the perturbed target gene and Methods do not state target-gene handling.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: mean squared error
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - donor
+    - cell_line
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - evaluation_design
+    - preprocess_code
+    - drug_genetic_sampling_code
+    details: Per-context_cell observed control mean (donor in iPSC, cell_line in SciPlex3 and 4-cell-line genetic) subtracted in trainer.py#L267-L281; sample_cells equalizes control and perturbed cells to 500 in SciPlex3 and 200 in 4-cell-line (iPSC is unsubsampled); models output control-centered deltas directly (observed_only).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -532,8 +632,6 @@ protocols:
 - id: mae_top20_cross_context
   contexts:
   - ipsc_unseen_donor
-  - sciplex_unseen_cell_line
-  - genetic_unseen_cell_line
   observed_representation:
     input_state:
       population: SC
@@ -559,26 +657,29 @@ protocols:
       - perturbation
       evidence:
       - evaluation_design
+      - preprocess_code
     - operation: subtract_reference
       reference_population: control
-      details: matched controls within each held-out context
+      details: matched controls within each held-out donor
       evidence:
       - evaluation_design
+      - preprocess_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - dataset_designs
-    - context_boxplot_pearson_code
+    - preprocess_code
     details: Raw UMI counts are normalized per cell to median total counts and log-transformed before condition
-      averaging and control subtraction; log base and pseudocount are not specified in the manuscript and pinned
+      averaging and per-donor control subtraction; log base and pseudocount are not specified in the manuscript and pinned
       notebooks load pre-normalized h5ad files.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
       expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -586,9 +687,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_designs
-    details: HyperMap directly predicts log-scale control-delta profiles while compared baselines (GEARS, scPRAM,
-      scGPT) emit predictions in the pre-normalized log-expression space via heterogeneous model architectures;
-      exact upstream log base is undocumented.
+    - preprocess_code
+    details: HyperMap trainer.py#L998-L1001 averages cell-level predicted deltas to pseudobulk control-delta profiles, while compared baselines emit predictions in the pre-normalized log-expression space; exact upstream log base is undocumented.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -612,6 +712,7 @@ protocols:
       evidence:
       - evaluation_design
       - donor_averaged_metric_code
+      - top_genes_global_code
       details: Methods define MAE over the top-20 Wilcoxon-ranked genes without stating target-gene handling, and
         pinned hypermap/hypermap/evaluate.py does not implement MAE or construct the precomputed Wilcoxon top_genes_dict
         pickles.
@@ -626,16 +727,26 @@ protocols:
   metric_reported: mean absolute error
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: control
-  code_review:
-    outcome: code_evidence_linked
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - donor
+    pairing: observed_only
+    confidence: code_backed
     evidence:
-    - donor_averaged_metric_code
+    - evaluation_design
+    - preprocess_code
+    details: Per-donor observed control mean subtracted in trainer.py#L267-L281; models output control-centered deltas directly (observed_only).
+  code_review:
+    outcome: no_verifiable_code
+    details: Public evaluation code in bhavya1929/HyperMap (commit d15e11ff349a257c51957e77b537c091c744ebd5) was inspected, and hypermap/hypermap/evaluate.py implements Top-k Pearson, Top-k Recall, and Top-k MSE without implementing MAE.
   evidence:
   - evaluation_design
-  - figure_reporting
+  - extended_data_fig2_reporting
   confidence: explicit
-  details: The paper reports MAE over the observed top-20 delta genes in Extended Data. The current public evaluate.py
+  details: Extended Data Fig. 2g reports MAE over the observed top-20 delta genes on ipsc_unseen_donor (All donors). The current public evaluate.py
     helper emits Pearson, recall, and MSE but not MAE, so this row is paper-backed rather than code-backed.
 - id: pearson_top20_jointly_unseen
   contexts:
@@ -665,11 +776,13 @@ protocols:
       - perturbation
       evidence:
       - evaluation_design
+      - preprocess_code
     - operation: subtract_reference
       reference_population: control
-      details: matched controls within each held-out context
+      details: matched controls within each held-out donor
       evidence:
       - evaluation_design
+      - preprocess_code
     output:
       population: PBULK
       space: GEX
@@ -677,6 +790,7 @@ protocols:
     evidence:
     - dataset_designs
     - context_boxplot_pearson_code
+    - preprocess_code
     details: Raw UMI counts are normalized per cell to median total counts and log-transformed before condition
       averaging and control subtraction; log base and pseudocount are not specified in the manuscript and pinned
       notebooks load pre-normalized h5ad files.
@@ -685,6 +799,7 @@ protocols:
       population: PBULK
       space: GEX
       expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -693,352 +808,8 @@ protocols:
     evidence:
     - dataset_designs
     - context_boxplot_pearson_code
-    details: HyperMap directly predicts log-scale control-delta profiles while compared baselines (GEARS, scPRAM,
-      scGPT) emit predictions in the pre-normalized log-expression space via heterogeneous model architectures;
-      exact upstream log base is undocumented.
-  comparison_features:
-    feature_set: DEG
-    feature_ranking_basis: significance
-    details: observed Wilcoxon perturbed-versus-control test ranked by absolute statistic
-    k: 20
-    de_definition:
-      method: wilcoxon_mann_whitney
-      reference_population: control
-      multiple_testing: unknown
-      evidence_basis: test_statistic
-      evaluated_object: top_k_set
-      thresholds: []
-      applies_to: observed
-      ranking_basis: significance
-      top_k: 20
-      top_k_rule: fixed
-      details: observed Wilcoxon perturbed-versus-control test ranked by absolute statistic
-    target_gene_policy:
-      policy: ordinary
-      confidence: code_backed
-      evidence:
-      - resolve_idx_code
-      - context_boxplot_pearson_code
-      details: _resolve_idx and plot_context_boxplot select top-20 gene indices directly from top_genes_dict or
-        abs-delta _get_idx(true, k) without dropping or force-including the perturbed target gene.
-  feature_weighting:
-    weighting: uniform
-  metric_family: centroid
-  metric_reported: top-20 Pearson
-  metric_canonical: pearson
-  ranking_equivalence_family: pearson
-  reference_population: control
-  code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - context_boxplot_pearson_code
-    - resolve_idx_code
-  evidence:
-  - evaluation_design
-  - unseen_perturbation_design
-  - figure_reporting
-  - context_boxplot_pearson_code
-  - resolve_idx_code
-  confidence: code_backed
-  reference_details: matched controls within the held-out donor
-  details: Per-perturbation, per-donor Pearson values are preserved as the reported distribution; no scalar reduction
-    across the 236 perturbations or held-out donors is reported.
-- id: recall_top20_jointly_unseen
-  contexts:
-  - ipsc_jointly_unseen_donor_and_perturbation
-  observed_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - dataset_designs
-    - operation: log_transform
-      base: other
-      pseudocount: 1
-      evidence:
-      - dataset_designs
-      details: Paper states 'log-transformed' without specifying log base or pseudocount, and pinned notebooks load
-        pre-normalized AnnData.
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-      evidence:
-      - evaluation_design
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
-      evidence:
-      - evaluation_design
-      - topk_recall_code
-    output:
-      population: DE
-      space: GEX
-    pipeline_completeness: partial
-    evidence:
-    - dataset_designs
-    - context_boxplot_pearson_code
-    details: Raw UMI counts are normalized per cell to median total counts and log-transformed before condition
-      averaging and control subtraction; log base and pseudocount are not specified in the manuscript and pinned
-      notebooks load pre-normalized h5ad files.
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps:
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
-      evidence:
-      - evaluation_design
-      - topk_recall_code
-    output:
-      population: DE
-      space: GEX
-    pipeline_completeness: partial
-    evidence:
-    - dataset_designs
-    details: HyperMap directly predicts log-scale control-delta profiles while compared baselines (GEARS, scPRAM,
-      scGPT) emit predictions in the pre-normalized log-expression space via heterogeneous model architectures;
-      exact upstream log base is undocumented.
-  comparison_features:
-    feature_set: DEG
-    feature_ranking_basis: effect
-    details: top 20 genes by absolute observed or predicted control-delta magnitude
-    k: 20
-    de_definition:
-      method: effect_size_only
-      reference_population: control
-      multiple_testing: not_applicable
-      evidence_basis: effect_size
-      evaluated_object: top_k_set
-      thresholds: []
-      applies_to: observed
-      ranking_basis: effect
-      top_k: 20
-      top_k_rule: fixed
-      details: top 20 genes by absolute observed or predicted control-delta magnitude; no statistical DE test or
-        multiple-testing adjustment in _topk_recall
-    target_gene_policy:
-      policy: ordinary
-      confidence: code_backed
-      evidence:
-      - topk_recall_code
-      - donor_averaged_metric_code
-      details: _topk_recall and get_donor_averaged_metrics (hypermap/hypermap/evaluate.py) independently select
-        the top-20 predicted and observed genes by np.argsort(np.abs(...))[-20:] without dropping or force-including
-        the perturbed target gene.
-  feature_weighting:
-    weighting: uniform
-  metric_family: differential_expression
-  metric_reported: recovery of top response genes
-  metric_canonical: topk_overlap
-  ranking_equivalence_family: topk-overlap
-  reference_population: control
-  code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - donor_averaged_metric_code
-    - topk_recall_code
-    discrepancy:
-      kinds:
-      - feature_selection_mismatch
-      ranking_impact: changes_rankings
-      evidence:
-      - evaluation_design
-      - topk_recall_code
-      - donor_averaged_metric_code
-      summary: Paper describes top-20 recall against Wilcoxon-ranked observed DEGs, but pinned _topk_recall ignores
-        the supplied Wilcoxon DEG list and ranks both observed and predicted vectors by absolute control-delta magnitude,
-        which changes the target top-20 set and can alter model rankings.
-  evidence:
-  - evaluation_design
-  - unseen_perturbation_design
-  - topk_recall_code
-  - donor_averaged_metric_code
-  confidence: code_backed
-  reference_details: matched controls within the held-out donor
-  details: Absolute-delta top-20 set recall for each held-out perturbation and donor; no further scalar reduction
-    is reported.
-  de_definition:
-    method: effect_size_only
-    reference_population: control
-    multiple_testing: not_applicable
-    evidence_basis: effect_size
-    evaluated_object: top_k_set
-    thresholds: []
-    applies_to: both
-    top_k: 20
-    top_k_rule: fixed
-    ranking_details: top 20 genes by absolute observed or predicted control-delta magnitude
-    details: top 20 genes by absolute observed or predicted control-delta magnitude Absolute-delta top-20 set recall
-      for each held-out perturbation and donor; no further scalar reduction is reported. No statistical DE test
-      or multiple-testing adjustment is executed in _topk_recall.
-- id: mse_top20_jointly_unseen
-  contexts:
-  - ipsc_jointly_unseen_donor_and_perturbation
-  observed_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - dataset_designs
-    - operation: log_transform
-      base: other
-      pseudocount: 1
-      evidence:
-      - dataset_designs
-      details: Paper states 'log-transformed' without specifying log base or pseudocount, and pinned notebooks load
-        pre-normalized AnnData.
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-      evidence:
-      - evaluation_design
-    - operation: subtract_reference
-      reference_population: control
-      details: matched controls within each held-out context
-      evidence:
-      - evaluation_design
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence:
-    - dataset_designs
-    - context_boxplot_pearson_code
-    details: Raw UMI counts are normalized per cell to median total counts and log-transformed before condition
-      averaging and control subtraction; log base and pseudocount are not specified in the manuscript and pinned
-      notebooks load pre-normalized h5ad files.
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence:
-    - dataset_designs
-    details: HyperMap directly predicts log-scale control-delta profiles while compared baselines (GEARS, scPRAM,
-      scGPT) emit predictions in the pre-normalized log-expression space via heterogeneous model architectures;
-      exact upstream log base is undocumented.
-  comparison_features:
-    feature_set: DEG
-    feature_ranking_basis: significance
-    details: observed Wilcoxon perturbed-versus-control test ranked by absolute statistic
-    k: 20
-    de_definition:
-      method: wilcoxon_mann_whitney
-      reference_population: control
-      multiple_testing: unknown
-      evidence_basis: test_statistic
-      evaluated_object: top_k_set
-      thresholds: []
-      applies_to: observed
-      ranking_basis: significance
-      top_k: 20
-      top_k_rule: fixed
-      details: observed Wilcoxon perturbed-versus-control test ranked by absolute statistic
-    target_gene_policy:
-      policy: ordinary
-      confidence: code_backed
-      evidence:
-      - donor_averaged_metric_code
-      - resolve_idx_code
-      details: _resolve_idx and get_donor_averaged_metrics (hypermap/hypermap/evaluate.py) select top-20 gene indices
-        directly from top_genes_dict or abs-delta _get_idx(true, 20) without dropping or force-including the perturbed
-        target gene.
-  feature_weighting:
-    weighting: uniform
-  metric_family: centroid
-  metric_reported: mean squared error
-  metric_canonical: mse
-  ranking_equivalence_family: squared-error
-  reference_population: control
-  code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - donor_averaged_metric_code
-  evidence:
-  - evaluation_design
-  - unseen_perturbation_design
-  - donor_averaged_metric_code
-  confidence: code_backed
-  reference_details: matched controls within the held-out donor
-  details: Per-perturbation MSE on observed top-20 Wilcoxon-ranked delta genes; no further scalar reduction is reported.
-- id: mae_top20_jointly_unseen
-  contexts:
-  - ipsc_jointly_unseen_donor_and_perturbation
-  observed_representation:
-    input_state:
-      population: SC
-      space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: median_input_total
-      evidence:
-      - dataset_designs
-    - operation: log_transform
-      base: other
-      pseudocount: 1
-      evidence:
-      - dataset_designs
-      details: Paper states 'log-transformed' without specifying log base or pseudocount, and pinned notebooks load
-        pre-normalized AnnData.
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
-      evidence:
-      - evaluation_design
-    - operation: subtract_reference
-      reference_population: control
-      details: matched controls within each held-out context
-      evidence:
-      - evaluation_design
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence:
-    - dataset_designs
-    - context_boxplot_pearson_code
-    details: Raw UMI counts are normalized per cell to median total counts and log-transformed before condition
-      averaging and control subtraction; log base and pseudocount are not specified in the manuscript and pinned
-      notebooks load pre-normalized h5ad files.
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence:
-    - dataset_designs
-    details: HyperMap directly predicts log-scale control-delta profiles while compared baselines (GEARS, scPRAM,
-      scGPT) emit predictions in the pre-normalized log-expression space via heterogeneous model architectures;
-      exact upstream log base is undocumented.
+    - preprocess_code
+    details: HyperMap trainer.py#L998-L1001 averages cell-level predicted deltas to pseudobulk control-delta profiles, while compared baselines emit predictions in the pre-normalized log-expression space; exact upstream log base is undocumented.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1061,32 +832,156 @@ protocols:
       confidence: uncertain
       evidence:
       - evaluation_design
-      details: Methods define MAE over the top-20 Wilcoxon-ranked genes without stating target-gene handling, and
-        pinned hypermap/hypermap/evaluate.py does not implement MAE or construct the precomputed Wilcoxon top_genes_dict
-        pickles.
-      unresolved_reason: Pinned bhavya1929/HyperMap at commit d15e11ff349a257c51957e77b537c091c744ebd5 implements
-        only Top-k Pearson, Recall, and MSE in hypermap/hypermap/evaluate.py (omitting MAE completely), loads precomputed
-        top_20_*.pkl Wilcoxon gene dicts in its example notebooks without releasing the builder script (while evaluate.py:top_genes_global
-        explicitly excludes the perturbed target gene via mean_delta[pert_idx] = 0), and Methods do not state whether
-        perturbed target genes are excluded or retained in the top-20 Wilcoxon panel.
+      - context_boxplot_pearson_code
+      - resolve_idx_code
+      - top_genes_global_code
+      details: Hypermap_ipsc.ipynb cell 13 passes precomputed top_20_ipsc.pkl Wilcoxon gene dicts to plot_context_boxplot without releasing the builder script, while evaluate.py:top_genes_global explicitly excludes the perturbed target gene (mean_delta[pert_idx] = 0).
+      unresolved_reason: Pinned bhavya1929/HyperMap at commit d15e11ff349a257c51957e77b537c091c744ebd5 loads precomputed top_20_ipsc.pkl in Hypermap_ipsc.ipynb without releasing the builder script, whereas evaluate.py:top_genes_global explicitly zeros out the perturbed target gene and Methods do not state target-gene handling.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: mean absolute error
-  metric_canonical: mae
-  ranking_equivalence_family: absolute-error
+  metric_reported: top-20 Pearson
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - donor
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - evaluation_design
+    - preprocess_code
+    details: Per-donor observed control mean subtracted in trainer.py#L267-L281 within the held-out donor (observed_only).
   code_review:
-    outcome: no_verifiable_code
-    details: Public evaluation code for this record was inspected, but the available immutable code evidence does
-      not establish this exact atomic protocol.
+    outcome: code_evidence_linked
+    evidence:
+    - context_boxplot_pearson_code
+    - resolve_idx_code
   evidence:
   - evaluation_design
   - unseen_perturbation_design
-  confidence: explicit
-  reference_details: matched controls within the held-out donor
-  details: Paper-defined MAE on observed top-20 delta genes; no further scalar reduction is reported and the current
-    public helper does not emit this metric.
+  - figure_reporting
+  - context_boxplot_pearson_code
+  - resolve_idx_code
+  confidence: code_backed
+  details: Per-perturbation, per-donor Pearson values are preserved as the reported distribution; no scalar reduction
+    across the 236 perturbations or held-out donors is reported.
+- id: precision_de_ipsc
+  contexts:
+  - ipsc_unseen_donor
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: median_input_total
+      evidence:
+      - dataset_designs
+    - operation: log_transform
+      base: other
+      pseudocount: 1
+      evidence:
+      - dataset_designs
+      details: Paper states 'log-transformed' without specifying log base or pseudocount, and pinned notebooks load pre-normalized AnnData.
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - extended_data_fig2_reporting
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - dataset_designs
+    - extended_data_fig2_reporting
+    - preprocess_code
+    details: Raw UMI counts are normalized per cell to median total counts and log-transformed before DE calling within each donor; log base, pseudocount, and DE test/threshold are not specified in Extended Data Fig. 2e or evaluate.py.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+      reference_population: control
+    steps:
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - extended_data_fig2_reporting
+    output:
+      population: DE
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - dataset_designs
+    - extended_data_fig2_reporting
+    - preprocess_code
+    details: HyperMap predicts control-delta profiles; exact predicted DE calling rule for Extended Data Fig. 2e is undocumented and unimplemented in evaluate.py.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: significance
+    details: DE genes called on observed and predicted profiles with undocumented test and threshold
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: binary_calls
+      thresholds: []
+      applies_to: both
+      details: Extended Data Fig. 2e plots Precision of true vs. predicted DE genes without specifying the statistical test, significance threshold, or multiple-testing correction.
+    target_gene_policy:
+      policy: unspecified
+      confidence: uncertain
+      evidence:
+      - extended_data_fig2_reporting
+      - evaluation_design
+      - top_genes_global_code
+      details: Neither Extended Data Fig. 2e nor evaluate.py documents whether perturbed target genes are retained or excluded in DE precision.
+      unresolved_reason: Public evaluation code in bhavya1929/HyperMap (commit d15e11ff349a257c51957e77b537c091c744ebd5) does not implement DE precision, and Extended Data Fig. 2e does not specify target-gene handling.
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Precision of true vs. predicted DE genes
+  metric_canonical: precision
+  ranking_equivalence_family: deg-set-precision
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - donor
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - evaluation_design
+    - preprocess_code
+    details: Per-donor observed control mean subtracted in trainer.py#L267-L281 (observed_only).
+  code_review:
+    outcome: no_verifiable_code
+    details: Public evaluation code in bhavya1929/HyperMap (commit d15e11ff349a257c51957e77b537c091c744ebd5) was inspected, and hypermap/hypermap/evaluate.py does not implement the DE-gene precision metric plotted in Extended Data Fig. 2e.
+  evidence:
+  - evaluation_design
+  - dataset_designs
+  - extended_data_fig2_reporting
+  - preprocess_code
+  confidence: uncertain
+  details: Extended Data Fig. 2e plots 'Precision of true vs. predicted DE genes' across all donors on ipsc_unseen_donor (median HyperMap ~0.68), while the caption phrasing 'fraction of correctly predicted DE genes relative to observed DE genes' vs the y-axis label 'Precision' and the absence of DE threshold/test specification or evaluate.py code leave the exact denominator and DE call rule uncertain.
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: unknown
+    evidence_basis: unknown
+    evaluated_object: binary_calls
+    thresholds: []
+    applies_to: both
+    details: Extended Data Fig. 2e plots Precision of true vs. predicted DE genes without specifying the statistical test, significance threshold, or multiple-testing correction.
 reporting_pipelines:
 - id: pearson_top20_cross_context__reported
   label: Reported top-20 Pearson
@@ -1159,12 +1054,19 @@ reporting_pipelines:
     function: mean
     weight_source: uniform
     evidence:
-    - donor_averaged_metric_code
-    - figure_reporting
-    confidence: code_backed
-    details: For each perturbation, average finite metric values equally across held-out donors or cell lines; preserve
-      the resulting per-perturbation distribution.
+    - extended_data_fig2_reporting
+    confidence: inferred
+    details: Extended Data Fig. 2g plots All donors (~426 perturbations), mirroring the donor-averaged per-perturbation distribution computed in get_donor_averaged_metrics for Fig. 2h-i.
   evidence:
-  - donor_averaged_metric_code
-  - figure_reporting
-  confidence: explicit
+  - extended_data_fig2_reporting
+  confidence: inferred
+- id: precision_de_ipsc__reported
+  label: Reported Precision of true vs. predicted DE genes
+  inputs:
+  - precision_de_ipsc
+  status: unresolved
+  steps: []
+  evidence:
+  - extended_data_fig2_reporting
+  confidence: uncertain
+  details: Extended Data Fig. 2e displays one 'All donors' distribution ('aggregated across all donors'), but evaluate.py omits DE precision and it is unresolved whether per-perturbation values were averaged across donors as in get_donor_averaged_metrics or pooled across (donor, perturbation) pairs.

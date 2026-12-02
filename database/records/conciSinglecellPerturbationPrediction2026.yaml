@@ -10,21 +10,24 @@ contexts:
   - tahoe100m
   evidence:
   - task_design
+  - tahoe_split_config_code
   details: 'Five cell lines are evaluated on 268 compounds: 199 are absent from those lines at all three doses and
-    69 retain only their 5 micromolar training responses.'
+    69 retain only their 5 micromolar training responses (alongside 164 training compounds on the five held-out cell
+    lines; the 199 unseen compounds and 69 dose-extrapolation compounds are pooled in reporting).'
   intervention_compositions:
   - chemical: 1
-  target_context_data: controls_only
+  target_context_data: perturbation_responses_available
 - id: pbmc_heldout_donors
   datasets:
   - parse2024_pbmc_cytokines
   evidence:
   - task_design
+  - parse_split_config_code
   details: Four evaluation donors retain training responses to 25 cytokines; 61 cytokines are held out for testing
     and four for validation, with evaluation performed separately by cell type.
   intervention_compositions:
   - biological: 1
-  target_context_data: controls_only
+  target_context_data: perturbation_responses_available
 - id: tahoe_limited_compound_contexts
   datasets:
   - tahoe100m
@@ -305,6 +308,169 @@ evidence:
     \    *,\n    max_samples: Optional[int] = DEFAULT_MAX_SAMPLES,"
   interpretation: Sets the default per-side energy-distance cell subsample cap to 2,048 cells rather than the 4,096
     cells stated in Methods.
+- id: energy_arm_cap_code
+  source_type: code
+  repo_url: https://github.com/rickconci/GENESIS
+  commit: 27b29d1876e5b492d5495510d007d4ba077bce26
+  file_path: src/eval/metrics/arm.py
+  permalink: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/src/eval/metrics/arm.py#L109-L117
+  excerpt: "    for name, fn in ((\"mmd_rbf\", mmd_rbf), (\"energy_distance\", energy_distance)):\n        all_cells\
+    \ = energy_all_cells and name == \"energy_distance\"\n        if want(name):\n            metrics[name] = fn(group_a,\
+    \ group_b, max_samples=None) if all_cells else fn(group_a, group_b)\n        if not want(name) or all_cells:\n\
+    \            for n in (int(group_a.shape[0]), int(group_b.shape[0])):\n                if n > DEFAULT_MAX_SAMPLES:\n\
+    \                    torch.randperm(n, device=device)\n    return metrics if names is None else {k: v for k,\
+    \ v in metrics.items() if k in names}"
+  interpretation: Calls energy_distance(group_a, group_b) with the default per-side cap DEFAULT_MAX_SAMPLES = 2048
+    unless energy_all_cells=True is explicitly enabled.
+- id: split_half_krep_scoring_code
+  source_type: code
+  repo_url: https://github.com/rickconci/GENESIS
+  commit: 27b29d1876e5b492d5495510d007d4ba077bce26
+  file_path: src/eval/orchestration/model_eval.py
+  permalink: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/src/eval/orchestration/model_eval.py#L689-L704
+  excerpt: "    for rep in range(k_eff):\n        truth_arm, truth_b, ctrl_a, ctrl_b, pred_cell_idx = sampler.sample(\n\
+    \            truth_t, ctrl_t, rep=rep, seed=cond_seed,\n        )\n        pred_arm = (pred_t_all[rep * n_truth\
+    \ : (rep + 1) * n_truth][pred_cell_idx]\n                    if project_b else truth_b)\n        det_ctrl_b\
+    \ = None\n        if pred_ctrl_t is not None:\n            det_ctrl_b, ctrl_b = ctrl_b, _pred_control_half(pred_ctrl_t,\
+    \ seed=seed, key_dict=key_dict, rep=rep)\n        # the reference's truth half is already counts; a model's\
+    \ cells name their output space\n        rep_metrics = score_pair(\n            truth_arm, pred_arm, ctrl_a,\
+    \ ctrl_b,\n            a_space=\"raw\", b_space=output_space if project_b else \"raw\",\n            det_ctrl_b=det_ctrl_b,\
+    \ metrics=plan.metrics,\n            ctrl_det_floors=plan.ctrl_det_floors or (0.10,),\n        )"
+  interpretation: Scores each split-half repeat using truth_arm and pred_arm of equal half-size n_truth // 2 (while
+    NoResponse in src/eval/scoring.py#L514-L517 passes ctrl_b of size n_ctrl // 2), before independent per-side
+    capping at 2,048 in energy_distance.
+- id: ed_objective_mmd_paper
+  source_type: paper
+  source_url: https://doi.org/10.64898/2026.10.30.763081
+  document_sha256: 04e5a8332cd5bb1bc74126d45333695921ac70c543eb6dbd285ddf7b6f7759e3
+  line_start: 573
+  line_end: 684
+  locator: Methods, training-objective ablation, and Extended Data Fig. 16
+  excerpt: Alongside the standard metrics, we evaluated both models using unbiased MMD^2 with a single Gaussian kernel,
+    setting its bandwidth to the median pairwise distance in each comparison (Extended Data Fig. 16). ... Evaluation
+    used the Tahoe-100M biological-context test split and split-half reproducibility as the reference. Bars show
+    mean top-100 DEG overlap, Pearson Delta, energy distance and Gaussian-kernel MMD^2.
+  interpretation: Documents the Extended Data Fig. 16 evaluation using unbiased single-bandwidth RBF MMD^2 on the
+    Tahoe-100M biological-context split with split-half reproducibility.
+- id: mmd_rbf_code
+  source_type: code
+  repo_url: https://github.com/rickconci/GENESIS
+  commit: 27b29d1876e5b492d5495510d007d4ba077bce26
+  file_path: src/eval/metrics/mmd.py
+  permalink: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/src/eval/metrics/mmd.py#L46-L128
+  source_url: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/src/eval/metrics/mmd.py#L46-L128
+  locator: src/eval/metrics/mmd.py lines 46-128
+  excerpt: 'def median_heuristic(X: torch.Tensor, Y: torch.Tensor) -> torch.Tensor: ... def mmd_rbf(..., max_samples:
+    Optional[int] = DEFAULT_MAX_SAMPLES, ...): Unbiased MMD^2 with an RBF kernel ... Within-arm terms are U-statistics:
+    (K.sum() - K.diagonal().sum()) / (n * (n - 1)). ... term_xx + term_yy - 2.0 * term_xy'
+  interpretation: Confirms that mmd_rbf computes unbiased single-bandwidth RBF MMD^2 with median-heuristic bandwidth
+    over X union Y positive pairwise Euclidean distances and per-side max_samples = DEFAULT_MAX_SAMPLES = 2048.
+- id: ed_objective_score_sh
+  source_type: code
+  repo_url: https://github.com/rickconci/GENESIS
+  commit: 27b29d1876e5b492d5495510d007d4ba077bce26
+  file_path: scripts/figures/figure2/score/ed_objective/score.sh
+  permalink: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/scripts/figures/figure2/score/ed_objective/score.sh#L29-L49
+  source_url: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/scripts/figures/figure2/score/ed_objective/score.sh#L29-L49
+  locator: scripts/figures/figure2/score/ed_objective/score.sh lines 29-49
+  excerpt: 'scripts/eval/score.py genesis --compile --run-dir ... --eval-split test --model-eval-n-repeats 1 --metric-set
+    extended ... reference.py replicate_pairs --dataset tahoe ... --report-space log1p_slice_med_rgs'
+  interpretation: Shows Extended Data Fig. 16 split-half scoring runs scripts/eval/score.py with --metric-set extended
+    (computing mmd_rbf at default max_samples=2048), while its separate plate-pair check omits --energy-all-cells.
+- id: figure2_main_all_cells_sh
+  source_type: code
+  repo_url: https://github.com/rickconci/GENESIS
+  commit: 27b29d1876e5b492d5495510d007d4ba077bce26
+  file_path: scripts/figures/figure2/score/main/score.sh
+  permalink: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/scripts/figures/figure2/score/main/score.sh#L161-L176
+  source_url: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/scripts/figures/figure2/score/main/score.sh#L161-L176
+  locator: scripts/figures/figure2/score/main/score.sh lines 161-176
+  excerpt: 'reference.py replicate_pairs --dataset tahoe --eval-cache "$T_NS" --conditions "$PAIRS" ... --energy-all-cells
+    --report-space log1p_slice_med_rgs ... reference.py replicate_pairs_baselines ... --energy-all-cells --report-space
+    log1p_slice_med_rgs'
+  interpretation: Establishes that main Figure 2a plate-pair energy-distance evaluations pass --energy-all-cells,
+    disabling cell subsampling.
+- id: figure2_ed4_all_cells_sh
+  source_type: code
+  repo_url: https://github.com/rickconci/GENESIS
+  commit: 27b29d1876e5b492d5495510d007d4ba077bce26
+  file_path: scripts/figures/figure2/score/ed_pert_generalization/score.sh
+  permalink: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/scripts/figures/figure2/score/ed_pert_generalization/score.sh#L115-L124
+  source_url: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/scripts/figures/figure2/score/ed_pert_generalization/score.sh#L115-L124
+  locator: scripts/figures/figure2/score/ed_pert_generalization/score.sh lines 115-124
+  excerpt: 'reference.py replicate_pairs --dataset tahoe --eval-cache "$T_NS" --conditions "$PAIRS" --model genesis
+    ... --energy-all-cells --report-space log1p_slice_med_rgs ... replicate_pairs_baselines ... --energy-all-cells'
+  interpretation: Establishes that Extended Data Figure 4a-b perturbation-generalization plate-pair energy evaluations
+    also pass --energy-all-cells (no subsampling).
+- id: progeny_pair_values_code
+  source_type: code
+  repo_url: https://github.com/rickconci/GENESIS
+  commit: 27b29d1876e5b492d5495510d007d4ba077bce26
+  file_path: scripts/figures/figure4/score/ed_program_summary/pair_values.py
+  permalink: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/scripts/figures/figure4/score/ed_program_summary/pair_values.py#L103-L304
+  source_url: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/scripts/figures/figure4/score/ed_program_summary/pair_values.py#L103-L304
+  locator: scripts/figures/figure4/score/ed_program_summary/pair_values.py lines 103-304
+  excerpt: 'c = R.load_control(SM.PANEL.cache, cell_name=cell, plate=f"plate{p}", n_genes=G) ... ps, dose = (r.plate_i,
+    r.plate_j), round(float(r.dose), 6) ... ctrl = [m[("ctrl_mean", r.cell, "", 0.0, p)] for p in ps] ... lfc.append(np.where(g,
+    np.log2((pert[slot] + 1e-9) / (cs[slot] + 1e-9)), 0.0))'
+  interpretation: Proves PROGENy cross-plate LFC pairs load controls keyed by (cell_name, plate) and assign each
+    plate arm its own plate-matched full DMSO control pool.
+- id: hallmark_gsea_script_code
+  source_type: code
+  repo_url: https://github.com/rickconci/GENESIS
+  commit: 27b29d1876e5b492d5495510d007d4ba077bce26
+  file_path: scripts/figures/figure4/score/ed_tahoe_hallmark_gsea/hallmark_gsea.py
+  permalink: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/scripts/figures/figure4/score/ed_tahoe_hallmark_gsea/hallmark_gsea.py#L143-L465
+  source_url: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/scripts/figures/figure4/score/ed_tahoe_hallmark_gsea/hallmark_gsea.py#L143-L465
+  locator: scripts/figures/figure4/score/ed_tahoe_hallmark_gsea/hallmark_gsea.py lines 143-465
+  excerpt: 'ctrl = np.asarray(reader.control({"cell_name": cell, "plate": plate}), np.float32) ... rec[f"cross_{a}"]
+    = np.nanmean([corr(V[(i, "truth")], V[(j, a)], method) for i, j in itertools.permutations(P, 2)]) ... per_pathway'
+  interpretation: Proves Hallmark GSEA loads controls keyed by (cell_name, plate) and correlates truth NES from
+    plate i against predicted NES from disjoint plate j across gene sets, compounds, and cell lines.
+- id: tahoe_control_keys_code
+  source_type: code
+  repo_url: https://github.com/rickconci/GENESIS
+  commit: 27b29d1876e5b492d5495510d007d4ba077bce26
+  file_path: core_util_data/datasets/tahoe.yaml
+  permalink: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/core_util_data/datasets/tahoe.yaml#L43-L53
+  source_url: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/core_util_data/datasets/tahoe.yaml#L43-L53
+  locator: core_util_data/datasets/tahoe.yaml lines 43-53
+  excerpt: 'control_pert: drug: DMSO_TF dose: 0.0 ... control_match_keys: [plate, cell_name] ... model_conditioning_variables:
+    [cell_name, drug, dose, plate]'
+  interpretation: Establishes concrete Tahoe-100M control matching factors [plate, cell_name] (plate and cell_line).
+- id: parse_control_keys_code
+  source_type: code
+  repo_url: https://github.com/rickconci/GENESIS
+  commit: 27b29d1876e5b492d5495510d007d4ba077bce26
+  file_path: configs/parse/bio/main/mlp_h4096x8192_nrs256_vg05rs256_5ep_parse_bio_cytokines.yaml
+  permalink: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/configs/parse/bio/main/mlp_h4096x8192_nrs256_vg05rs256_5ep_parse_bio_cytokines.yaml#L29-L33
+  source_url: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/configs/parse/bio/main/mlp_h4096x8192_nrs256_vg05rs256_5ep_parse_bio_cytokines.yaml#L29-L33
+  locator: configs/parse/bio/main/mlp_h4096x8192_nrs256_vg05rs256_5ep_parse_bio_cytokines.yaml lines 29-33
+  excerpt: 'model_conditioning_variables: [donor, cytokine, cell_type, bc1_well] # Eval control = train PBS wells,
+    donor x cell_type matched. ... control_match_keys: [donor, cell_type]'
+  interpretation: Establishes concrete Parse PBMC control matching factors [donor, cell_type].
+- id: tahoe_split_config_code
+  source_type: code
+  repo_url: https://github.com/rickconci/GENESIS
+  commit: 27b29d1876e5b492d5495510d007d4ba077bce26
+  file_path: core_util_data/splits/tahoe/bio/tahoe_legacy_bio_holdout.yaml
+  permalink: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/core_util_data/splits/tahoe/bio/tahoe_legacy_bio_holdout.yaml#L336-L340
+  source_url: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/core_util_data/splits/tahoe/bio/tahoe_legacy_bio_holdout.yaml#L336-L340
+  locator: core_util_data/splits/tahoe/bio/tahoe_legacy_bio_holdout.yaml lines 336-340
+  excerpt: 'dose: - 0.05 - 0.5 train: sample: all'
+  interpretation: Confirms Tahoe biological holdout retains all non-held-out (compound, dose) perturbed training
+    responses on the five evaluation cell lines (164 full compounds plus 69 at 5 uM).
+- id: parse_split_config_code
+  source_type: code
+  repo_url: https://github.com/rickconci/GENESIS
+  commit: 27b29d1876e5b492d5495510d007d4ba077bce26
+  file_path: core_util_data/splits/parse/bio/parse_cytokines.yaml
+  permalink: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/core_util_data/splits/parse/bio/parse_cytokines.yaml#L75-L81
+  source_url: https://github.com/rickconci/GENESIS/blob/27b29d1876e5b492d5495510d007d4ba077bce26/core_util_data/splits/parse/bio/parse_cytokines.yaml#L75-L81
+  locator: core_util_data/splits/parse/bio/parse_cytokines.yaml lines 75-81
+  excerpt: '- IL-10 - CT-1 - IFN-lambda3 - TRAIL train: sample: all'
+  interpretation: Confirms Parse PBMC donor holdout withholds 61 test and 4 validation cytokines while retaining
+    all 25 training cytokines on the four evaluation donors.
 protocols:
 - id: deg_overlap_split_half
   contexts:
@@ -366,9 +532,10 @@ protocols:
       snapping to non-negative integer counts and running Mann-Whitney U DE against the disjoint control half.
   comparison_features:
     feature_set: DEG
-    feature_ranking_basis: effect
-    details: separately called observed and predicted DEGs ranked by Benjamini-Hochberg q-value, filtered by absolute
-      log2 fold change at least 0.1 and matched-control detection at least 10%, with direction agreement required
+    feature_ranking_basis: significance
+    details: separately called observed and predicted DEGs passing BH q < 0.001, |log2FC| >= 0.1, and matched-control
+      detection >= 10%, ranked by ascending Benjamini-Hochberg q-value (top k = min(100, n_obs)) with direction
+      agreement required
     k: observed DEG count capped at 100
     de_definition:
       method: wilcoxon_mann_whitney
@@ -377,18 +544,22 @@ protocols:
       evidence_basis: mixed
       evaluated_object: top_k_set
       thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.001
       - quantity: absolute_effect_size
         operator: gte
         value: 0.1
       - quantity: detection_fraction
         operator: gte
         value: 0.1
-      ranking_direction: descending
+      ranking_direction: ascending
       threshold_combination: all
       applies_to: observed
-      ranking_basis: effect_size
-      details: separately called observed and predicted DEGs ranked by Benjamini-Hochberg q-value, filtered by absolute
-        log2 fold change at least 0.1 and matched-control detection at least 10%, with direction agreement required
+      ranking_basis: significance
+      details: separately called observed and predicted DEGs passing BH q < 0.001, |log2FC| >= 0.1, and matched-control
+        detection >= 10%, ranked by ascending Benjamini-Hochberg q-value (top k = min(100, n_obs)) with direction
+        agreement required
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -400,7 +571,29 @@ protocols:
   metric_reported: direction-matched top-100 DEG overlap
   metric_canonical: set_overlap_at_truth_size
   ranking_equivalence_family: set-overlap-at-truth-size
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - plate
+    - cell_line
+    - donor
+    - cell_type
+    pairing: split_observed
+    confidence: code_backed
+    evidence:
+    - direct_metric_definitions
+    - reproducibility_reporting
+    - direct_results
+    - released_code_availability
+    - deg_overlap_code
+    - split_half_code
+    - deg_mann_whitney_code
+    - tahoe_control_keys_code
+    - parse_control_keys_code
+    details: Matched control cells (by [plate, cell_line] on Tahoe-100M and [donor, cell_type] on Parse PBMCs) are
+      split at random into disjoint halves for observed and generated DEG calls across 20 split-half repeats.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -417,7 +610,6 @@ protocols:
   - split_half_code
   - deg_mann_whitney_code
   confidence: explicit
-  reference_details: disjoint half of matched control cells for observed and generated populations
   details: Intersection of separately called observed and predicted DEG lists, restricted to matching response direction
     and divided by min(100, the observed DEG count).
   de_definition:
@@ -427,24 +619,27 @@ protocols:
     evidence_basis: mixed
     evaluated_object: binary_calls
     thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.001
     - quantity: absolute_effect_size
       operator: gte
       value: 0.1
     - quantity: detection_fraction
       operator: gte
       value: 0.1
-    ranking_direction: descending
+    ranking_direction: ascending
     threshold_combination: all
-    ranking_basis: effect_size
+    ranking_basis: significance
     applies_to: both
     top_k_rule: other
-    ranking_details: separately called observed and predicted DEGs ranked by Benjamini-Hochberg q-value, filtered
-      by absolute log2 fold change at least 0.1 and matched-control detection at least 10%, with direction agreement
-      required
-    details: separately called observed and predicted DEGs ranked by Benjamini-Hochberg q-value, filtered by absolute
-      log2 fold change at least 0.1 and matched-control detection at least 10%, with direction agreement required
-      Intersection of separately called observed and predicted DEG lists, restricted to matching response direction
-      and divided by min(100, the observed DEG count).
+    ranking_details: separately called observed and predicted DEGs passing BH q < 0.001, |log2FC| >= 0.1, and matched-control
+      detection >= 10%, ranked by ascending Benjamini-Hochberg q-value (top k = min(100, n_obs)) with direction
+      agreement required
+    details: separately called observed and predicted DEGs passing BH q < 0.001, |log2FC| >= 0.1, and matched-control
+      detection >= 10%, ranked by ascending Benjamini-Hochberg q-value (top k = min(100, n_obs)) with direction
+      agreement required. Intersection of separately called observed and predicted DEG lists, restricted to matching
+      response direction and divided by min(100, the observed DEG count).
 - id: pearson_delta_split_half
   contexts:
   - tahoe_heldout_cell_lines
@@ -461,6 +656,7 @@ protocols:
       method: total_count
       target:
         strategy: other
+        value: null
       evidence:
       - depth_scaled_log_space_paper
       - spaces_projection_code
@@ -510,10 +706,12 @@ protocols:
       method: total_count
       target:
         strategy: other
+        value: null
       evidence:
       - depth_scaled_log_space_paper
       - spaces_projection_code
-      details: Dataset-specific panel depth scaling S = 182.9 for Tahoe-100M and 332.0 for PBMCs.
+      details: 'Dataset-specific panel depth scaling S = (2000 / 20000) * L_ref: 182.9 for Tahoe-100M and 332.0
+        for PBMCs.'
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -558,7 +756,25 @@ protocols:
   metric_reported: Pearson Delta
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - plate
+    - cell_line
+    - donor
+    - cell_type
+    pairing: split_observed
+    confidence: code_backed
+    evidence:
+    - direct_metric_definitions
+    - pearson_delta_code
+    - split_half_code
+    - tahoe_control_keys_code
+    - parse_control_keys_code
+    details: Matched control cells (by [plate, cell_line] on Tahoe-100M and [donor, cell_type] on Parse PBMCs) are
+      split at random into disjoint halves for observed and generated delta means across 20 split-half repeats.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -574,7 +790,6 @@ protocols:
   - pearson_delta_code
   - split_half_code
   confidence: explicit
-  reference_details: disjoint half of matched control cells for observed and generated populations
   details: Pearson across genes between separately control-centered observed and generated population means in depth-scaled
     log space.
 - id: energy_distance_split_half
@@ -593,6 +808,7 @@ protocols:
       method: total_count
       target:
         strategy: other
+        value: null
       evidence:
       - depth_scaled_log_space_paper
       - spaces_projection_code
@@ -629,10 +845,12 @@ protocols:
       method: total_count
       target:
         strategy: other
+        value: null
       evidence:
       - depth_scaled_log_space_paper
       - spaces_projection_code
-      details: Dataset-specific panel depth scaling S = 182.9 for Tahoe-100M and 332.0 for PBMCs.
+      details: 'Dataset-specific panel depth scaling S = (2000 / 20000) * L_ref: 182.9 for Tahoe-100M and 332.0
+        for PBMCs.'
     - operation: log_transform
       base: e
       pseudocount: 1
@@ -660,10 +878,24 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: independent_cap
+    n_cells: 2048
+    details: Independently subsamples each population to at most DEFAULT_MAX_SAMPLES=2,048 cells per side in pinned
+      GENESIS code (model arms first generate n_truth cells and split-half both sides to n_truth // 2 before capping,
+      whereas the NoResponse baseline passes ctrl_b of size n_ctrl // 2 against truth_arm of size n_truth // 2).
+    evidence:
+    - energy_default_cap_code
+    - energy_distance_code
+    - split_half_code
+    - energy_arm_cap_code
+    - split_half_krep_scoring_code
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: energy distance
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -672,7 +904,7 @@ protocols:
     - split_half_code
     details: The paper-linked repository contains the unbiased energy-statistic kernel and split-half reference
       at the pinned revision. Its default 2,048-cell cap conflicts with the paper's 4,096-cell statement, so the
-      paper remains the canonical protocol source and the revision conflict is explicit.
+      paper-code revision conflict is documented explicitly below.
     discrepancy:
       kinds:
       - preprocessing_mismatch
@@ -720,8 +952,8 @@ protocols:
     - deg_overlap_code
     - deg_mann_whitney_code
     - spaces_projection_code
-    details: Observed raw integer UMI counts on the 2,000-gene panel are tested directly against a disjoint half
-      of matched control cells using a two-sided tie-corrected Mann-Whitney U test (raw_int_rgs).
+    details: Observed raw integer UMI counts on the 2,000-gene panel are tested directly against plate i's full
+      (plate, cell_line)-matched DMSO control pool using a two-sided tie-corrected Mann-Whitney U test (raw_int_rgs).
   predicted_representation:
     input_state:
       population: SC
@@ -749,12 +981,14 @@ protocols:
     - deg_overlap_code
     - spaces_projection_code
     details: Compared models output on heterogeneous scales and undergo model-specific inverse normalization before
-      snapping to non-negative integer counts and running Mann-Whitney U DE against the disjoint control half.
+      snapping to non-negative integer counts and running Mann-Whitney U DE against plate j's disjoint full
+      (plate, cell_line)-matched DMSO control pool.
   comparison_features:
     feature_set: DEG
-    feature_ranking_basis: effect
-    details: separately called observed and predicted DEGs ranked by Benjamini-Hochberg q-value, filtered by absolute
-      log2 fold change at least 0.1 and matched-control detection at least 10%, with direction agreement required
+    feature_ranking_basis: significance
+    details: separately called observed and predicted DEGs passing BH q < 0.001, |log2FC| >= 0.1, and matched-control
+      detection >= 10%, ranked by ascending Benjamini-Hochberg q-value (top k = min(100, n_obs)) with direction
+      agreement required
     k: observed DEG count capped at 100
     de_definition:
       method: wilcoxon_mann_whitney
@@ -763,18 +997,22 @@ protocols:
       evidence_basis: mixed
       evaluated_object: top_k_set
       thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.001
       - quantity: absolute_effect_size
         operator: gte
         value: 0.1
       - quantity: detection_fraction
         operator: gte
         value: 0.1
-      ranking_direction: descending
+      ranking_direction: ascending
       threshold_combination: all
       applies_to: observed
-      ranking_basis: effect_size
-      details: separately called observed and predicted DEGs ranked by Benjamini-Hochberg q-value, filtered by absolute
-        log2 fold change at least 0.1 and matched-control detection at least 10%, with direction agreement required
+      ranking_basis: significance
+      details: separately called observed and predicted DEGs passing BH q < 0.001, |log2FC| >= 0.1, and matched-control
+        detection >= 10%, ranked by ascending Benjamini-Hochberg q-value (top k = min(100, n_obs)) with direction
+        agreement required
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -786,7 +1024,28 @@ protocols:
   metric_reported: direction-matched DEG-overlap ratio to experimental reproducibility
   metric_canonical: set_overlap_at_truth_size
   ranking_equivalence_family: set-overlap-at-truth-size
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - plate
+    - cell_line
+    pairing: split_observed
+    confidence: code_backed
+    evidence:
+    - direct_metric_definitions
+    - reproducibility_reporting
+    - direct_results
+    - released_code_availability
+    - deg_overlap_code
+    - replicate_pair_code
+    - reproducibility_statistics_code
+    - deg_mann_whitney_code
+    - tahoe_control_keys_code
+    details: Tahoe-only cross-plate comparison pairs observed plate A against its full (plate, cell_line)-matched
+      DMSO control pool and predicted plate B against plate B's disjoint full (plate, cell_line)-matched DMSO
+      control pool (pairs.py#L418-L419).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -805,7 +1064,6 @@ protocols:
   - reproducibility_statistics_code
   - deg_mann_whitney_code
   confidence: explicit
-  reference_details: disjoint half of matched control cells for observed and generated populations
   details: The same direction-matched overlap, restricted to independently repeated Tahoe plate pairs and expressed
     relative to experimental reproducibility.
   de_definition:
@@ -815,24 +1073,27 @@ protocols:
     evidence_basis: mixed
     evaluated_object: binary_calls
     thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.001
     - quantity: absolute_effect_size
       operator: gte
       value: 0.1
     - quantity: detection_fraction
       operator: gte
       value: 0.1
-    ranking_direction: descending
+    ranking_direction: ascending
     threshold_combination: all
-    ranking_basis: effect_size
+    ranking_basis: significance
     applies_to: both
     top_k_rule: other
-    ranking_details: separately called observed and predicted DEGs ranked by Benjamini-Hochberg q-value, filtered
-      by absolute log2 fold change at least 0.1 and matched-control detection at least 10%, with direction agreement
-      required
-    details: separately called observed and predicted DEGs ranked by Benjamini-Hochberg q-value, filtered by absolute
-      log2 fold change at least 0.1 and matched-control detection at least 10%, with direction agreement required
-      The same direction-matched overlap, restricted to independently repeated Tahoe plate pairs and expressed relative
-      to experimental reproducibility.
+    ranking_details: separately called observed and predicted DEGs passing BH q < 0.001, |log2FC| >= 0.1, and matched-control
+      detection >= 10%, ranked by ascending Benjamini-Hochberg q-value (top k = min(100, n_obs)) with direction
+      agreement required
+    details: separately called observed and predicted DEGs passing BH q < 0.001, |log2FC| >= 0.1, and matched-control
+      detection >= 10%, ranked by ascending Benjamini-Hochberg q-value (top k = min(100, n_obs)) with direction
+      agreement required. The same direction-matched overlap, restricted to independently repeated Tahoe plate
+      pairs and expressed relative to experimental reproducibility.
 - id: pearson_delta_experimental_reproducibility_ratio
   contexts:
   - tahoe_heldout_cell_lines
@@ -867,10 +1128,11 @@ protocols:
       - pearson_delta_code
     - operation: subtract_reference
       reference_population: control
-      details: disjoint half of matched control cells for observed and generated populations
+      details: full (plate, cell_line)-matched DMSO control pool for observed plate i
       evidence:
       - direct_metric_definitions
       - pearson_delta_code
+      - replicate_pair_code
     output:
       population: PBULK
       space: GEX
@@ -881,7 +1143,8 @@ protocols:
     - spaces_projection_code
     - pearson_delta_code
     details: Observed Tahoe-100M raw 2,000-gene panel UMI counts are scaled per cell to S = 182.9, log1p-transformed,
-      averaged across cells per condition, and centered by subtracting the disjoint matched-control mean.
+      averaged across cells per condition, and centered by subtracting plate i's full (plate, cell_line)-matched
+      DMSO control mean.
   predicted_representation:
     input_state:
       population: SC
@@ -916,10 +1179,11 @@ protocols:
       - pearson_delta_code
     - operation: subtract_reference
       reference_population: control
-      details: disjoint half of matched control cells for observed and generated populations
+      details: full (plate, cell_line)-matched DMSO control pool for predicted plate j
       evidence:
       - direct_metric_definitions
       - pearson_delta_code
+      - replicate_pair_code
     output:
       population: PBULK
       space: GEX
@@ -929,7 +1193,8 @@ protocols:
     - depth_scaled_log_space_paper
     - spaces_projection_code
     details: Compared models undergo model-specific inverse transformations before snapping to integer counts, scaling
-      to S = 182.9, log1p, condition averaging, and disjoint control subtraction.
+      to S = 182.9, log1p, condition averaging, and centering by subtracting plate j's disjoint matched-control
+      mean.
   comparison_features:
     feature_set: Curated
     details: fixed dataset-specific 2,000-gene panel
@@ -945,7 +1210,23 @@ protocols:
   metric_reported: Pearson Delta ratio to experimental reproducibility
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - plate
+    - cell_line
+    pairing: split_observed
+    confidence: code_backed
+    evidence:
+    - direct_metric_definitions
+    - pearson_delta_code
+    - replicate_pair_code
+    - tahoe_control_keys_code
+    details: Tahoe-only cross-plate comparison pairs observed plate A against its full (plate, cell_line)-matched
+      DMSO control pool and predicted plate B against plate B's disjoint full (plate, cell_line)-matched DMSO
+      control pool (pairs.py#L418-L419).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -963,7 +1244,6 @@ protocols:
   - replicate_pair_code
   - reproducibility_statistics_code
   confidence: explicit
-  reference_details: disjoint half of matched control cells for observed and generated populations
   details: The same Pearson Delta protocol, restricted to independently repeated Tahoe plate pairs and expressed
     relative to experimental reproducibility.
 - id: energy_distance_experimental_reproducibility_ratio
@@ -1048,10 +1328,24 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: no_subsampling
+    details: Main Figure 2a and Extended Data Figure 4a-b plate-pair evaluations pass --energy-all-cells (energy_all_cells=True),
+      computing energy distance over all available cells per plate arm without subsampling (verified in shipped
+      pair_metrics__genesis.parquet, up to 9,529 cells per arm; note the separate 25%-cell objective-ablation script
+      ed_objective/score.sh#L46-L49 omits --energy-all-cells and falls back to DEFAULT_MAX_SAMPLES=2048).
+    evidence:
+    - figure2_main_all_cells_sh
+    - figure2_ed4_all_cells_sh
+    - replicate_pair_code
+    - energy_arm_cap_code
+    - energy_distance_code
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: energy-distance ratio to experimental reproducibility
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1059,19 +1353,26 @@ protocols:
     - energy_distance_code
     - replicate_pair_code
     - reproducibility_statistics_code
+    - figure2_main_all_cells_sh
+    - figure2_ed4_all_cells_sh
     details: The pinned release implements energy distance, both cross-plate directions, experimental repeat, and
-      the ratio-of-means statistic; the paper/code cell-cap conflict remains explicit.
+      the ratio-of-means statistic; executed plate-pair scripts pass --energy-all-cells (no_subsampling), conflicting
+      with the paper's 4,096-cell cap statement.
     discrepancy:
       kinds:
       - preprocessing_mismatch
       ranking_impact: unknown
       evidence:
       - direct_metric_definitions
+      - figure2_main_all_cells_sh
+      - figure2_ed4_all_cells_sh
       - energy_distance_code
       - energy_default_cap_code
-      summary: Methods state that energy distance subsamples at most 4,096 cells per side, but pinned src/eval/metrics/energy.py
-        sets DEFAULT_MAX_SAMPLES = 2048. While the unbiased expectation is unchanged, finite-sample Monte Carlo
-        variance increases and whether rankings change is unknown without re-execution.
+      summary: Methods state that energy distance subsamples at most 4,096 cells per side, whereas the executed
+        main and perturbation-generalization plate-pair scripts pass --energy-all-cells, disabling subsampling
+        (verified up to 9,529 cells per arm in pair_metrics__genesis.parquet, with 70 pairs exceeding 4,096 cells;
+        the separate 25%-cell objective-ablation script ed_objective/score.sh omits --energy-all-cells and uses
+        2,048). Whether model rankings change relative to a 4,096-cell cap is unknown without re-execution.
   evidence:
   - direct_metric_definitions
   - reproducibility_reporting
@@ -1109,8 +1410,8 @@ protocols:
     - deg_overlap_code
     - deg_mann_whitney_code
     - spaces_projection_code
-    details: Observed raw integer UMI counts on the 2,000-gene panel are tested directly against a disjoint half
-      of matched control cells using a two-sided tie-corrected Mann-Whitney U test (raw_int_rgs).
+    details: Observed raw integer UMI counts on the 2,000-gene panel are tested directly against plate i's full
+      (plate, cell_line)-matched DMSO control pool using a two-sided tie-corrected Mann-Whitney U test (raw_int_rgs).
   predicted_representation:
     input_state:
       population: SC
@@ -1138,12 +1439,14 @@ protocols:
     - deg_overlap_code
     - spaces_projection_code
     details: Compared models output on heterogeneous scales and undergo model-specific inverse normalization before
-      snapping to non-negative integer counts and running Mann-Whitney U DE against the disjoint control half.
+      snapping to non-negative integer counts and running Mann-Whitney U DE against plate j's disjoint full
+      (plate, cell_line)-matched DMSO control pool.
   comparison_features:
     feature_set: DEG
-    feature_ranking_basis: effect
-    details: separately called observed and predicted DEGs ranked by Benjamini-Hochberg q-value, filtered by absolute
-      log2 fold change at least 0.1 and matched-control detection at least 10%, with direction agreement required
+    feature_ranking_basis: significance
+    details: separately called observed and predicted DEGs passing BH q < 0.001, |log2FC| >= 0.1, and matched-control
+      detection >= 10%, ranked by ascending Benjamini-Hochberg q-value (top k = min(100, n_obs)) with direction
+      agreement required
     k: observed DEG count capped at 100
     de_definition:
       method: wilcoxon_mann_whitney
@@ -1152,18 +1455,22 @@ protocols:
       evidence_basis: mixed
       evaluated_object: top_k_set
       thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.001
       - quantity: absolute_effect_size
         operator: gte
         value: 0.1
       - quantity: detection_fraction
         operator: gte
         value: 0.1
-      ranking_direction: descending
+      ranking_direction: ascending
       threshold_combination: all
       applies_to: observed
-      ranking_basis: effect_size
-      details: separately called observed and predicted DEGs ranked by Benjamini-Hochberg q-value, filtered by absolute
-        log2 fold change at least 0.1 and matched-control detection at least 10%, with direction agreement required
+      ranking_basis: significance
+      details: separately called observed and predicted DEGs passing BH q < 0.001, |log2FC| >= 0.1, and matched-control
+        detection >= 10%, ranked by ascending Benjamini-Hochberg q-value (top k = min(100, n_obs)) with direction
+        agreement required
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -1175,7 +1482,28 @@ protocols:
   metric_reported: direction-matched DEG-overlap experimental-reproducibility win rate
   metric_canonical: set_overlap_at_truth_size
   ranking_equivalence_family: set-overlap-at-truth-size
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - plate
+    - cell_line
+    pairing: split_observed
+    confidence: code_backed
+    evidence:
+    - direct_metric_definitions
+    - reproducibility_reporting
+    - direct_results
+    - released_code_availability
+    - deg_overlap_code
+    - replicate_pair_code
+    - reproducibility_statistics_code
+    - deg_mann_whitney_code
+    - tahoe_control_keys_code
+    details: Tahoe-only cross-plate comparison pairs observed plate A against its full (plate, cell_line)-matched
+      DMSO control pool and predicted plate B against plate B's disjoint full (plate, cell_line)-matched DMSO
+      control pool (pairs.py#L418-L419).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1194,7 +1522,6 @@ protocols:
   - reproducibility_statistics_code
   - deg_mann_whitney_code
   confidence: explicit
-  reference_details: disjoint half of matched control cells for observed and generated populations
   details: Fraction of Tahoe plate pairs for which prediction overlap exceeds experimental repeat overlap.
   de_definition:
     method: wilcoxon_mann_whitney
@@ -1203,23 +1530,27 @@ protocols:
     evidence_basis: mixed
     evaluated_object: binary_calls
     thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.001
     - quantity: absolute_effect_size
       operator: gte
       value: 0.1
     - quantity: detection_fraction
       operator: gte
       value: 0.1
-    ranking_direction: descending
+    ranking_direction: ascending
     threshold_combination: all
-    ranking_basis: effect_size
+    ranking_basis: significance
     applies_to: both
     top_k_rule: other
-    ranking_details: separately called observed and predicted DEGs ranked by Benjamini-Hochberg q-value, filtered
-      by absolute log2 fold change at least 0.1 and matched-control detection at least 10%, with direction agreement
-      required
-    details: separately called observed and predicted DEGs ranked by Benjamini-Hochberg q-value, filtered by absolute
-      log2 fold change at least 0.1 and matched-control detection at least 10%, with direction agreement required
-      Fraction of Tahoe plate pairs for which prediction overlap exceeds experimental repeat overlap.
+    ranking_details: separately called observed and predicted DEGs passing BH q < 0.001, |log2FC| >= 0.1, and matched-control
+      detection >= 10%, ranked by ascending Benjamini-Hochberg q-value (top k = min(100, n_obs)) with direction
+      agreement required
+    details: separately called observed and predicted DEGs passing BH q < 0.001, |log2FC| >= 0.1, and matched-control
+      detection >= 10%, ranked by ascending Benjamini-Hochberg q-value (top k = min(100, n_obs)) with direction
+      agreement required. Fraction of Tahoe plate pairs for which prediction overlap exceeds experimental repeat
+      overlap.
 - id: pearson_delta_experimental_reproducibility_win_rate
   contexts:
   - tahoe_heldout_cell_lines
@@ -1254,10 +1585,11 @@ protocols:
       - pearson_delta_code
     - operation: subtract_reference
       reference_population: control
-      details: disjoint half of matched control cells for observed and generated populations
+      details: full (plate, cell_line)-matched DMSO control pool for observed plate i
       evidence:
       - direct_metric_definitions
       - pearson_delta_code
+      - replicate_pair_code
     output:
       population: PBULK
       space: GEX
@@ -1268,7 +1600,8 @@ protocols:
     - spaces_projection_code
     - pearson_delta_code
     details: Observed Tahoe-100M raw 2,000-gene panel UMI counts are scaled per cell to S = 182.9, log1p-transformed,
-      averaged across cells per condition, and centered by subtracting the disjoint matched-control mean.
+      averaged across cells per condition, and centered by subtracting plate i's full (plate, cell_line)-matched
+      DMSO control mean.
   predicted_representation:
     input_state:
       population: SC
@@ -1303,10 +1636,11 @@ protocols:
       - pearson_delta_code
     - operation: subtract_reference
       reference_population: control
-      details: disjoint half of matched control cells for observed and generated populations
+      details: full (plate, cell_line)-matched DMSO control pool for predicted plate j
       evidence:
       - direct_metric_definitions
       - pearson_delta_code
+      - replicate_pair_code
     output:
       population: PBULK
       space: GEX
@@ -1316,7 +1650,8 @@ protocols:
     - depth_scaled_log_space_paper
     - spaces_projection_code
     details: Compared models undergo model-specific inverse transformations before snapping to integer counts, scaling
-      to S = 182.9, log1p, condition averaging, and disjoint control subtraction.
+      to S = 182.9, log1p, condition averaging, and centering by subtracting plate j's disjoint matched-control
+      mean.
   comparison_features:
     feature_set: Curated
     details: fixed dataset-specific 2,000-gene panel
@@ -1332,7 +1667,23 @@ protocols:
   metric_reported: Pearson Delta experimental-reproducibility win rate
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - plate
+    - cell_line
+    pairing: split_observed
+    confidence: code_backed
+    evidence:
+    - direct_metric_definitions
+    - pearson_delta_code
+    - replicate_pair_code
+    - tahoe_control_keys_code
+    details: Tahoe-only cross-plate comparison pairs observed plate A against its full (plate, cell_line)-matched
+      DMSO control pool and predicted plate B against plate B's disjoint full (plate, cell_line)-matched DMSO
+      control pool (pairs.py#L418-L419).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1350,7 +1701,6 @@ protocols:
   - replicate_pair_code
   - reproducibility_statistics_code
   confidence: explicit
-  reference_details: disjoint half of matched control cells for observed and generated populations
   details: Fraction of Tahoe plate pairs for which prediction Pearson Delta exceeds experimental repeat Pearson
     Delta.
 - id: energy_distance_experimental_reproducibility_win_rate
@@ -1435,10 +1785,24 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: no_subsampling
+    details: Main Figure 2a and Extended Data Figure 4a-b plate-pair evaluations pass --energy-all-cells (energy_all_cells=True),
+      computing energy distance over all available cells per plate arm without subsampling (verified in shipped
+      pair_metrics__genesis.parquet, up to 9,529 cells per arm; note the separate 25%-cell objective-ablation script
+      ed_objective/score.sh#L46-L49 omits --energy-all-cells and falls back to DEFAULT_MAX_SAMPLES=2048).
+    evidence:
+    - figure2_main_all_cells_sh
+    - figure2_ed4_all_cells_sh
+    - replicate_pair_code
+    - energy_arm_cap_code
+    - energy_distance_code
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: energy-distance experimental-reproducibility win rate
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1446,19 +1810,26 @@ protocols:
     - energy_distance_code
     - replicate_pair_code
     - reproducibility_statistics_code
+    - figure2_main_all_cells_sh
+    - figure2_ed4_all_cells_sh
     details: The pinned release implements energy distance, directional cross-plate scores, experimental repeat,
-      tie handling and the lower-is-better win-rate orientation; the paper/code cell-cap conflict remains explicit.
+      tie handling and the lower-is-better win-rate orientation; executed plate-pair scripts pass --energy-all-cells
+      (no_subsampling), conflicting with the paper's 4,096-cell cap statement.
     discrepancy:
       kinds:
       - preprocessing_mismatch
       ranking_impact: unknown
       evidence:
       - direct_metric_definitions
+      - figure2_main_all_cells_sh
+      - figure2_ed4_all_cells_sh
       - energy_distance_code
       - energy_default_cap_code
-      summary: Methods state that energy distance subsamples at most 4,096 cells per side, but pinned src/eval/metrics/energy.py
-        sets DEFAULT_MAX_SAMPLES = 2048. While the unbiased expectation is unchanged, finite-sample Monte Carlo
-        variance increases and whether rankings change is unknown without re-execution.
+      summary: Methods state that energy distance subsamples at most 4,096 cells per side, whereas the executed
+        main and perturbation-generalization plate-pair scripts pass --energy-all-cells, disabling subsampling
+        (verified up to 9,529 cells per arm in pair_metrics__genesis.parquet, with 70 pairs exceeding 4,096 cells;
+        the separate 25%-cell objective-ablation script ed_objective/score.sh omits --energy-all-cells and uses
+        2,048). Whether model rankings change relative to a 4,096-cell cap is unknown without re-execution.
   evidence:
   - direct_metric_definitions
   - reproducibility_reporting
@@ -1496,7 +1867,12 @@ protocols:
       - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
-      method: other
+      method: waggr
+      resource: PROGENy
+      dimensions: 14
+      fit_scope: not_applicable
+      details: 14 signed PROGENy pathway scores computed as the normalized weighted mean sum(w * log2FC) / sum(|w|)
+        over the top 100 pathway genes passing the 10% detection floor.
       evidence:
       - pathway_construction
       - progeny_score_code
@@ -1537,7 +1913,12 @@ protocols:
       - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
-      method: other
+      method: waggr
+      resource: PROGENy
+      dimensions: 14
+      fit_scope: not_applicable
+      details: 14 signed PROGENy pathway scores computed as the normalized weighted mean sum(w * log2FC) / sum(|w|)
+        over the top 100 pathway genes passing the 10% detection floor.
       evidence:
       - pathway_construction
       - progeny_score_code
@@ -1567,7 +1948,23 @@ protocols:
   metric_reported: PROGENy Pearson across pathways
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - plate
+    - cell_line
+    pairing: split_observed
+    confidence: code_backed
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - progeny_pair_values_code
+    - tahoe_control_keys_code
+    details: Cross-plate PROGENy LFC pairs compare observed plate i against plate i's full (plate, cell_line)-matched
+      DMSO control pseudobulk and predicted plate j against plate j's disjoint full (plate, cell_line)-matched
+      DMSO control pseudobulk (pair_values.py#L105, #L283, #L302).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1582,7 +1979,6 @@ protocols:
   - progeny_score_code
   - pathway_axis_code
   confidence: explicit
-  reference_details: plate-matched DMSO pseudobulks
   details: For each compound-dose condition and held-out cell line, correlate the observed and predicted 14-pathway
     PROGENy score vectors.
 - id: progeny_pearson_across_compounds
@@ -1611,7 +2007,12 @@ protocols:
       - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
-      method: other
+      method: waggr
+      resource: PROGENy
+      dimensions: 14
+      fit_scope: not_applicable
+      details: 14 signed PROGENy pathway scores computed as the normalized weighted mean sum(w * log2FC) / sum(|w|)
+        over the top 100 pathway genes passing the 10% detection floor.
       evidence:
       - pathway_construction
       - progeny_score_code
@@ -1652,7 +2053,12 @@ protocols:
       - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
-      method: other
+      method: waggr
+      resource: PROGENy
+      dimensions: 14
+      fit_scope: not_applicable
+      details: 14 signed PROGENy pathway scores computed as the normalized weighted mean sum(w * log2FC) / sum(|w|)
+        over the top 100 pathway genes passing the 10% detection floor.
       evidence:
       - pathway_construction
       - progeny_score_code
@@ -1682,7 +2088,23 @@ protocols:
   metric_reported: PROGENy Pearson across compounds
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_conditions_per_feature
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - plate
+    - cell_line
+    pairing: split_observed
+    confidence: code_backed
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - progeny_pair_values_code
+    - tahoe_control_keys_code
+    details: Cross-plate PROGENy LFC pairs compare observed plate i against plate i's full (plate, cell_line)-matched
+      DMSO control pseudobulk and predicted plate j against plate j's disjoint full (plate, cell_line)-matched
+      DMSO control pseudobulk (pair_values.py#L105, #L283, #L302).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1697,9 +2119,6 @@ protocols:
   - progeny_score_code
   - pathway_axis_code
   confidence: explicit
-  reference_details: plate-matched DMSO pseudobulks
-  cross_perturbation_group: effect_size
-  cross_perturbation_method: cross_perturbation_effect_size_agreement
   details: For every pathway and held-out cell line, correlate observed and predicted pathway scores across compound-dose
     conditions, then average the remaining dimensions.
 - id: progeny_pearson_across_cell_lines
@@ -1728,7 +2147,12 @@ protocols:
       - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
-      method: other
+      method: waggr
+      resource: PROGENy
+      dimensions: 14
+      fit_scope: not_applicable
+      details: 14 signed PROGENy pathway scores computed as the normalized weighted mean sum(w * log2FC) / sum(|w|)
+        over the top 100 pathway genes passing the 10% detection floor.
       evidence:
       - pathway_construction
       - progeny_score_code
@@ -1769,7 +2193,12 @@ protocols:
       - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
-      method: other
+      method: waggr
+      resource: PROGENy
+      dimensions: 14
+      fit_scope: not_applicable
+      details: 14 signed PROGENy pathway scores computed as the normalized weighted mean sum(w * log2FC) / sum(|w|)
+        over the top 100 pathway genes passing the 10% detection floor.
       evidence:
       - pathway_construction
       - progeny_score_code
@@ -1799,7 +2228,23 @@ protocols:
   metric_reported: PROGENy Pearson across cell lines
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: other
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - plate
+    - cell_line
+    pairing: split_observed
+    confidence: code_backed
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - progeny_pair_values_code
+    - tahoe_control_keys_code
+    details: Cross-plate PROGENy LFC pairs compare observed plate i against plate i's full (plate, cell_line)-matched
+      DMSO control pseudobulk and predicted plate j against plate j's disjoint full (plate, cell_line)-matched
+      DMSO control pseudobulk (pair_values.py#L105, #L283, #L302).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1814,7 +2259,6 @@ protocols:
   - progeny_score_code
   - pathway_axis_code
   confidence: explicit
-  reference_details: plate-matched DMSO pseudobulks
   details: For every compound-dose condition and pathway, correlate observed and predicted pathway scores across
     the five held-out cell lines, then average the remaining dimensions. Ontology v1 retains the comparison axis
     in details rather than adding a one-paper field.
@@ -1844,7 +2288,12 @@ protocols:
       - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
-      method: other
+      method: gsea
+      resource: MSigDB Hallmark
+      dimensions: 50
+      fit_scope: not_applicable
+      details: Preranked GSEA normalized enrichment scores across 50 MSigDB Hallmark gene sets (1,000 permutations,
+        seed 123).
       evidence:
       - hallmark_reporting
       - hallmark_gsea_code
@@ -1886,7 +2335,12 @@ protocols:
       - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
-      method: other
+      method: gsea
+      resource: MSigDB Hallmark
+      dimensions: 50
+      fit_scope: not_applicable
+      details: Preranked GSEA normalized enrichment scores across 50 MSigDB Hallmark gene sets (1,000 permutations,
+        seed 123).
       evidence:
       - hallmark_reporting
       - hallmark_gsea_code
@@ -1917,7 +2371,23 @@ protocols:
   metric_reported: Hallmark NES Pearson across gene sets
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - plate
+    - cell_line
+    pairing: split_observed
+    confidence: code_backed
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - hallmark_gsea_script_code
+    - tahoe_control_keys_code
+    details: Cross-plate Hallmark GSEA pairs compare observed plate i against plate i's full (plate, cell_line)-matched
+      DMSO control pseudobulk and predicted plate j against plate j's disjoint full (plate, cell_line)-matched
+      DMSO control pseudobulk (hallmark_gsea.py#L145, #L432-L459).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1932,7 +2402,6 @@ protocols:
   - hallmark_gsea_code
   - pathway_axis_code
   confidence: explicit
-  reference_details: plate-matched DMSO pseudobulks
   details: For each compound and held-out cell line, correlate observed and predicted vectors over all 50 Hallmark
     normalized enrichment scores.
 - id: hallmark_nes_pearson_across_compounds
@@ -1961,7 +2430,12 @@ protocols:
       - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
-      method: other
+      method: gsea
+      resource: MSigDB Hallmark
+      dimensions: 50
+      fit_scope: not_applicable
+      details: Preranked GSEA normalized enrichment scores across 50 MSigDB Hallmark gene sets (1,000 permutations,
+        seed 123).
       evidence:
       - hallmark_reporting
       - hallmark_gsea_code
@@ -2003,7 +2477,12 @@ protocols:
       - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
-      method: other
+      method: gsea
+      resource: MSigDB Hallmark
+      dimensions: 50
+      fit_scope: not_applicable
+      details: Preranked GSEA normalized enrichment scores across 50 MSigDB Hallmark gene sets (1,000 permutations,
+        seed 123).
       evidence:
       - hallmark_reporting
       - hallmark_gsea_code
@@ -2034,7 +2513,23 @@ protocols:
   metric_reported: Hallmark NES Pearson across compounds
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_conditions_per_feature
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - plate
+    - cell_line
+    pairing: split_observed
+    confidence: code_backed
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - hallmark_gsea_script_code
+    - tahoe_control_keys_code
+    details: Cross-plate Hallmark GSEA pairs compare observed plate i against plate i's full (plate, cell_line)-matched
+      DMSO control pseudobulk and predicted plate j against plate j's disjoint full (plate, cell_line)-matched
+      DMSO control pseudobulk (hallmark_gsea.py#L145, #L432-L459).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -2049,9 +2544,6 @@ protocols:
   - hallmark_gsea_code
   - pathway_axis_code
   confidence: explicit
-  reference_details: plate-matched DMSO pseudobulks
-  cross_perturbation_group: effect_size
-  cross_perturbation_method: cross_perturbation_effect_size_agreement
   details: For every Hallmark gene set and held-out cell line, correlate observed and predicted normalized enrichment
     scores across 75 compounds, then average the remaining dimensions.
 - id: hallmark_nes_pearson_across_cell_lines
@@ -2080,7 +2572,12 @@ protocols:
       - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
-      method: other
+      method: gsea
+      resource: MSigDB Hallmark
+      dimensions: 50
+      fit_scope: not_applicable
+      details: Preranked GSEA normalized enrichment scores across 50 MSigDB Hallmark gene sets (1,000 permutations,
+        seed 123).
       evidence:
       - hallmark_reporting
       - hallmark_gsea_code
@@ -2122,7 +2619,12 @@ protocols:
       - progeny_lfc_depth_paper
     - operation: embed
       target_space: BIO
-      method: other
+      method: gsea
+      resource: MSigDB Hallmark
+      dimensions: 50
+      fit_scope: not_applicable
+      details: Preranked GSEA normalized enrichment scores across 50 MSigDB Hallmark gene sets (1,000 permutations,
+        seed 123).
       evidence:
       - hallmark_reporting
       - hallmark_gsea_code
@@ -2153,7 +2655,23 @@ protocols:
   metric_reported: Hallmark NES Pearson across cell lines
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: other
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - plate
+    - cell_line
+    pairing: split_observed
+    confidence: code_backed
+    evidence:
+    - pathway_construction
+    - progeny_lfc_depth_paper
+    - hallmark_gsea_script_code
+    - tahoe_control_keys_code
+    details: Cross-plate Hallmark GSEA pairs compare observed plate i against plate i's full (plate, cell_line)-matched
+      DMSO control pseudobulk and predicted plate j against plate j's disjoint full (plate, cell_line)-matched
+      DMSO control pseudobulk (hallmark_gsea.py#L145, #L432-L459).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -2168,9 +2686,131 @@ protocols:
   - hallmark_gsea_code
   - pathway_axis_code
   confidence: explicit
-  reference_details: plate-matched DMSO pseudobulks
   details: For every compound and Hallmark gene set, correlate observed and predicted normalized enrichment scores
     across five held-out cell lines, then average the remaining dimensions.
+- id: mmd_rbf_split_half
+  contexts:
+  - tahoe_heldout_cell_lines
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 182.9
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+      details: Tahoe-100M panel depth scaling S = (2000 / 20000) * 1829 = 182.9 with cell panel sum floored at 1.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - ed_objective_mmd_paper
+    - depth_scaled_log_space_paper
+    - spaces_projection_code
+    - mmd_rbf_code
+    - ed_objective_score_sh
+    details: Observed Tahoe-100M raw 2,000-gene panel UMI counts are scaled per cell to S = 182.9 and log1p-transformed
+      (log1p_slice_med_rgs) before single-cell unbiased Gaussian-kernel MMD^2 comparison.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: other
+      details: Model-specific inverse normalization and snapping to integer counts (to_raw_integer).
+      evidence:
+      - direct_metric_definitions
+      - spaces_projection_code
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 182.9
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - depth_scaled_log_space_paper
+      - spaces_projection_code
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - ed_objective_mmd_paper
+    - depth_scaled_log_space_paper
+    - spaces_projection_code
+    - mmd_rbf_code
+    - ed_objective_score_sh
+    details: Compared models (GENESIS energy+variogram vs multiscale-MMD training objectives) undergo model-specific
+      inverse transformations before snapping to integer counts, scaling to S = 182.9, and log1p.
+  comparison_features:
+    feature_set: Curated
+    details: fixed Tahoe-100M 2,000-gene panel
+    k: 2000
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Chemical compound perturbations; no genetic target gene.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: independent_cap
+    n_cells: 2048
+    details: Independently subsamples each population to at most DEFAULT_MAX_SAMPLES=2,048 cells per side in mmd_rbf
+      when scoring Extended Data Fig. 16 split-half evaluations (ed_objective/score.sh runs score.py --metric-set
+      extended; split-half halves observed and predicted arms to n_truth // 2 before capping).
+    evidence:
+    - mmd_rbf_code
+    - energy_default_cap_code
+    - energy_arm_cap_code
+    - ed_objective_score_sh
+    - split_half_krep_scoring_code
+    confidence: code_backed
+  metric_family: joint_distribution
+  metric_reported: Gaussian-kernel MMD^2
+  metric_canonical: unbiased_singlebandwidth_rbf_mmd_squared
+  ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - mmd_rbf_code
+    - ed_objective_score_sh
+    - split_half_code
+    - energy_arm_cap_code
+    details: Pinned GENESIS implements unbiased single-bandwidth RBF MMD^2 (U-statistic within-arm terms, median_heuristic
+      bandwidth over X union Y positive pairwise Euclidean distances, DEFAULT_MAX_SAMPLES=2048). Extended Data
+      Fig. 16 text leaves the cell-cap unstated while code uses 2,048.
+  evidence:
+  - ed_objective_mmd_paper
+  - depth_scaled_log_space_paper
+  - released_code_availability
+  - mmd_rbf_code
+  - ed_objective_score_sh
+  - split_half_code
+  confidence: explicit
+  details: Unbiased empirical squared MMD with a single Gaussian RBF kernel whose bandwidth is set to the median
+    positive pairwise Euclidean distance over X union Y in log1p_slice_med_rgs space (Extended Data Fig. 16).
 reporting_pipelines:
 - id: deg_overlap_split_half__reported
   label: Reported direction-matched top-100 DEG overlap
@@ -2433,8 +3073,8 @@ reporting_pipelines:
     evidence:
     - reproducibility_reporting
     confidence: explicit
-    details: Convert each pair to 1 when prediction overlap exceeds the experimental-repeat overlap, 0 when it is
-      worse, and 0.5 for a tie.
+    details: Convert each pair to 1 when prediction Pearson Delta exceeds the experimental-repeat Pearson Delta,
+      0 when it is worse, and 0.5 for a tie.
   - operation: aggregation
     unit: perturbation
     function: mean
@@ -2528,6 +3168,7 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - progeny_reporting
+    - pathway_axis_code
     confidence: explicit
     details: Average both cross-plate prediction directions and then multiple plate-pair estimates within condition.
   - operation: aggregation
@@ -2536,11 +3177,13 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - progeny_reporting
+    - pathway_axis_code
     confidence: explicit
-    details: Average correlations over the remaining compound-dose and cell-line dimensions, giving cell lines equal
-      weight.
+    details: Average correlations over the remaining 14 pathways and 5 held-out cell lines, giving each cell line
+      equal weight.
   evidence:
   - progeny_reporting
+  - pathway_axis_code
   confidence: explicit
 - id: progeny_pearson_across_cell_lines__reported
   label: Reported PROGENy Pearson across cell lines
@@ -2554,6 +3197,7 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - progeny_reporting
+    - pathway_axis_code
     confidence: explicit
     details: Average both cross-plate prediction directions and then multiple plate-pair estimates within condition.
   - operation: aggregation
@@ -2562,11 +3206,12 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - progeny_reporting
+    - pathway_axis_code
     confidence: explicit
-    details: Average correlations over the remaining compound-dose and cell-line dimensions, giving cell lines equal
-      weight.
+    details: Average correlations over the remaining compound-dose conditions and 14 pathways.
   evidence:
   - progeny_reporting
+  - pathway_axis_code
   confidence: explicit
 - id: hallmark_nes_pearson_across_gene_sets__reported
   label: Reported Hallmark NES Pearson across gene sets
@@ -2579,21 +3224,24 @@ reporting_pipelines:
     function: mean
     weight_source: uniform
     evidence:
-    - progeny_reporting
+    - hallmark_reporting
+    - hallmark_gsea_script_code
     confidence: explicit
-    details: Average both cross-plate prediction directions and then multiple plate-pair estimates within condition.
+    details: Average both cross-plate prediction directions and then multiple plate-pair estimates within 5 uM
+      compound-line condition.
   - operation: aggregation
     unit: other
     function: mean
     weight_source: uniform
     evidence:
-    - progeny_reporting
+    - hallmark_reporting
+    - hallmark_gsea_script_code
     confidence: explicit
-    details: Average correlations over the remaining compound-dose and cell-line dimensions, giving cell lines equal
-      weight.
+    details: Average correlations over the remaining 75 compounds (at 5 uM) and 5 held-out cell lines, giving each
+      cell line equal weight.
   evidence:
   - hallmark_reporting
-  - progeny_reporting
+  - hallmark_gsea_script_code
   confidence: explicit
 - id: hallmark_nes_pearson_across_compounds__reported
   label: Reported Hallmark NES Pearson across compounds
@@ -2606,21 +3254,24 @@ reporting_pipelines:
     function: mean
     weight_source: uniform
     evidence:
-    - progeny_reporting
+    - hallmark_reporting
+    - hallmark_gsea_script_code
     confidence: explicit
-    details: Average both cross-plate prediction directions and then multiple plate-pair estimates within condition.
+    details: Average both cross-plate prediction directions and then multiple plate-pair estimates across compound
+      pairs.
   - operation: aggregation
     unit: other
     function: mean
     weight_source: uniform
     evidence:
-    - progeny_reporting
+    - hallmark_reporting
+    - hallmark_gsea_script_code
     confidence: explicit
-    details: Average correlations over the remaining compound-dose and cell-line dimensions, giving cell lines equal
-      weight.
+    details: Average correlations over the remaining 50 Hallmark gene sets and 5 held-out cell lines (at 5 uM),
+      giving each cell line equal weight.
   evidence:
   - hallmark_reporting
-  - progeny_reporting
+  - hallmark_gsea_script_code
   confidence: explicit
 - id: hallmark_nes_pearson_across_cell_lines__reported
   label: Reported Hallmark NES Pearson across cell lines
@@ -2633,19 +3284,43 @@ reporting_pipelines:
     function: mean
     weight_source: uniform
     evidence:
-    - progeny_reporting
+    - hallmark_reporting
+    - hallmark_gsea_script_code
     confidence: explicit
-    details: Average both cross-plate prediction directions and then multiple plate-pair estimates within condition.
+    details: Average both cross-plate prediction directions and then multiple plate-pair estimates across the 5
+      held-out cell lines.
   - operation: aggregation
     unit: other
     function: mean
     weight_source: uniform
     evidence:
-    - progeny_reporting
+    - hallmark_reporting
+    - hallmark_gsea_script_code
     confidence: explicit
-    details: Average correlations over the remaining compound-dose and cell-line dimensions, giving cell lines equal
-      weight.
+    details: Average correlations over the remaining 75 compounds (at 5 uM) and 50 Hallmark gene sets.
   evidence:
   - hallmark_reporting
-  - progeny_reporting
+  - hallmark_gsea_script_code
+  confidence: explicit
+- id: mmd_rbf_split_half__reported
+  label: Reported Gaussian-kernel MMD^2
+  inputs:
+  - mmd_rbf_split_half
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - ed_objective_mmd_paper
+    - ed_objective_score_sh
+    - reproducibility_reporting
+    confidence: explicit
+    details: Equal mean over every held-out Tahoe-100M biological-context test condition; split-half reference
+      values are averaged across random partitions (20 partitions in reference).
+  evidence:
+  - ed_objective_mmd_paper
+  - ed_objective_score_sh
+  - reproducibility_reporting
   confidence: explicit

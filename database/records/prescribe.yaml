@@ -3,18 +3,66 @@ paper:
   citekey: prescribe
   role: model_paper
   record_type: paper
-coverage: complete_reported_k562_prediction_accuracy_panel_excluding_uncertainty_calibration
+coverage: complete_reported_prediction_accuracy_panel; uncertainty_calibration_and_e_distance_ranking_excluded
 contexts:
 - id: k562_unseen_gene
   datasets:
   - replogle2022_k562_essential
+  dataset_selections:
+    replogle2022_k562_essential:
+      subset_scope: selected
+      subset_details: Filtered scPerturb Replogle2022_K562 essential screen (1,088 perturbations split 734/82/272
+        train/val/test; 133,412/13,593/45,114 cells) using GEARS simulation split.
   evidence:
   - dataset_split
-  details: The K562 split contains 734 training, 82 validation, and 272 test perturbation identities; the test set
-    contains only single-gene knockouts.
+  - preprocessing
+  - norman_and_simulation_split_code
+  details: The K562 split contains 734 training, 82 validation, and 272 test unseen single-gene perturbations via
+    GEARS simulation split (referred to as knock-outs in Appendix Table 7, CRISPRi in the underlying screen).
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
+- id: rpe1_unseen_gene
+  datasets:
+  - replogle2022_rpe1_essential
+  dataset_selections:
+    replogle2022_rpe1_essential:
+      subset_scope: selected
+      subset_details: Filtered scPerturb Replogle2022_Rep1 RPE1 essential screen (1,535 perturbations split 1,036/115/384
+        train/val/test; 121,242/14,959/37,863 cells) using GEARS simulation split.
+  evidence:
+  - dataset_split
+  - preprocessing
+  - norman_and_simulation_split_code
+  details: The RPE1 split contains 1,036 training, 115 validation, and 384 test unseen single-gene perturbations
+    via GEARS simulation split (referred to as knock-outs in Appendix Table 7, CRISPRi in the underlying screen).
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
+- id: norman_unseen_combination
+  datasets:
+  - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: Filtered scPerturb Norman2019 screen (277 perturbations split 213/32/32 train/val/test; 80,712/4,758/6,009
+        cells), placing all single-gene perturbations and half of double-gene combinations in training and evaluating
+        32 held-out two-gene combinations in test.
+  evidence:
+  - dataset_split
+  - preprocessing
+  - norman_and_simulation_split_code
+  details: The Norman combination split evaluates 32 held-out two-gene perturbations where both constituent genes
+    appear in the 213 training conditions (verified in data/norman/set2conditions_3407.pkl; Table 7 refers to
+    these as double gene knock-outs, though the underlying Norman 2019 screen is CRISPRa). Section 4.4 separately
+    varies 0, 1, or 2 unseen components only for confidence/uncertainty scaling, not for Table 2 expression
+    prediction accuracy.
+  intervention_compositions:
+  - genetic: 2
+  target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 2
 evidence:
 - id: accuracy_panel
   source_type: paper
@@ -46,9 +94,12 @@ evidence:
   line_start: 763
   line_end: 771
   locator: Appendix Table 7
-  excerpt: Replogle2022_K562 ... Number train/val/test ... 734/82/272 ... Only single gene knock-out perturbation
-    ... Cell Type K562
-  interpretation: Establishes perturbation-disjoint K562 evaluation and its split sizes.
+  excerpt: Norman2019 ... Replogle2022_Rep1 ... Replogle2022_K562 ... Number train/val/test 80712/4758/6009 121242/14959/37863
+    133412/13593/45114 Type of train/val/test 213/32/32 1036/115/384 734/82/272 ... Only double gene knock-out
+    perturbation Only single gene knock-out perturbation Only single gene knock-out perturbation ... Cell Type
+    K562 RPE1 K562
+  interpretation: Establishes perturbation-disjoint evaluation across Norman2019, Replogle2022_Rep1, and Replogle2022_K562
+    and their exact train/val/test cell and perturbation split sizes.
 - id: executed_evaluator_call
   source_type: code
   repo_url: https://github.com/Bunnybeibei/PRESCRIBE
@@ -192,10 +243,28 @@ evidence:
     \ min_cells=50)\n    sc.pp.log1p(adata)"
   interpretation: Code-backs per-cell total-count normalization to median total counts (Scanpy normalize_per_cell
     default counts_per_cell_after=None) and natural-log log1p transformation from raw counts.
+- id: norman_and_simulation_split_code
+  source_type: code
+  repo_url: https://github.com/Bunnybeibei/PRESCRIBE
+  commit: 6f7264a205aaff654a9594863c5c10b656f88ebe
+  file_path: src/data/pertdata.py
+  permalink: https://github.com/Bunnybeibei/PRESCRIBE/blob/6f7264a205aaff654a9594863c5c10b656f88ebe/src/data/pertdata.py#L114-L146
+  excerpt: "def _prepare_norman_split(pert_data: PertData, seed: int) -> None:\n    \"\"\"Handles the specific\
+    \ data splitting logic for the 'norman' dataset.\"\"\"\n    split_file = Path(f\"data/{pert_data.dataset_name}/set2conditions_{seed}.pkl\"\
+    )\n...\n        # Separate single-gene perturbations from two-gene combinations.\n        single_pert = [c\
+    \ for c in conds if \"ctrl\" in c]\n        double_pert = np.setdiff1d(conds, single_pert).tolist()\n...\n\
+    \        set2conditions = {\n            \"train\": single_pert + double_training,\n            \"test\":\
+    \ double_test,\n            \"val\": double_val,\n        }\n...\n    pert_data.prepare_split(split_dict_path=str(split_file),\
+    \ seed=seed, split=\"custom\")"
+  interpretation: Verifies the custom Norman split holding out two-gene combinations (single perturbations plus
+    half of doubles in train; 25% val and 25% test doubles), while non-Norman datasets (Replogle2022_Rep1 and
+    Replogle2022_K562) call GEARS simulation split at lines 218-219.
 protocols:
 - id: pearson_logfc_all
   contexts:
   - k562_unseen_gene
+  - rpe1_unseen_gene
+  - norman_unseen_combination
   observed_representation:
     input_state:
       population: SC
@@ -237,8 +306,9 @@ protocols:
     - preprocessing_code
     - control_pseudobulk_code
     - pearson_delta_code
-    details: Raw scPerturb K562 counts are filtered, total-count normalized to median input total (sc.pp.normalize_per_cell
-      default), log1p-transformed, subset to 2,000 HVGs plus perturbed genes, and averaged per condition.
+    details: Raw scPerturb counts (Norman2019, Replogle2022_Rep1, Replogle2022_K562) are filtered, total-count
+      normalized to median input total (sc.pp.normalize_per_cell default), log1p-transformed, subset to 2,000
+      HVGs plus perturbed genes, and averaged per condition.
   predicted_representation:
     input_state:
       population: PBULK
@@ -254,8 +324,10 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing
-    details: Compares heterogeneous baselines (PRESCRIBE, GEARS, CPA, scGen, scGPT) whose internal prediction scales
-      and decoders are not uniformly documented.
+    details: Compares Section 4.1 baselines (AverageKnown, Linear, Linear scGPT, CellOracle, samsVAE, GraphVCI,
+      scFoundation, scGPT, GEARS, GEARS-Drop, GEARS-Ens) and PRESCRIBE variants (reconstructing log-normalized
+      expression from 10-D PCA predictions via NaturalPosteriorNetworkLightningModule.test_step); remains partial
+      because external baseline training/inference pipelines are not uniformly documented in the PRESCRIBE repo.
   comparison_features:
     feature_set: HVG
     k: 2000+
@@ -274,7 +346,17 @@ protocols:
   metric_reported: Pearson correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - control_pseudobulk_code
+    - pearson_delta_code
+    details: Single screen-wide unstratified mean across all condition=='ctrl' cells in adata.X; the exact same
+      ctrl[0] vector is subtracted from both predicted and observed condition means.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -302,10 +384,13 @@ protocols:
   - preprocessing_code
   confidence: code_backed
   details: Although the paper describes log-fold changes, the released GEARS-derived evaluator implements subtraction
-    of the control mean in log-normalized expression space; the long table preserves this discrepancy.
+    of the control mean in log-normalized expression space and replaces NaN Pearson correlations with 0 (gears/inference.py#L501-L502);
+    the long table preserves this discrepancy.
 - id: direction_logfc_all
   contexts:
   - k562_unseen_gene
+  - rpe1_unseen_gene
+  - norman_unseen_combination
   observed_representation:
     input_state:
       population: SC
@@ -332,6 +417,12 @@ protocols:
       evidence:
       - control_pseudobulk_code
       - direction_metric_code
+    - operation: subtract_reference
+      reference_population: control
+      details: control cells
+      evidence:
+      - control_pseudobulk_code
+      - direction_metric_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
       evidence:
@@ -345,22 +436,35 @@ protocols:
     - preprocessing_code
     - control_pseudobulk_code
     - direction_metric_code
-    details: Raw scPerturb K562 counts are filtered, total-count normalized to median input total (sc.pp.normalize_per_cell
-      default), log1p-transformed, subset to 2,000 HVGs plus perturbed genes, and averaged per condition.
+    details: Raw scPerturb counts (Norman2019, Replogle2022_Rep1, Replogle2022_K562) are filtered, total-count
+      normalized to median input total (sc.pp.normalize_per_cell default), log1p-transformed, subset to 2,000
+      HVGs plus perturbed genes, and averaged per condition before subtracting the screen-wide control mean.
   predicted_representation:
     input_state:
-      population: DE
+      population: PBULK
       space: GEX
       expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: control cells
+      evidence:
+      - control_pseudobulk_code
+      - direction_metric_code
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - direction_metric_code
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
     evidence:
     - preprocessing
-    details: Compares heterogeneous baselines (PRESCRIBE, GEARS, CPA, scGen, scGPT) whose internal prediction scales
-      and decoders are not uniformly documented.
+    details: Compares Section 4.1 baselines (AverageKnown, Linear, Linear scGPT, CellOracle, samsVAE, GraphVCI,
+      scFoundation, scGPT, GEARS, GEARS-Drop, GEARS-Ens) and PRESCRIBE variants (reconstructing log-normalized
+      expression from 10-D PCA predictions via NaturalPosteriorNetworkLightningModule.test_step); remains partial
+      because external baseline training/inference pipelines are not uniformly documented in the PRESCRIBE repo.
   comparison_features:
     feature_set: HVG
     k: 2000+
@@ -379,7 +483,17 @@ protocols:
   metric_reported: directional accuracy
   metric_canonical: direction_accuracy
   ranking_equivalence_family: direction-agreement
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - control_pseudobulk_code
+    - direction_metric_code
+    details: Single screen-wide unstratified mean across all condition=='ctrl' cells in adata.X; the exact same
+      ctrl[0] vector is subtracted from both predicted and observed condition means.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -416,12 +530,13 @@ protocols:
     evaluated_object: signed_classes
     thresholds: []
     applies_to: both
-    top_k_rule: other
     details: Deterministic sign comparison of mean predicted and observed control-relative expression changes across
       all genes with no statistical DE test or multiple-testing correction; zero is treated as its own sign class.
 - id: pearson_logfc_top20
   contexts:
   - k562_unseen_gene
+  - rpe1_unseen_gene
+  - norman_unseen_combination
   observed_representation:
     input_state:
       population: SC
@@ -463,8 +578,9 @@ protocols:
     - preprocessing_code
     - control_pseudobulk_code
     - pearson_delta_code
-    details: Raw scPerturb K562 counts are filtered, total-count normalized to median input total (sc.pp.normalize_per_cell
-      default), log1p-transformed, subset to 2,000 HVGs plus perturbed genes, and averaged per condition.
+    details: Raw scPerturb counts (Norman2019, Replogle2022_Rep1, Replogle2022_K562) are filtered, total-count
+      normalized to median input total (sc.pp.normalize_per_cell default), log1p-transformed, subset to 2,000
+      HVGs plus perturbed genes, and averaged per condition.
   predicted_representation:
     input_state:
       population: PBULK
@@ -480,8 +596,10 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - preprocessing
-    details: Compares heterogeneous baselines (PRESCRIBE, GEARS, CPA, scGen, scGPT) whose internal prediction scales
-      and decoders are not uniformly documented.
+    details: Compares Section 4.1 baselines (AverageKnown, Linear, Linear scGPT, CellOracle, samsVAE, GraphVCI,
+      scFoundation, scGPT, GEARS, GEARS-Drop, GEARS-Ens) and PRESCRIBE variants (reconstructing log-normalized
+      expression from 10-D PCA predictions via NaturalPosteriorNetworkLightningModule.test_step); remains partial
+      because external baseline training/inference pipelines are not uniformly documented in the PRESCRIBE repo.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -493,14 +611,19 @@ protocols:
       multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: top_k_set
-      thresholds: []
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      threshold_combination: all
       applies_to: observed
       ranking_basis: significance
+      ranking_direction: ascending
       top_k: 20
       top_k_rule: fixed
-      details: Appendix G states Scanpy Wilcoxon adjusted p-values (Scanpy default corr_method='benjamini-hochberg');
-        note released gears/data_utils.py invokes sc.tl.rank_genes_groups with default method='t-test' and default
-        corr_method='benjamini-hochberg' and slices names[:20].
+      details: Appendix G states Scanpy Wilcoxon adjusted p-values < 0.05 (Scanpy default corr_method='benjamini-hochberg');
+        note released gears/data_utils.py invokes sc.tl.rank_genes_groups with default method='t-test', corr_method='benjamini-hochberg',
+        and rankby_abs=True (ordering names[:20] by descending |t|-statistic without an adjusted-p cutoff).
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -518,7 +641,17 @@ protocols:
   metric_reported: Pearson correlation (top 20 DEGs)
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - control_pseudobulk_code
+    - pearson_delta_code
+    details: Single screen-wide unstratified mean across all condition=='ctrl' cells in adata.X; the exact same
+      ctrl[0] vector is subtracted from both predicted and observed condition means.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -538,8 +671,8 @@ protocols:
       - pearson_delta_code
       - deg_rank_genes_groups_code
       summary: Paper describes log-fold changes over top-20 Wilcoxon DEGs with adjusted p < 0.05 (Appendix G), whereas
-        pinned GEARS-derived code subtracts log1p means and selects top-20 genes with Scanpy's default t-test via
-        names[:20] without an adjusted-p cutoff, altering both representation and gene panel.
+        pinned GEARS-derived code subtracts log1p means and selects top-20 genes with Scanpy's default t-test (rankby_abs=True)
+        via names[:20] without an adjusted-p cutoff, altering both representation and gene panel.
   evidence:
   - accuracy_panel
   - preprocessing
@@ -551,9 +684,13 @@ protocols:
   - deg_rank_genes_groups_code
   - preprocessing_code
   confidence: code_backed
+  details: Pearson correlation between control-subtracted predicted and observed log-normalized expression means
+    over top-20 DEGs; the released GEARS-derived evaluator replaces NaN Pearson correlations with 0 (gears/inference.py#L507-L508).
 - id: direction_logfc_top20
   contexts:
   - k562_unseen_gene
+  - rpe1_unseen_gene
+  - norman_unseen_combination
   observed_representation:
     input_state:
       population: SC
@@ -580,6 +717,12 @@ protocols:
       evidence:
       - control_pseudobulk_code
       - direction_metric_code
+    - operation: subtract_reference
+      reference_population: control
+      details: control cells
+      evidence:
+      - control_pseudobulk_code
+      - direction_metric_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
       evidence:
@@ -593,22 +736,35 @@ protocols:
     - preprocessing_code
     - control_pseudobulk_code
     - direction_metric_code
-    details: Raw scPerturb K562 counts are filtered, total-count normalized to median input total (sc.pp.normalize_per_cell
-      default), log1p-transformed, subset to 2,000 HVGs plus perturbed genes, and averaged per condition.
+    details: Raw scPerturb counts (Norman2019, Replogle2022_Rep1, Replogle2022_K562) are filtered, total-count
+      normalized to median input total (sc.pp.normalize_per_cell default), log1p-transformed, subset to 2,000
+      HVGs plus perturbed genes, and averaged per condition before subtracting the screen-wide control mean.
   predicted_representation:
     input_state:
-      population: DE
+      population: PBULK
       space: GEX
       expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: control cells
+      evidence:
+      - control_pseudobulk_code
+      - direction_metric_code
+    - operation: compute_differential_expression
+      definition: protocol_de_definition
+      evidence:
+      - direction_metric_code
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
     evidence:
     - preprocessing
-    details: Compares heterogeneous baselines (PRESCRIBE, GEARS, CPA, scGen, scGPT) whose internal prediction scales
-      and decoders are not uniformly documented.
+    details: Compares Section 4.1 baselines (AverageKnown, Linear, Linear scGPT, CellOracle, samsVAE, GraphVCI,
+      scFoundation, scGPT, GEARS, GEARS-Drop, GEARS-Ens) and PRESCRIBE variants (reconstructing log-normalized
+      expression from 10-D PCA predictions via NaturalPosteriorNetworkLightningModule.test_step); remains partial
+      because external baseline training/inference pipelines are not uniformly documented in the PRESCRIBE repo.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -620,14 +776,19 @@ protocols:
       multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: top_k_set
-      thresholds: []
+      thresholds:
+      - quantity: adjusted_p_value
+        operator: lt
+        value: 0.05
+      threshold_combination: all
       applies_to: observed
       ranking_basis: significance
+      ranking_direction: ascending
       top_k: 20
       top_k_rule: fixed
-      details: Appendix G states Scanpy Wilcoxon adjusted p-values (Scanpy default corr_method='benjamini-hochberg');
-        note released gears/data_utils.py invokes sc.tl.rank_genes_groups with default method='t-test' and default
-        corr_method='benjamini-hochberg' and slices names[:20].
+      details: Appendix G states Scanpy Wilcoxon adjusted p-values < 0.05 (Scanpy default corr_method='benjamini-hochberg');
+        note released gears/data_utils.py invokes sc.tl.rank_genes_groups with default method='t-test', corr_method='benjamini-hochberg',
+        and rankby_abs=True (ordering names[:20] by descending |t|-statistic without an adjusted-p cutoff).
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -644,7 +805,17 @@ protocols:
   metric_reported: directional accuracy (top 20 DEGs)
   metric_canonical: direction_accuracy
   ranking_equivalence_family: direction-agreement
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - control_pseudobulk_code
+    - direction_metric_code
+    details: Single screen-wide unstratified mean across all condition=='ctrl' cells in adata.X; the exact same
+      ctrl[0] vector is subtracted from both predicted and observed condition means.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -665,7 +836,7 @@ protocols:
       - deg_rank_genes_groups_code
       summary: Paper describes log-fold changes over top-20 Wilcoxon DEGs with adjusted p < 0.05 (Appendix G), whereas
         pinned GEARS-derived code takes signs of log1p mean differences and selects top-20 genes with Scanpy's default
-        t-test via names[:20] without an adjusted-p cutoff, altering representation and panel.
+        t-test (rankby_abs=True) via names[:20] without an adjusted-p cutoff, altering representation and panel.
   evidence:
   - accuracy_panel
   - preprocessing

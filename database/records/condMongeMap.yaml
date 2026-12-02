@@ -20,7 +20,7 @@ contexts:
   dataset_selections:
     sciplex3:
       subset_scope: selected
-      additional_subset_details: All doses of one or more compounds are withheld during training.
+      subset_details: All doses of one or more compounds are withheld during training.
   evidence:
   - evaluation_scenarios
   details: All doses of one or more compounds are withheld during training.
@@ -132,6 +132,39 @@ evidence:
     mean_mmd = sum(metrics["mmd"]) / len(metrics["mmd"]); mean_r2 = sum(metrics["r2"]) / len(metrics["r2"])
   interpretation: Links all three metric functions to the evaluator and establishes an unweighted arithmetic mean
     of each metric over evaluated batches.
+- id: code_sampler_iter
+  source_type: code
+  repo_url: https://github.com/AI4SCR/Conditional-Monge
+  commit: 593b18ed29d8c6ea3586c78be79f27e8ea72ecb1
+  file_path: cmonge/datasets/single_loader.py
+  permalink: https://github.com/AI4SCR/Conditional-Monge/blob/593b18ed29d8c6ea3586c78be79f27e8ea72ecb1/cmonge/datasets/single_loader.py#L47-L55
+  excerpt: "    @staticmethod\n    def sampler_iter(\n        array: jnp.ndarray, batch_size: int, key: PRNGKeyArray\n\
+    \    ) -> Iterator[jnp.ndarray]:\n        \"\"\"Creates an inifinite dataloader with random sampling out of\
+    \ a jax array.\"\"\"\n        while True:\n            k1, key = jax.random.split(key, 2)\n            yield\
+    \ jax.random.choice(key=k1, a=array, shape=(batch_size,))\n"
+  interpretation: Samples batches of exact size batch_size with replacement via jax.random.choice for both source
+    and target arrays.
+- id: code_eval_loader_pair
+  source_type: code
+  repo_url: https://github.com/AI4SCR/Conditional-Monge
+  commit: 593b18ed29d8c6ea3586c78be79f27e8ea72ecb1
+  file_path: cmonge/datasets/single_loader.py
+  permalink: https://github.com/AI4SCR/Conditional-Monge/blob/593b18ed29d8c6ea3586c78be79f27e8ea72ecb1/cmonge/datasets/single_loader.py#L161-L166
+  excerpt: "            if batch_size is None:\n                batch_size = self.batch_size\n            loaders\
+    \ = self.sampler_iter(control, batch_size, k1), self.sampler_iter(\n                target, batch_size, k2\n\
+    \            )\n        return loaders"
+  interpretation: Builds matched source and target evaluation iterators with the same batch_size.
+- id: code_sciplex_batch_size_cfg
+  source_type: code
+  repo_url: https://github.com/AI4SCR/Conditional-Monge
+  commit: 593b18ed29d8c6ea3586c78be79f27e8ea72ecb1
+  file_path: configs/conditional-monge-sciplex.yml
+  permalink: https://github.com/AI4SCR/Conditional-Monge/blob/593b18ed29d8c6ea3586c78be79f27e8ea72ecb1/configs/conditional-monge-sciplex.yml#L37-L45
+  excerpt: "data:\n   name: sciplex\n   file_path: /dccstor/storage01/datasets/scrna-sciplex3/hvg.h5ad\n   batch_size:\
+    \ 512\n   split: [0.8, 0.2]\n   drug_col: drug-dose\n   drug_condition: givinostat\n   control_condition: control-0\n\
+    \   ae: False"
+  interpretation: 'Sets data.batch_size: 512 for SciPlex evaluation (matched across monge-sciplex.yml, conditional-dual-sciplex.yml,
+    and dual-sciplex.yml).'
 protocols:
 - id: r2_feature_means_top50
   contexts:
@@ -146,14 +179,17 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-        details: The library-size target is not reported; 50 is the evaluation feature count, not a count total.
-      evidence: &id001
+        strategy: unknown
+        value: null
+      evidence:
       - preprocessing
+      details: The source states library-size count normalization without reporting a target sum (50 is the evaluation
+        feature count, not a count total).
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -162,7 +198,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
     details: Published SciPlex3 preprocessing with library-size normalization, filtering, log1p, and 1,000 HVGs;
       evaluation is decoded to 50 selected genes.
   predicted_representation:
@@ -174,14 +211,17 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-        details: The library-size target is not reported; 50 is the evaluation feature count, not a count total.
-      evidence: &id002
+        strategy: unknown
+        value: null
+      evidence:
       - preprocessing
+      details: The source states library-size count normalization without reporting a target sum (50 is the evaluation
+        feature count, not a count total).
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id002
+      evidence:
+      - preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -190,7 +230,8 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id002
+    evidence:
+    - preprocessing
     details: Published SciPlex3 preprocessing with library-size normalization, filtering, log1p, and 1,000 HVGs;
       evaluation is decoded to 50 selected genes.
   comparison_features:
@@ -224,6 +265,7 @@ protocols:
   metric_reported: Coefficient of Determination between predicted and target feature means
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -256,18 +298,23 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-        details: The library-size target is not reported; 50 is the evaluation feature count, not a count total.
-      evidence: *id001
+        strategy: unknown
+        value: null
+      evidence:
+      - preprocessing
+      details: The source states library-size count normalization without reporting a target sum (50 is the evaluation
+        feature count, not a count total).
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
     details: Published SciPlex3 preprocessing with library-size normalization, filtering, log1p, and 1,000 HVGs;
       evaluation is decoded to 50 selected genes.
   predicted_representation:
@@ -279,19 +326,23 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-        details: The library-size target is not reported; 50 is the evaluation feature count, not a count total.
-      evidence: &id003
+        strategy: unknown
+        value: null
+      evidence:
       - preprocessing
+      details: The source states library-size count normalization without reporting a target sum (50 is the evaluation
+        feature count, not a count total).
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id003
+      evidence:
+      - preprocessing
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id003
+    evidence:
+    - preprocessing
     details: Published SciPlex3 preprocessing with library-size normalization, filtering, log1p, and 1,000 HVGs;
       evaluation is decoded to 50 selected genes.
   comparison_features:
@@ -321,10 +372,23 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 512
+    details: Draws matched batches of 512 source cells and 512 observed target cells with replacement via sampler_iter
+      (batch_size=512 in SciPlex configs) and evaluates decoded top-50 marker Wasserstein distance and MMD on each
+      512-vs-512 batch pair (averaged across 11 draws), guaranteeing n_obs == n_pred == 512.
+    evidence:
+    - code_evaluation_loop
+    - code_sampler_iter
+    - code_eval_loader_pair
+    - code_sciplex_batch_size_cfg
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: entropy-regularized Wasserstein distance
   metric_canonical: entropy_regularized_wasserstein
   ranking_equivalence_family: entropy-regularized-wasserstein
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -357,18 +421,23 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-        details: The library-size target is not reported; 50 is the evaluation feature count, not a count total.
-      evidence: *id001
+        strategy: unknown
+        value: null
+      evidence:
+      - preprocessing
+      details: The source states library-size count normalization without reporting a target sum (50 is the evaluation
+        feature count, not a count total).
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - preprocessing
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - preprocessing
     details: Published SciPlex3 preprocessing with library-size normalization, filtering, log1p, and 1,000 HVGs;
       evaluation is decoded to 50 selected genes.
   predicted_representation:
@@ -380,19 +449,23 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-        details: The library-size target is not reported; 50 is the evaluation feature count, not a count total.
-      evidence: &id004
+        strategy: unknown
+        value: null
+      evidence:
       - preprocessing
+      details: The source states library-size count normalization without reporting a target sum (50 is the evaluation
+        feature count, not a count total).
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id004
+      evidence:
+      - preprocessing
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id004
+    evidence:
+    - preprocessing
     details: Published SciPlex3 preprocessing with library-size normalization, filtering, log1p, and 1,000 HVGs;
       evaluation is decoded to 50 selected genes.
   comparison_features:
@@ -422,10 +495,23 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 512
+    details: Draws matched batches of 512 source cells and 512 observed target cells with replacement via sampler_iter
+      (batch_size=512 in SciPlex configs) and evaluates decoded top-50 marker Wasserstein distance and MMD on each
+      512-vs-512 batch pair (averaged across 11 draws), guaranteeing n_obs == n_pred == 512.
+    evidence:
+    - code_evaluation_loop
+    - code_sampler_iter
+    - code_eval_loader_pair
+    - code_sciplex_batch_size_cfg
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: Maximum Mean Discrepancy
   metric_canonical: biased_multibandwidth_rbf_mmd_squared
   ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked

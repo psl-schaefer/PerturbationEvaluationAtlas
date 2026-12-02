@@ -149,6 +149,21 @@ evidence:
   interpretation: Establishes the full observed single-cell pipeline from raw Cell Ranger counts to 5,000-UMI total-count
     normalization, log(x+1), 50-PC (and Harmony for Screen 2) embedding, 30-NN Leiden clustering, and 5-state T-cell
     annotation for both screens.
+- id: challenge3_objective_code
+  source_type: code
+  repo_url: https://github.com/uhlerlab/cancer_immunotherapy_data_science_challenge
+  commit: 283328a9b8afc6e882eeb503ac4710bbe9f37371
+  file_path: data_screen2/notebooks/score_perturbations.ipynb
+  permalink: https://github.com/uhlerlab/cancer_immunotherapy_data_science_challenge/blob/283328a9b8afc6e882eeb503ac4710bbe9f37371/data_screen2/notebooks/score_perturbations.ipynb#L434-L531
+  excerpt: "def lcb_kappa(target, measure, baseline_inv, delta=0.05):\n    tv = np.sum(abs(target - measure[['progenitor',\
+    \ 'effector', 'cycling', 'other', 'terminal exhausted']].to_numpy()))\n    kappa = 1 - tv * baseline_inv\n\
+    \    lcb = np.sqrt(baseline_inv**2 * np.log(1/delta) / (2 * measure['cell number']))\n    return kappa -\
+    \ lcb\ntarget = np.array([1,0,0,0,0])\nbaseline_inv = 1 / np.sum(abs(target - df.loc['NT'][['progenitor',\
+    \ 'effector', 'cycling', 'other', 'terminal exhausted']].to_numpy()))\nscore[k] = lcb_kappa(target, df.loc[k],\
+    \ baseline_inv)\nrank_list = sorted(score, key=score.get, reverse=True)"
+  interpretation: Confirms the Screen 2 Challenge 3 scoring notebook implements lcb_kappa with pure progenitor target
+    [1,0,0,0,0] and LCB denominator 2 * measure['cell number'], differing from the paper Methods specification of
+    Q = (0.95, 0, 0, 0.05, 0) and numerator factor 2 / N_i.
 protocols:
 - id: challenge1_state_proportion_l1
   contexts:
@@ -173,8 +188,11 @@ protocols:
       - preprocessing_and_annotation
     - operation: embed
       target_space: PCA
-      method: Top 50 PCs, 30-neighbor graph, Leiden clustering (resolution 0.4), marker-based annotation into 5
-        T-cell states
+      method: pca
+      dimensions: 50
+      fit_scope: observed_data
+      details: Top 50 PCs on observed Screen 1 cells, 30-neighbor graph, Leiden clustering (resolution 0.4), and
+        marker-based annotation into 5 T-cell states.
       evidence:
       - preprocessing_and_annotation
     - operation: compute_cell_state_composition
@@ -182,12 +200,6 @@ protocols:
         terminal exhausted, other).
       evidence:
       - preprocessing_and_annotation
-      - screen1_state_proportion_code
-    - operation: embed
-      target_space: BIO
-      method: Five-state T-cell proportion vector (progenitor, effector, cycling, terminal exhausted, other)
-      evidence:
-      - challenge1_l1
       - screen1_state_proportion_code
     output:
       population: COMP
@@ -207,9 +219,6 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: compute_cell_state_composition
-    - operation: embed
-      target_space: BIO
-      method: other
     output:
       population: COMP
       space: BIO
@@ -235,6 +244,7 @@ protocols:
   metric_reported: average absolute error (L1 error)
   metric_canonical: l1_distance
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -274,8 +284,11 @@ protocols:
       - preprocessing_and_annotation
     - operation: embed
       target_space: PCA
-      method: Top 50 PCs with default Harmony batch correction against Screen 1, 30-neighbor graph, Leiden clustering
-        (resolution 1.5), and Screen-1 majority-vote annotation into 5 T-cell states
+      method: pca
+      dimensions: 50
+      fit_scope: observed_data
+      details: Top 50 PCs on observed Screen 2 cells with default Harmony batch correction against Screen 1, 30-neighbor
+        graph, Leiden clustering (resolution 1.5), and Screen-1 majority-vote annotation into 5 T-cell states.
       evidence:
       - preprocessing_and_annotation
     - operation: compute_cell_state_composition
@@ -286,7 +299,10 @@ protocols:
       - screen1_state_proportion_code
     - operation: embed
       target_space: BIO
-      method: Five-state T-cell proportions mapped to scalar ICB or CAR-T intervention objective scores
+      method: other
+      dimensions: 1
+      fit_scope: not_applicable
+      details: Deterministic mapping from five-state T-cell proportions to scalar ICB intervention objective scores.
       evidence:
       - objective_definitions
       - screen1_state_proportion_code
@@ -300,7 +316,7 @@ protocols:
     - screen1_state_proportion_code
     details: Filtered raw counts scaled to 5,000 UMIs per cell and log(x+1)-transformed, reduced to 50 PCs (with
       Harmony integration for Screen 2), Leiden-clustered into five T-cell states, and aggregated to per-perturbation
-      five-state proportions mapped to the scalar ICB or CAR-T intervention objective.
+      five-state proportions mapped to the scalar ICB intervention objective.
   predicted_representation:
     input_state:
       population: COMP
@@ -308,9 +324,6 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: compute_cell_state_composition
-    - operation: embed
-      target_space: BIO
-      method: other
     output:
       population: COMP
       space: BIO
@@ -337,6 +350,7 @@ protocols:
   metric_reported: ICB ranking AUC, filtered Screen 2
   metric_canonical: top_prefix_overlap_auc
   ranking_equivalence_family: top-prefix-overlap-AUC
+  comparison_axis: across_conditions
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -393,8 +407,11 @@ protocols:
       - preprocessing_and_annotation
     - operation: embed
       target_space: PCA
-      method: Top 50 PCs with default Harmony batch correction against Screen 1, 30-neighbor graph, Leiden clustering
-        (resolution 1.5), and Screen-1 majority-vote annotation into 5 T-cell states
+      method: pca
+      dimensions: 50
+      fit_scope: observed_data
+      details: Top 50 PCs on observed Screen 2 cells with default Harmony batch correction against Screen 1, 30-neighbor
+        graph, Leiden clustering (resolution 1.5), and Screen-1 majority-vote annotation into 5 T-cell states.
       evidence:
       - preprocessing_and_annotation
     - operation: compute_cell_state_composition
@@ -405,7 +422,10 @@ protocols:
       - screen1_state_proportion_code
     - operation: embed
       target_space: BIO
-      method: Five-state T-cell proportions mapped to scalar ICB or CAR-T intervention objective scores
+      method: other
+      dimensions: 1
+      fit_scope: not_applicable
+      details: Deterministic mapping from five-state T-cell proportions to scalar ICB intervention objective scores.
       evidence:
       - objective_definitions
       - screen1_state_proportion_code
@@ -419,7 +439,7 @@ protocols:
     - screen1_state_proportion_code
     details: Filtered raw counts scaled to 5,000 UMIs per cell and log(x+1)-transformed, reduced to 50 PCs (with
       Harmony integration for Screen 2), Leiden-clustered into five T-cell states, and aggregated to per-perturbation
-      five-state proportions mapped to the scalar ICB or CAR-T intervention objective.
+      five-state proportions mapped to the scalar ICB intervention objective.
   predicted_representation:
     input_state:
       population: COMP
@@ -427,9 +447,6 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: compute_cell_state_composition
-    - operation: embed
-      target_space: BIO
-      method: other
     output:
       population: COMP
       space: BIO
@@ -456,6 +473,7 @@ protocols:
   metric_reported: ICB ranking AUC, unfiltered Screen 2
   metric_canonical: top_prefix_overlap_auc
   ranking_equivalence_family: top-prefix-overlap-AUC
+  comparison_axis: across_conditions
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -511,8 +529,11 @@ protocols:
       - preprocessing_and_annotation
     - operation: embed
       target_space: PCA
-      method: Top 50 PCs with default Harmony batch correction against Screen 1, 30-neighbor graph, Leiden clustering
-        (resolution 1.5), and Screen-1 majority-vote annotation into 5 T-cell states
+      method: pca
+      dimensions: 50
+      fit_scope: observed_data
+      details: Top 50 PCs on observed Screen 2 cells with default Harmony batch correction against Screen 1, 30-neighbor
+        graph, Leiden clustering (resolution 1.5), and Screen-1 majority-vote annotation into 5 T-cell states.
       evidence:
       - preprocessing_and_annotation
     - operation: compute_cell_state_composition
@@ -523,7 +544,10 @@ protocols:
       - screen1_state_proportion_code
     - operation: embed
       target_space: BIO
-      method: Five-state T-cell proportions mapped to scalar ICB or CAR-T intervention objective scores
+      method: other
+      dimensions: 1
+      fit_scope: not_applicable
+      details: Deterministic mapping from five-state T-cell proportions to scalar CAR-T intervention objective scores.
       evidence:
       - objective_definitions
       - screen1_state_proportion_code
@@ -537,7 +561,7 @@ protocols:
     - screen1_state_proportion_code
     details: Filtered raw counts scaled to 5,000 UMIs per cell and log(x+1)-transformed, reduced to 50 PCs (with
       Harmony integration for Screen 2), Leiden-clustered into five T-cell states, and aggregated to per-perturbation
-      five-state proportions mapped to the scalar ICB or CAR-T intervention objective.
+      five-state proportions mapped to the scalar CAR-T intervention objective.
   predicted_representation:
     input_state:
       population: COMP
@@ -545,9 +569,6 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: compute_cell_state_composition
-    - operation: embed
-      target_space: BIO
-      method: other
     output:
       population: COMP
       space: BIO
@@ -575,6 +596,7 @@ protocols:
   metric_reported: CAR-T ranking AUC, filtered Screen 2
   metric_canonical: top_prefix_overlap_auc
   ranking_equivalence_family: top-prefix-overlap-AUC
+  comparison_axis: across_conditions
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -630,8 +652,11 @@ protocols:
       - preprocessing_and_annotation
     - operation: embed
       target_space: PCA
-      method: Top 50 PCs with default Harmony batch correction against Screen 1, 30-neighbor graph, Leiden clustering
-        (resolution 1.5), and Screen-1 majority-vote annotation into 5 T-cell states
+      method: pca
+      dimensions: 50
+      fit_scope: observed_data
+      details: Top 50 PCs on observed Screen 2 cells with default Harmony batch correction against Screen 1, 30-neighbor
+        graph, Leiden clustering (resolution 1.5), and Screen-1 majority-vote annotation into 5 T-cell states.
       evidence:
       - preprocessing_and_annotation
     - operation: compute_cell_state_composition
@@ -642,7 +667,10 @@ protocols:
       - screen1_state_proportion_code
     - operation: embed
       target_space: BIO
-      method: Five-state T-cell proportions mapped to scalar ICB or CAR-T intervention objective scores
+      method: other
+      dimensions: 1
+      fit_scope: not_applicable
+      details: Deterministic mapping from five-state T-cell proportions to scalar CAR-T intervention objective scores.
       evidence:
       - objective_definitions
       - screen1_state_proportion_code
@@ -656,7 +684,7 @@ protocols:
     - screen1_state_proportion_code
     details: Filtered raw counts scaled to 5,000 UMIs per cell and log(x+1)-transformed, reduced to 50 PCs (with
       Harmony integration for Screen 2), Leiden-clustered into five T-cell states, and aggregated to per-perturbation
-      five-state proportions mapped to the scalar ICB or CAR-T intervention objective.
+      five-state proportions mapped to the scalar CAR-T intervention objective.
   predicted_representation:
     input_state:
       population: COMP
@@ -664,9 +692,6 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: compute_cell_state_composition
-    - operation: embed
-      target_space: BIO
-      method: other
     output:
       population: COMP
       space: BIO
@@ -694,6 +719,7 @@ protocols:
   metric_reported: CAR-T ranking AUC, unfiltered Screen 2
   metric_canonical: top_prefix_overlap_auc
   ranking_equivalence_family: top-prefix-overlap-AUC
+  comparison_axis: across_conditions
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -749,8 +775,11 @@ protocols:
       - preprocessing_and_annotation
     - operation: embed
       target_space: PCA
-      method: Top 50 PCs with default Harmony batch correction against Screen 1, 30-neighbor graph, Leiden clustering
-        (resolution 1.5), and Screen-1 majority-vote annotation into 5 T-cell states
+      method: pca
+      dimensions: 50
+      fit_scope: observed_data
+      details: Top 50 PCs on observed Screen 2 cells with default Harmony batch correction against Screen 1, 30-neighbor
+        graph, Leiden clustering (resolution 1.5), and Screen-1 majority-vote annotation into 5 T-cell states.
       evidence:
       - preprocessing_and_annotation
     - operation: compute_cell_state_composition
@@ -761,7 +790,11 @@ protocols:
       - screen1_state_proportion_code
     - operation: embed
       target_space: BIO
-      method: Five-state T-cell proportions mapped to scalar ICB or CAR-T intervention objective scores
+      method: other
+      dimensions: 1
+      fit_scope: not_applicable
+      details: Deterministic mapping from five-state T-cell proportions to the scalar Challenge 3 LCB-adjusted L1-proximity
+        objective score f_{challenge 3}.
       evidence:
       - objective_definitions
       - screen1_state_proportion_code
@@ -775,7 +808,7 @@ protocols:
     - screen1_state_proportion_code
     details: Filtered raw counts scaled to 5,000 UMIs per cell and log(x+1)-transformed, reduced to 50 PCs (with
       Harmony integration for Screen 2), Leiden-clustered into five T-cell states, and aggregated to per-perturbation
-      five-state proportions mapped to the scalar ICB or CAR-T intervention objective.
+      five-state proportions mapped to the scalar Challenge 3 LCB-adjusted L1-proximity objective f_{challenge 3}.
   predicted_representation:
     input_state:
       population: COMP
@@ -783,9 +816,6 @@ protocols:
       expression_scale: unknown
     steps:
     - operation: compute_cell_state_composition
-    - operation: embed
-      target_space: BIO
-      method: other
     output:
       population: COMP
       space: BIO
@@ -811,11 +841,13 @@ protocols:
   metric_reported: winning Challenge 3 objective ranking AUC, unfiltered Screen 2
   metric_canonical: top_prefix_overlap_auc
   ranking_equivalence_family: top-prefix-overlap-AUC
+  comparison_axis: across_conditions
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - ranking_auc_code
+    - challenge3_objective_code
     discrepancy:
       kinds:
       - formula_bug
@@ -823,13 +855,20 @@ protocols:
       evidence:
       - ranking_auc
       - ranking_auc_code
+      - objective_definitions
+      - challenge3_objective_code
       summary: Paper defines ranking AUC as the continuous area under the cumulative prefix-overlap curve over [0,
-        1], whereas pinned get_auc computes the discrete uniform average (1/K) * sum_{k=1}^K overlap(k); differing
-        endpoint weights at finite K can alter relative model rankings.
+        1], whereas pinned get_auc (heatmap_scores.ipynb#L76-L89, which omits f_{challenge 3}) computes the discrete
+        uniform average (1/K) * sum_{k=1}^K overlap(k); differing endpoint weights at finite K can alter relative
+        model rankings. Additionally, the Screen 2 scoring notebook (data_screen2/notebooks/score_perturbations.ipynb#L434-L531)
+        implements f_{challenge 3} with target = [1,0,0,0,0] and LCB denominator (2 * N_i) rather than the paper's
+        Q = (0.95, 0, 0, 0.05, 0) and numerator factor 2 / N_i (d72098ff...:L370,L375), altering target-proximity
+        and finite-sample penalty weights.
   evidence:
   - objective_definitions
   - ranking_auc
   - ranking_auc_code
+  - challenge3_objective_code
   - preprocessing_and_annotation
   confidence: explicit
   cross_perturbation_group: hit_retrieval

@@ -10,11 +10,12 @@ contexts:
   - norman2019
   - adamson2016
   - dixit2016
-  - replogle2022_k562_gwps
-  - replogle_rpe1
+  - replogle2022_k562_essential
+  - replogle2022_rpe1_essential
   evidence:
   - single_gene_results
-  details: The paper reports a held-out target-gene strategy across all five named datasets.
+  - procepertdata_load_code
+  details: The paper reports a held-out target-gene strategy across all five named datasets (models/ProcePertdata.py loads replogle_k562_essential and replogle_rpe1_essential).
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -134,22 +135,33 @@ evidence:
   repo_url: https://github.com/AI4VirtualCell/scPert
   commit: d47548aa2fac69021ec773b0305f236d0405f9c9
   file_path: models/inference.py
-  permalink: https://github.com/AI4VirtualCell/scPert/blob/d47548aa2fac69021ec773b0305f236d0405f9c9/models/inference.py#L549-L564
-  excerpt: "val = fct(test_res['pred'][p_idx].mean(0)[de_idx] - ctrl[0][de_idx],\n          test_res['truth'][p_idx].mean(0)[de_idx]-ctrl[0][de_idx])[0]\n\
-    pert_metric[pert][m + '_delta_top20_de'] = val"
-  interpretation: Defines the combination-task Pearson delta as Pearson between predicted and observed control-centered
-    top-20 response vectors. The analogous MSE_DE is obtained from the uncentered top-20 evaluator because subtracting
-    the same control leaves squared errors unchanged.
+  permalink: https://github.com/AI4VirtualCell/scPert/blob/d47548aa2fac69021ec773b0305f236d0405f9c9/models/inference.py#L458-L468
+  excerpt: "        ## correlation on delta\n        p_idx = np.where(test_res['pert_cat'] == pert)[0]\n\n        for m, fct in metric2fct.items():\n            if m != 'mse':\n                val = fct(test_res['pred'][p_idx].mean(0)- ctrl[0], test_res['truth'][p_idx].mean(0)-ctrl[0])[0]\n                if np.isnan(val):\n                    val = 0\n\n                pert_metric[pert][m + '_delta'] = val"
+  interpretation: Executed deeper_analysis computes combination-task pearson_delta as Pearson correlation between predicted and observed control-centered all-gene condition mean vectors (non_zero_analysis lines 549-564 is never invoked).
+- id: combination_ctrl_code
+  source_type: code
+  repo_url: https://github.com/AI4VirtualCell/scPert
+  commit: d47548aa2fac69021ec773b0305f236d0405f9c9
+  file_path: models/inference.py
+  permalink: https://github.com/AI4VirtualCell/scPert/blob/d47548aa2fac69021ec773b0305f236d0405f9c9/models/inference.py#L368-L380
+  excerpt: "    condition2mean_expression = {}\n    for i, j in conditions2index.items():\n        condition2mean_expression[i] = np.mean(adata.X[j], axis = 0)\n    pert_list = np.array(list(condition2mean_expression.keys()))\n    mean_expression = np.array(list(condition2mean_expression.values())).reshape(len(adata.obs.condition.unique()), adata.X.toarray().shape[1])\n    ctrl = mean_expression[np.where(pert_list == 'ctrl')[0]]"
+  interpretation: Computes one unstratified global control mean ctrl[0] across all condition=='ctrl' cells in Norman K562 for deeper_analysis delta correlation.
 - id: combination_reduction_code
   source_type: code
   repo_url: https://github.com/AI4VirtualCell/scPert
   commit: d47548aa2fac69021ec773b0305f236d0405f9c9
   file_path: models/scpert.py
-  permalink: https://github.com/AI4VirtualCell/scPert/blob/d47548aa2fac69021ec773b0305f236d0405f9c9/models/scpert.py#L510-L552
-  excerpt: "for name, pert_list in subgroup['test_subgroup'].items():\n    for pert in pert_list:\n        subgroup_analysis[name][m].append(res)\n\
-    subgroup_analysis[name][m] = np.mean(subgroup_analysis[name][m])"
-  interpretation: Establishes equal perturbation means separately within each reported Seen-0, Seen-1, and Seen-2
-    subgroup.
+  permalink: https://github.com/AI4VirtualCell/scPert/blob/d47548aa2fac69021ec773b0305f236d0405f9c9/models/scpert.py#L502-L556
+  excerpt: "            out = deeper_analysis(self.adata, test_res)\n            metrics = ['pearson_delta']\n            for name, pert_list in subgroup['test_subgroup'].items():\n                for pert in pert_list:\n                    for m in metrics:\n                        subgroup_analysis[name][m].append(out[pert][m])\n            for name, result in subgroup_analysis.items():\n                for m in result.keys():\n                    subgroup_analysis[name][m] = np.mean(subgroup_analysis[name][m])"
+  interpretation: Invokes deeper_analysis (not non_zero_analysis) and aggregates pearson_delta by uniform mean separately within each Seen-0, Seen-1, and Seen-2 subgroup.
+- id: procepertdata_load_code
+  source_type: code
+  repo_url: https://github.com/AI4VirtualCell/scPert
+  commit: d47548aa2fac69021ec773b0305f236d0405f9c9
+  file_path: models/ProcePertdata.py
+  permalink: https://github.com/AI4VirtualCell/scPert/blob/d47548aa2fac69021ec773b0305f236d0405f9c9/models/ProcePertdata.py#L145-L166
+  excerpt: "        if DataName in ['norman', 'adamson', 'dixit',\n                         'replogle_k562_essential',\n                         'replogle_rpe1_essential']:\n            if DataName == 'replogle_k562_essential':\n                url = 'https://dataverse.harvard.edu/api/access/datafile/7458695'\n            elif DataName == 'replogle_rpe1_essential':\n                url = 'https://dataverse.harvard.edu/api/access/datafile/7458694'"
+  interpretation: Confirms scPert loads the GEARS Harvard Dataverse perturb_processed.h5ad files (log1p-normalized log_expression scale), specifically replogle_k562_essential and replogle_rpe1_essential rather than k562_gwps.
 - id: centroid_results
   source_type: paper
   source_url: https://doi.org/10.64898/2026.04.24.720560
@@ -185,7 +197,7 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: PBULK
@@ -193,13 +205,13 @@ protocols:
     pipeline_completeness: partial
     evidence: &id001
     - data_sources
-    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
-      evaluator
+    - procepertdata_load_code
+    details: GEARS-derived perturb_processed.h5ad log-expression profiles (models/ProcePertdata.py#L145-L166); upstream count-normalization target is not restated in scPert.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: PBULK
@@ -207,8 +219,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - data_sources
-    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
-      evaluator
+    - procepertdata_load_code
+    details: GEARS-derived perturb_processed.h5ad log-expression scale; upstream count-normalization target is not restated in scPert.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -244,6 +256,7 @@ protocols:
   metric_reported: MSE_DE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -264,20 +277,19 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence: *id001
-    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
-      evaluator
+    details: GEARS-derived perturb_processed.h5ad log-expression profiles (models/ProcePertdata.py#L145-L166); upstream count-normalization target is not restated in scPert.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: PBULK
@@ -285,8 +297,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - data_sources
-    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
-      evaluator
+    - procepertdata_load_code
+    details: GEARS-derived perturb_processed.h5ad log-expression scale; upstream count-normalization target is not restated in scPert.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -322,6 +334,7 @@ protocols:
   metric_reported: Pearson_DE
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -344,20 +357,19 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence: *id001
-    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
-      evaluator
+    details: GEARS-derived perturb_processed.h5ad log-expression profiles (models/ProcePertdata.py#L145-L166); upstream count-normalization target is not restated in scPert.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: PBULK
@@ -365,36 +377,42 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - data_sources
-    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
-      evaluator
+    - procepertdata_load_code
+    details: GEARS-derived perturb_processed.h5ad log-expression scale; upstream count-normalization target is not restated in scPert.
   comparison_features:
     feature_set: All
     target_gene_policy:
       policy: ordinary
-      confidence: code_backed
+      confidence: inferred
       evidence:
+      - centroid_results
       - centroid_accuracy_code
       details: In the cited Systema evaluation script evaluation/centroid_accuracy.py (lines 40-57), centroid accuracy
         computes pairwise Euclidean distances across all panel gene columns (cdist(agg_post_pred_df, post_gt_all_df,
-        metric='euclidean')) without excluding the perturbed target gene.
+        metric='euclidean')) without excluding the perturbed target gene; AI4VirtualCell/scPert omits the centroid-accuracy runner.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Centroid Accuracy
-  metric_canonical: transposed_retrieval_accuracy
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: transposed-retrieval-rank-MSE
+  comparison_axis: across_conditions
   reference_population: none
   code_review:
-    outcome: code_evidence_linked
-    evidence:
-    - centroid_accuracy_code
+    outcome: no_verifiable_code
+    details: Inspected AI4VirtualCell/scPert@d47548aa2fac69021ec773b0305f236d0405f9c9; the repository does not contain the centroid-accuracy evaluation runner. External mlbio-epfl/systema@aaf5b5353993b48b78543f2f93b3e18ca65df515 (evaluation/centroid_accuracy.py#L40-L57, recorded in centroid_accuracy_code) supplies only the cited metric formula, leaving scPert's exact feature panel and candidate pool unverified in first-party code.
   evidence:
   - single_gene_results
   - centroid_results
   - centroid_accuracy_code
   confidence: explicit
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: euclidean
+    candidate_pool: held_out_plus_training
+    tie_handling: strict
+    rank_denominator: n_minus_1
   details: For each predicted perturbation centroid, compare Euclidean distance to its matching observed centroid
     with distances to every nonmatching observed centroid. A common perturbed-centroid reference translation cancels
     from Euclidean pairwise distances and is therefore not encoded as centering.
@@ -407,20 +425,19 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence: *id001
-    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
-      evaluator
+    details: GEARS-derived perturb_processed.h5ad log-expression profiles (models/ProcePertdata.py#L145-L166); upstream count-normalization target is not restated in scPert.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: PBULK
@@ -428,8 +445,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - data_sources
-    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
-      evaluator
+    - procepertdata_load_code
+    details: GEARS-derived perturb_processed.h5ad log-expression scale; upstream count-normalization target is not restated in scPert.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -465,6 +482,7 @@ protocols:
   metric_reported: MSE_DE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -480,7 +498,7 @@ protocols:
   - metric_code
   - combination_reduction_code
   confidence: code_backed
-- id: pearson_control_top20_de_combination
+- id: pearson_control_all_combination
   contexts:
   - norman_unseen_combination__support_0_of_2
   - norman_unseen_combination__support_1_of_2
@@ -489,88 +507,91 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: subtract_reference
       reference_population: control
-      details: matched control cells
+      details: unstratified global Norman K562 control mean across all condition=='ctrl' cells
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence: *id001
-    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
-      evaluator
+    details: GEARS-derived perturb_processed.h5ad log-expression profiles (models/ProcePertdata.py#L145-L166); upstream count-normalization target is not restated in scPert.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: subtract_reference
       reference_population: control
-      details: matched control cells
+      details: unstratified global Norman K562 control mean across all condition=='ctrl' cells
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - data_sources
-    details: GEARS-derived processed expression; exact upstream normalization is not restated in the paper or released
-      evaluator
+    - procepertdata_load_code
+    details: GEARS-derived perturb_processed.h5ad log-expression scale; upstream count-normalization target is not restated in scPert.
   comparison_features:
-    feature_set: DEG
-    feature_ranking_basis: significance
-    details: absolute observed perturbation-versus-matched-control Scanpy t-test score
-    k: 20
-    de_definition:
-      method: t_test
-      reference_population: control
-      multiple_testing: benjamini_hochberg
-      evidence_basis: test_statistic
-      evaluated_object: top_k_set
-      thresholds: []
-      applies_to: observed
-      ranking_basis: test_statistic
-      top_k: 20
-      top_k_rule: fixed
-      details: Absolute observed perturbation-versus-matched-control Scanpy t-test score (models/data_utils.py calls
-        sc.tl.rank_genes_groups with rankby_abs=True and default method='t-test' and corr_method='benjamini-hochberg';
-        top-20 selection slices names without thresholding adjusted p-values).
+    feature_set: All
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
       evidence:
-      - de_ranking_code
-      - top20_code
       - combination_metric_code
-      details: In models/data_utils.py (lines 15-70), models/ProcePertdata.py (lines 565-585), and models/inference.py
-        (lines 59-115, 549-564), the top-20 DE panel (de_idx) is selected directly from Scanpy t-test rankings (rank_genes_groups_cov_all[:20])
-        and scored without excluding or force-including the perturbed target gene(s).
+      - combination_reduction_code
+      details: In models/scpert.py (lines 502-556) and models/inference.py (lines 368-380, 458-468), deeper_analysis
+        computes pearson_delta across all panel genes without DE subsetting or excluding perturbed target genes
+        (non_zero_analysis lines 549-564 is never invoked).
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Pearson correlation delta
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - combination_results
+    - combination_ctrl_code
+    - combination_metric_code
+    - combination_reduction_code
+    details: Both predicted and observed Norman combination pseudobulks subtract the same unstratified global K562
+      control mean ctrl[0] computed from all condition=='ctrl' cells in models/inference.py#L368-L380,L463.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - combination_metric_code
+    - combination_ctrl_code
     - combination_reduction_code
-    - de_ranking_code
-    - top20_code
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: changes_rankings
+      evidence:
+      - combination_results
+      - combination_metric_code
+      - combination_reduction_code
+      summary: Paper Section 2.4.1 (8c998330:L76) states that Pearson correlation delta quantifies perturbation-induced
+        changes in gene coexpression patterns, whereas executed models/scpert.py#L502-L556 and models/inference.py#L458-L468
+        compute ordinary vector Pearson correlation between predicted and observed control-centered all-gene condition
+        mean expression profiles.
   evidence:
   - combination_results
-  - de_ranking_code
-  - top20_code
+  - combination_ctrl_code
   - combination_metric_code
   - combination_reduction_code
   confidence: code_backed
-  details: Despite the paper's description in terms of gene coexpression structure, the released evaluator computes
-    ordinary Pearson correlation between predicted and observed control-centered top-20 mean-expression response
-    vectors.
+  details: Despite the paper's description in terms of gene coexpression structure, the executed evaluator (deeper_analysis
+    in models/scpert.py and models/inference.py) computes ordinary Pearson correlation between predicted and observed
+    control-centered all-gene mean-expression response vectors.
 reporting_pipelines:
 - id: mse_top20_de_single__reported
   label: Reported MSE_DE
@@ -640,10 +661,10 @@ reporting_pipelines:
   - combination_reduction_code
   - combination_results
   confidence: code_backed
-- id: pearson_control_top20_de_combination__reported
+- id: pearson_control_all_combination__reported
   label: Reported Pearson correlation delta
   inputs:
-  - pearson_control_top20_de_combination
+  - pearson_control_all_combination
   status: encoded
   steps:
   - operation: aggregation

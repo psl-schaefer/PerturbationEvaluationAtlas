@@ -3,20 +3,56 @@ paper:
   citekey: mejia2025diversitydesignaddressingmode
   role: independent_benchmark
   record_type: paper
-coverage: complete_reported_replogle_unseen_gene_metric_panel
+coverage: complete_reported_real_data_evaluation_panel_replogle22_rpe1_and_norman19; synthetic_simulations_excluded
 contexts:
 - id: replogle_unseen_gene
   datasets:
-  - replogle2022_k562_essential
+  - replogle2022_rpe1_essential
+  dataset_selections:
+    replogle2022_rpe1_essential:
+      subset_scope: selected
+      subset_details: Replogle22 RPE1 day-7 essential Perturb-seq screen (rpe1_raw_singlecell_01.h5ad, Figshare file 35775606),
+        filtered to cells with >=200 genes, genes in >=3 cells, and perturbations with >64 cells (1,334 perturbations),
+        downsampled to 64 cells per perturbation and 8,192 controls, subset to top 8,192 HVGs, and filtered to GEARS
+        gene2go targets for two-fold unseen-gene CV with 50/50 cell split-half evaluation (32 cells per half).
   evidence:
   - real_data_design
   - reported_panel
-  details: The processed Replogle22 release has 1,334 perturbations and Figure 6G-L identifies an unseen-single-gene
-    task. The dimensions match the independently processed K562 essential-screen derivative; this dataset identity
-    remains an evidence-backed inference because the paper calls it genome-wide.
+  - replogle_dataset_selection_code
+  - gears_replogle_split_code
+  details: Evaluates unseen single-gene perturbations on the Replogle22 RPE1 day-7 essential screen (Figshare file 35775606;
+    Supplemental Figs. 6G-L, 8, and 9). Two-fold CV splits perturbations into two halves (90/10 train/val vs test, filtered
+    to gene2go targets) and evaluates predictions against 32-cell second-half perturbation means.
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
+- id: norman_unseen_combo
+  datasets:
+  - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: Norman19 K562 CRISPRa screen (NormanWeissman2019_filtered.h5ad, Zenodo 7041849), filtered to cells
+        with >=200 genes, genes in >=3 cells, and perturbations with >256 cells (175 perturbations), downsampled to 256
+        cells per perturbation and 8,192 controls, subset to top 8,192 HVGs, and filtered to GEARS gene2go targets for
+        two-fold unseen-combination CV (all single-gene perturbations plus 50% of 2-gene combinations in train/val; held-out
+        50% of 2-gene combinations in test) with 50/50 cell split-half evaluation (128 cells per half).
+  evidence:
+  - real_data_design
+  - reported_panel
+  - norman_preprocessing_code
+  - gears_norman_split_code
+  split_provenance: Two-fold cross-validation over two-gene combinations; each fold trains and validates (90/10) on all
+    single-gene perturbations plus half of two-gene combinations and tests on the held-out half of two-gene combinations
+    (filtered by GEARS gene2go).
+  details: Evaluates unseen two-gene CRISPRa combinations in Norman19 (Main Fig. 4 and Supplemental Fig. 6A-F) using the
+    same six metrics and 50/50 cell-half ground-truth evaluation.
+  intervention_compositions:
+  - genetic: 2
+  target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 2
 evidence:
 - id: real_data_design
   source_type: paper
@@ -108,10 +144,87 @@ evidence:
     sc.pp.log1p(adata)'
   interpretation: Code-backs total-count normalization to 10,000 counts per cell and natural-log log1p transformation
     from raw Replogle22 counts prior to 8,192-HVG selection.
+- id: replogle_dataset_selection_code
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics
+  commit: b2a75eeb36b079a5670adb139e57409d347dff2a
+  file_path: data/replogle22/get_data.py
+  permalink: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics/blob/b2a75eeb36b079a5670adb139e57409d347dff2a/data/replogle22/get_data.py#L15-L149
+  excerpt: "data_url = 'https://plus.figshare.com/ndownloader/files/35775606'\n...\nadata.obs['cell_type'] = \"RPE1\"\n\
+    ...\nMAX_CELLS = 64\nMAX_CELLS_CONTROL = 8192\npert_counts = pert_counts[pert_counts > MAX_CELLS]\n...\n\
+    sc.pp.highly_variable_genes(adata, n_top_genes=8192, subset=True)"
+  interpretation: Proves that the Replogle22 dataset downloaded from Figshare file 35775606 is the RPE1 day-7
+    essential screen (cell_type='RPE1'), filtered to perturbations with >64 cells, downsampled to 64 cells per
+    perturbation and 8,192 controls, and subset to 8,192 HVGs.
+- id: norman_preprocessing_code
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics
+  commit: b2a75eeb36b079a5670adb139e57409d347dff2a
+  file_path: data/norman19/get_data.py
+  permalink: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics/blob/b2a75eeb36b079a5670adb139e57409d347dff2a/data/norman19/get_data.py#L17-L154
+  excerpt: "data_url = 'https://zenodo.org/records/7041849/files/NormanWeissman2019_filtered.h5ad?download=1'\n...\n\
+    sc.pp.normalize_total(adata, target_sum=1e4)\nsc.pp.log1p(adata)\nMAX_CELLS = 256\nMAX_CELLS_CONTROL = 8192\n\
+    ...\nsc.pp.highly_variable_genes(adata, n_top_genes=8192, subset=True)"
+  interpretation: 'Code-backs Norman19 preprocessing from NormanWeissman2019_filtered.h5ad: 10,000-count library-size
+    normalization, log1p transformation, downsampling to 256 cells per perturbation and 8,192 controls, and 8,192-HVG
+    selection.'
+- id: gears_replogle_split_code
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics
+  commit: b2a75eeb36b079a5670adb139e57409d347dff2a
+  file_path: analyses/modeling_metrics/GEARS_replogle22.py
+  permalink: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics/blob/b2a75eeb36b079a5670adb139e57409d347dff2a/analyses/modeling_metrics/GEARS_replogle22.py#L123-L205
+  excerpt: "first_half_perturbations = all_perturbations[:len(all_perturbations)//2]\n\
+    second_half_perturbations = all_perturbations[len(all_perturbations)//2:]\n...\n\
+    first_half_split_dict = {'train': first_half_train, 'val': first_half_val, 'test': second_half_perturbations}\n\
+    ...\nif gene.split('+')[0] in ['ctrl'] + list(pert_data_first_half.gene2go.keys())"
+  interpretation: Code-backs two-fold unseen-single-gene CV splitting on Replogle22 RPE1 perturbations filtered to
+    GEARS gene2go targets.
+- id: gears_norman_split_code
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics
+  commit: b2a75eeb36b079a5670adb139e57409d347dff2a
+  file_path: analyses/modeling_metrics/GEARS_norman19.py
+  permalink: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics/blob/b2a75eeb36b079a5670adb139e57409d347dff2a/analyses/modeling_metrics/GEARS_norman19.py#L122-L209
+  excerpt: "single_gene_perturbations = np.array([p for p in all_perturbations if '+ctrl' in p])\n\
+    two_gene_perturbations = np.array([p for p in all_perturbations if 'ctrl' not in p])\n\
+    first_half_perturbations = two_gene_perturbations[:len(two_gene_perturbations)//2]\n\
+    second_half_perturbations = two_gene_perturbations[len(two_gene_perturbations)//2:]\n...\n\
+    'train': np.concatenate([first_half_train, single_gene_perturbations]),\n\
+    ...\nif gene.split('+')[0] in ['ctrl'] + list(pert_data_first_half.gene2go.keys())"
+  interpretation: Code-backs Norman19 two-fold unseen two-gene combination CV where all single-gene perturbations
+    plus half of two-gene combinations form train/val and the remaining half of two-gene combinations are held out.
+- id: split_half_reference_code
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics
+  commit: b2a75eeb36b079a5670adb139e57409d347dff2a
+  file_path: analyses/modeling_metrics/plotting.py
+  permalink: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics/blob/b2a75eeb36b079a5670adb139e57409d347dff2a/analyses/modeling_metrics/plotting.py#L165-L227
+  excerpt: "pert_means_first_half = get_pert_means(adata_first_half)\n\
+    total_mean_first_half = np.mean(list(pert_means_first_half.values()), axis=0)\n...\n\
+    MIN_DEGS_FOR_METRIC = 0\n...\n\
+    delta_pred = pred_mean - delta_control_mean\n\
+    delta_second_half = second_half_mean - total_mean_first_half\n...\n\
+    if pert_degs_vsrest_idx.sum() > MIN_DEGS_FOR_METRIC:\n    \
+    pearson_delta_degs_dict_predictive[key] = pearson(delta_pred[pert_degs_vsrest_idx], delta_second_half[pert_degs_vsrest_idx])"
+  interpretation: Confirms 50/50 cell split-half ground truth, unstratified shared total_mean_first_half reference
+    subtraction for both predicted and observed deltas, 0-DEG perturbation skipping (MIN_DEGS_FOR_METRIC = 0), and
+    that Pearson DEGs correlates pseudobulk expression deltas sliced by pert_degs_vsrest_idx.
+- id: median_reporting_code
+  source_type: code
+  repo_url: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics
+  commit: b2a75eeb36b079a5670adb139e57409d347dff2a
+  file_path: analyses/modeling_metrics/plotting.py
+  permalink: https://github.com/shiftbioscience/ICML2025_pertmodel_metrics/blob/b2a75eeb36b079a5670adb139e57409d347dff2a/analyses/modeling_metrics/plotting.py#L471-L498
+  excerpt: "condition_data = df_metric[df_metric['Condition'] == condition]['Value']\n\
+    if not condition_data.empty:\n    median_val = condition_data.median()\n...\n\
+    f'Med: {median_val:.3f}'"
+  interpretation: Confirms that plotted method summaries aggregate per-perturbation scores via the sample median.
 protocols:
 - id: mse_all
   contexts:
   - replogle_unseen_gene
+  - norman_unseen_combo
   observed_representation:
     input_state:
       population: SC
@@ -126,12 +239,14 @@ protocols:
       evidence:
       - real_data_design
       - replogle_preprocessing_code
+      - norman_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - real_data_design
       - replogle_preprocessing_code
+      - norman_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -139,6 +254,7 @@ protocols:
       evidence:
       - metric_definitions
       - executed_metrics
+      - split_half_reference_code
     output:
       population: PBULK
       space: GEX
@@ -146,9 +262,10 @@ protocols:
     evidence:
     - real_data_design
     - replogle_preprocessing_code
+    - norman_preprocessing_code
     - executed_metrics
-    details: Raw Replogle22 counts are total-count normalized to 10,000 per cell, log1p-transformed, and subset
-      to 8,192 HVGs before condition averaging and perturbation-centered delta computation.
+    details: Raw Replogle22 (RPE1 essential) and Norman19 counts are total-count normalized to 10,000 per cell,
+      log1p-transformed, and subset to 8,192 HVGs before split-half condition averaging.
   predicted_representation:
     input_state:
       population: PBULK
@@ -163,7 +280,7 @@ protocols:
     - real_data_design
     - executed_metrics
     details: Evaluates predicted mean log1p-CP10K profiles from GEARS loss variants alongside split-half, data-mean,
-      and control-mean baselines.
+      control-mean, and (on Norman19) additive baselines.
   comparison_features:
     feature_set: HVG
     k: 8192
@@ -180,6 +297,7 @@ protocols:
   metric_reported: MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -193,12 +311,14 @@ protocols:
   - reported_panel
   - executed_metrics
   - replogle_preprocessing_code
+  - norman_preprocessing_code
   confidence: code_backed
   details: The paper retains perturbation-level scores for the displayed distributions; no dataset-level reduction
     is part of this atomic protocol.
 - id: wmse_de_weighted
   contexts:
   - replogle_unseen_gene
+  - norman_unseen_combo
   observed_representation:
     input_state:
       population: SC
@@ -213,12 +333,14 @@ protocols:
       evidence:
       - real_data_design
       - replogle_preprocessing_code
+      - norman_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - real_data_design
       - replogle_preprocessing_code
+      - norman_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -226,6 +348,7 @@ protocols:
       evidence:
       - metric_definitions
       - executed_metrics
+      - split_half_reference_code
     output:
       population: PBULK
       space: GEX
@@ -233,9 +356,10 @@ protocols:
     evidence:
     - real_data_design
     - replogle_preprocessing_code
+    - norman_preprocessing_code
     - executed_metrics
-    details: Raw Replogle22 counts are total-count normalized to 10,000 per cell, log1p-transformed, and subset
-      to 8,192 HVGs before condition averaging and perturbation-centered delta computation.
+    details: Raw Replogle22 (RPE1 essential) and Norman19 counts are total-count normalized to 10,000 per cell,
+      log1p-transformed, and subset to 8,192 HVGs before split-half condition averaging.
   predicted_representation:
     input_state:
       population: PBULK
@@ -250,7 +374,7 @@ protocols:
     - real_data_design
     - executed_metrics
     details: Evaluates predicted mean log1p-CP10K profiles from GEARS loss variants alongside split-half, data-mean,
-      and control-mean baselines.
+      control-mean, and (on Norman19) additive baselines.
   comparison_features:
     feature_set: HVG
     k: 8192
@@ -273,6 +397,7 @@ protocols:
   metric_reported: DEG score-weighted MSE (WMSE)
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -287,10 +412,14 @@ protocols:
   - executed_metrics
   - reported_panel
   - replogle_preprocessing_code
+  - norman_preprocessing_code
   confidence: code_backed
+  details: Perturbations with zero significant vs-rest DEGs (MIN_DEGS_FOR_METRIC = 0 in plotting.py#L208) are assigned
+    NaN and omitted from summaries.
 - id: r2_pert_all
   contexts:
   - replogle_unseen_gene
+  - norman_unseen_combo
   observed_representation:
     input_state:
       population: SC
@@ -305,12 +434,14 @@ protocols:
       evidence:
       - real_data_design
       - replogle_preprocessing_code
+      - norman_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - real_data_design
       - replogle_preprocessing_code
+      - norman_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -318,12 +449,14 @@ protocols:
       evidence:
       - metric_definitions
       - executed_metrics
+      - split_half_reference_code
     - operation: subtract_reference
       reference_population: training_perturbations
-      details: mean of all perturbed cells
+      details: Unweighted mean across all first-half condition means (total_mean_first_half).
       evidence:
       - metric_definitions
       - executed_metrics
+      - split_half_reference_code
     output:
       population: PBULK
       space: GEX
@@ -331,9 +464,10 @@ protocols:
     evidence:
     - real_data_design
     - replogle_preprocessing_code
+    - norman_preprocessing_code
     - executed_metrics
-    details: Raw Replogle22 counts are total-count normalized to 10,000 per cell, log1p-transformed, and subset
-      to 8,192 HVGs before condition averaging and perturbation-centered delta computation.
+    details: Raw Replogle22 (RPE1 essential) and Norman19 counts are total-count normalized to 10,000 per cell,
+      log1p-transformed, and subset to 8,192 HVGs before split-half condition averaging and delta computation.
   predicted_representation:
     input_state:
       population: PBULK
@@ -342,7 +476,10 @@ protocols:
     steps:
     - operation: subtract_reference
       reference_population: training_perturbations
-      details: mean of all perturbed cells
+      details: Unweighted mean across all first-half condition means (total_mean_first_half).
+      evidence:
+      - executed_metrics
+      - split_half_reference_code
     output:
       population: PBULK
       space: GEX
@@ -351,7 +488,7 @@ protocols:
     - real_data_design
     - executed_metrics
     details: Evaluates predicted mean log1p-CP10K profiles from GEARS loss variants alongside split-half, data-mean,
-      and control-mean baselines.
+      control-mean, and (on Norman19) additive baselines.
   comparison_features:
     feature_set: HVG
     k: 8192
@@ -362,29 +499,46 @@ protocols:
       - executed_metrics
       - deg_and_hvg_curation_code
       details: In data/replogle22/get_data.py (lines 47-78, 148-179) and analyses/modeling_metrics/plotting.py (lines
-        199-246), the evaluated gene panel and min-max normalized squared t-statistic weights span all 8,192 highly
-        variable genes without excluding or force-including the perturbed target gene.
+        199-246), the evaluated gene panel spans all 8,192 highly variable genes without excluding or force-including
+        the perturbed target gene.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: delta R2
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
   reference_population: training_perturbations
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - metric_definitions
+    - executed_metrics
+    - split_half_reference_code
+    details: plotting.py#L165-L215 randomly splits each condition 50/50 into first_half and second_half, computes
+      total_mean_first_half = np.mean(list(pert_means_first_half.values()), axis=0) across all first-half condition
+      means without stratum matching, and subtracts this identical reference from both pred_mean and second_half_mean
+      (paper prose describes the reference as the center of all perturbed cells, whereas code includes the control
+      condition mean in pert_means_first_half).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - executed_metrics
+    - split_half_reference_code
   evidence:
   - metric_definitions
   - executed_metrics
+  - split_half_reference_code
   - reported_panel
   - replogle_preprocessing_code
+  - norman_preprocessing_code
   confidence: code_backed
-  reference_details: mean of all perturbed cells
 - id: weighted_r2_pert_all
   contexts:
   - replogle_unseen_gene
+  - norman_unseen_combo
   observed_representation:
     input_state:
       population: SC
@@ -399,12 +553,14 @@ protocols:
       evidence:
       - real_data_design
       - replogle_preprocessing_code
+      - norman_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - real_data_design
       - replogle_preprocessing_code
+      - norman_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -412,12 +568,14 @@ protocols:
       evidence:
       - metric_definitions
       - executed_metrics
+      - split_half_reference_code
     - operation: subtract_reference
       reference_population: training_perturbations
-      details: mean of all perturbed cells
+      details: Unweighted mean across all first-half condition means (total_mean_first_half).
       evidence:
       - metric_definitions
       - executed_metrics
+      - split_half_reference_code
     output:
       population: PBULK
       space: GEX
@@ -425,9 +583,10 @@ protocols:
     evidence:
     - real_data_design
     - replogle_preprocessing_code
+    - norman_preprocessing_code
     - executed_metrics
-    details: Raw Replogle22 counts are total-count normalized to 10,000 per cell, log1p-transformed, and subset
-      to 8,192 HVGs before condition averaging and perturbation-centered delta computation.
+    details: Raw Replogle22 (RPE1 essential) and Norman19 counts are total-count normalized to 10,000 per cell,
+      log1p-transformed, and subset to 8,192 HVGs before split-half condition averaging and delta computation.
   predicted_representation:
     input_state:
       population: PBULK
@@ -436,7 +595,10 @@ protocols:
     steps:
     - operation: subtract_reference
       reference_population: training_perturbations
-      details: mean of all perturbed cells
+      details: Unweighted mean across all first-half condition means (total_mean_first_half).
+      evidence:
+      - executed_metrics
+      - split_half_reference_code
     output:
       population: PBULK
       space: GEX
@@ -445,7 +607,7 @@ protocols:
     - real_data_design
     - executed_metrics
     details: Evaluates predicted mean log1p-CP10K profiles from GEARS loss variants alongside split-half, data-mean,
-      and control-mean baselines.
+      control-mean, and (on Norman19) additive baselines.
   comparison_features:
     feature_set: HVG
     k: 8192
@@ -468,25 +630,44 @@ protocols:
   metric_reported: DEG score-weighted delta R2
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
   reference_population: training_perturbations
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - metric_definitions
+    - executed_metrics
+    - split_half_reference_code
+    details: plotting.py#L165-L215 randomly splits each condition 50/50 into first_half and second_half, computes
+      total_mean_first_half = np.mean(list(pert_means_first_half.values()), axis=0) across all first-half condition
+      means without stratum matching, and subtracts this identical reference from both pred_mean and second_half_mean
+      (paper prose describes the reference as the center of all perturbed cells, whereas code includes the control
+      condition mean in pert_means_first_half).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - executed_metrics
     - weight_construction
     - weight_preprocessing
+    - split_half_reference_code
   evidence:
   - metric_definitions
   - weight_construction
   - weight_preprocessing
   - executed_metrics
+  - split_half_reference_code
   - reported_panel
   - replogle_preprocessing_code
+  - norman_preprocessing_code
   confidence: code_backed
-  reference_details: mean of all perturbed cells
+  details: Perturbations with zero significant vs-rest DEGs (MIN_DEGS_FOR_METRIC = 0 in plotting.py#L231) are assigned
+    NaN and omitted from summaries.
 - id: pearson_pert_all
   contexts:
   - replogle_unseen_gene
+  - norman_unseen_combo
   observed_representation:
     input_state:
       population: SC
@@ -501,12 +682,14 @@ protocols:
       evidence:
       - real_data_design
       - replogle_preprocessing_code
+      - norman_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - real_data_design
       - replogle_preprocessing_code
+      - norman_preprocessing_code
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -514,12 +697,14 @@ protocols:
       evidence:
       - metric_definitions
       - executed_metrics
+      - split_half_reference_code
     - operation: subtract_reference
       reference_population: training_perturbations
-      details: mean of all perturbed cells
+      details: Unweighted mean across all first-half condition means (total_mean_first_half).
       evidence:
       - metric_definitions
       - executed_metrics
+      - split_half_reference_code
     output:
       population: PBULK
       space: GEX
@@ -527,9 +712,10 @@ protocols:
     evidence:
     - real_data_design
     - replogle_preprocessing_code
+    - norman_preprocessing_code
     - executed_metrics
-    details: Raw Replogle22 counts are total-count normalized to 10,000 per cell, log1p-transformed, and subset
-      to 8,192 HVGs before condition averaging and perturbation-centered delta computation.
+    details: Raw Replogle22 (RPE1 essential) and Norman19 counts are total-count normalized to 10,000 per cell,
+      log1p-transformed, and subset to 8,192 HVGs before split-half condition averaging and delta computation.
   predicted_representation:
     input_state:
       population: PBULK
@@ -538,7 +724,10 @@ protocols:
     steps:
     - operation: subtract_reference
       reference_population: training_perturbations
-      details: mean of all perturbed cells
+      details: Unweighted mean across all first-half condition means (total_mean_first_half).
+      evidence:
+      - executed_metrics
+      - split_half_reference_code
     output:
       population: PBULK
       space: GEX
@@ -547,7 +736,7 @@ protocols:
     - real_data_design
     - executed_metrics
     details: Evaluates predicted mean log1p-CP10K profiles from GEARS loss variants alongside split-half, data-mean,
-      and control-mean baselines.
+      control-mean, and (on Norman19) additive baselines (datamean is assigned NaN via special_pearson_handling=True).
   comparison_features:
     feature_set: HVG
     k: 8192
@@ -558,29 +747,46 @@ protocols:
       - executed_metrics
       - deg_and_hvg_curation_code
       details: In data/replogle22/get_data.py (lines 47-78, 148-179) and analyses/modeling_metrics/plotting.py (lines
-        199-246), the evaluated gene panel and min-max normalized squared t-statistic weights span all 8,192 highly
-        variable genes without excluding or force-including the perturbed target gene.
+        199-246), the evaluated gene panel spans all 8,192 highly variable genes without excluding or force-including
+        the perturbed target gene.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Pearson correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: training_perturbations
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - metric_definitions
+    - executed_metrics
+    - split_half_reference_code
+    details: plotting.py#L165-L222 randomly splits each condition 50/50 into first_half and second_half, computes
+      total_mean_first_half = np.mean(list(pert_means_first_half.values()), axis=0) across all first-half condition
+      means without stratum matching, and subtracts this identical reference from both pred_mean and second_half_mean
+      (paper prose describes the reference as the center of all perturbed cells, whereas code includes the control
+      condition mean in pert_means_first_half; datamean returns NaN via special_pearson_handling=True).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - executed_metrics
+    - split_half_reference_code
   evidence:
   - metric_definitions
   - executed_metrics
+  - split_half_reference_code
   - reported_panel
   - replogle_preprocessing_code
+  - norman_preprocessing_code
   confidence: code_backed
-  reference_details: mean of all perturbed cells
 - id: pearson_pert_degs
   contexts:
   - replogle_unseen_gene
+  - norman_unseen_combo
   observed_representation:
     input_state:
       population: SC
@@ -595,52 +801,74 @@ protocols:
       evidence:
       - real_data_design
       - replogle_preprocessing_code
+      - norman_preprocessing_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - real_data_design
       - replogle_preprocessing_code
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+      - norman_preprocessing_code
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
       evidence:
-      - real_data_design
-      - deg_and_hvg_curation_code
+      - metric_definitions
       - executed_metrics
+      - split_half_reference_code
+    - operation: subtract_reference
+      reference_population: training_perturbations
+      details: Unweighted mean across all first-half condition means (total_mean_first_half).
+      evidence:
+      - metric_definitions
+      - executed_metrics
+      - split_half_reference_code
     output:
-      population: DE
+      population: PBULK
       space: GEX
     pipeline_completeness: complete
     evidence:
     - real_data_design
     - replogle_preprocessing_code
+    - norman_preprocessing_code
     - executed_metrics
-    details: Raw Replogle22 counts are total-count normalized to 10,000 per cell, log1p-transformed, and subset
-      to 8,192 HVGs before condition averaging and perturbation-centered delta computation.
+    - split_half_reference_code
+    details: Raw Replogle22 (RPE1 essential) and Norman19 counts are total-count normalized to 10,000 per cell,
+      log1p-transformed, and subset to 8,192 HVGs before split-half condition averaging and delta computation.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
       expression_scale: log_expression
     steps:
-    - operation: compute_differential_expression
-      definition: protocol_de_definition
+    - operation: subtract_reference
+      reference_population: training_perturbations
+      details: Unweighted mean across all first-half condition means (total_mean_first_half).
+      evidence:
+      - executed_metrics
+      - split_half_reference_code
     output:
-      population: DE
+      population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - real_data_design
     - executed_metrics
+    - split_half_reference_code
     details: Evaluates predicted mean log1p-CP10K profiles from GEARS loss variants alongside split-half, data-mean,
-      and control-mean baselines.
+      control-mean, and (on Norman19) additive baselines (datamean is assigned NaN via special_pearson_handling=True).
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: observed perturbation-versus-rest Scanpy t-test_overestim_var significance
+    feature_universe_set: HVG
+    feature_universe_k: 8192
+    feature_universe_ranking: expression_variance
+    details: observed perturbation-versus-rest Scanpy t-test_overestim_var significance within the 8,192-HVG panel
     de_definition:
       method: t_test_overestim_var
       reference_population: training_perturbations
+      covariates: []
       multiple_testing: benjamini_hochberg
       evidence_basis: adjusted_p_value
       evaluated_object: binary_calls
@@ -648,11 +876,12 @@ protocols:
       - quantity: adjusted_p_value
         operator: lt
         value: 0.05
+      threshold_combination: all
       applies_to: observed
       ranking_basis: significance
-      details: observed perturbation-versus-rest Scanpy sc.tl.rank_genes_groups(..., method='t-test_overestim_var')
-        with default Benjamini-Hochberg adjustment filtered at pvals_adj < 0.05
-      threshold_combination: all
+      details: observed perturbation-versus-rest Scanpy sc.tl.rank_genes_groups(..., method='t-test_overestim_var',
+        reference='rest') with default Benjamini-Hochberg adjustment filtered at pvals_adj < 0.05 (excluding control
+        cells when defining vs-rest DEGs).
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -665,34 +894,72 @@ protocols:
         gene.
   feature_weighting:
     weighting: uniform
-  metric_family: differential_expression
+  metric_family: centroid
   metric_reported: Pearson correlation on perturbation-specific DEGs
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: training_perturbations
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - real_data_design
+    - executed_metrics
+    - split_half_reference_code
+    - deg_and_hvg_curation_code
+    - replogle_preprocessing_code
+    details: plotting.py#L165-L227 randomly splits each condition 50/50 into first_half and second_half, computes
+      total_mean_first_half = np.mean(list(pert_means_first_half.values()), axis=0) across all first-half condition
+      means without stratum matching, and subtracts this identical reference from both pred_mean and second_half_mean
+      before correlating across pert_degs_vsrest_idx (paper prose describes the reference as the center of all
+      perturbed cells, whereas code includes the control condition mean in pert_means_first_half; datamean returns
+      NaN via special_pearson_handling=True).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - executed_metrics
+    - split_half_reference_code
+    - deg_and_hvg_curation_code
   evidence:
   - real_data_design
   - executed_metrics
+  - split_half_reference_code
   - reported_panel
   - deg_and_hvg_curation_code
   - replogle_preprocessing_code
+  - norman_preprocessing_code
   confidence: code_backed
-  reference_details: mean of all perturbed cells
-  details: The DE mask is defined against all other perturbed cells, not against controls.
-  de_definition:
-    method: t_test_overestim_var
-    reference_population: training_perturbations
-    multiple_testing: benjamini_hochberg
-    evidence_basis: effect_size
-    evaluated_object: continuous_evidence
-    thresholds: []
-    applies_to: both
-    ranking_details: observed perturbation-versus-rest Scanpy t-test_overestim_var significance
-    details: observed perturbation-versus-rest Scanpy t-test_overestim_var significance The DE mask is defined against
-      all other perturbed cells, not against controls. Scanpy sc.tl.rank_genes_groups(..., method='t-test_overestim_var',
-      reference='rest') applies default Benjamini-Hochberg adjustment and filters pvals_adj < 0.05.
-reporting_pipelines: []
+  details: Correlates pseudobulk deltas (pred_mean - total_mean_first_half vs second_half_mean - total_mean_first_half)
+    restricted to observed vs-rest DEGs (pvals_adj < 0.05 against other perturbed cells). Perturbations with zero
+    significant vs-rest DEGs (pert_degs_vsrest_idx.sum() <= MIN_DEGS_FOR_METRIC, where MIN_DEGS_FOR_METRIC = 0 in
+    plotting.py#L196,L223) are assigned NaN and omitted from summaries.
+reporting_pipelines:
+- id: median_across_perturbations
+  label: Median across evaluated perturbations
+  inputs:
+  - mse_all
+  - wmse_de_weighted
+  - r2_pert_all
+  - weighted_r2_pert_all
+  - pearson_pert_all
+  - pearson_pert_degs
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: median
+    weight_source: uniform
+    details: Summarizes per-perturbation scores using the sample median across perturbations with finite values (Med
+      annotations in Figs. 4, 6, 8, and 9; NaN values from 0-DEG perturbations or the datamean baseline on Pearson
+      are omitted).
+    evidence:
+    - median_reporting_code
+    confidence: code_backed
+  evidence:
+  - reported_panel
+  - median_reporting_code
+  confidence: code_backed
+  details: Violin plots in plotting.py report per-condition medians across evaluated perturbations; the study also
+    runs paired t-tests comparing GEARS MSE-loss vs WMSE-loss models across perturbations.

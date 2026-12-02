@@ -3,7 +3,8 @@ paper:
   citekey: lyuScBalFlowStagedFlow2026
   role: model_paper
   record_type: paper
-coverage: complete_reported_transcriptomic_and_pathway_metric_panel; exact_historical_cell_eval_revision_not_pinned
+coverage: complete_reported_transcriptomic_and_pathway_metric_panel_including_r2_all; exact_historical_cell_eval_revision_not_pinned;
+  supplementary_only_metrics_precision_at_50_100_200_combosciplex_mse_mae_and_nes_mae_pending_bioinformatics_supplement_pdf
 contexts:
 - id: sciplex3_unseen_drug
   datasets:
@@ -11,11 +12,14 @@ contexts:
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      additional_subset_details: Nine compound-OOD splits across sciPlex3 cell-line and dose conditions.
+      subset_details: One 9-drug OOD split holding out nine compounds across SciPlex3 cell-line and dose conditions
+        (split_key=["mode"], test_key="test").
   evidence:
   - datasets_preprocessing
   - evaluation_scope
-  details: Nine compound-OOD splits across sciPlex3 cell-line and dose conditions.
+  - scbalflow_split_config_code
+  details: One 9-drug OOD split holding out nine compounds across SciPlex3 cell-line and dose conditions (split_key=["mode"],
+    test_key="test").
   intervention_compositions:
   - chemical: 1
   target_context_data: perturbation_responses_available
@@ -25,10 +29,11 @@ contexts:
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      additional_subset_details: Two dose-OOD splits hold out either 1 or 10 micromolar conditions.
+      subset_details: Two dose-OOD splits hold out either 1 or 10 micromolar conditions.
   evidence:
   - datasets_preprocessing
   - evaluation_scope
+  - scbalflow_split_config_code
   details: Two dose-OOD splits hold out either 1 or 10 micromolar conditions.
   intervention_compositions:
   - chemical: 1
@@ -60,11 +65,17 @@ contexts:
   evidence:
   - datasets_preprocessing
   - evaluation_scope
-  details: One drug-combination split; weak-response conditions above the response-similarity threshold are excluded
-    from the reported combination overlap analysis.
+  - scbalflow_split_config_code
+  - scbalflow_combosciplex_eval_code
+  details: One drug-combination split (split_key=["split"], test_key="ood") evaluating seven held-out conditions
+    spanning five two-drug combinations and two single-drug control pairings (control+Alvespimycin, control+Dacinostat);
+    ComboSciPlex filters weak-response conditions with predicted R2 > 0.9 from overlap/cell-generation evaluation
+    (versus R2 >= 0.8 on SciPlex3).
   intervention_compositions:
+  - chemical: 1
   - chemical: 2
   target_context_data: perturbation_responses_available
+  composition_reporting: pooled
 evidence:
 - id: datasets_preprocessing
   source_type: paper
@@ -75,10 +86,10 @@ evidence:
   locator: Section 2.2.4, Datasets and preprocessing
   excerpt: SciPlex3 contains 9-drug OOD split and two dosage splits ... McFarland includes five drug splits and
     three cell-type splits ... ComboSciPlex ... one drug combination split ... normalized using log(x+1) and library
-    size normalization ... top 2000 Highly Variable Genes for SciPlex3 and McFarland ... 1000 for ComboSciPlex ...
-    top 50 differentially expressed genes (DEGs) as a subset for additional testing.
-  interpretation: Defines all dataset-task strata, expression preprocessing, outer gene panels, and the top-50 observed-DEG
-    evaluation subset.
+    size normalization ... top 2000 Highly Variable Genes for SciPlex3 and McFarland ... 1000 for ComboSciPlex
+    ... top 50 differentially expressed genes (DEGs) as a subset for additional testing.
+  interpretation: Defines all dataset-task strata, expression preprocessing, outer gene panels, and the top-50
+    observed-DEG evaluation subset.
 - id: evaluation_scope
   source_type: paper
   source_url: https://doi.org/10.1093/bioinformatics/btag682
@@ -87,9 +98,9 @@ evidence:
   line_end: 177
   locator: Section 3, benchmark results
   excerpt: evaluation focuses on ... predicted gene expression values, distribution alignment ... enrichment pathway
-    analysis, overlap analysis, and perturbation direction consistency ... R2 ... E-distance ... MMD ... top-k DEG
-    overlap ... DEG direction recovery ... pre-ranked gene set enrichment ... mean NES Spearman correlation ...
-    pathway-direction accuracy ... top-10 pathway overlap ... combinatorial perturbation ... top-100 and top-200
+    analysis, overlap analysis, and perturbation direction consistency ... R2 ... E-distance ... MMD ... top-k
+    DEG overlap ... DEG direction recovery ... pre-ranked gene set enrichment ... mean NES Spearman correlation
+    ... pathway-direction accuracy ... top-10 pathway overlap ... combinatorial perturbation ... top-100 and top-200
     DEG overlap ... direction consistency.
   interpretation: Enumerates the complete reported direct-response and pathway-level metric panel and identifies
     which analyses use responsive-condition filtering.
@@ -100,10 +111,10 @@ evidence:
   line_start: 182
   line_end: 248
   locator: Tables 1-5
-  excerpt: R2 (DEGs) ... E-distance ... MMD ... E-distance (DEGs) ... MMD (DEGs) ... Overlap@50 ... Overlap@100
-    ... Overlap@200 ... DE direction match ... NES Spearman rho ... Direction accuracy ... Top-10 overlap ... Results
-    are summarized across two dose-OOD splits ... three held-out-cell-type splits ... Values are mean +/- SD across
-    evaluated perturbations.
+  excerpt: R^{2} ... E-distance ... MMD ... R^{2} (DEGs) ... E-distance (DEGs) ... MMD (DEGs) ... Overlap@50 ...
+    Overlap@100 ... Overlap@200 ... DE direction match ... NES Spearman rho ... Direction accuracy ... Top-10
+    overlap ... Results are summarized across two dose-OOD splits ... three held-out-cell-type splits ... Values
+    are mean +/- SD across evaluated perturbations.
   interpretation: Confirms the visible metric names, top-k operating points, and equal perturbation-level reporting
     summaries.
 - id: core_metric_code
@@ -138,8 +149,8 @@ evidence:
   commit: 15ae658e175c0bbe8c3897730a0f63ceabbbe024
   file_path: calculate_overlap_sciplex3.py
   permalink: https://github.com/hanwenlv-cmd/scBalFlow/blob/15ae658e175c0bbe8c3897730a0f63ceabbbe024/calculate_overlap_sciplex3.py#L61-L90
-  excerpt: "if r2_results[r2_results['Cell_Drug_Dose']==condition]['R2'].values>=0.8:\n    continue\nevaluator =\
-    \ MetricsEvaluator(\n    adata_pred=pred, adata_real=real_temp,\n    control_pert=control_name, pert_col='cell_drug_dose',\
+  excerpt: "if r2_results[r2_results['Cell_Drug_Dose']==condition]['R2'].values>=0.8:\n    continue\nevaluator\
+    \ = MetricsEvaluator(\n    adata_pred=pred, adata_real=real_temp,\n    control_pert=control_name, pert_col='cell_drug_dose',\
     \ num_threads=32,\n)\n(results, agg_results) = evaluator.compute()"
   interpretation: DEG overlap and direction metrics are computed condition-by-condition with Cell-Eval after responsive-condition
     filtering; the repository does not pin the executed Cell-Eval revision.
@@ -158,8 +169,8 @@ evidence:
     "top_pathway_overlap": len(true_top & pred_top) / args.top_k,
 
     summary = metrics.groupby("model", sort=False)[value_columns].agg(["mean", "median", "std", "count"])'
-  interpretation: Defines condition-wise NES Spearman, sign agreement, and top-k pathway overlap and confirms that
-    the headline table reports their equal condition means.
+  interpretation: Defines condition-wise NES Spearman, sign agreement, and top-k pathway overlap and confirms
+    that the headline table reports their equal condition means.
 - id: pathway_construction_code
   source_type: code
   repo_url: https://github.com/hanwenlv-cmd/scBalFlow
@@ -173,9 +184,259 @@ evidence:
     parser.add_argument("--top-k", type=int, default=10)
 
     parser.add_argument("--permutations", type=int, default=1000)'
-  interpretation: The biological embedding consists of pre-ranked GSEA normalized enrichment scores for MSigDB Hallmark
-    2020 pathways, using 1,000 permutations and top k=10.
+  interpretation: The biological embedding consists of pre-ranked GSEA normalized enrichment scores for MSigDB
+    Hallmark 2020 pathways, using 1,000 permutations and top k=10.
+- id: scbalflow_ctrl_pairing_code
+  source_type: code
+  repo_url: https://github.com/hanwenlv-cmd/scBalFlow
+  commit: 15ae658e175c0bbe8c3897730a0f63ceabbbe024
+  file_path: FM/my_data.py
+  permalink: https://github.com/hanwenlv-cmd/scBalFlow/blob/15ae658e175c0bbe8c3897730a0f63ceabbbe024/FM/my_data.py#L454-L476
+  excerpt: "    def __getitem__(self, index):\n        # 。\n        pert = self._get_row_as_tensor(self.pert_X,\
+    \ index)\n\n        # 。\n        cell_type = self.pert_cell_types[index]\n\n        # 。\n        ctrl = self._sample_control(cell_type)\n\
+    \n        # 。\n        cell_emb = self.pert_cell_emb[index]\n\n        #  fingerprint。\n        drug_emb_index\
+    \ = self.sample_emb_indices[index]\n        drug_emb = self.condition_emb[drug_emb_index]\n\n        return\
+    \ {\n            'pert': pert,\n\n            # 。\n            'ctrl': ctrl,\n"
+  interpretation: Pairs each observed perturbed test cell 1-to-1 with one randomly sampled cell-type-matched control
+    cell so predicted and observed tensors have identical cell counts per condition.
+- id: scbalflow_limit_helper_code
+  source_type: code
+  repo_url: https://github.com/hanwenlv-cmd/scBalFlow
+  commit: 15ae658e175c0bbe8c3897730a0f63ceabbbe024
+  file_path: FM/engine_jit.py
+  permalink: https://github.com/hanwenlv-cmd/scBalFlow/blob/15ae658e175c0bbe8c3897730a0f63ceabbbe024/FM/engine_jit.py#L85-L91
+  excerpt: "def limit(x,n):\n    if x.shape[0]>n:\n        indices = torch.randperm(x.shape[0])[:n]\n        sampled_tensor\
+    \ = torch.index_select(x, 0, indices)\n        return sampled_tensor\n    else:\n        return x"
+  interpretation: Defines limit(x, n), which randomly subsamples a cell tensor without replacement to n cells
+    when x.shape[0] > n.
+- id: scbalflow_eval_cap_code
+  source_type: code
+  repo_url: https://github.com/hanwenlv-cmd/scBalFlow
+  commit: 15ae658e175c0bbe8c3897730a0f63ceabbbe024
+  file_path: FM/engine_jit.py
+  permalink: https://github.com/hanwenlv-cmd/scBalFlow/blob/15ae658e175c0bbe8c3897730a0f63ceabbbe024/FM/engine_jit.py#L388-L428
+  excerpt: "    limit_n = 20_000\n    result = {}\n    result_de = {}\n\n    condition_array = np.asarray(condition_list)\n\
+    \    condition_set_list = list(dict.fromkeys(condition_list))\n\n    for condition_name in tqdm(\n       \
+    \ condition_set_list,\n        desc='compute metrics',\n    ):\n        indices = np.flatnonzero(condition_array\
+    \ == condition_name)\n\n        real = real_tensor[indices]\n        pred = pred_tensor[indices]\n\n     \
+    \   real = limit(real, limit_n).to(device)\n        pred = limit(pred, limit_n).to(device)\n\n        result[condition_name]\
+    \ = compute_metrics_fast(real, pred)\n\n        if condition_name not in deg:\n            raise KeyError(\n\
+    \                f'Condition {condition_name} does not exist in DEG results.'\n            )\n\n        bool_de\
+    \ = np.asarray(\n            var_names.isin(np.asarray(deg[condition_name]))\n        )\n\n        if bool_de.sum()\
+    \ == 0:\n            print(\n                f'Warning: no DEGs found for {condition_name}; '\n          \
+    \      f'skipping DEG metrics.'\n            )\n            continue\n\n        result_de[condition_name]\
+    \ = compute_metrics_fast(\n            real[:, bool_de],\n            pred[:, bool_de],\n        )"
+  interpretation: Slices equal-length real and predicted condition tensors (verified identical in row count) and
+    caps both at limit_n = 20,000 before computing full-gene and top-50 DEG energy distance and MMD.
+- id: scbalflow_split_config_code
+  source_type: code
+  repo_url: https://github.com/hanwenlv-cmd/scBalFlow
+  commit: 15ae658e175c0bbe8c3897730a0f63ceabbbe024
+  file_path: config.py
+  permalink: https://github.com/hanwenlv-cmd/scBalFlow/blob/15ae658e175c0bbe8c3897730a0f63ceabbbe024/config.py#L62-L104
+  excerpt: "self.th = 0.8\nif split_type =='dose':\n    self.split_key = ['dose_split_0','dose_split_1']\n   \
+    \ self.test_key = 'ood'\nelse:\n    self.split_key = ['mode']\n    self.test_key = 'test'\nself.th = 0.9\n\
+    self.split_key = ['split']"
+  interpretation: Confirms single SciPlex3 9-drug split (split_key=['mode'], test_key='test', th=0.8), two SciPlex3
+    dose splits (['dose_split_0', 'dose_split_1'], test_key='ood'), and ComboSciPlex split threshold th=0.9.
+- id: scbalflow_predicted_scale_code
+  source_type: code
+  repo_url: https://github.com/hanwenlv-cmd/scBalFlow
+  commit: 15ae658e175c0bbe8c3897730a0f63ceabbbe024
+  file_path: FM/engine_jit.py
+  permalink: https://github.com/hanwenlv-cmd/scBalFlow/blob/15ae658e175c0bbe8c3897730a0f63ceabbbe024/FM/engine_jit.py#L248-L308
+  excerpt: 'pred_response = model_without_ddp.generate(label)
+
+    pred_batch[response_idx] = pred_response
+
+    pred_tensor = torch.cat(pred_value_list, dim=0)
+
+    pred_numpy = pred_tensor.detach().float().cpu().numpy()
+
+    real_numpy = real_tensor.detach().float().cpu().numpy()'
+  interpretation: Model predictions are generated and evaluated directly on the normalized log-expression scale
+    without re-applying library-size normalization or log1p.
+- id: scbalflow_r2_all_code
+  source_type: code
+  repo_url: https://github.com/hanwenlv-cmd/scBalFlow
+  commit: 15ae658e175c0bbe8c3897730a0f63ceabbbe024
+  file_path: util/metrics.py
+  permalink: https://github.com/hanwenlv-cmd/scBalFlow/blob/15ae658e175c0bbe8c3897730a0f63ceabbbe024/util/metrics.py#L246-L278
+  excerpt: "def compute_metrics_fast(x, y) -> dict[str, float]:\n    metrics[\"r_squared\"] = compute_r_squared(x,\
+    \ y)\n    metrics[\"e_distance\"] = compute_e_distance_fast(x, y)\n    metrics[\"mmd\"] = compute_scalar_mmd(x,\
+    \ y)"
+  interpretation: compute_metrics_fast computes all-gene R2 alongside E-distance and MMD on the capped 2,000-HVG
+    tensors.
+- id: scbalflow_overlap_clip_code
+  source_type: code
+  repo_url: https://github.com/hanwenlv-cmd/scBalFlow
+  commit: 15ae658e175c0bbe8c3897730a0f63ceabbbe024
+  file_path: calculate_overlap_sciplex3.py
+  permalink: https://github.com/hanwenlv-cmd/scBalFlow/blob/15ae658e175c0bbe8c3897730a0f63ceabbbe024/calculate_overlap_sciplex3.py#L19-L68
+  excerpt: "adata_all.X = np.maximum(0, adata_all.X)\nselected_genes = adata_target.var[\"n_cells_expressed\"\
+    ] >= 100\nadata_all = adata_all[:, selected_genes].copy()\nif r2_results[r2_results['Cell_Drug_Dose']==condition]['R2'].values>=0.8:\n\
+    \    continue\ncell_type = condition.split('_')[0]\ncontrol_name = f'{cell_type}_DMSO_0.0'"
+  interpretation: Clips predicted negative values to zero, retains genes expressed in >=100 target/control cells,
+    filters R2 >= 0.8, and pairs each condition with cell-type-matched DMSO_0.0 controls.
+- id: scbalflow_combosciplex_eval_code
+  source_type: code
+  repo_url: https://github.com/hanwenlv-cmd/scBalFlow
+  commit: 15ae658e175c0bbe8c3897730a0f63ceabbbe024
+  file_path: calculate_overlap_combosciplex.py
+  permalink: https://github.com/hanwenlv-cmd/scBalFlow/blob/15ae658e175c0bbe8c3897730a0f63ceabbbe024/calculate_overlap_combosciplex.py#L16-L71
+  excerpt: '''control+Alvespimycin'',
+
+    ''control+Dacinostat'']
+
+    exclude_conditions = r2_results[r2_results[''R2'']>0.9][''Cell_Drug_Dose'']
+
+    adata_pred.X = np.maximum(0, adata_pred.X)
+
+    control = adata_real[adata_real.obs[''condition'']==''control+control''].copy()
+
+    pred = ad.concat([control_new, pred_new], axis=0)
+
+    control_pert=''A549_control+control_0.0'''
+  interpretation: ComboSciPlex overlap evaluation includes single-agent and two-drug conditions pooled, filters
+    R2 > 0.9, clips predicted negative values to zero, and injects shared observed A549_control+control_0.0 cells.
+- id: scbalflow_pathway_control_code
+  source_type: code
+  repo_url: https://github.com/hanwenlv-cmd/scBalFlow
+  commit: 15ae658e175c0bbe8c3897730a0f63ceabbbe024
+  file_path: calculate_pathway_enrichment_sciplex3.py
+  permalink: https://github.com/hanwenlv-cmd/scBalFlow/blob/15ae658e175c0bbe8c3897730a0f63ceabbbe024/calculate_pathway_enrichment_sciplex3.py#L239-L295
+  excerpt: 'control_means[cell_type] = mean_expression(adata, mask)
+
+    control_mean = control_means[row.Cell_Type]
+
+    scores = mean_expression(adata, mask) - control_mean
+
+    true_top = set(frame.nlargest(args.top_k, "target_nes")["pathway"])
+
+    pred_top = set(frame.nlargest(args.top_k, "predicted_nes")["pathway"])'
+  interpretation: Both observed and predicted pathway scores subtract the cell-type-matched observed DMSO control
+    centroid, and Top-10 overlap ranks by descending signed NES via nlargest(10, 'NES').
+- id: scbalflow_pathway_clip_code
+  source_type: code
+  repo_url: https://github.com/hanwenlv-cmd/scBalFlow
+  commit: 15ae658e175c0bbe8c3897730a0f63ceabbbe024
+  file_path: calculate_pathway_enrichment_sciplex3.py
+  permalink: https://github.com/hanwenlv-cmd/scBalFlow/blob/15ae658e175c0bbe8c3897730a0f63ceabbbe024/calculate_pathway_enrichment_sciplex3.py#L478-L491
+  excerpt: 'adata.X = np.maximum(adata.X, 0)
+
+    target = adata[adata.obs["label"] == "target"]
+
+    expressed_counts = np.count_nonzero(target.X > 0, axis=0)
+
+    keep = expressed_counts >= args.min_cells_expressed
+
+    adata = adata[:, keep].copy()'
+  interpretation: Clips expression matrices at zero and filters genes by expressed_counts >= min_cells_expressed
+    before GSEA.
 protocols:
+- id: r2_all
+  contexts:
+  - sciplex3_unseen_drug
+  - sciplex3_unseen_dose
+  - mcfarland_unseen_drug
+  - mcfarland_unseen_cell_type
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: unknown
+        value: null
+      evidence:
+      - datasets_preprocessing
+      details: The source states count normalization but does not provide a controlled target.
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - datasets_preprocessing
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_preprocessing
+    details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
+      for ComboSciPlex
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - scbalflow_predicted_scale_code
+    - scbalflow_eval_cap_code
+    details: Predictions are generated directly on the normalized log-expression scale (2,000 HVGs for SciPlex3
+      and McFarland, 1,000 HVGs for ComboSciPlex).
+  comparison_features:
+    feature_set: HVG
+    k: 2000
+    details: Top 2,000 highly variable genes for both SciPlex3 and McFarland.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: No evaluated context in this protocol has a gene perturbation target.
+  feature_weighting:
+    weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 20000
+    details: Generates one predicted cell per observed perturbed test cell via 1-to-1 control pairing and caps
+      both equal-sized condition tensors at 20,000 cells via limit(..., 20_000) before compute_metrics_fast.
+    evidence:
+    - scbalflow_r2_all_code
+    - scbalflow_ctrl_pairing_code
+    - scbalflow_limit_helper_code
+    - scbalflow_eval_cap_code
+    confidence: code_backed
+  metric_family: centroid
+  metric_reported: R2
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - core_aggregation_code
+    - core_metric_code
+    - scbalflow_r2_all_code
+    - scbalflow_eval_cap_code
+  evidence:
+  - datasets_preprocessing
+  - evaluation_scope
+  - reported_tables
+  - core_metric_code
+  - core_aggregation_code
+  - scbalflow_r2_all_code
+  - scbalflow_eval_cap_code
+  confidence: code_backed
+  details: Sklearn R2 across all 2,000 HVGs between observed and predicted cell-population mean vectors (reported
+    as R2 in Tables 1, 4, and 5 and SciPlex3 Fig. 3), evaluated on condition tensors capped at 20,000 cells.
 - id: r2_top50_de
   contexts:
   - sciplex3_unseen_drug
@@ -191,14 +452,16 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: &id001
+        strategy: unknown
+        value: null
+      evidence:
       - datasets_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -207,26 +470,16 @@ protocols:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_preprocessing
     details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
       for ComboSciPlex
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id002
-      - datasets_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id002
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -234,19 +487,22 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id002
-    details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
-      for ComboSciPlex
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - scbalflow_predicted_scale_code
+    - scbalflow_eval_cap_code
+    details: Predictions are generated directly on the normalized log-expression scale (2,000 HVGs for SciPlex3
+      and McFarland, 1,000 HVGs for ComboSciPlex).
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: top 50 observed differentially expressed genes per condition; exact historical ranking statistic is
-      not exposed in the primary article or pinned code
+    details: top 50 observed differentially expressed genes per condition; exact historical ranking statistic
+      is not exposed in the primary article or pinned code
     k: 50
     de_definition:
       method: unknown
-      reference_population: none
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: unknown
       evaluated_object: top_k_set
@@ -262,12 +518,16 @@ protocols:
       confidence: explicit
       evidence: []
       details: No evaluated context in this protocol has a gene perturbation target.
+    feature_universe_set: HVG
+    feature_universe_k: 2000
+    feature_universe_ranking: unknown
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: R2 (DEGs)
   metric_canonical: r2
   ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -281,8 +541,8 @@ protocols:
   - core_metric_code
   - core_aggregation_code
   confidence: code_backed
-  details: Sklearn R2 across genes between observed and predicted cell-population mean vectors, restricted to the
-    condition's observed top-50 DEG panel.
+  details: Sklearn R2 across genes between observed and predicted cell-population mean vectors, restricted to
+    the condition's observed top-50 DEG panel.
 - id: energy_distance_all
   contexts:
   - sciplex3_unseen_drug
@@ -298,44 +558,40 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
+        strategy: unknown
+        value: null
+      evidence:
+      - datasets_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets_preprocessing
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_preprocessing
     details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
       for ComboSciPlex
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id003
-      - datasets_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id003
+      expression_scale: log_expression
+    steps: []
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id003
-    details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
-      for ComboSciPlex
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - scbalflow_predicted_scale_code
+    - scbalflow_eval_cap_code
+    details: Predictions are generated directly on the normalized log-expression scale (2,000 HVGs for SciPlex3
+      and McFarland, 1,000 HVGs for ComboSciPlex).
   comparison_features:
     feature_set: HVG
     details: training-data highly variable genes
@@ -344,12 +600,26 @@ protocols:
       confidence: explicit
       evidence: []
       details: No evaluated context in this protocol has a gene perturbation target.
+    k: 2000
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 20000
+    details: Generates one predicted cell per observed perturbed test cell via 1-to-1 control pairing in eval_dataloader
+      and caps both equal-sized condition tensors at 20,000 cells via limit(..., 20_000) before computing energy
+      distance and MMD, guaranteeing n_obs == n_pred == min(n_obs_cond, 20000).
+    evidence:
+    - core_metric_code
+    - scbalflow_ctrl_pairing_code
+    - scbalflow_limit_helper_code
+    - scbalflow_eval_cap_code
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: E-distance
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -363,8 +633,8 @@ protocols:
   - core_metric_code
   - core_aggregation_code
   confidence: code_backed
-  details: GeomLoss energy statistic E||X-Y|| - 0.5 E||X-X'|| - 0.5 E||Y-Y'|| with uniform empirical weights; the
-    HVG panel contains 2,000 genes in both core datasets.
+  details: GeomLoss energy statistic E||X-Y|| - 0.5 E||X-X'|| - 0.5 E||Y-Y'|| with uniform empirical weights;
+    the HVG panel contains 2,000 genes in both core datasets.
 - id: energy_distance_top50_de
   contexts:
   - sciplex3_unseen_drug
@@ -380,53 +650,49 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
+        strategy: unknown
+        value: null
+      evidence:
+      - datasets_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets_preprocessing
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_preprocessing
     details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
       for ComboSciPlex
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id004
-      - datasets_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id004
+      expression_scale: log_expression
+    steps: []
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id004
-    details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
-      for ComboSciPlex
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - scbalflow_predicted_scale_code
+    - scbalflow_eval_cap_code
+    details: Predictions are generated directly on the normalized log-expression scale (2,000 HVGs for SciPlex3
+      and McFarland, 1,000 HVGs for ComboSciPlex).
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: top 50 observed differentially expressed genes per condition; exact historical ranking statistic is
-      not exposed in the primary article or pinned code
+    details: top 50 observed differentially expressed genes per condition; exact historical ranking statistic
+      is not exposed in the primary article or pinned code
     k: 50
     de_definition:
       method: unknown
-      reference_population: none
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: unknown
       evaluated_object: top_k_set
@@ -442,12 +708,28 @@ protocols:
       confidence: explicit
       evidence: []
       details: No evaluated context in this protocol has a gene perturbation target.
+    feature_universe_set: HVG
+    feature_universe_k: 2000
+    feature_universe_ranking: unknown
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 20000
+    details: Generates one predicted cell per observed perturbed test cell via 1-to-1 control pairing in eval_dataloader
+      and caps both equal-sized condition tensors at 20,000 cells via limit(..., 20_000) before computing energy
+      distance and MMD, guaranteeing n_obs == n_pred == min(n_obs_cond, 20000).
+    evidence:
+    - core_metric_code
+    - scbalflow_ctrl_pairing_code
+    - scbalflow_limit_helper_code
+    - scbalflow_eval_cap_code
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: E-distance (DEGs)
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -461,8 +743,8 @@ protocols:
   - core_metric_code
   - core_aggregation_code
   confidence: code_backed
-  details: GeomLoss energy statistic E||X-Y|| - 0.5 E||X-X'|| - 0.5 E||Y-Y'|| with uniform empirical weights; the
-    HVG panel contains 2,000 genes in both core datasets.
+  details: GeomLoss energy statistic E||X-Y|| - 0.5 E||X-X'|| - 0.5 E||Y-Y'|| with uniform empirical weights,
+    restricted to each condition's observed top-50 DEGs selected from the 2,000-HVG panel.
 - id: mmd_all
   contexts:
   - sciplex3_unseen_drug
@@ -478,44 +760,40 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
+        strategy: unknown
+        value: null
+      evidence:
+      - datasets_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets_preprocessing
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_preprocessing
     details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
       for ComboSciPlex
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id005
-      - datasets_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id005
+      expression_scale: log_expression
+    steps: []
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id005
-    details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
-      for ComboSciPlex
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - scbalflow_predicted_scale_code
+    - scbalflow_eval_cap_code
+    details: Predictions are generated directly on the normalized log-expression scale (2,000 HVGs for SciPlex3
+      and McFarland, 1,000 HVGs for ComboSciPlex).
   comparison_features:
     feature_set: HVG
     details: training-data highly variable genes
@@ -524,12 +802,26 @@ protocols:
       confidence: explicit
       evidence: []
       details: No evaluated context in this protocol has a gene perturbation target.
+    k: 2000
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 20000
+    details: Generates one predicted cell per observed perturbed test cell via 1-to-1 control pairing in eval_dataloader
+      and caps both equal-sized condition tensors at 20,000 cells via limit(..., 20_000) before computing energy
+      distance and MMD, guaranteeing n_obs == n_pred == min(n_obs_cond, 20000).
+    evidence:
+    - core_metric_code
+    - scbalflow_ctrl_pairing_code
+    - scbalflow_limit_helper_code
+    - scbalflow_eval_cap_code
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: MMD
   metric_canonical: biased_multibandwidth_rbf_mmd_squared
   ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -560,53 +852,49 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
+        strategy: unknown
+        value: null
+      evidence:
+      - datasets_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets_preprocessing
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_preprocessing
     details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
       for ComboSciPlex
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
-    steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id006
-      - datasets_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id006
+      expression_scale: log_expression
+    steps: []
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id006
-    details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
-      for ComboSciPlex
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - scbalflow_predicted_scale_code
+    - scbalflow_eval_cap_code
+    details: Predictions are generated directly on the normalized log-expression scale (2,000 HVGs for SciPlex3
+      and McFarland, 1,000 HVGs for ComboSciPlex).
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: top 50 observed differentially expressed genes per condition; exact historical ranking statistic is
-      not exposed in the primary article or pinned code
+    details: top 50 observed differentially expressed genes per condition; exact historical ranking statistic
+      is not exposed in the primary article or pinned code
     k: 50
     de_definition:
       method: unknown
-      reference_population: none
+      reference_population: control
       multiple_testing: unknown
       evidence_basis: unknown
       evaluated_object: top_k_set
@@ -622,12 +910,28 @@ protocols:
       confidence: explicit
       evidence: []
       details: No evaluated context in this protocol has a gene perturbation target.
+    feature_universe_set: HVG
+    feature_universe_k: 2000
+    feature_universe_ranking: unknown
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 20000
+    details: Generates one predicted cell per observed perturbed test cell via 1-to-1 control pairing in eval_dataloader
+      and caps both equal-sized condition tensors at 20,000 cells via limit(..., 20_000) before computing energy
+      distance and MMD, guaranteeing n_obs == n_pred == min(n_obs_cond, 20000).
+    evidence:
+    - core_metric_code
+    - scbalflow_ctrl_pairing_code
+    - scbalflow_limit_helper_code
+    - scbalflow_eval_cap_code
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: MMD (DEGs)
   metric_canonical: biased_multibandwidth_rbf_mmd_squared
   ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -655,53 +959,51 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
+        strategy: unknown
+        value: null
+      evidence:
+      - datasets_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_preprocessing
     details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
       for ComboSciPlex
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id007
-      - datasets_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id007
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id007
-    details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
-      for ComboSciPlex
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - scbalflow_predicted_scale_code
+    - scbalflow_overlap_clip_code
+    - scbalflow_combosciplex_eval_code
+    details: Predictions are generated directly on the normalized log-expression scale (2,000 HVGs for SciPlex3
+      and McFarland, 1,000 HVGs for ComboSciPlex); non-negative clipping np.maximum(X, 0) and minimum expressed-cell
+      gene filtering are applied prior to downstream DEG/GSEA evaluation.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval revision is
-      not pinned
+    details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval revision
+      is not pinned
     k: 50
     de_definition:
       method: unknown
@@ -727,7 +1029,22 @@ protocols:
   metric_reported: Overlap@50
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - evaluation_scope
+    - reported_tables
+    - cell_eval_invocation
+    - scbalflow_overlap_clip_code
+    - scbalflow_combosciplex_eval_code
+    details: Cell-type-matched observed DMSO control cells (SciPlex3 '{cell_type}_DMSO_0.0' or ComboSciPlex 'A549_control+control_0.0')
+      shared by both observed and predicted Cell-Eval DEG runs.
+    matching_factors:
+    - cell_type
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -736,26 +1053,29 @@ protocols:
   - evaluation_scope
   - reported_tables
   - cell_eval_invocation
+  - scbalflow_overlap_clip_code
+  - scbalflow_combosciplex_eval_code
   confidence: inferred
-  reference_details: matched DMSO controls
-  details: Paper-reported fixed-k overlap of observed and predicted DEG rankings. Cell-Eval is invoked on each responsive
-    condition, but its executed revision and therefore exact significance/ranking defaults are not pinned.
+  details: Paper-reported fixed-k overlap of observed and predicted DEG rankings. Cell-Eval is invoked on each
+    responsive condition, but its executed revision and therefore exact significance/ranking defaults are not
+    pinned. Applies R2 >= 0.8 responsive-condition filtering on SciPlex3 versus R2 > 0.9 on ComboSciPlex, clips
+    predicted negatives to zero, and restricts SciPlex3 genes to expressed_counts >= 100.
   de_definition:
     method: unknown
     reference_population: control
     multiple_testing: unknown
     evidence_basis: unknown
-    evaluated_object: binary_calls
+    evaluated_object: top_k_set
     thresholds: []
     applies_to: both
     top_k: 50
     top_k_rule: fixed
-    ranking_details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval revision
-      is not pinned
-    details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval revision is
-      not pinned Paper-reported fixed-k overlap of observed and predicted DEG rankings. Cell-Eval is invoked on
-      each responsive condition, but its executed revision and therefore exact significance/ranking defaults are
-      not pinned.
+    ranking_details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval
+      revision is not pinned
+    details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval revision
+      is not pinned Paper-reported fixed-k overlap of observed and predicted DEG rankings. Cell-Eval is invoked
+      on each responsive condition, but its executed revision and therefore exact significance/ranking defaults
+      are not pinned.
 - id: overlap_top100_de
   contexts:
   - sciplex3_unseen_drug
@@ -769,53 +1089,51 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
+        strategy: unknown
+        value: null
+      evidence:
+      - datasets_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_preprocessing
     details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
       for ComboSciPlex
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id008
-      - datasets_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id008
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id008
-    details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
-      for ComboSciPlex
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - scbalflow_predicted_scale_code
+    - scbalflow_overlap_clip_code
+    - scbalflow_combosciplex_eval_code
+    details: Predictions are generated directly on the normalized log-expression scale (2,000 HVGs for SciPlex3
+      and McFarland, 1,000 HVGs for ComboSciPlex); non-negative clipping np.maximum(X, 0) and minimum expressed-cell
+      gene filtering are applied prior to downstream DEG/GSEA evaluation.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval revision is
-      not pinned
+    details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval revision
+      is not pinned
     k: 100
     de_definition:
       method: unknown
@@ -841,7 +1159,22 @@ protocols:
   metric_reported: Overlap@100
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - evaluation_scope
+    - reported_tables
+    - cell_eval_invocation
+    - scbalflow_overlap_clip_code
+    - scbalflow_combosciplex_eval_code
+    details: Cell-type-matched observed DMSO control cells (SciPlex3 '{cell_type}_DMSO_0.0' or ComboSciPlex 'A549_control+control_0.0')
+      shared by both observed and predicted Cell-Eval DEG runs.
+    matching_factors:
+    - cell_type
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -850,26 +1183,29 @@ protocols:
   - evaluation_scope
   - reported_tables
   - cell_eval_invocation
+  - scbalflow_overlap_clip_code
+  - scbalflow_combosciplex_eval_code
   confidence: inferred
-  reference_details: matched DMSO controls
-  details: Paper-reported fixed-k overlap of observed and predicted DEG rankings. Cell-Eval is invoked on each responsive
-    condition, but its executed revision and therefore exact significance/ranking defaults are not pinned.
+  details: Paper-reported fixed-k overlap of observed and predicted DEG rankings. Cell-Eval is invoked on each
+    responsive condition, but its executed revision and therefore exact significance/ranking defaults are not
+    pinned. Applies R2 >= 0.8 responsive-condition filtering on SciPlex3 versus R2 > 0.9 on ComboSciPlex, clips
+    predicted negatives to zero, and restricts SciPlex3 genes to expressed_counts >= 100.
   de_definition:
     method: unknown
     reference_population: control
     multiple_testing: unknown
     evidence_basis: unknown
-    evaluated_object: binary_calls
+    evaluated_object: top_k_set
     thresholds: []
     applies_to: both
     top_k: 100
     top_k_rule: fixed
-    ranking_details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval revision
-      is not pinned
-    details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval revision is
-      not pinned Paper-reported fixed-k overlap of observed and predicted DEG rankings. Cell-Eval is invoked on
-      each responsive condition, but its executed revision and therefore exact significance/ranking defaults are
-      not pinned.
+    ranking_details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval
+      revision is not pinned
+    details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval revision
+      is not pinned Paper-reported fixed-k overlap of observed and predicted DEG rankings. Cell-Eval is invoked
+      on each responsive condition, but its executed revision and therefore exact significance/ranking defaults
+      are not pinned.
 - id: overlap_top200_de
   contexts:
   - sciplex3_unseen_drug
@@ -883,53 +1219,51 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
+        strategy: unknown
+        value: null
+      evidence:
+      - datasets_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_preprocessing
     details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
       for ComboSciPlex
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id009
-      - datasets_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id009
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id009
-    details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
-      for ComboSciPlex
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - scbalflow_predicted_scale_code
+    - scbalflow_overlap_clip_code
+    - scbalflow_combosciplex_eval_code
+    details: Predictions are generated directly on the normalized log-expression scale (2,000 HVGs for SciPlex3
+      and McFarland, 1,000 HVGs for ComboSciPlex); non-negative clipping np.maximum(X, 0) and minimum expressed-cell
+      gene filtering are applied prior to downstream DEG/GSEA evaluation.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval revision is
-      not pinned
+    details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval revision
+      is not pinned
     k: 200
     de_definition:
       method: unknown
@@ -955,7 +1289,22 @@ protocols:
   metric_reported: Overlap@200
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - evaluation_scope
+    - reported_tables
+    - cell_eval_invocation
+    - scbalflow_overlap_clip_code
+    - scbalflow_combosciplex_eval_code
+    details: Cell-type-matched observed DMSO control cells (SciPlex3 '{cell_type}_DMSO_0.0' or ComboSciPlex 'A549_control+control_0.0')
+      shared by both observed and predicted Cell-Eval DEG runs.
+    matching_factors:
+    - cell_type
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -964,26 +1313,29 @@ protocols:
   - evaluation_scope
   - reported_tables
   - cell_eval_invocation
+  - scbalflow_overlap_clip_code
+  - scbalflow_combosciplex_eval_code
   confidence: inferred
-  reference_details: matched DMSO controls
-  details: Paper-reported fixed-k overlap of observed and predicted DEG rankings. Cell-Eval is invoked on each responsive
-    condition, but its executed revision and therefore exact significance/ranking defaults are not pinned.
+  details: Paper-reported fixed-k overlap of observed and predicted DEG rankings. Cell-Eval is invoked on each
+    responsive condition, but its executed revision and therefore exact significance/ranking defaults are not
+    pinned. Applies R2 >= 0.8 responsive-condition filtering on SciPlex3 versus R2 > 0.9 on ComboSciPlex, clips
+    predicted negatives to zero, and restricts SciPlex3 genes to expressed_counts >= 100.
   de_definition:
     method: unknown
     reference_population: control
     multiple_testing: unknown
     evidence_basis: unknown
-    evaluated_object: binary_calls
+    evaluated_object: top_k_set
     thresholds: []
     applies_to: both
     top_k: 200
     top_k_rule: fixed
-    ranking_details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval revision
-      is not pinned
-    details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval revision is
-      not pinned Paper-reported fixed-k overlap of observed and predicted DEG rankings. Cell-Eval is invoked on
-      each responsive condition, but its executed revision and therefore exact significance/ranking defaults are
-      not pinned.
+    ranking_details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval
+      revision is not pinned
+    details: separately ranked observed and predicted Cell-Eval DEG lists; exact historical Cell-Eval revision
+      is not pinned Paper-reported fixed-k overlap of observed and predicted DEG rankings. Cell-Eval is invoked
+      on each responsive condition, but its executed revision and therefore exact significance/ranking defaults
+      are not pinned.
 - id: de_direction_match
   contexts:
   - sciplex3_unseen_drug
@@ -997,53 +1349,51 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
+        strategy: unknown
+        value: null
+      evidence:
+      - datasets_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets_preprocessing
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_preprocessing
     details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
       for ComboSciPlex
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id010
-      - datasets_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id010
     - operation: compute_differential_expression
       definition: protocol_de_definition
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    evidence: *id010
-    details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
-      for ComboSciPlex
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - scbalflow_predicted_scale_code
+    - scbalflow_overlap_clip_code
+    - scbalflow_combosciplex_eval_code
+    details: Predictions are generated directly on the normalized log-expression scale (2,000 HVGs for SciPlex3
+      and McFarland, 1,000 HVGs for ComboSciPlex); non-negative clipping np.maximum(X, 0) and minimum expressed-cell
+      gene filtering are applied prior to downstream DEG/GSEA evaluation.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: Cell-Eval significance-filtered observed and predicted DEG results; exact historical revision is not
-      pinned
+    details: Cell-Eval significance-filtered observed and predicted DEG results; exact historical revision is
+      not pinned
     de_definition:
       method: unknown
       reference_population: control
@@ -1066,7 +1416,22 @@ protocols:
   metric_reported: DE direction match
   metric_canonical: direction_accuracy
   ranking_equivalence_family: direction-agreement
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - evaluation_scope
+    - reported_tables
+    - cell_eval_invocation
+    - scbalflow_overlap_clip_code
+    - scbalflow_combosciplex_eval_code
+    details: Cell-type-matched observed DMSO control cells (SciPlex3 '{cell_type}_DMSO_0.0' or ComboSciPlex 'A549_control+control_0.0')
+      shared by both observed and predicted Cell-Eval DEG runs.
+    matching_factors:
+    - cell_type
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1075,8 +1440,9 @@ protocols:
   - evaluation_scope
   - reported_tables
   - cell_eval_invocation
+  - scbalflow_overlap_clip_code
+  - scbalflow_combosciplex_eval_code
   confidence: inferred
-  reference_details: matched DMSO controls
   details: Condition-wise sign agreement over Cell-Eval's eligible DE genes, followed by the equal perturbation
     mean; exact historical eligibility defaults remain unpinned.
   de_definition:
@@ -1089,8 +1455,8 @@ protocols:
     applies_to: both
     ranking_details: Cell-Eval significance-filtered observed and predicted DEG results; exact historical revision
       is not pinned
-    details: Cell-Eval significance-filtered observed and predicted DEG results; exact historical revision is not
-      pinned Condition-wise sign agreement over Cell-Eval's eligible DE genes, followed by the equal perturbation
+    details: Cell-Eval significance-filtered observed and predicted DEG results; exact historical revision is
+      not pinned Condition-wise sign agreement over Cell-Eval's eligible DE genes, followed by the equal perturbation
       mean; exact historical eligibility defaults remain unpinned.
 - id: pathway_nes_spearman
   contexts:
@@ -1104,13 +1470,16 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
+        strategy: unknown
+        value: null
+      evidence:
+      - datasets_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1120,32 +1489,25 @@ protocols:
       details: matched DMSO controls
     - operation: embed
       target_space: BIO
-      method: GSEApy prerank with 1,000 permutations, gene-set size 5-500, and condition mean treatment-minus-control
-        gene ranks
+      method: gsea
+      resource: MSigDB Hallmark 2020
+      fit_scope: not_applicable
+      details: GSEApy prerank with 1,000 permutations, gene-set size 5-500, and condition-mean treatment-minus-control
+        gene ranks.
     output:
       population: PBULK
       space: BIO
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_preprocessing
     details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
       for ComboSciPlex
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id011
-      - datasets_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id011
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1155,15 +1517,23 @@ protocols:
       details: matched DMSO controls
     - operation: embed
       target_space: BIO
-      method: GSEApy prerank with 1,000 permutations, gene-set size 5-500, and condition mean treatment-minus-control
-        gene ranks
+      method: gsea
+      resource: MSigDB Hallmark 2020
+      fit_scope: not_applicable
+      details: GSEApy prerank with 1,000 permutations, gene-set size 5-500, and condition-mean treatment-minus-control
+        gene ranks.
     output:
       population: PBULK
       space: BIO
-    pipeline_completeness: partial
-    evidence: *id011
-    details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
-      for ComboSciPlex
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - scbalflow_predicted_scale_code
+    - scbalflow_pathway_clip_code
+    - scbalflow_pathway_control_code
+    details: Predictions are generated directly on the normalized log-expression scale (2,000 HVGs for SciPlex3
+      and McFarland, 1,000 HVGs for ComboSciPlex); non-negative clipping np.maximum(X, 0) and minimum expressed-cell
+      gene filtering are applied prior to downstream DEG/GSEA evaluation.
   comparison_features:
     feature_set: Curated
     details: pre-ranked GSEA normalized enrichment scores for MSigDB Hallmark 2020 pathways
@@ -1178,7 +1548,22 @@ protocols:
   metric_reported: NES Spearman rho
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - evaluation_scope
+    - reported_tables
+    - pathway_code
+    - pathway_construction_code
+    - scbalflow_pathway_control_code
+    details: Cell-type-matched observed DMSO control cells (doses == '0.0', label == 'target') shared by both
+      observed and predicted GSEA pre-rank contrasts.
+    matching_factors:
+    - cell_type
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1189,8 +1574,9 @@ protocols:
   - reported_tables
   - pathway_code
   - pathway_construction_code
+  - scbalflow_pathway_control_code
+  - scbalflow_pathway_clip_code
   confidence: code_backed
-  reference_details: matched DMSO controls
   details: For every responsive condition, correlate observed and predicted Hallmark NES vectors and then average
     conditions equally.
 - id: pathway_nes_direction_accuracy
@@ -1205,13 +1591,16 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
+        strategy: unknown
+        value: null
+      evidence:
+      - datasets_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1221,32 +1610,25 @@ protocols:
       details: matched DMSO controls
     - operation: embed
       target_space: BIO
-      method: GSEApy prerank with 1,000 permutations, gene-set size 5-500, and condition mean treatment-minus-control
-        gene ranks
+      method: gsea
+      resource: MSigDB Hallmark 2020
+      fit_scope: not_applicable
+      details: GSEApy prerank with 1,000 permutations, gene-set size 5-500, and condition-mean treatment-minus-control
+        gene ranks.
     output:
       population: PBULK
       space: BIO
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_preprocessing
     details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
       for ComboSciPlex
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id012
-      - datasets_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id012
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1256,15 +1638,23 @@ protocols:
       details: matched DMSO controls
     - operation: embed
       target_space: BIO
-      method: GSEApy prerank with 1,000 permutations, gene-set size 5-500, and condition mean treatment-minus-control
-        gene ranks
+      method: gsea
+      resource: MSigDB Hallmark 2020
+      fit_scope: not_applicable
+      details: GSEApy prerank with 1,000 permutations, gene-set size 5-500, and condition-mean treatment-minus-control
+        gene ranks.
     output:
       population: PBULK
       space: BIO
-    pipeline_completeness: partial
-    evidence: *id012
-    details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
-      for ComboSciPlex
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - scbalflow_predicted_scale_code
+    - scbalflow_pathway_clip_code
+    - scbalflow_pathway_control_code
+    details: Predictions are generated directly on the normalized log-expression scale (2,000 HVGs for SciPlex3
+      and McFarland, 1,000 HVGs for ComboSciPlex); non-negative clipping np.maximum(X, 0) and minimum expressed-cell
+      gene filtering are applied prior to downstream DEG/GSEA evaluation.
   comparison_features:
     feature_set: Curated
     details: pre-ranked GSEA normalized enrichment scores for MSigDB Hallmark 2020 pathways
@@ -1279,7 +1669,22 @@ protocols:
   metric_reported: pathway direction accuracy
   metric_canonical: direction_accuracy
   ranking_equivalence_family: direction-agreement
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - evaluation_scope
+    - reported_tables
+    - pathway_code
+    - pathway_construction_code
+    - scbalflow_pathway_control_code
+    details: Cell-type-matched observed DMSO control cells (doses == '0.0', label == 'target') shared by both
+      observed and predicted GSEA pre-rank contrasts.
+    matching_factors:
+    - cell_type
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1290,8 +1695,9 @@ protocols:
   - reported_tables
   - pathway_code
   - pathway_construction_code
+  - scbalflow_pathway_control_code
+  - scbalflow_pathway_clip_code
   confidence: code_backed
-  reference_details: matched DMSO controls
   details: Fraction of Hallmark pathways whose observed and predicted NES signs agree, averaged equally over responsive
     conditions.
 - id: pathway_top10_overlap
@@ -1306,13 +1712,16 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: other
-      evidence: *id001
+        strategy: unknown
+        value: null
+      evidence:
+      - datasets_preprocessing
       details: The source states count normalization but does not provide a controlled target.
     - operation: log_transform
       base: e
       pseudocount: 1
-      evidence: *id001
+      evidence:
+      - datasets_preprocessing
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1322,32 +1731,25 @@ protocols:
       details: matched DMSO controls
     - operation: embed
       target_space: BIO
-      method: GSEApy prerank with 1,000 permutations, gene-set size 5-500, and condition mean treatment-minus-control
-        gene ranks
+      method: gsea
+      resource: MSigDB Hallmark 2020
+      fit_scope: not_applicable
+      details: GSEApy prerank with 1,000 permutations, gene-set size 5-500, and condition-mean treatment-minus-control
+        gene ranks.
     output:
       population: PBULK
       space: BIO
     pipeline_completeness: partial
-    evidence: *id001
+    evidence:
+    - datasets_preprocessing
     details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
       for ComboSciPlex
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: counts
+      expression_scale: log_expression
     steps:
-    - operation: normalize_counts
-      method: total_count
-      target:
-        strategy: other
-      evidence: &id013
-      - datasets_preprocessing
-      details: The source states count normalization but does not provide a controlled target.
-    - operation: log_transform
-      base: e
-      pseudocount: 1
-      evidence: *id013
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -1357,15 +1759,23 @@ protocols:
       details: matched DMSO controls
     - operation: embed
       target_space: BIO
-      method: GSEApy prerank with 1,000 permutations, gene-set size 5-500, and condition mean treatment-minus-control
-        gene ranks
+      method: gsea
+      resource: MSigDB Hallmark 2020
+      fit_scope: not_applicable
+      details: GSEApy prerank with 1,000 permutations, gene-set size 5-500, and condition-mean treatment-minus-control
+        gene ranks.
     output:
       population: PBULK
       space: BIO
-    pipeline_completeness: partial
-    evidence: *id013
-    details: Library-size normalization followed by log1p; 2,000 HVGs for SciPlex3 and McFarland and 1,000 HVGs
-      for ComboSciPlex
+    pipeline_completeness: complete
+    evidence:
+    - datasets_preprocessing
+    - scbalflow_predicted_scale_code
+    - scbalflow_pathway_clip_code
+    - scbalflow_pathway_control_code
+    details: Predictions are generated directly on the normalized log-expression scale (2,000 HVGs for SciPlex3
+      and McFarland, 1,000 HVGs for ComboSciPlex); non-negative clipping np.maximum(X, 0) and minimum expressed-cell
+      gene filtering are applied prior to downstream DEG/GSEA evaluation.
   comparison_features:
     feature_set: Curated
     details: pre-ranked GSEA normalized enrichment scores for MSigDB Hallmark 2020 pathways
@@ -1381,7 +1791,22 @@ protocols:
   metric_reported: top-10 pathway overlap
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - evaluation_scope
+    - reported_tables
+    - pathway_code
+    - pathway_construction_code
+    - scbalflow_pathway_control_code
+    details: Cell-type-matched observed DMSO control cells (doses == '0.0', label == 'target') shared by both
+      observed and predicted GSEA pre-rank contrasts.
+    matching_factors:
+    - cell_type
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1392,11 +1817,40 @@ protocols:
   - reported_tables
   - pathway_code
   - pathway_construction_code
+  - scbalflow_pathway_control_code
+  - scbalflow_pathway_clip_code
   confidence: code_backed
-  reference_details: matched DMSO controls
-  details: Intersection of observed and predicted top-10 positive-NES Hallmark pathways divided by 10, averaged
-    equally over responsive conditions.
+  details: Intersection of observed and predicted top-10 Hallmark pathways ranked by descending signed NES (nlargest(10,
+    'NES')) divided by 10, averaged equally over responsive conditions.
 reporting_pipelines:
+- id: r2_all__reported
+  label: Reported R2
+  inputs:
+  - r2_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - reported_tables
+    - core_aggregation_code
+    confidence: code_backed
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - datasets_preprocessing
+    - reported_tables
+    confidence: explicit
+    details: Multi-split settings report the equal mean across splits (2 SciPlex3 dose-OOD splits, 5 McFarland
+      drug-OOD folds, 3 McFarland cell-type folds).
+  evidence:
+  - core_aggregation_code
+  - reported_tables
+  confidence: code_backed
 - id: r2_top50_de__reported
   label: Reported R2 (DEGs)
   inputs:
@@ -1411,6 +1865,16 @@ reporting_pipelines:
     - reported_tables
     - core_aggregation_code
     confidence: code_backed
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - datasets_preprocessing
+    - reported_tables
+    confidence: explicit
+    details: Multi-split settings report the equal mean across splits (2 SciPlex3 dose-OOD splits, 5 McFarland
+      drug-OOD folds, 3 McFarland cell-type folds).
   evidence:
   - core_aggregation_code
   - reported_tables
@@ -1429,6 +1893,16 @@ reporting_pipelines:
     - reported_tables
     - core_aggregation_code
     confidence: code_backed
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - datasets_preprocessing
+    - reported_tables
+    confidence: explicit
+    details: Multi-split settings report the equal mean across splits (2 SciPlex3 dose-OOD splits, 5 McFarland
+      drug-OOD folds, 3 McFarland cell-type folds).
   evidence:
   - core_aggregation_code
   - reported_tables
@@ -1447,6 +1921,16 @@ reporting_pipelines:
     - reported_tables
     - core_aggregation_code
     confidence: code_backed
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - datasets_preprocessing
+    - reported_tables
+    confidence: explicit
+    details: Multi-split settings report the equal mean across splits (2 SciPlex3 dose-OOD splits, 5 McFarland
+      drug-OOD folds, 3 McFarland cell-type folds).
   evidence:
   - core_aggregation_code
   - reported_tables
@@ -1465,6 +1949,16 @@ reporting_pipelines:
     - reported_tables
     - core_aggregation_code
     confidence: code_backed
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - datasets_preprocessing
+    - reported_tables
+    confidence: explicit
+    details: Multi-split settings report the equal mean across splits (2 SciPlex3 dose-OOD splits, 5 McFarland
+      drug-OOD folds, 3 McFarland cell-type folds).
   evidence:
   - core_aggregation_code
   - reported_tables
@@ -1483,6 +1977,16 @@ reporting_pipelines:
     - reported_tables
     - core_aggregation_code
     confidence: code_backed
+  - operation: aggregation
+    unit: fold
+    function: mean
+    weight_source: uniform
+    evidence:
+    - datasets_preprocessing
+    - reported_tables
+    confidence: explicit
+    details: Multi-split settings report the equal mean across splits (2 SciPlex3 dose-OOD splits, 5 McFarland
+      drug-OOD folds, 3 McFarland cell-type folds).
   evidence:
   - core_aggregation_code
   - reported_tables

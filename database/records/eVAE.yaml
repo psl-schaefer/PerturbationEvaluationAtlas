@@ -298,6 +298,40 @@ evidence:
     return torch.log1p(cpx_clamped * (1e4 / row_sum))'
   interpretation: Confirms per-cell total-count normalization to 10,000 across the HVG panel followed by natural
     log1p inside to_metric_space.
+- id: code_eval_paired_accumulation
+  source_type: code
+  repo_url: https://github.com/sanjukta7/sc-evae
+  commit: 2b367c2acd085478705e2934edfdcf5c6121833b
+  file_path: scripts/eval.py
+  permalink: https://github.com/sanjukta7/sc-evae/blob/2b367c2acd085478705e2934edfdcf5c6121833b/scripts/eval.py#L506-L512
+  excerpt: "                for i, pert_idx in enumerate(batch[\"pert_idx\"]):\n                    label = ds.unique_perts[pert_idx.item()]\n\
+    \                    preds[label].append(pred_metric[i])\n                    true[label].append(counts_metric[i])\n\
+    \                    if latent_flat is not None:\n                        latents[label].append(latent_flat[i])\n\
+    \        return preds, true, latents"
+  interpretation: Proves evaluation accumulates exactly one predicted cell per observed validation cell per perturbation,
+    guaranteeing pred_pool.shape[0] == true_pool.shape[0].
+- id: code_eval_config_dist_max_samples
+  source_type: code
+  repo_url: https://github.com/sanjukta7/sc-evae
+  commit: 2b367c2acd085478705e2934edfdcf5c6121833b
+  file_path: src/sc-evae/config/eval.py
+  permalink: https://github.com/sanjukta7/sc-evae/blob/2b367c2acd085478705e2934edfdcf5c6121833b/src/sc-evae/config/eval.py#L136-L138
+  excerpt: "    distribution_max_samples: int = 5_000\n    \"\"\"Maximum cells per group used in W2 / MMD² RBF /\
+    \ FD. Exact OT (W2 EMD)\n    scales as O(n³); subsample beyond this to keep runtime bounded.\"\"\""
+  interpretation: Proves EvalConfig.distribution_max_samples defaults to 5,000, which scripts/eval.py passes as
+    max_samples to wasserstein2_pca, mmd2_rbf_pca, and frechet_distance_pca (overriding frechet_distance_pca's 10,000
+    signature default).
+- id: code_maybe_subsample_def
+  source_type: code
+  repo_url: https://github.com/sanjukta7/sc-evae
+  commit: 2b367c2acd085478705e2934edfdcf5c6121833b
+  file_path: src/sc-evae/metrics/distribution.py
+  permalink: https://github.com/sanjukta7/sc-evae/blob/2b367c2acd085478705e2934edfdcf5c6121833b/src/sc-evae/metrics/distribution.py#L42-L47
+  excerpt: "def _maybe_subsample(arr: np.ndarray, max_samples: int, seed: int) -> np.ndarray:\n    if arr.shape[0]\
+    \ <= max_samples:\n        return arr\n    rng = np.random.default_rng(seed)\n    idx = rng.choice(arr.shape[0],\
+    \ size=max_samples, replace=False)\n    return arr[idx]"
+  interpretation: Proves _maybe_subsample subsamples without replacement to min(N, max_samples), yielding equal
+    sample sizes min(N_val, 5000) on the equal-length pooled arrays.
 protocols:
 - id: mmd2_pca30
   contexts:
@@ -328,7 +362,11 @@ protocols:
       - de_preprocessing
     - operation: embed
       target_space: PCA
-      method: top 30 PCs fitted on ground-truth cells; RBF bandwidth uses the median heuristic on real cells
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: Top 30 PCs fitted on ground-truth observed cells; RBF bandwidth uses the median heuristic on real
+        cells.
     output:
       population: SC
       space: PCA
@@ -349,7 +387,11 @@ protocols:
     steps:
     - operation: embed
       target_space: PCA
-      method: top 30 PCs fitted on ground-truth cells; RBF bandwidth uses the median heuristic on real cells
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: Top 30 PCs fitted on ground-truth observed cells; RBF bandwidth uses the median heuristic on real
+        cells.
     output:
       population: SC
       space: PCA
@@ -374,10 +416,26 @@ protocols:
         before PCA-30 projection without removing or masking perturbation target genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 5000
+    details: scripts/eval.py generates exactly one predicted cell per observed validation cell (guaranteeing equal
+      pooled counts pred_pool.shape[0] == true_pool.shape[0]) and passes max_samples=cfg.distribution_max_samples
+      (5,000) to mmd2_rbf_pca, so both sides have equal size min(N_val, 5,000) before unbiased RBF squared MMD in
+      true-fitted 30-PC space.
+    evidence:
+    - distribution_definitions
+    - distribution_metrics_code
+    - eval_pooled_distribution_code
+    - code_eval_paired_accumulation
+    - code_eval_config_dist_max_samples
+    - code_maybe_subsample_def
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: MMD2
   metric_canonical: unbiased_singlebandwidth_rbf_mmd_squared
   ranking_equivalence_family: mmd-rbf
+  comparison_axis: other
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -399,7 +457,6 @@ protocols:
   details: Unbiased squared RBF-kernel MMD (diagonals excluded, median-distance heuristic on pooled pairwise squared
     distances) computed in true-fitted 30-PC space on cells pooled across all evaluated perturbations (up to 5,000
     subsampled cells per side).
-  cross_perturbation_group: pooled_response
 - id: wasserstein2_pca30
   contexts:
   - parse_cd4_naive_cytokine_holdout
@@ -429,7 +486,10 @@ protocols:
       - de_preprocessing
     - operation: embed
       target_space: PCA
-      method: top 30 PCs fitted on ground-truth cells
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: Top 30 PCs fitted on ground-truth observed cells.
     output:
       population: SC
       space: PCA
@@ -450,7 +510,10 @@ protocols:
     steps:
     - operation: embed
       target_space: PCA
-      method: top 30 PCs fitted on ground-truth cells
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: Top 30 PCs fitted on ground-truth observed cells.
     output:
       population: SC
       space: PCA
@@ -475,10 +538,26 @@ protocols:
         before PCA-30 projection without removing or masking perturbation target genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 5000
+    details: scripts/eval.py generates exactly one predicted cell per observed validation cell (guaranteeing equal
+      pooled counts pred_pool.shape[0] == true_pool.shape[0]) and passes max_samples=cfg.distribution_max_samples
+      (5,000) to wasserstein2_pca, so both sides have equal size min(N_val, 5,000) before exact 2-Wasserstein distance
+      in true-fitted 30-PC space.
+    evidence:
+    - distribution_definitions
+    - distribution_metrics_code
+    - eval_pooled_distribution_code
+    - code_eval_paired_accumulation
+    - code_eval_config_dist_max_samples
+    - code_maybe_subsample_def
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: W2
   metric_canonical: exact_wasserstein_2
   ranking_equivalence_family: wasserstein-2
+  comparison_axis: other
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -500,7 +579,6 @@ protocols:
   details: Exact discrete 2-Wasserstein distance (ot.emd2 with squared-Euclidean ground cost, square-rooted) computed
     in true-fitted 30-PC space on cells pooled across all evaluated perturbations (up to 5,000 subsampled cells
     per side).
-  cross_perturbation_group: pooled_response
 - id: frechet_pca30
   contexts:
   - parse_cd4_naive_cytokine_holdout
@@ -530,7 +608,10 @@ protocols:
       - de_preprocessing
     - operation: embed
       target_space: PCA
-      method: top 30 PCs fitted on ground-truth cells
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: Top 30 PCs fitted on ground-truth observed cells.
     output:
       population: SC
       space: PCA
@@ -551,7 +632,10 @@ protocols:
     steps:
     - operation: embed
       target_space: PCA
-      method: top 30 PCs fitted on ground-truth cells
+      method: pca
+      dimensions: 30
+      fit_scope: observed_data
+      details: Top 30 PCs fitted on ground-truth observed cells.
     output:
       population: SC
       space: PCA
@@ -576,10 +660,25 @@ protocols:
         before PCA-30 projection without removing or masking perturbation target genes.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    n_cells: 5000
+    details: scripts/eval.py generates exactly one predicted cell per observed validation cell (guaranteeing equal
+      pooled counts pred_pool.shape[0] == true_pool.shape[0]) and calls frechet_distance_pca with max_samples=cfg.distribution_max_samples
+      (5,000, overriding the standalone 10,000 signature default), so both sides have equal size min(N_val, 5,000)
+      in 30-PC space.
+    evidence:
+    - distribution_frechet_code
+    - eval_pooled_distribution_code
+    - code_eval_paired_accumulation
+    - code_eval_config_dist_max_samples
+    - code_maybe_subsample_def
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: Fréchet distance
   metric_canonical: frechet_distance
   ranking_equivalence_family: frechet-distance
+  comparison_axis: other
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -600,7 +699,6 @@ protocols:
   confidence: code_backed
   details: Multivariate Gaussian Fréchet distance (with 1e-6 identity covariance regularization) computed in true-fitted
     30-PC space on cells pooled across all evaluated perturbations.
-  cross_perturbation_group: pooled_response
 - id: de_average_precision
   contexts:
   - parse_cd4_naive_cytokine_holdout
@@ -679,7 +777,25 @@ protocols:
   metric_reported: PR-AUC
   metric_canonical: average_precision
   ranking_equivalence_family: average-precision
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - de_preprocessing
+    - de_discovery_metrics
+    - eval_metric_space_code
+    - de_table_code
+    - eval_state_calls_code
+    - state_metrics_de_spearman_prauc_code
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Uses control as the reference population; exact stratification factors and observed-versus-predicted
+      pairing are not specified in the migrated protocol summary.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -807,7 +923,25 @@ protocols:
   metric_reported: Spearman of significant-gene counts
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - de_preprocessing
+    - de_discovery_metrics
+    - eval_metric_space_code
+    - de_table_code
+    - eval_state_calls_code
+    - state_metrics_de_spearman_prauc_code
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Uses control as the reference population; exact stratification factors and observed-versus-predicted
+      pairing are not specified in the migrated protocol summary.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -936,7 +1070,25 @@ protocols:
   metric_reported: Spearman LFC
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - de_preprocessing
+    - de_discovery_metrics
+    - eval_metric_space_code
+    - de_table_code
+    - eval_state_calls_code
+    - state_metrics_de_spearman_prauc_code
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Uses control as the reference population; exact stratification factors and observed-versus-predicted
+      pairing are not specified in the migrated protocol summary.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1060,9 +1212,22 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: Perturbation Discrimination Score
-  metric_canonical: transposed_retrieval_accuracy
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: transposed-retrieval-rank-MAE
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - other
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - eval_state_calls_code
+    - state_metrics_pds_overlap_code
+    details: cytokine-matched control population
+    unresolved_reason: Migrated protocol record does not yet explicitly establish observed-versus-predicted reference
+      pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1081,9 +1246,13 @@ protocols:
   - eval_cp10k_basis_code
   - to_metric_space_code
   confidence: code_backed
-  reference_details: cytokine-matched control population
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: l1
+    candidate_pool: held_out_only
+    tie_handling: index_order
+    rank_denominator: n
   details: For each predicted log1p(CP10K) control-centered delta, rank the matching observed cytokine delta among
     all observed perturbations by L1 distance (exclude_target_gene=True is a no-op for cytokine names), returning
     1 - rank/n_perts and averaging uniformly across perturbations via aggregate_per_pert.
@@ -1186,9 +1355,20 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: Perturbation Discrimination Score
-  metric_canonical: transposed_retrieval_accuracy
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: transposed-retrieval-rank-MAE
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - eval_state_calls_code
+    - state_metrics_pds_overlap_code
+    details: subtract observed control log1p(CP10K) pseudobulk mean (ctrl_pb_real)
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1207,8 +1387,13 @@ protocols:
   - eval_cp10k_basis_code
   - to_metric_space_code
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: l1
+    candidate_pool: held_out_only
+    tie_handling: index_order
+    rank_denominator: n
   details: For each predicted log1p(CP10K) control-centered delta, rank the matching observed CRISPR delta among
     all observed perturbations by L1 distance after dropping gene_names == p (exclude_target_gene=True), returning
     1 - rank/n_perts and averaging uniformly across perturbations via aggregate_per_pert.
@@ -1311,7 +1496,27 @@ protocols:
   metric_reported: overlap@N
   metric_canonical: set_overlap_at_truth_size
   ranking_equivalence_family: set-overlap-at-truth-size
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - evaluation_design
+    - de_preprocessing
+    - remaining_mean_metrics
+    - eval_metric_space_code
+    - de_table_code
+    - eval_state_calls_code
+    - state_metrics_pds_overlap_code
+    - state_metrics_de_spearman_prauc_code
+    - eval_cp10k_basis_code
+    - to_metric_space_code
+    details: Uses control as the reference population; exact stratification factors and observed-versus-predicted
+      pairing are not specified in the migrated protocol summary.
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors and observed-versus-predicted reference pairing; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1451,7 +1656,18 @@ protocols:
   metric_reported: Pearson delta
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: separate_predicted
+    confidence: uncertain
+    evidence:
+    - eval_pearson_delta_code
+    details: 'Observed: subtract observed control log1p(CP10K) mean (true_ctrl_mean). Predicted: subtract predicted
+      control log1p(CP10K) mean (pred_ctrl_mean, falling back to true_ctrl_mean if absent).'
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:

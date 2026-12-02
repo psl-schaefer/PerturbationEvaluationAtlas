@@ -11,27 +11,34 @@ contexts:
   - replogle2022_rpe1_essential
   - nadig2025_hepg2
   - nadig2025_jurkat
+  split_provenance: Perturbation-disjoint 75/25 train/test split per cell line from PerturbQA (excluding K562-Set);
+    K562-GWPS labels are intersected with Replogle K562-essential.
   evaluation_sampling: non_de_downsampled
   evidence:
   - benchmark_design
   - perturbqa_label_construction
   details: Original PerturbQA perturbation-disjoint 75/25 split over four cell lines; tuples are labeled up, down,
-    or not differentially expressed.
+    or not differentially expressed, and direction-of-change AUROC evaluates only the DE subset (test_hf_model_AUROC.py#L705
+    filters out non-DE tuples).
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
 - id: perturbqa_rpe1_unseen_context
   datasets:
   - replogle2022_rpe1_essential
+  split_provenance: All RPE1 perturbations are held out as test set; models are fine-tuned exclusively on HepG2,
+    Jurkat, and K562 with zero RPE1 controls or perturbations in training.
   evaluation_sampling: non_de_downsampled
   evidence:
   - benchmark_design
   - three_class_results
   - perturbqa_label_construction
-  details: Models train on K562, HepG2 and Jurkat and are evaluated on the fully held-out RPE1 cellular context.
+  - synthpert_dataset_loader_code
+  details: Models train exclusively on K562, HepG2, and Jurkat and are evaluated on the completely held-out RPE1
+    cellular context (no RPE1 controls or perturbations in training).
   intervention_compositions:
   - genetic: 1
-  target_context_data: controls_only
+  target_context_data: no_target_context_data
 evidence:
 - id: benchmark_design
   source_type: paper
@@ -50,7 +57,7 @@ evidence:
   source_url: https://doi.org/10.48550/arXiv.2509.25346
   document_sha256: bc4f8ebee616c891b8a75a90929938a3516014ac59c61f226ae1fb2da2fb4bb6
   line_start: 116
-  line_end: 147
+  line_end: 149
   locator: Section 4.2 and Tables 1-2
   excerpt: Differential Expression as binary prediction ... AUROC is computed over the predictions associated with
     each gene, and averaged over perturbations ... Direction of Change as binary prediction ... AUROC ... each gene,
@@ -141,6 +148,20 @@ evidence:
     \ zero_division=0)"
   interpretation: Corroborates pooled three-class accuracy_score and sklearn classification_report over all test
     tuples.
+- id: synthpert_dataset_loader_code
+  source_type: code
+  repo_url: https://github.com/qpdcdp/SynthPert
+  commit: 56ca13b5d509dc6f1ce0dcbdad8bf1e753c63b3e
+  file_path: src/data/dataset.py
+  permalink: https://github.com/qpdcdp/SynthPert/blob/56ca13b5d509dc6f1ce0dcbdad8bf1e753c63b3e/src/data/dataset.py#L200-L318
+  excerpt: "        if self.use_cell_line_splitting:\n            is_test_cell_line = cell_type.lower() in self.test_cell_lines_list\n\
+    \            if (self.split == 'test' and not is_test_cell_line) or \\\n            (self.split == 'train'\
+    \ and is_test_cell_line):\n                return None\n        df_de = pd.read_csv(de_file)\n        conditions\
+    \ = [\n            merged['is_de'] == 0,\n            (merged['is_de'] == 1) & (merged['direction'] == 0),\n\
+    \            (merged['is_de'] == 1) & (merged['direction'] == 1)\n        ]\n        merged['label'] = np.select(conditions,\
+    \ choices, default=0).astype(int)\n        return merged[['pert', 'gene', 'label', 'cell_type']]"
+  interpretation: Verifies that RPE1 holdout completely omits RPE1 from training (no target-context controls or
+    perturbations) and that SynthPert loads PerturbQA CSVs directly with generate_all_non_de_samples=False (0 self-pairs).
 protocols:
 - id: de_binary_macro_auroc
   contexts:
@@ -181,19 +202,19 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: other
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - benchmark_design
     - synthpert_auroc_mapping_code
     - synthpert_cls_report_code
-    details: SynthPert directly predicts discrete text class labels (upregulated, downregulated, not differentially
-      expressed) mapped to {0.0, 0.5, 1.0} for AUROC, while compared PerturbQA baselines generate continuous expression
-      or log-fold-change scores.
+    details: SynthPert directly outputs discrete text class labels (upregulated, downregulated, not differentially
+      expressed) mapped to {0.0, 0.5, 1.0} for AUROC or scored directly via classification_report without intermediate
+      expression or DE steps, while compared PerturbQA baseline rows copied in Tables 1-2 used continuous scores.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -210,25 +231,47 @@ protocols:
       ranking_basis: significance
       top_k: 120
       top_k_rule: fixed
-      details: inherited PerturbQA top-20 significant DE positives plus sampled non-DE negatives per perturbation
+      details: inherited PerturbQA top-20 significant DE positives plus sampled non-DE negatives per perturbation.
         Inherited PerturbQA labels apply Benjamini-Hochberg correction, but the PerturbQA manuscript alternates
         between Wilcoxon signed-rank and rank-sum terminology without released label-generation code, so the exact
         Wilcoxon variant remains unknown.
     target_gene_policy:
-      policy: ordinary
+      policy: exclude_own_target
+      exclusion_stage: unknown
+      backfill: 'unknown'
       confidence: code_backed
       evidence:
       - perturbqa_label_construction
+      - synthpert_dataset_loader_code
       - synthpert_auroc_eval_code
-      details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene tuples without
-        removing target genes.
+      details: SynthPert evaluates directly on PerturbQA (pert, gene, label) tuple tables (Table 5 exact row counts;
+        loaded via src/data/dataset.py#L200-L318 with generate_all_non_de_samples=False). Direct inspection of
+        all PerturbQA/SynthPert CSVs confirms 0 self-pairs (pert == gene), so perturbed target genes are excluded
+        from evaluation; because PerturbQA does not release label-generation code, exclusion_stage and backfill
+        relative to top-20 DEG selection remain unknown.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: Differential expression AUROC
   metric_canonical: auroc
   ranking_equivalence_family: auroc
+  comparison_axis: across_conditions_and_features
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - benchmark_design
+    - binary_results
+    - perturbqa_label_construction
+    - synthpert_auroc_mapping_code
+    - synthpert_auroc_eval_code
+    details: Observed labels derive from PerturbQA differential-expression tests against within-screen non-targeting
+      control (NTC) cells (with K562* NTCs subsampled to 5,000 cells); SynthPert predicts discrete labels directly
+      without a predicted control.
+    unresolved_reason: PerturbQA (Wu et al. 2025) does not release label-generation code and does not document whether
+      non-targeting control cells were matched by batch, plate, or gemgroup within each cell line.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -252,8 +295,6 @@ protocols:
   - synthpert_auroc_mapping_code
   - synthpert_auroc_eval_code
   confidence: code_backed
-  reference_details: PerturbQA non-targeting controls used to construct observed labels
-  cross_perturbation_group: pooled_response
   details: 'Code-vs-prose correction: although the paper text repeats PerturbQA''s per-gene macro-AUROC prose, qpdcdp/SynthPert
     src/test/test_hf_model_AUROC.py maps discrete text answers to {0.0, 0.5, 1.0} and computes pooled binary sklearn.metrics.roc_auc_score
     across 3 random 20% test-tuple subsets (overall and per cell line), averaging across subsets.'
@@ -268,9 +309,9 @@ protocols:
     top_k: 120
     top_k_rule: fixed
     ranking_details: inherited PerturbQA top-20 significant DE positives plus sampled non-DE negatives per perturbation
-    details: inherited PerturbQA top-20 significant DE positives plus sampled non-DE negatives per perturbation
-      Predicts DE versus not-DE for perturbation-gene pairs; the cross-perturbation axis is preserved in the long-table
-      construction. Inherited PerturbQA labels apply Benjamini-Hochberg correction, but the PerturbQA manuscript
+    details: Evaluates DE versus not-DE across pooled held-out perturbation-gene tuples per cell line averaged over
+      3 random 20% subsets in test_hf_model_AUROC.py (while paper prose repeats PerturbQA's per-gene macro-AUROC
+      description). Inherited PerturbQA labels apply Benjamini-Hochberg correction, but the PerturbQA manuscript
       alternates between Wilcoxon signed-rank and rank-sum terminology without released label-generation code, so
       the exact Wilcoxon variant remains unknown.
 - id: direction_binary_macro_auroc
@@ -312,19 +353,19 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: other
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - benchmark_design
     - synthpert_auroc_mapping_code
     - synthpert_cls_report_code
-    details: SynthPert directly predicts discrete text class labels (upregulated, downregulated, not differentially
-      expressed) mapped to {0.0, 0.5, 1.0} for AUROC, while compared PerturbQA baselines generate continuous expression
-      or log-fold-change scores.
+    details: SynthPert directly outputs discrete text class labels (upregulated, downregulated, not differentially
+      expressed) mapped to {0.0, 0.5, 1.0} for AUROC or scored directly via classification_report without intermediate
+      expression or DE steps, while compared PerturbQA baseline rows copied in Tables 1-2 used continuous scores.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -341,24 +382,46 @@ protocols:
       ranking_basis: significance
       top_k: 20
       top_k_rule: fixed
-      details: inherited PerturbQA observed significant-DE perturbation-gene pairs only Inherited PerturbQA labels
+      details: inherited PerturbQA observed significant-DE perturbation-gene pairs only. Inherited PerturbQA labels
         apply Benjamini-Hochberg correction, but the PerturbQA manuscript alternates between Wilcoxon signed-rank
         and rank-sum terminology without released label-generation code, so the exact Wilcoxon variant remains unknown.
     target_gene_policy:
-      policy: ordinary
+      policy: exclude_own_target
+      exclusion_stage: unknown
+      backfill: 'unknown'
       confidence: code_backed
       evidence:
       - perturbqa_label_construction
+      - synthpert_dataset_loader_code
       - synthpert_auroc_eval_code
-      details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene tuples without
-        removing target genes.
+      details: SynthPert evaluates directly on PerturbQA (pert, gene, label) tuple tables (Table 5 exact row counts;
+        loaded via src/data/dataset.py#L200-L318 with generate_all_non_de_samples=False). Direct inspection of
+        all PerturbQA/SynthPert CSVs confirms 0 self-pairs (pert == gene), so perturbed target genes are excluded
+        from evaluation; because PerturbQA does not release label-generation code, exclusion_stage and backfill
+        relative to top-20 DEG selection remain unknown.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: Direction of change AUROC
   metric_canonical: auroc
   ranking_equivalence_family: auroc
+  comparison_axis: across_conditions_and_features
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - benchmark_design
+    - binary_results
+    - perturbqa_label_construction
+    - synthpert_auroc_mapping_code
+    - synthpert_auroc_eval_code
+    details: Observed labels derive from PerturbQA differential-expression tests against within-screen non-targeting
+      control (NTC) cells (with K562* NTCs subsampled to 5,000 cells); SynthPert predicts discrete labels directly
+      without a predicted control.
+    unresolved_reason: PerturbQA (Wu et al. 2025) does not release label-generation code and does not document whether
+      non-targeting control cells were matched by batch, plate, or gemgroup within each cell line.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -382,8 +445,6 @@ protocols:
   - synthpert_auroc_mapping_code
   - synthpert_auroc_eval_code
   confidence: code_backed
-  reference_details: PerturbQA non-targeting controls used to construct observed labels
-  cross_perturbation_group: pooled_response
   details: 'Code-vs-prose correction: although the paper text repeats PerturbQA''s per-gene macro-AUROC prose, qpdcdp/SynthPert
     src/test/test_hf_model_AUROC.py maps discrete text answers to {0.0, 0.5, 1.0} and computes pooled binary sklearn.metrics.roc_auc_score
     across 3 random 20% test-tuple subsets (overall and per cell line), averaging across subsets.'
@@ -391,18 +452,19 @@ protocols:
     method: unknown
     reference_population: control
     multiple_testing: benjamini_hochberg
-    evidence_basis: effect_size
+    evidence_basis: mixed
     evaluated_object: signed_classes
     thresholds: []
     applies_to: both
     top_k: 20
     top_k_rule: fixed
     ranking_details: inherited PerturbQA observed significant-DE perturbation-gene pairs only
-    details: inherited PerturbQA observed significant-DE perturbation-gene pairs only Predicts up- versus down-regulation
-      only among observed significant-DE perturbation-gene pairs, with per-gene AUROC across perturbations and a
-      macro mean. Inherited PerturbQA labels apply Benjamini-Hochberg correction, but the PerturbQA manuscript alternates
-      between Wilcoxon signed-rank and rank-sum terminology without released label-generation code, so the exact
-      Wilcoxon variant remains unknown.
+    details: Evaluates up- versus down-regulation among observed significant-DE perturbation-gene pairs (test_hf_model_AUROC.py#L705
+      filters out non-DE tuples) pooled per cell line and averaged over 3 random 20% subsets (while paper prose
+      repeats PerturbQA's per-gene macro-AUROC description). Adjusted p-value evidence establishes DE eligibility
+      and the sign of observed log-fold change supplies direction; the exact Wilcoxon variant remains unknown because
+      the PerturbQA manuscript alternates between signed-rank and rank-sum terminology without released label-generation
+      code.
 - id: three_class_accuracy
   contexts:
   - perturbqa_unseen_perturbations
@@ -443,19 +505,19 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: other
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - benchmark_design
-    - synthpert_auroc_mapping_code
     - synthpert_cls_report_code
-    details: SynthPert directly predicts discrete text class labels (upregulated, downregulated, not differentially
-      expressed) mapped to {0.0, 0.5, 1.0} for AUROC, while compared PerturbQA baselines generate continuous expression
-      or log-fold-change scores.
+    - synthpert_get_cls_report_code
+    details: SynthPert directly outputs discrete three-class text labels (upregulated, downregulated, not differentially
+      expressed) scored via accuracy_score and sklearn classification_report in src/test/test_hf_model_AUROC.py#L472-L546
+      and get_cls_report.py#L42-L105 (Tables 3-4) without intermediate expression or DE steps.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -472,24 +534,47 @@ protocols:
       ranking_basis: significance
       top_k: 120
       top_k_rule: fixed
-      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples Inherited PerturbQA labels
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. Inherited PerturbQA labels
         apply Benjamini-Hochberg correction, but the PerturbQA manuscript alternates between Wilcoxon signed-rank
         and rank-sum terminology without released label-generation code, so the exact Wilcoxon variant remains unknown.
     target_gene_policy:
-      policy: ordinary
+      policy: exclude_own_target
+      exclusion_stage: unknown
+      backfill: 'unknown'
       confidence: code_backed
       evidence:
       - perturbqa_label_construction
+      - synthpert_dataset_loader_code
+      - synthpert_cls_report_code
       - synthpert_get_cls_report_code
-      details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene tuples without
-        removing target genes.
+      details: SynthPert evaluates directly on PerturbQA (pert, gene, label) tuple tables (Table 5 exact row counts;
+        loaded via src/data/dataset.py#L200-L318 with generate_all_non_de_samples=False). Direct inspection of
+        all PerturbQA/SynthPert CSVs confirms 0 self-pairs (pert == gene), so perturbed target genes are excluded
+        from evaluation; because PerturbQA does not release label-generation code, exclusion_stage and backfill
+        relative to top-20 DEG selection remain unknown.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: overall three-class accuracy
   metric_canonical: accuracy
   ranking_equivalence_family: accuracy
+  comparison_axis: across_conditions_and_features
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - benchmark_design
+    - three_class_results
+    - perturbqa_label_construction
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Observed labels derive from PerturbQA differential-expression tests against within-screen non-targeting
+      control (NTC) cells (with K562* NTCs subsampled to 5,000 cells); SynthPert predicts discrete labels directly
+      without a predicted control.
+    unresolved_reason: PerturbQA (Wu et al. 2025) does not release label-generation code and does not document whether
+      non-targeting control cells were matched by batch, plate, or gemgroup within each cell line.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -503,8 +588,6 @@ protocols:
   - synthpert_cls_report_code
   - synthpert_get_cls_report_code
   confidence: code_backed
-  reference_details: PerturbQA non-targeting controls used to construct observed labels
-  cross_perturbation_group: pooled_response
   details: Accuracy over the pooled held-out perturbation-gene tuples for the labels not-DE, up-regulated, and down-regulated.
   de_definition:
     method: unknown
@@ -517,7 +600,7 @@ protocols:
     top_k: 120
     top_k_rule: fixed
     ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples Accuracy over the pooled
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. Accuracy over the pooled
       held-out perturbation-gene tuples for the labels not-DE, up-regulated, and down-regulated. Inherited PerturbQA
       labels apply Benjamini-Hochberg correction, but the PerturbQA manuscript alternates between Wilcoxon signed-rank
       and rank-sum terminology without released label-generation code, so the exact Wilcoxon variant remains unknown.
@@ -561,19 +644,19 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: other
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - benchmark_design
-    - synthpert_auroc_mapping_code
     - synthpert_cls_report_code
-    details: SynthPert directly predicts discrete text class labels (upregulated, downregulated, not differentially
-      expressed) mapped to {0.0, 0.5, 1.0} for AUROC, while compared PerturbQA baselines generate continuous expression
-      or log-fold-change scores.
+    - synthpert_get_cls_report_code
+    details: SynthPert directly outputs discrete three-class text labels (upregulated, downregulated, not differentially
+      expressed) scored via accuracy_score and sklearn classification_report in src/test/test_hf_model_AUROC.py#L472-L546
+      and get_cls_report.py#L42-L105 (Tables 3-4) without intermediate expression or DE steps.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -590,24 +673,47 @@ protocols:
       ranking_basis: significance
       top_k: 120
       top_k_rule: fixed
-      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples Inherited PerturbQA labels
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. Inherited PerturbQA labels
         apply Benjamini-Hochberg correction, but the PerturbQA manuscript alternates between Wilcoxon signed-rank
         and rank-sum terminology without released label-generation code, so the exact Wilcoxon variant remains unknown.
     target_gene_policy:
-      policy: ordinary
+      policy: exclude_own_target
+      exclusion_stage: unknown
+      backfill: 'unknown'
       confidence: code_backed
       evidence:
       - perturbqa_label_construction
+      - synthpert_dataset_loader_code
+      - synthpert_cls_report_code
       - synthpert_get_cls_report_code
-      details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene tuples without
-        removing target genes.
+      details: SynthPert evaluates directly on PerturbQA (pert, gene, label) tuple tables (Table 5 exact row counts;
+        loaded via src/data/dataset.py#L200-L318 with generate_all_non_de_samples=False). Direct inspection of
+        all PerturbQA/SynthPert CSVs confirms 0 self-pairs (pert == gene), so perturbed target genes are excluded
+        from evaluation; because PerturbQA does not release label-generation code, exclusion_stage and backfill
+        relative to top-20 DEG selection remain unknown.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: not differentially expressed precision
   metric_canonical: precision
   ranking_equivalence_family: three-class-not-de-precision
+  comparison_axis: across_conditions_and_features
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - benchmark_design
+    - three_class_results
+    - perturbqa_label_construction
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Observed labels derive from PerturbQA differential-expression tests against within-screen non-targeting
+      control (NTC) cells (with K562* NTCs subsampled to 5,000 cells); SynthPert predicts discrete labels directly
+      without a predicted control.
+    unresolved_reason: PerturbQA (Wu et al. 2025) does not release label-generation code and does not document whether
+      non-targeting control cells were matched by batch, plate, or gemgroup within each cell line.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -621,8 +727,6 @@ protocols:
   - synthpert_cls_report_code
   - synthpert_get_cls_report_code
   confidence: code_backed
-  reference_details: PerturbQA non-targeting controls used to construct observed labels
-  cross_perturbation_group: pooled_response
   details: One-versus-rest precision for the not-differentially-expressed class.
   de_definition:
     method: unknown
@@ -635,7 +739,7 @@ protocols:
     top_k: 120
     top_k_rule: fixed
     ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest precision
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. One-versus-rest precision
       for the not-differentially-expressed class. Inherited PerturbQA labels apply Benjamini-Hochberg correction,
       but the PerturbQA manuscript alternates between Wilcoxon signed-rank and rank-sum terminology without released
       label-generation code, so the exact Wilcoxon variant remains unknown.
@@ -679,19 +783,19 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: other
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - benchmark_design
-    - synthpert_auroc_mapping_code
     - synthpert_cls_report_code
-    details: SynthPert directly predicts discrete text class labels (upregulated, downregulated, not differentially
-      expressed) mapped to {0.0, 0.5, 1.0} for AUROC, while compared PerturbQA baselines generate continuous expression
-      or log-fold-change scores.
+    - synthpert_get_cls_report_code
+    details: SynthPert directly outputs discrete three-class text labels (upregulated, downregulated, not differentially
+      expressed) scored via accuracy_score and sklearn classification_report in src/test/test_hf_model_AUROC.py#L472-L546
+      and get_cls_report.py#L42-L105 (Tables 3-4) without intermediate expression or DE steps.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -708,24 +812,47 @@ protocols:
       ranking_basis: significance
       top_k: 120
       top_k_rule: fixed
-      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples Inherited PerturbQA labels
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. Inherited PerturbQA labels
         apply Benjamini-Hochberg correction, but the PerturbQA manuscript alternates between Wilcoxon signed-rank
         and rank-sum terminology without released label-generation code, so the exact Wilcoxon variant remains unknown.
     target_gene_policy:
-      policy: ordinary
+      policy: exclude_own_target
+      exclusion_stage: unknown
+      backfill: 'unknown'
       confidence: code_backed
       evidence:
       - perturbqa_label_construction
+      - synthpert_dataset_loader_code
+      - synthpert_cls_report_code
       - synthpert_get_cls_report_code
-      details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene tuples without
-        removing target genes.
+      details: SynthPert evaluates directly on PerturbQA (pert, gene, label) tuple tables (Table 5 exact row counts;
+        loaded via src/data/dataset.py#L200-L318 with generate_all_non_de_samples=False). Direct inspection of
+        all PerturbQA/SynthPert CSVs confirms 0 self-pairs (pert == gene), so perturbed target genes are excluded
+        from evaluation; because PerturbQA does not release label-generation code, exclusion_stage and backfill
+        relative to top-20 DEG selection remain unknown.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: not differentially expressed recall
   metric_canonical: recall
   ranking_equivalence_family: three-class-not-de-recall
+  comparison_axis: across_conditions_and_features
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - benchmark_design
+    - three_class_results
+    - perturbqa_label_construction
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Observed labels derive from PerturbQA differential-expression tests against within-screen non-targeting
+      control (NTC) cells (with K562* NTCs subsampled to 5,000 cells); SynthPert predicts discrete labels directly
+      without a predicted control.
+    unresolved_reason: PerturbQA (Wu et al. 2025) does not release label-generation code and does not document whether
+      non-targeting control cells were matched by batch, plate, or gemgroup within each cell line.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -739,8 +866,6 @@ protocols:
   - synthpert_cls_report_code
   - synthpert_get_cls_report_code
   confidence: code_backed
-  reference_details: PerturbQA non-targeting controls used to construct observed labels
-  cross_perturbation_group: pooled_response
   details: One-versus-rest recall for the not-differentially-expressed class.
   de_definition:
     method: unknown
@@ -753,7 +878,7 @@ protocols:
     top_k: 120
     top_k_rule: fixed
     ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest recall for
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. One-versus-rest recall for
       the not-differentially-expressed class. Inherited PerturbQA labels apply Benjamini-Hochberg correction, but
       the PerturbQA manuscript alternates between Wilcoxon signed-rank and rank-sum terminology without released
       label-generation code, so the exact Wilcoxon variant remains unknown.
@@ -797,19 +922,19 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: other
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - benchmark_design
-    - synthpert_auroc_mapping_code
     - synthpert_cls_report_code
-    details: SynthPert directly predicts discrete text class labels (upregulated, downregulated, not differentially
-      expressed) mapped to {0.0, 0.5, 1.0} for AUROC, while compared PerturbQA baselines generate continuous expression
-      or log-fold-change scores.
+    - synthpert_get_cls_report_code
+    details: SynthPert directly outputs discrete three-class text labels (upregulated, downregulated, not differentially
+      expressed) scored via accuracy_score and sklearn classification_report in src/test/test_hf_model_AUROC.py#L472-L546
+      and get_cls_report.py#L42-L105 (Tables 3-4) without intermediate expression or DE steps.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -826,24 +951,47 @@ protocols:
       ranking_basis: significance
       top_k: 120
       top_k_rule: fixed
-      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples Inherited PerturbQA labels
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. Inherited PerturbQA labels
         apply Benjamini-Hochberg correction, but the PerturbQA manuscript alternates between Wilcoxon signed-rank
         and rank-sum terminology without released label-generation code, so the exact Wilcoxon variant remains unknown.
     target_gene_policy:
-      policy: ordinary
+      policy: exclude_own_target
+      exclusion_stage: unknown
+      backfill: 'unknown'
       confidence: code_backed
       evidence:
       - perturbqa_label_construction
+      - synthpert_dataset_loader_code
+      - synthpert_cls_report_code
       - synthpert_get_cls_report_code
-      details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene tuples without
-        removing target genes.
+      details: SynthPert evaluates directly on PerturbQA (pert, gene, label) tuple tables (Table 5 exact row counts;
+        loaded via src/data/dataset.py#L200-L318 with generate_all_non_de_samples=False). Direct inspection of
+        all PerturbQA/SynthPert CSVs confirms 0 self-pairs (pert == gene), so perturbed target genes are excluded
+        from evaluation; because PerturbQA does not release label-generation code, exclusion_stage and backfill
+        relative to top-20 DEG selection remain unknown.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: not differentially expressed F1
   metric_canonical: f1
   ranking_equivalence_family: three-class-not-de-f1
+  comparison_axis: across_conditions_and_features
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - benchmark_design
+    - three_class_results
+    - perturbqa_label_construction
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Observed labels derive from PerturbQA differential-expression tests against within-screen non-targeting
+      control (NTC) cells (with K562* NTCs subsampled to 5,000 cells); SynthPert predicts discrete labels directly
+      without a predicted control.
+    unresolved_reason: PerturbQA (Wu et al. 2025) does not release label-generation code and does not document whether
+      non-targeting control cells were matched by batch, plate, or gemgroup within each cell line.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -857,8 +1005,6 @@ protocols:
   - synthpert_cls_report_code
   - synthpert_get_cls_report_code
   confidence: code_backed
-  reference_details: PerturbQA non-targeting controls used to construct observed labels
-  cross_perturbation_group: pooled_response
   details: One-versus-rest F1 for the not-differentially-expressed class.
   de_definition:
     method: unknown
@@ -871,7 +1017,7 @@ protocols:
     top_k: 120
     top_k_rule: fixed
     ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest F1 for the
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. One-versus-rest F1 for the
       not-differentially-expressed class. Inherited PerturbQA labels apply Benjamini-Hochberg correction, but the
       PerturbQA manuscript alternates between Wilcoxon signed-rank and rank-sum terminology without released label-generation
       code, so the exact Wilcoxon variant remains unknown.
@@ -915,19 +1061,19 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: other
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - benchmark_design
-    - synthpert_auroc_mapping_code
     - synthpert_cls_report_code
-    details: SynthPert directly predicts discrete text class labels (upregulated, downregulated, not differentially
-      expressed) mapped to {0.0, 0.5, 1.0} for AUROC, while compared PerturbQA baselines generate continuous expression
-      or log-fold-change scores.
+    - synthpert_get_cls_report_code
+    details: SynthPert directly outputs discrete three-class text labels (upregulated, downregulated, not differentially
+      expressed) scored via accuracy_score and sklearn classification_report in src/test/test_hf_model_AUROC.py#L472-L546
+      and get_cls_report.py#L42-L105 (Tables 3-4) without intermediate expression or DE steps.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -944,24 +1090,47 @@ protocols:
       ranking_basis: significance
       top_k: 120
       top_k_rule: fixed
-      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples Inherited PerturbQA labels
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. Inherited PerturbQA labels
         apply Benjamini-Hochberg correction, but the PerturbQA manuscript alternates between Wilcoxon signed-rank
         and rank-sum terminology without released label-generation code, so the exact Wilcoxon variant remains unknown.
     target_gene_policy:
-      policy: ordinary
+      policy: exclude_own_target
+      exclusion_stage: unknown
+      backfill: 'unknown'
       confidence: code_backed
       evidence:
       - perturbqa_label_construction
+      - synthpert_dataset_loader_code
+      - synthpert_cls_report_code
       - synthpert_get_cls_report_code
-      details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene tuples without
-        removing target genes.
+      details: SynthPert evaluates directly on PerturbQA (pert, gene, label) tuple tables (Table 5 exact row counts;
+        loaded via src/data/dataset.py#L200-L318 with generate_all_non_de_samples=False). Direct inspection of
+        all PerturbQA/SynthPert CSVs confirms 0 self-pairs (pert == gene), so perturbed target genes are excluded
+        from evaluation; because PerturbQA does not release label-generation code, exclusion_stage and backfill
+        relative to top-20 DEG selection remain unknown.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: up-regulated precision
   metric_canonical: precision
   ranking_equivalence_family: three-class-up-precision
+  comparison_axis: across_conditions_and_features
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - benchmark_design
+    - three_class_results
+    - perturbqa_label_construction
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Observed labels derive from PerturbQA differential-expression tests against within-screen non-targeting
+      control (NTC) cells (with K562* NTCs subsampled to 5,000 cells); SynthPert predicts discrete labels directly
+      without a predicted control.
+    unresolved_reason: PerturbQA (Wu et al. 2025) does not release label-generation code and does not document whether
+      non-targeting control cells were matched by batch, plate, or gemgroup within each cell line.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -975,8 +1144,6 @@ protocols:
   - synthpert_cls_report_code
   - synthpert_get_cls_report_code
   confidence: code_backed
-  reference_details: PerturbQA non-targeting controls used to construct observed labels
-  cross_perturbation_group: pooled_response
   details: One-versus-rest precision for the up-regulated class.
   de_definition:
     method: unknown
@@ -989,7 +1156,7 @@ protocols:
     top_k: 120
     top_k_rule: fixed
     ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest precision
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. One-versus-rest precision
       for the up-regulated class. Inherited PerturbQA labels apply Benjamini-Hochberg correction, but the PerturbQA
       manuscript alternates between Wilcoxon signed-rank and rank-sum terminology without released label-generation
       code, so the exact Wilcoxon variant remains unknown.
@@ -1033,19 +1200,19 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: other
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - benchmark_design
-    - synthpert_auroc_mapping_code
     - synthpert_cls_report_code
-    details: SynthPert directly predicts discrete text class labels (upregulated, downregulated, not differentially
-      expressed) mapped to {0.0, 0.5, 1.0} for AUROC, while compared PerturbQA baselines generate continuous expression
-      or log-fold-change scores.
+    - synthpert_get_cls_report_code
+    details: SynthPert directly outputs discrete three-class text labels (upregulated, downregulated, not differentially
+      expressed) scored via accuracy_score and sklearn classification_report in src/test/test_hf_model_AUROC.py#L472-L546
+      and get_cls_report.py#L42-L105 (Tables 3-4) without intermediate expression or DE steps.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1062,24 +1229,47 @@ protocols:
       ranking_basis: significance
       top_k: 120
       top_k_rule: fixed
-      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples Inherited PerturbQA labels
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. Inherited PerturbQA labels
         apply Benjamini-Hochberg correction, but the PerturbQA manuscript alternates between Wilcoxon signed-rank
         and rank-sum terminology without released label-generation code, so the exact Wilcoxon variant remains unknown.
     target_gene_policy:
-      policy: ordinary
+      policy: exclude_own_target
+      exclusion_stage: unknown
+      backfill: 'unknown'
       confidence: code_backed
       evidence:
       - perturbqa_label_construction
+      - synthpert_dataset_loader_code
+      - synthpert_cls_report_code
       - synthpert_get_cls_report_code
-      details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene tuples without
-        removing target genes.
+      details: SynthPert evaluates directly on PerturbQA (pert, gene, label) tuple tables (Table 5 exact row counts;
+        loaded via src/data/dataset.py#L200-L318 with generate_all_non_de_samples=False). Direct inspection of
+        all PerturbQA/SynthPert CSVs confirms 0 self-pairs (pert == gene), so perturbed target genes are excluded
+        from evaluation; because PerturbQA does not release label-generation code, exclusion_stage and backfill
+        relative to top-20 DEG selection remain unknown.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: up-regulated recall
   metric_canonical: recall
   ranking_equivalence_family: three-class-up-recall
+  comparison_axis: across_conditions_and_features
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - benchmark_design
+    - three_class_results
+    - perturbqa_label_construction
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Observed labels derive from PerturbQA differential-expression tests against within-screen non-targeting
+      control (NTC) cells (with K562* NTCs subsampled to 5,000 cells); SynthPert predicts discrete labels directly
+      without a predicted control.
+    unresolved_reason: PerturbQA (Wu et al. 2025) does not release label-generation code and does not document whether
+      non-targeting control cells were matched by batch, plate, or gemgroup within each cell line.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1093,8 +1283,6 @@ protocols:
   - synthpert_cls_report_code
   - synthpert_get_cls_report_code
   confidence: code_backed
-  reference_details: PerturbQA non-targeting controls used to construct observed labels
-  cross_perturbation_group: pooled_response
   details: One-versus-rest recall for the up-regulated class.
   de_definition:
     method: unknown
@@ -1107,7 +1295,7 @@ protocols:
     top_k: 120
     top_k_rule: fixed
     ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest recall for
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. One-versus-rest recall for
       the up-regulated class. Inherited PerturbQA labels apply Benjamini-Hochberg correction, but the PerturbQA
       manuscript alternates between Wilcoxon signed-rank and rank-sum terminology without released label-generation
       code, so the exact Wilcoxon variant remains unknown.
@@ -1151,19 +1339,19 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: other
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - benchmark_design
-    - synthpert_auroc_mapping_code
     - synthpert_cls_report_code
-    details: SynthPert directly predicts discrete text class labels (upregulated, downregulated, not differentially
-      expressed) mapped to {0.0, 0.5, 1.0} for AUROC, while compared PerturbQA baselines generate continuous expression
-      or log-fold-change scores.
+    - synthpert_get_cls_report_code
+    details: SynthPert directly outputs discrete three-class text labels (upregulated, downregulated, not differentially
+      expressed) scored via accuracy_score and sklearn classification_report in src/test/test_hf_model_AUROC.py#L472-L546
+      and get_cls_report.py#L42-L105 (Tables 3-4) without intermediate expression or DE steps.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1180,24 +1368,47 @@ protocols:
       ranking_basis: significance
       top_k: 120
       top_k_rule: fixed
-      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples Inherited PerturbQA labels
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. Inherited PerturbQA labels
         apply Benjamini-Hochberg correction, but the PerturbQA manuscript alternates between Wilcoxon signed-rank
         and rank-sum terminology without released label-generation code, so the exact Wilcoxon variant remains unknown.
     target_gene_policy:
-      policy: ordinary
+      policy: exclude_own_target
+      exclusion_stage: unknown
+      backfill: 'unknown'
       confidence: code_backed
       evidence:
       - perturbqa_label_construction
+      - synthpert_dataset_loader_code
+      - synthpert_cls_report_code
       - synthpert_get_cls_report_code
-      details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene tuples without
-        removing target genes.
+      details: SynthPert evaluates directly on PerturbQA (pert, gene, label) tuple tables (Table 5 exact row counts;
+        loaded via src/data/dataset.py#L200-L318 with generate_all_non_de_samples=False). Direct inspection of
+        all PerturbQA/SynthPert CSVs confirms 0 self-pairs (pert == gene), so perturbed target genes are excluded
+        from evaluation; because PerturbQA does not release label-generation code, exclusion_stage and backfill
+        relative to top-20 DEG selection remain unknown.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: up-regulated F1
   metric_canonical: f1
   ranking_equivalence_family: three-class-up-f1
+  comparison_axis: across_conditions_and_features
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - benchmark_design
+    - three_class_results
+    - perturbqa_label_construction
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Observed labels derive from PerturbQA differential-expression tests against within-screen non-targeting
+      control (NTC) cells (with K562* NTCs subsampled to 5,000 cells); SynthPert predicts discrete labels directly
+      without a predicted control.
+    unresolved_reason: PerturbQA (Wu et al. 2025) does not release label-generation code and does not document whether
+      non-targeting control cells were matched by batch, plate, or gemgroup within each cell line.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1211,8 +1422,6 @@ protocols:
   - synthpert_cls_report_code
   - synthpert_get_cls_report_code
   confidence: code_backed
-  reference_details: PerturbQA non-targeting controls used to construct observed labels
-  cross_perturbation_group: pooled_response
   details: One-versus-rest F1 for the up-regulated class.
   de_definition:
     method: unknown
@@ -1225,7 +1434,7 @@ protocols:
     top_k: 120
     top_k_rule: fixed
     ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest F1 for the
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. One-versus-rest F1 for the
       up-regulated class. Inherited PerturbQA labels apply Benjamini-Hochberg correction, but the PerturbQA manuscript
       alternates between Wilcoxon signed-rank and rank-sum terminology without released label-generation code, so
       the exact Wilcoxon variant remains unknown.
@@ -1269,19 +1478,19 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: other
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - benchmark_design
-    - synthpert_auroc_mapping_code
     - synthpert_cls_report_code
-    details: SynthPert directly predicts discrete text class labels (upregulated, downregulated, not differentially
-      expressed) mapped to {0.0, 0.5, 1.0} for AUROC, while compared PerturbQA baselines generate continuous expression
-      or log-fold-change scores.
+    - synthpert_get_cls_report_code
+    details: SynthPert directly outputs discrete three-class text labels (upregulated, downregulated, not differentially
+      expressed) scored via accuracy_score and sklearn classification_report in src/test/test_hf_model_AUROC.py#L472-L546
+      and get_cls_report.py#L42-L105 (Tables 3-4) without intermediate expression or DE steps.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1298,24 +1507,47 @@ protocols:
       ranking_basis: significance
       top_k: 120
       top_k_rule: fixed
-      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples Inherited PerturbQA labels
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. Inherited PerturbQA labels
         apply Benjamini-Hochberg correction, but the PerturbQA manuscript alternates between Wilcoxon signed-rank
         and rank-sum terminology without released label-generation code, so the exact Wilcoxon variant remains unknown.
     target_gene_policy:
-      policy: ordinary
+      policy: exclude_own_target
+      exclusion_stage: unknown
+      backfill: 'unknown'
       confidence: code_backed
       evidence:
       - perturbqa_label_construction
+      - synthpert_dataset_loader_code
+      - synthpert_cls_report_code
       - synthpert_get_cls_report_code
-      details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene tuples without
-        removing target genes.
+      details: SynthPert evaluates directly on PerturbQA (pert, gene, label) tuple tables (Table 5 exact row counts;
+        loaded via src/data/dataset.py#L200-L318 with generate_all_non_de_samples=False). Direct inspection of
+        all PerturbQA/SynthPert CSVs confirms 0 self-pairs (pert == gene), so perturbed target genes are excluded
+        from evaluation; because PerturbQA does not release label-generation code, exclusion_stage and backfill
+        relative to top-20 DEG selection remain unknown.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: down-regulated precision
   metric_canonical: precision
   ranking_equivalence_family: three-class-down-precision
+  comparison_axis: across_conditions_and_features
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - benchmark_design
+    - three_class_results
+    - perturbqa_label_construction
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Observed labels derive from PerturbQA differential-expression tests against within-screen non-targeting
+      control (NTC) cells (with K562* NTCs subsampled to 5,000 cells); SynthPert predicts discrete labels directly
+      without a predicted control.
+    unresolved_reason: PerturbQA (Wu et al. 2025) does not release label-generation code and does not document whether
+      non-targeting control cells were matched by batch, plate, or gemgroup within each cell line.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1329,8 +1561,6 @@ protocols:
   - synthpert_cls_report_code
   - synthpert_get_cls_report_code
   confidence: code_backed
-  reference_details: PerturbQA non-targeting controls used to construct observed labels
-  cross_perturbation_group: pooled_response
   details: One-versus-rest precision for the down-regulated class.
   de_definition:
     method: unknown
@@ -1343,7 +1573,7 @@ protocols:
     top_k: 120
     top_k_rule: fixed
     ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest precision
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. One-versus-rest precision
       for the down-regulated class. Inherited PerturbQA labels apply Benjamini-Hochberg correction, but the PerturbQA
       manuscript alternates between Wilcoxon signed-rank and rank-sum terminology without released label-generation
       code, so the exact Wilcoxon variant remains unknown.
@@ -1387,19 +1617,19 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: other
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - benchmark_design
-    - synthpert_auroc_mapping_code
     - synthpert_cls_report_code
-    details: SynthPert directly predicts discrete text class labels (upregulated, downregulated, not differentially
-      expressed) mapped to {0.0, 0.5, 1.0} for AUROC, while compared PerturbQA baselines generate continuous expression
-      or log-fold-change scores.
+    - synthpert_get_cls_report_code
+    details: SynthPert directly outputs discrete three-class text labels (upregulated, downregulated, not differentially
+      expressed) scored via accuracy_score and sklearn classification_report in src/test/test_hf_model_AUROC.py#L472-L546
+      and get_cls_report.py#L42-L105 (Tables 3-4) without intermediate expression or DE steps.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1416,24 +1646,47 @@ protocols:
       ranking_basis: significance
       top_k: 120
       top_k_rule: fixed
-      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples Inherited PerturbQA labels
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. Inherited PerturbQA labels
         apply Benjamini-Hochberg correction, but the PerturbQA manuscript alternates between Wilcoxon signed-rank
         and rank-sum terminology without released label-generation code, so the exact Wilcoxon variant remains unknown.
     target_gene_policy:
-      policy: ordinary
+      policy: exclude_own_target
+      exclusion_stage: unknown
+      backfill: 'unknown'
       confidence: code_backed
       evidence:
       - perturbqa_label_construction
+      - synthpert_dataset_loader_code
+      - synthpert_cls_report_code
       - synthpert_get_cls_report_code
-      details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene tuples without
-        removing target genes.
+      details: SynthPert evaluates directly on PerturbQA (pert, gene, label) tuple tables (Table 5 exact row counts;
+        loaded via src/data/dataset.py#L200-L318 with generate_all_non_de_samples=False). Direct inspection of
+        all PerturbQA/SynthPert CSVs confirms 0 self-pairs (pert == gene), so perturbed target genes are excluded
+        from evaluation; because PerturbQA does not release label-generation code, exclusion_stage and backfill
+        relative to top-20 DEG selection remain unknown.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: down-regulated recall
   metric_canonical: recall
   ranking_equivalence_family: three-class-down-recall
+  comparison_axis: across_conditions_and_features
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - benchmark_design
+    - three_class_results
+    - perturbqa_label_construction
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Observed labels derive from PerturbQA differential-expression tests against within-screen non-targeting
+      control (NTC) cells (with K562* NTCs subsampled to 5,000 cells); SynthPert predicts discrete labels directly
+      without a predicted control.
+    unresolved_reason: PerturbQA (Wu et al. 2025) does not release label-generation code and does not document whether
+      non-targeting control cells were matched by batch, plate, or gemgroup within each cell line.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1447,8 +1700,6 @@ protocols:
   - synthpert_cls_report_code
   - synthpert_get_cls_report_code
   confidence: code_backed
-  reference_details: PerturbQA non-targeting controls used to construct observed labels
-  cross_perturbation_group: pooled_response
   details: One-versus-rest recall for the down-regulated class.
   de_definition:
     method: unknown
@@ -1461,7 +1712,7 @@ protocols:
     top_k: 120
     top_k_rule: fixed
     ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest recall for
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. One-versus-rest recall for
       the down-regulated class. Inherited PerturbQA labels apply Benjamini-Hochberg correction, but the PerturbQA
       manuscript alternates between Wilcoxon signed-rank and rank-sum terminology without released label-generation
       code, so the exact Wilcoxon variant remains unknown.
@@ -1505,19 +1756,19 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: other
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - benchmark_design
-    - synthpert_auroc_mapping_code
     - synthpert_cls_report_code
-    details: SynthPert directly predicts discrete text class labels (upregulated, downregulated, not differentially
-      expressed) mapped to {0.0, 0.5, 1.0} for AUROC, while compared PerturbQA baselines generate continuous expression
-      or log-fold-change scores.
+    - synthpert_get_cls_report_code
+    details: SynthPert directly outputs discrete three-class text labels (upregulated, downregulated, not differentially
+      expressed) scored via accuracy_score and sklearn classification_report in src/test/test_hf_model_AUROC.py#L472-L546
+      and get_cls_report.py#L42-L105 (Tables 3-4) without intermediate expression or DE steps.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -1534,24 +1785,47 @@ protocols:
       ranking_basis: significance
       top_k: 120
       top_k_rule: fixed
-      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples Inherited PerturbQA labels
+      details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. Inherited PerturbQA labels
         apply Benjamini-Hochberg correction, but the PerturbQA manuscript alternates between Wilcoxon signed-rank
         and rank-sum terminology without released label-generation code, so the exact Wilcoxon variant remains unknown.
     target_gene_policy:
-      policy: ordinary
+      policy: exclude_own_target
+      exclusion_stage: unknown
+      backfill: 'unknown'
       confidence: code_backed
       evidence:
       - perturbqa_label_construction
+      - synthpert_dataset_loader_code
+      - synthpert_cls_report_code
       - synthpert_get_cls_report_code
-      details: Pinned qpdcdp/SynthPert evaluation code scores all held-out PerturbQA perturbation-gene tuples without
-        removing target genes.
+      details: SynthPert evaluates directly on PerturbQA (pert, gene, label) tuple tables (Table 5 exact row counts;
+        loaded via src/data/dataset.py#L200-L318 with generate_all_non_de_samples=False). Direct inspection of
+        all PerturbQA/SynthPert CSVs confirms 0 self-pairs (pert == gene), so perturbed target genes are excluded
+        from evaluation; because PerturbQA does not release label-generation code, exclusion_stage and backfill
+        relative to top-20 DEG selection remain unknown.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: down-regulated F1
   metric_canonical: f1
   ranking_equivalence_family: three-class-down-f1
+  comparison_axis: across_conditions_and_features
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - benchmark_design
+    - three_class_results
+    - perturbqa_label_construction
+    - synthpert_cls_report_code
+    - synthpert_get_cls_report_code
+    details: Observed labels derive from PerturbQA differential-expression tests against within-screen non-targeting
+      control (NTC) cells (with K562* NTCs subsampled to 5,000 cells); SynthPert predicts discrete labels directly
+      without a predicted control.
+    unresolved_reason: PerturbQA (Wu et al. 2025) does not release label-generation code and does not document whether
+      non-targeting control cells were matched by batch, plate, or gemgroup within each cell line.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1565,8 +1839,6 @@ protocols:
   - synthpert_cls_report_code
   - synthpert_get_cls_report_code
   confidence: code_backed
-  reference_details: PerturbQA non-targeting controls used to construct observed labels
-  cross_perturbation_group: pooled_response
   details: One-versus-rest F1 for the down-regulated class.
   de_definition:
     method: unknown
@@ -1579,7 +1851,7 @@ protocols:
     top_k: 120
     top_k_rule: fixed
     ranking_details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples
-    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples One-versus-rest F1 for the
+    details: inherited PerturbQA up/down observed-DE tuples plus sampled not-DE tuples. One-versus-rest F1 for the
       down-regulated class. Inherited PerturbQA labels apply Benjamini-Hochberg correction, but the PerturbQA manuscript
       alternates between Wilcoxon signed-rank and rank-sum terminology without released label-generation code, so
       the exact Wilcoxon variant remains unknown.

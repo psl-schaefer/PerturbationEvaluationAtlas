@@ -16,7 +16,7 @@ contexts:
   target_context_data: perturbation_responses_available
 - id: replogle_rpe1_essential_unseen_gene
   datasets:
-  - replogle_rpe1
+  - replogle2022_rpe1_essential
   evidence:
   - datasets_and_metrics
   - cross_validation
@@ -105,6 +105,38 @@ evidence:
   interpretation: The current official PerturbDict dependency uses a two-sided Welch t-test and ranks top genes
     by unadjusted p-value; BH values are computed but not used for top-k ordering. LangPert does not pin the dependency
     commit, so this refines the released evaluator without proving the exact historical dependency revision.
+- id: perturbdict_ctrl_mean_code
+  source_type: code
+  repo_url: https://github.com/novonordisk-research/PerturbDict
+  commit: 64efcb5247b76c3c8d45a2dea7ef1637c8ed004c
+  file_path: perturbdict/preprocessing.py
+  permalink: https://github.com/novonordisk-research/PerturbDict/blob/64efcb5247b76c3c8d45a2dea7ef1637c8ed004c/perturbdict/preprocessing.py#L17-L26
+  excerpt: "    # Calculate mean expression for control cells\n    ctrl_mask = adata.obs[perturbation_col] == control_name\n    if ctrl_mask.any():\n        if sparse.issparse(adata.X):\n            ctrl_mean = adata[ctrl_mask].X.mean(axis=0).A1\n        else:\n            ctrl_mean = adata[ctrl_mask].X.mean(axis=0)"
+  interpretation: Computes a single unstratified screen-wide control mean vector across all control cells (control_name='NT') in each single-cell-line AnnData object.
+- id: perturbdict_core_ctrl_code
+  source_type: code
+  repo_url: https://github.com/novonordisk-research/PerturbDict
+  commit: 64efcb5247b76c3c8d45a2dea7ef1637c8ed004c
+  file_path: perturbdict/core.py
+  permalink: https://github.com/novonordisk-research/PerturbDict/blob/64efcb5247b76c3c8d45a2dea7ef1637c8ed004c/perturbdict/core.py#L98-L103
+  excerpt: "        # Get mean expression for each perturbation, along with ctrl mean\n        pert_expressions, perturbations, self.ctrl_mean = aggregate_by_perturbation_simple(\n            adata,\n            perturbation_col=self._perturbation_col,\n            exclude_controls=self._exclude_controls,\n            control_name=self._control_name\n        )"
+  interpretation: Stores the unstratified global control mean self.ctrl_mean exposed by PerturbDict.get_ctrl_mean() for evaluation delta centering.
+- id: perturbdict_download_lognorm_code
+  source_type: code
+  repo_url: https://github.com/novonordisk-research/PerturbDict
+  commit: 64efcb5247b76c3c8d45a2dea7ef1637c8ed004c
+  file_path: scripts/download_and_prepare_datasets.py
+  permalink: https://github.com/novonordisk-research/PerturbDict/blob/64efcb5247b76c3c8d45a2dea7ef1637c8ed004c/scripts/download_and_prepare_datasets.py#L124-L130
+  excerpt: "def postprocess_replogle(adata):\n    \"\"\"\n    Postprocess Replogle datasets (K562, RPE1).\n    \n    - Select 1000 highly variable genes (note: adata.X is already log-normalized)\n    - Clean up obs columns to match standard format"
+  interpretation: Confirms the GEARS-curated Replogle K562 and RPE1 inputs enter PerturbDict and LangPert already log-normalized on the log_expression scale.
+- id: langpert_model_predict_code
+  source_type: code
+  repo_url: https://github.com/novonordisk-research/LangPert
+  commit: eb1e464d415f8f9ed6e13e273c4b1e0385e341c7
+  file_path: langpert/core/model.py
+  permalink: https://github.com/novonordisk-research/LangPert/blob/eb1e464d415f8f9ed6e13e273c4b1e0385e341c7/langpert/core/model.py#L80-L92
+  excerpt: "        else:\n            prediction = calculate_knn_mean(\n                valid_knn_genes,\n                self.observed_effects,\n                self.fallback_mean\n            )"
+  interpretation: Confirms LangPert predicts pseudobulk post-perturbation expression by averaging training-split observed_effects on the same log_expression scale.
 protocols:
 - id: mae_control_top20_de
   contexts:
@@ -114,34 +146,36 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: subtract_reference
       reference_population: control
-      details: all control cells
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: &id001
-    - datasets_and_metrics
-    details: GEARS-curated expression; upstream count normalization is not restated
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: unknown
-    steps:
-    - operation: subtract_reference
-      reference_population: control
-      details: all control cells
+      details: unstratified global control mean across all control_name='NT' cells
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_metrics
-    details: GEARS-curated expression; upstream count normalization is not restated
+    - perturbdict_download_lognorm_code
+    details: GEARS-curated log-normalized expression (PerturbDict scripts/download_and_prepare_datasets.py#L128 notes adata.X is already log-normalized); upstream count-normalization target is not restated in LangPert.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: unstratified global control mean across all control_name='NT' cells
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_metrics
+    - langpert_model_predict_code
+    details: LangPert averages observed post-perturbation log-expression vectors from train_data (langpert/core/model.py#L85-L89); upstream count-normalization target is not restated in LangPert.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -176,7 +210,18 @@ protocols:
   metric_reported: MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - datasets_and_metrics
+    - metric_code
+    - perturbdict_ctrl_mean_code
+    - perturbdict_core_ctrl_code
+    details: PerturbDict (perturbdict/preprocessing.py#L17-L26, perturbdict/core.py#L98-L103) computes one unstratified screen-wide control mean ctrl_mean across all control_name=='NT' cells. LangPert (eval_metrics.py#L23-L55) subtracts that identical shared ctrl_mean from both pred and obs in pearson_top20 and scores mae_top20/mse_top20 directly on pred vs obs (algebraically identical to subtracting shared ctrl_mean).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -204,33 +249,36 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: subtract_reference
       reference_population: control
-      details: all control cells
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: GEARS-curated expression; upstream count normalization is not restated
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: unknown
-    steps:
-    - operation: subtract_reference
-      reference_population: control
-      details: all control cells
+      details: unstratified global control mean across all control_name='NT' cells
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_metrics
-    details: GEARS-curated expression; upstream count normalization is not restated
+    - perturbdict_download_lognorm_code
+    details: GEARS-curated log-normalized expression (PerturbDict scripts/download_and_prepare_datasets.py#L128 notes adata.X is already log-normalized); upstream count-normalization target is not restated in LangPert.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: unstratified global control mean across all control_name='NT' cells
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_metrics
+    - langpert_model_predict_code
+    details: LangPert averages observed post-perturbation log-expression vectors from train_data (langpert/core/model.py#L85-L89); upstream count-normalization target is not restated in LangPert.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -265,7 +313,18 @@ protocols:
   metric_reported: MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - datasets_and_metrics
+    - metric_code
+    - perturbdict_ctrl_mean_code
+    - perturbdict_core_ctrl_code
+    details: PerturbDict (perturbdict/preprocessing.py#L17-L26, perturbdict/core.py#L98-L103) computes one unstratified screen-wide control mean ctrl_mean across all control_name=='NT' cells. LangPert (eval_metrics.py#L23-L55) subtracts that identical shared ctrl_mean from both pred and obs in pearson_top20 and scores mae_top20/mse_top20 directly on pred vs obs (algebraically identical to subtracting shared ctrl_mean).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -291,33 +350,36 @@ protocols:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: subtract_reference
       reference_population: control
-      details: all control cells
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: GEARS-curated expression; upstream count normalization is not restated
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: unknown
-    steps:
-    - operation: subtract_reference
-      reference_population: control
-      details: all control cells
+      details: unstratified global control mean across all control_name='NT' cells
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - datasets_and_metrics
-    details: GEARS-curated expression; upstream count normalization is not restated
+    - perturbdict_download_lognorm_code
+    details: GEARS-curated log-normalized expression (PerturbDict scripts/download_and_prepare_datasets.py#L128 notes adata.X is already log-normalized); upstream count-normalization target is not restated in LangPert.
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: subtract_reference
+      reference_population: control
+      details: unstratified global control mean across all control_name='NT' cells
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - datasets_and_metrics
+    - langpert_model_predict_code
+    details: LangPert averages observed post-perturbation log-expression vectors from train_data (langpert/core/model.py#L85-L89); upstream count-normalization target is not restated in LangPert.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -352,7 +414,18 @@ protocols:
   metric_reported: Pearson correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - datasets_and_metrics
+    - metric_code
+    - perturbdict_ctrl_mean_code
+    - perturbdict_core_ctrl_code
+    details: PerturbDict (perturbdict/preprocessing.py#L17-L26, perturbdict/core.py#L98-L103) computes one unstratified screen-wide control mean ctrl_mean across all control_name=='NT' cells. LangPert (eval_metrics.py#L23-L55) subtracts that identical shared ctrl_mean from both pred and obs in pearson_top20 and scores mae_top20/mse_top20 directly on pred vs obs (algebraically identical to subtracting shared ctrl_mean).
   code_review:
     outcome: code_evidence_linked
     evidence:

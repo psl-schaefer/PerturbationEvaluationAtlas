@@ -3,8 +3,10 @@ paper:
   citekey: coleFoundationModelsImprove2026
   role: independent_benchmark
   record_type: paper
-coverage: complete_lfc_regression_and_deg_classification_metric_panel_for_primary_unseen_perturbation_benchmarks;
-  cross_context_state_comparison_excluded_pending_separate_protocol_details
+coverage: >-
+  Complete LFC regression and signed DEG classification metric panel for primary unseen
+  single-perturbation benchmarks; excludes cross-context STATE evaluation (Figures S12-S13),
+  whose dataset-specific preprocessing relies on external BioRxiv Supplement and cell-eval@v0.6.6 sources.
 contexts:
 - id: unseen_single_gene
   datasets:
@@ -13,11 +15,48 @@ contexts:
   - replogle2022_rpe1_essential
   - nadig2025_hepg2
   - nadig2025_jurkat
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: >-
+        Restricted to the 105 single-gene CRISPRa perturbations (nperts <= 1; combinatorial dual
+        perturbations excluded) and the 5,045-gene GEARS vocabulary (pseudobulk_norman.py#L31-L39).
   evidence:
   - benchmark_scope
   - datasets
+  - norman_selection_code
   details: Norman contributes 105 single-gene CRISPRa perturbations; Essential combines four CRISPRi cell lines
     from Replogle and Nadig, evaluated with five-fold perturbation-disjoint cross-validation.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
+- id: essential_unseen_single_gene
+  datasets:
+  - replogle2022_k562_essential
+  - replogle2022_rpe1_essential
+  - nadig2025_hepg2
+  - nadig2025_jurkat
+  dataset_selections:
+    replogle2022_k562_essential:
+      subset_scope: selected
+      subset_details: Essential K562 CRISPRi screen filtered to perturbations with >30 cells in deg_essential.py (paper Section 4.2.2 states >=30 cells).
+    replogle2022_rpe1_essential:
+      subset_scope: selected
+      subset_details: Essential RPE1 CRISPRi screen filtered to perturbations with >30 cells in deg_essential.py (paper Section 4.2.2 states >=30 cells).
+    nadig2025_hepg2:
+      subset_scope: selected
+      subset_details: Essential HepG2 CRISPRi screen filtered to perturbations with >30 cells in deg_essential.py (paper Section 4.2.2 states >=30 cells).
+    nadig2025_jurkat:
+      subset_scope: selected
+      subset_details: Essential Jurkat CRISPRi screen filtered to perturbations with >30 cells in deg_essential.py (paper Section 4.2.2 states >=30 cells).
+  evidence:
+  - benchmark_scope
+  - datasets
+  - task_list_code
+  - deg_preprocessing_code
+  details: >-
+    Essential four-cell-line CRISPRi cohort (Replogle K562/RPE1 and Nadig HepG2/Jurkat) evaluated with five-fold
+    perturbation-disjoint cross-validation on signed DEG classification; Norman 2019 has no DEG task in task.py#L19-L27.
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -28,11 +67,22 @@ contexts:
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      additional_subset_details: Chemical perturbations at the highest evaluated dose are held out while their embeddings
-        support response prediction in already represented cell lines.
+      subset_details: >-
+        Restricted to 18,590 protein-coding genes and highest drug dose (10000 nM); DEG labels additionally
+        retain (plate, drug) pairs with >20 cells in deg_sciplex3.py#L25,L36-L42 (contradicting paper
+        Section 4.2.2 stating fewer than 30 cells are discarded) before majority voting across plates.
+    tahoe100m:
+      subset_scope: selected
+      subset_details: >-
+        Restricted to pass_filter=='full' cells, protein-coding genes, highest dose (5 uM), excluding 5
+        low-count cell lines (CVCL_1571, CVCL_1531, CVCL_1715, CVCL_1577, CVCL_1716) and 3 drugs without
+        valid SMILES/unique identities; DEG labels retain (plate, drug) pairs with >20 cells in
+        deg_tahoe.py#L44,L51-L54 (contradicting paper Section 4.2.2 stating fewer than 30 cells are discarded)
+        before plate majority vote.
   evidence:
   - benchmark_scope
   - datasets
+  - deg_sciplex3_batch_code
   details: Chemical perturbations at the highest evaluated dose are held out while their embeddings support response
     prediction in already represented cell lines.
   intervention_compositions:
@@ -44,133 +94,342 @@ evidence:
   source_url: https://doi.org/10.64898/2026.02.18.706454
   document_sha256: c6d0becb5db40234512bc5538eaca2782693760b0ddf644e9d62719f93fd7f4c
   line_start: 30
-  line_end: 95
+  line_end: 34
   locator: Results, primary genetic and chemical benchmarks
-  excerpt: Essential (4 cell lines, approximately 2000 perturbations each) ... five-fold cross-validation ... task
-    is to predict the effect of unseen perturbations ... Tahoe-100M ... repeated this analysis with the Sciplex-3
-    dataset.
-  interpretation: Establishes the primary unseen-perturbation benchmark settings and the fact that both continuous-effect
-    and DEG formulations are compared.
+  excerpt: |-
+    Some prior studies have claimed that there is no clear benefit from using FMs for predicting the effect of unseen perturbations, arguing that simple baselines (e.g. linear models with embeddings derived from PCA) perform as well or better (e.g. [31, 32, 37]). We observe similar trends when benchmarking various FM embeddings on the popular dataset from Norman et al. [4] (Figure S1).
+
+    However, larger datasets like Essential ( 4 cell lines, $\sim 2000$ perturbations each) reveal robust and reproducible differences between embeddings (Figure 1, Figure 2). While some embeddings indeed perform no better than simple baselines, other embeddings are much better. Interestingly, the performance of different embeddings seems to be driven primarily by the modality from which they are derived. This is consistent with findings in Littman et al. [38]. This observation is reinforced by Figure 3, which shows that the embedding sources themselves tend to cluster by modality even if the modeling details differ significantly (Supplemental Methods). This is likely due to some combination of the information in the modality itself and the model classes that tend to be used for each modality (e.g. transformers are common for scRNA-seq data, while graph neural networks are more natural for network data).
+
+    Figure 2 shows that the strongest embeddings are those derived from prior knowledge like interactome data (e.g. WaveGC), functional annotations of genes (GenotypeVAE), or textual descriptions of genes (e.g. GenePT). These three types significantly outperform simple baselines like PCA computed on the control cells. Textual descriptions can be viewed as a "soft" form of interactome data, where the relationships between entities are described in text instead of encoded as edges in a graph. A similar claim can be made for gene function annotations. If we accept this view, then we can conclude that interactome data is the best single source of embeddings for perturbation response prediction. Performance trends are similar if we use lasso instead of kNN regression (Figure S2). In addition, we consider an alternative (discrete) problem formulation based on differentially expressed gene (DEG) prediction (Figure S4). See Supplemental Methods for details.
+  interpretation: Establishes the primary unseen-perturbation benchmark settings and the fact that both continuous-effect and DEG formulations are compared.
 - id: ground_truth
   source_type: paper
   source_url: https://doi.org/10.64898/2026.02.18.706454
   document_sha256: c6d0becb5db40234512bc5538eaca2782693760b0ddf644e9d62719f93fd7f4c
-  line_start: 126
+  line_start: 143
   line_end: 159
   locator: Methods 4.1.2, batch-aware average treatment effect
-  excerpt: predicting the average treatment effect (ATE) of unseen perturbations ... weight the contribution of
-    each batch equally ... large batches ... average [matched perturbation-minus-control effects] over batches ...
-    small batches ... global control expression ... average perturbed profiles over batches.
-  interpretation: Defines the control-centered, batch-equal pseudobulk response called LFC by the paper.
+  excerpt: |-
+    Datasets with large batches (Tahoe, Sciplex, Norman). Large batches allow us to accurately determine perturbation effects using perturbed and control cells from the same batch. We define the BA-ATE for large batches as
+
+    $$
+    \Delta_{k}=\frac{1}{\left|B_{k}\right|} \sum_{b \in B_{k}}\left(y_{b, k}^{\prime}-y_{b}\right) .
+    $$
+
+    Datasets with small batches (Essential). When batches are small, estimates of per-batch control expression are likely to be noisy. In this case, we first use all batches (whether or not there are matched perturbed cells) to estimate the global control expression for gene g :
+
+    $$
+    y=\frac{1}{M} \sum_{b=1}^{M} y_{b}
+    $$
+
+    where $y \in \mathbb{R}^{G}$. Then we compute the BA-ATE for small batches as
+
+    $$
+    \Delta_{k}=\frac{1}{\left|B_{k}\right|} \sum_{b \in B_{k}} y_{b, k}^{\prime}-y .
+    $$
+  interpretation: Defines the control-centered, batch-equal pseudobulk response called LFC by the paper (per-batch subtraction within cell line for large batches; equal-batch global control mean per cell line for Essential).
 - id: regression_metrics
   source_type: paper
   source_url: https://doi.org/10.64898/2026.02.18.706454
   document_sha256: c6d0becb5db40234512bc5538eaca2782693760b0ddf644e9d62719f93fd7f4c
-  line_start: 161
+  line_start: 163
   line_end: 169
   locator: Methods 4.1.3, Metrics
-  excerpt: default performance metric is the simple L2 error, averaged over perturbations ... other standard metrics,
-    including MAE, MSE, Spearman correlation, and Pearson correlation.
-  interpretation: Defines the five continuous response metrics and the equal perturbation reduction for the primary
-    L2 result.
+  excerpt: |-
+    Let $\Delta_{k} \in \mathbb{R}^{G}$ be the vector of per-gene treatment effects for perturbation $P_{k}$. Let $\hat{\Delta}_{k} \in \mathbb{R}^{G}$ be some model prediction for the same quantity. Our default performance metric is the simple L2 error, averaged over perturbations:
+
+    $$
+    \frac{1}{K} \sum_{k}\left\|\Delta_{k}-\hat{\Delta}_{k}\right\|_{2} .
+    $$
+
+    In Figure S11 we also consider other standard metrics, including MAE, MSE, Spearman correlation, and Pearson correlation.
+  interpretation: Defines the five continuous response metrics and the equal perturbation reduction for the primary L2 result.
 - id: deg_labels_and_metric
   source_type: paper
   source_url: https://doi.org/10.64898/2026.02.18.706454
   document_sha256: c6d0becb5db40234512bc5538eaca2782693760b0ddf644e9d62719f93fd7f4c
-  line_start: 177
+  line_start: 187
   line_end: 201
   locator: Methods 4.2, DEG classification
-  excerpt: vector ... indicating whether each gene is downregulated (-1), upregulated (+1), or not significantly
-    different (0) ... majority vote over batches ... Student's t-test with Benjamini-Hochberg multiple testing correction
-    ... report macro F1 scores.
-  interpretation: Defines signed three-class DEG truth construction and its macro-F1 evaluation.
+  excerpt: |-
+    where the DE operator performs an independent differential expression test for each gene using the control cells $\left\{X_{i}: i \in S^{\text {ctrl }} \cap S(b)\right\}$ and the perturbed cells $\left\{X_{i} \in\right. \left.S^{P_{k}} \cap S(b)\right\}$. This results in a vector $y_{b, k} \in\{-1,0,+1\}^{G}$, indicating whether each gene is downregulated ( -1 ), upregulated ( +1 ), or not significantly different ( 0 ).
+
+    Datasets with large batches (Tahoe, Norman, Sciplex). After computing per-batch differential expression vectors $y_{b, k}$, we we produce a final ground truth perturbation effect $\Delta_{k} \in\{-1,0,+1\}^{G}$ for perturbation $P_{k}$ by performing majority vote over batches.
+
+    Datasets with small batches (Essential). For Essential, the batches are too small to obtain meaningful per-batch differential expression results. We therefore ignore batch structure when performing the differential expression testing, comparing all perturbed cells to all control cells:
+
+    $$
+    \Delta_{k}=\operatorname{DE}\left(\left\{X_{i}: i \in S^{\mathrm{ctrl}}\right\},\left\{X_{i}: i \in S^{P_{k}}\right\}\right) .
+    $$
+
+    Implementation details. All differential expression results were computed using Student's t-test with Benjamini-Hochberg multiple testing correction across genes. We used the implementation rank_genes_groups from Scanpy. We discard all (perturbation, batch) combinations with fewer than 30 cells. If no batches have more than 30 cells for a given perturbation, then that perturbation is discarded.
+
+    ### 4.2.3 Metrics
+
+    We report macro F1 scores (Supplemental Methods).
+  interpretation: Defines signed three-class DEG truth construction (Student's t-test + BH, per-batch majority vote for large batches or pooled per cell line for Essential) and its macro-F1 evaluation.
 - id: datasets
   source_type: paper
   source_url: https://doi.org/10.64898/2026.02.18.706454
   document_sha256: c6d0becb5db40234512bc5538eaca2782693760b0ddf644e9d62719f93fd7f4c
-  line_start: 203
-  line_end: 226
+  line_start: 206
+  line_end: 224
   locator: Methods 4.3, Data
-  excerpt: normalize total counts to 1e4 ... log1p ... Norman ... use only the 105 single gene perturbations ...
-    Essential ... four cell lines ... SciPlex3 ... 188 distinct small molecule drugs ... Tahoe ... 50 cell lines
-    and 379 drugs.
-  interpretation: Maps the reported benchmark collections to canonical datasets and establishes common preprocessing.
+  excerpt: |-
+    For all datasets, we apply the same normalization scheme. We first normalize total counts to 1 e 4 . We then apply the $\log 1 \mathrm{p}$ transformation to each count. This normalization is done as a preprocessing step, before all downstream calculations.
+
+    ### 4.3.1 Norman
+
+    The Norman dataset is a genetic perturbation dataset (CRISPR activation, i.e. overexpression of the target gene) in one cell line, K562 [4]. The genes selected for perturbation were known to be involved in the regulation of cell growth. The dataset contains both single and dual perturbations. We use only the 105 single gene perturbations. This subset of the Norman dataset has 8 large batches ( $13 \mathrm{k}+$ cells each), which are defined by GEM group.
+
+    ### 4.3.2 Essential
+
+    The Essential dataset is a genetic perturbation dataset (CRISPR knockdown) of over 2000 "essential" genes per cell line for four cell lines ( 2387 for Hep-G2, Jurkat, and hTERT-RPE-1; 2054 for K-562.). There are 964451 single cells profiled. It has been compiled from two independent publications from the same lab [53, 54]. The Essential dataset has 56 small batches, which are defined by GEM group. There are 133784 unique (batch, perturbation) pairs, so on average there are 7.2 cells per perturbation and batch.
+
+    Note that the Essential dataset undergoes special preprocessing for the crosscontext comparison with STATE (Supplemental Methods).
+
+    ### 4.3.3 Sciplex
+
+    SciPlex3 [5] is a single cell chemical perturbation dataset. The raw expression matrix contains 799,317 single cells and 110,983 gene features, reflecting the full unfiltered set of detected transcripts. SciPlex3 profiles three human cancer cell lines: A549 lung adenocarcinoma, MCF7 breast adenocarcinoma, and K562 chronic myelogenous leukemia. Cells are treated with 188 distinct small molecule drugs as well as controls. Each drug is applied at four concentration levels: $10 \mathrm{nM}, 100 \mathrm{nM}, 1000 \mathrm{nM}$, and 10000 nM . In this work, we restrict the analysis to protein coding genes only. After filtering, the dataset contains 18,590 protein coding genes, which are used for all downstream modeling and evaluation. We further restrict all experiments to the highest dose level of 10000 nM for each drug. This dataset is organized into 52 medium sized batches, consisting of 154.4 cells on average for each (plate, drug, dose) combination (of which there are 4940).
+
+    ### 4.3.4 Tahoe
+
+    The Tahoe- 100 M dataset is a chemical perturbation dataset generated by Tahoe Therapeutics [55]. It contains $\sim 100 \mathrm{M}$ cells and measures $\sim 60 \mathrm{k}$ genes. The cells are from 50 cell lines and profile 379 drugs, each at 3 dose levels. We used the highest dose - 5 uM - in our experiments. We excluded 5 cell lines (CVCL_1571, CVCL_1531, CVCL_1715, CVCL_1577, CVCL_1716) because their control cells had unusually low total counts. We also removed any compounds without SMILES string representations. The Tahoe dataset has 14 large batches, which are defined by the plate on which the cells were cultured. There are 15932 unique (plate, drug, dose) triplets, with an average of 6317.4 cell each.
+  interpretation: Maps the reported benchmark collections to canonical datasets and establishes common preprocessing and cohort selections.
 - id: released_code_availability
   source_type: paper
   source_url: https://doi.org/10.64898/2026.02.18.706454
   document_sha256: c6d0becb5db40234512bc5538eaca2782693760b0ddf644e9d62719f93fd7f4c
-  line_start: 476
+  line_start: 478
   line_end: 479
   locator: Data and Code Availability
-  excerpt: 'Data and code for this work can be found on GitHub: https://github.com/genbio-ai/foundation-models-perturbation'
-  interpretation: Authoritatively links the released repository to this paper; the code evidence below is pinned
-    to the repository revision published on 19 February 2026.
+  excerpt: |-
+    Data and code for this work can be found on GitHub:
+    https://github.com/genbio-ai/foundation-models-perturbation
+  interpretation: Authoritatively links the released repository to this paper; the code evidence below is pinned to the repository revision published on 19 February 2026.
 - id: regression_metrics_code
   source_type: code
   repo_url: https://github.com/genbio-ai/foundation-models-perturbation
   commit: 8f187eba244c74bca0f1106319dd3d842dfe5e29
   file_path: benchmark/benchmark/task/regression_evaluate.py
-  permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/task/regression_evaluate.py#L31-L50
-  excerpt: 'l2 = np.mean(np.linalg.norm(y_pred - y_true, ord=2, axis=1))
+  permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/task/regression_evaluate.py#L31-L42
+  excerpt: |-
+        y_pred = preds.X
+        y_true = labels.X
+        assert np.shape(y_pred) == np.shape(y_true), f"Predictions and targets must have the same shape. Got {np.shape(y_pred)} and {np.shape(y_true)}"
 
-    mse = np.mean(np.square(y_pred - y_true))
+        assert (preds.obs['pert_id'] == labels.obs['pert_id']).all(), f"Predictions and targets do not have matching pert_id column."
 
-    mae = np.mean(np.abs(y_pred - y_true))
-
-    spearman = np.mean([spearmanr(y_true[i, :], y_pred[i, :])[0] for i in range(y_pred.shape[0])])
-
-    pearson = np.mean([pearsonr(y_true[i, :], y_pred[i, :])[0] for i in range(y_pred.shape[0])])'
-  interpretation: Confirms L2 as the equal perturbation mean of per-perturbation gene-vector norms, MAE and MSE
-    as elementwise means across the perturbation-by-gene matrix, and correlations as per-perturbation gene-vector
-    correlations followed by an equal perturbation mean.
+        # Calculate metrics
+        l2 = np.mean(np.linalg.norm(y_pred - y_true, ord=2, axis=1))
+        mse = np.mean(np.square(y_pred - y_true))
+        mae = np.mean(np.abs(y_pred - y_true))
+        spearman = np.mean([spearmanr(y_true[i, :], y_pred[i, :])[0] for i in range(y_pred.shape[0])])
+        pearson = np.mean([pearsonr(y_true[i, :], y_pred[i, :])[0] for i in range(y_pred.shape[0])])
+  interpretation: Confirms L2 as the equal perturbation mean of per-perturbation gene-vector norms, MAE and MSE as elementwise means across the perturbation-by-gene matrix, and correlations as per-perturbation gene-vector correlations followed by an equal perturbation mean.
 - id: deg_macro_f1_code
   source_type: code
   repo_url: https://github.com/genbio-ai/foundation-models-perturbation
   commit: 8f187eba244c74bca0f1106319dd3d842dfe5e29
   file_path: benchmark/benchmark/task/metrics.py
-  permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/task/metrics.py#L20-L45
-  excerpt: 'result = torch.vmap(functools.partial(torchmetrics.functional.f1_score, num_classes=3, average=None,
-    task="multiclass"), in_dims=-1, out_dims=-1)(predictions, targets)
+  permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/task/metrics.py#L25-L45
+  excerpt: |-
+        result: Float[Tensor, " classes genes"] = torch.vmap(
+            functools.partial(
+                torchmetrics.functional.f1_score,
+                num_classes=3,
+                average=None,
+                task="multiclass",
+            ),
+            in_dims=-1,
+            out_dims=-1,
+        )(predictions, targets)
 
-    class_is_present = boolean_targets.any(dim=0).T
+        # Mean is computed only across classes that are present in the groundtruth
+        # for each gene
+        boolean_targets: Bool[Tensor, " perturbations genes classes"] = (
+            torch.nn.functional.one_hot(targets, num_classes=3)
+        )
+        class_is_present: Bool[Tensor, " classes genes"] = boolean_targets.any(dim=0).T
 
-    averaged = (result * class_is_present).sum(dim=0) / class_is_present.sum(dim=0)
+        averaged = (result * class_is_present).sum(dim=0) / class_is_present.sum(dim=0)
 
-    return averaged.detach().cpu()'
-  interpretation: Computes F1 separately for each gene and class across perturbations, then macro-averages only
-    the ground-truth classes present for that gene, returning one value per gene.
+        return averaged.detach().cpu()
+  interpretation: Computes F1 separately for each gene and class across perturbations, then macro-averages only the ground-truth classes present for that gene, returning one value per gene.
 - id: deg_gene_aggregation_code
   source_type: code
   repo_url: https://github.com/genbio-ai/foundation-models-perturbation
   commit: 8f187eba244c74bca0f1106319dd3d842dfe5e29
   file_path: benchmark/benchmark/task/deg_evaluate.py
-  permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/task/deg_evaluate.py#L65-L82
-  excerpt: 'y_true = torch.LongTensor(labels + 1).to(device=device)
+  permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/task/deg_evaluate.py#L69-L83
+  excerpt: |-
+        y_true = torch.LongTensor(labels + 1).to(device=device)
 
-    results_dict = {metric_name: metric(y_pred, y_true).mean().item() for metric_name, metric in metrics_to_compute.items()}
+        assert y_pred[:, 0, :].shape == y_true.shape, (
+            f"Predictions and targets must have the same shape up to dimension 1 of predictions. Got {y_pred.shape} and {y_true.shape}"
+        )
 
-    results_dict["primary_metric"] = "f1_score"'
-  interpretation: Confirms the -1/0/+1 to 0/1/2 label mapping and the final equal mean across the per-gene macro-F1
-    values returned by the metric implementation.
+        metrics_to_compute = METRICS if skip_slow else {**SLOW_METRICS, **METRICS}
+
+        results_dict = {
+            metric_name: metric(y_pred, y_true).mean().item()
+            for metric_name, metric in metrics_to_compute.items()
+        }
+
+        results_dict["primary_metric"] = "f1_score"
+        return results_dict
+  interpretation: Confirms the -1/0/+1 to 0/1/2 label mapping and the final equal mean across the per-gene macro-F1 values returned by the metric implementation.
 - id: pseudobulk_preprocessing_code
   source_type: code
   repo_url: https://github.com/genbio-ai/foundation-models-perturbation
   commit: 8f187eba244c74bca0f1106319dd3d842dfe5e29
   file_path: benchmark/benchmark/preprocessing/pseudobulk/pseudobulk_essential.py
-  permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/preprocessing/pseudobulk/pseudobulk_essential.py#L12-L16
-  excerpt: "def pseudobulk(adata_raw_counts: ad.AnnData) -> ad.AnnData:\n    sc.pp.normalize_total(adata_raw_counts,\
-    \ target_sum=1e4)\n    sc.pp.log1p(adata_raw_counts)"
-  interpretation: Code-backs total-count normalization to 10,000 and natural-log log1p transformation from raw single-cell
-    counts before pseudobulk averaging (matching the Tahoe, SciPlex3, and Norman pseudobulk scripts).
+  permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/preprocessing/pseudobulk/pseudobulk_essential.py#L12-L29
+  excerpt: |-
+    def pseudobulk(adata_raw_counts: ad.AnnData) -> ad.AnnData:
+        # Preprocess
+        LOGGER.info("Preprocessing")
+        sc.pp.normalize_total(adata_raw_counts, target_sum=1e4)
+        sc.pp.log1p(adata_raw_counts)
+
+        LOGGER.info("Calculating average expression")
+
+        # firstly, average by batch
+        pseudobulk_rna = utils.average_by(
+            adata_raw_counts,
+            by=["gene_id", "cell_line", "is_control", "gem_group"],
+        )
+
+        # then average across batches
+        pseudobulk_rna = utils.average_by(
+            pseudobulk_rna, by=["gene_id", "cell_line", "is_control"]
+        )
+  interpretation: Code-backs total-count normalization to 10,000, log1p transformation, and batch+cell_line matched averaging from raw single-cell counts before control subtraction (lines 38-44 subtract control per cell_line).
 - id: deg_preprocessing_code
   source_type: code
   repo_url: https://github.com/genbio-ai/foundation-models-perturbation
   commit: 8f187eba244c74bca0f1106319dd3d842dfe5e29
   file_path: benchmark/benchmark/preprocessing/differentially_expressed_genes/deg_essential.py
-  permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/preprocessing/differentially_expressed_genes/deg_essential.py#L15-L23
-  excerpt: "adata_raw_counts: ad.AnnData,\n    sc.pp.normalize_total(adata_raw_counts, target_sum=1e4)\n    sc.pp.log1p(adata_raw_counts)"
-  interpretation: Code-backs total-count normalization to 10,000 and natural-log log1p transformation from raw single-cell
-    counts prior to DEG testing (matching the Tahoe and SciPlex3 DEG scripts).
+  permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/preprocessing/differentially_expressed_genes/deg_essential.py#L14-L44
+  excerpt: |-
+    def deg(
+        adata_raw_counts: ad.AnnData,
+        alpha: float = 0.05,
+        minimum_num_cells: int = MINIMUM_NUM_CELLS,
+    ) -> ad.AnnData:
+        # Preprocess
+        LOGGER.info("Preprocessing")
+        sc.pp.normalize_total(adata_raw_counts, target_sum=1e4)
+        sc.pp.log1p(adata_raw_counts)
+
+        LOGGER.info("Calculating average expression")
+
+        # cannot perform t-test if only one cell is present
+        adata_raw_counts = adata_raw_counts[
+            adata_raw_counts.obs.groupby(["gene_id"]).transform("count")["soma_joinid"]
+            > minimum_num_cells
+        ]
+
+        adata_raw_counts.obs["gene_id"] = adata_raw_counts.obs["gene_id"].astype(str)
+        adata_raw_counts.obs["gene"] = adata_raw_counts.obs["gene"].astype(str)
+
+        t_tested = sc.tl.rank_genes_groups(
+            adata_raw_counts,
+            groupby="gene_id",
+            reference="non-targeting",
+            copy=True,
+        )
+
+        t_tests = sc.get.rank_genes_groups_df(t_tested, group=None)
+        t_tests["deg"] = (t_tests["pvals_adj"] < alpha) * np.sign(t_tests["scores"])
+  interpretation: Code-backs CP10K + log1p preprocessing, >30 cell filtering (note code uses strict >30 vs prose fewer than 30), Scanpy default t-test with BH correction per cell_line, and pvals_adj < 0.05 threshold for signed DEG labels.
+- id: task_list_code
+  source_type: code
+  repo_url: https://github.com/genbio-ai/foundation-models-perturbation
+  commit: 8f187eba244c74bca0f1106319dd3d842dfe5e29
+  file_path: benchmark/benchmark/task/task.py
+  permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/task/task.py#L19-L27
+  excerpt: |-
+    TaskName = typing.Literal[
+        "expression/pert-prediction-essential-deg",
+        "expression/pert-prediction-essential-regression-all-perturbations",
+        "expression/pert-prediction-tahoe-regression",
+        "expression/pert-prediction-tahoe-deg",
+        "expression/pert-prediction-sciplex3-deg",
+        "expression/pert-prediction-sciplex3-regression",
+        "expression/pert-prediction-norman-regression",
+    ]
+  interpretation: Enumerates all seven registered benchmark tasks, proving signed DEG classification applies to Essential, Tahoe, and SciPlex3 only (excluding Norman).
+- id: norman_selection_code
+  source_type: code
+  repo_url: https://github.com/genbio-ai/foundation-models-perturbation
+  commit: 8f187eba244c74bca0f1106319dd3d842dfe5e29
+  file_path: benchmark/benchmark/preprocessing/pseudobulk/pseudobulk_norman.py
+  permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/preprocessing/pseudobulk/pseudobulk_norman.py#L25-L38
+  excerpt: |-
+    def create_single_cell_dataset(gears_adata_path, scperturb_adata_path):
+        # Load datasets
+        scperturb_adata = sc.read_h5ad(scperturb_adata_path)
+        gears_adata = sc.read_h5ad(gears_adata_path)
+
+        # Filter scperturb_adata to genes in gears_adata
+        # Match gears_adata.var.index (ensembl IDs) to scperturb_adata.var["ensemble_id"]
+        common_genes = scperturb_adata.var[
+            scperturb_adata.var["ensemble_id"].isin(gears_adata.var.index)
+        ]
+        scperturb_filtered = scperturb_adata[:, common_genes.index].copy()
+
+        # Filter to single perturbations and controls
+        scperturb_filtered = scperturb_filtered[scperturb_filtered.obs["nperts"] <= 1]
+  interpretation: Filters Norman2019 to single perturbations and controls (nperts <= 1) and the 5,045 GEARS gene vocabulary.
+- id: deg_sciplex3_batch_code
+  source_type: code
+  repo_url: https://github.com/genbio-ai/foundation-models-perturbation
+  commit: 8f187eba244c74bca0f1106319dd3d842dfe5e29
+  file_path: benchmark/benchmark/preprocessing/differentially_expressed_genes/deg_sciplex3.py
+  permalink: https://github.com/genbio-ai/foundation-models-perturbation/blob/8f187eba244c74bca0f1106319dd3d842dfe5e29/benchmark/benchmark/preprocessing/differentially_expressed_genes/deg_sciplex3.py#L21-L59
+  excerpt: |-
+    def deg_single_cell_line(
+        adata_raw_counts: ad.AnnData,
+        cell_line: str,
+        alpha: float = 0.05,
+        min_cells_per_drug_and_plate: int = 20,
+        log_dir: None | Path = None,
+        log_normalize: bool = True,
+        filter_min_cells_per_drug_plate: bool = True,
+    ) -> ad.AnnData:
+        """Process DEG for a single cell line."""
+        if log_normalize:
+            sc.pp.normalize_total(adata_raw_counts, target_sum=1e4)
+            sc.pp.log1p(adata_raw_counts)
+
+        t_test_df = []
+        if filter_min_cells_per_drug_plate:
+            adata_raw_counts = adata_raw_counts[
+                adata_raw_counts.obs.groupby(["plate", "drug"]).transform("count")[
+                    "cell_line"
+                ]
+                > min_cells_per_drug_and_plate
+            ]
+
+        adata_raw_counts.obs["drug_dose"] = (
+            adata_raw_counts.obs["drug"].astype(str)
+            + "_"
+            + adata_raw_counts.obs["dose"].astype(str)
+        )
+
+        for (plate,), group in adata_raw_counts.obs.reset_index().groupby(["plate"]):
+            t_tested = sc.tl.rank_genes_groups(
+                adata_raw_counts[group.index],
+                groupby="drug_dose",
+                reference="Vehicle_0.0",
+                copy=True,
+            )
+            t_tests = sc.get.rank_genes_groups_df(t_tested, group=None)
+            t_tests["plate"] = plate
+            t_tests["vote"] = (t_tests["pvals_adj"] < alpha) * np.sign(t_tests["scores"])
+  interpretation: SciPlex3 DEG preprocessing (per-cell-line) defaults min_cells_per_drug_and_plate=20 and filters (plate, drug) > 20 cells (contradicting paper Section 4.2.2 stating fewer than 30 cells are discarded), runs t-test against Vehicle_0.0 per plate (batch), and votes at pvals_adj < 0.05 (matching Tahoe's plate-wise > 20 DEG workflow in deg_tahoe.py#L44,L51-L54).
 protocols:
 - id: l2_all
   contexts:
@@ -222,6 +481,7 @@ protocols:
       population: PBULK
       space: GEX
       expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -247,7 +507,19 @@ protocols:
   metric_reported: L2 error
   metric_canonical: l2
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    - batch
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - ground_truth
+    - pseudobulk_preprocessing_code
+    details: batch-matched controls within cell line for large batches (Tahoe, SciPlex3, Norman) or equal-batch global control mean within cell line for Essential
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -261,7 +533,6 @@ protocols:
   - regression_metrics_code
   - pseudobulk_preprocessing_code
   confidence: code_backed
-  reference_details: batch-matched controls for large batches or equal-batch global control mean for Essential
 - id: mae_all
   contexts:
   - unseen_single_gene
@@ -312,6 +583,7 @@ protocols:
       population: PBULK
       space: GEX
       expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -337,7 +609,19 @@ protocols:
   metric_reported: MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    - batch
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - ground_truth
+    - pseudobulk_preprocessing_code
+    details: batch-matched controls within cell line for large batches (Tahoe, SciPlex3, Norman) or equal-batch global control mean within cell line for Essential
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -351,7 +635,6 @@ protocols:
   - regression_metrics_code
   - pseudobulk_preprocessing_code
   confidence: code_backed
-  reference_details: batch-matched controls for large batches or equal-batch global control mean for Essential
   details: The released evaluator computes the elementwise absolute-error mean over the complete perturbation-by-gene
     matrix, equivalent to an equal mean of per-perturbation MAE because each perturbation has the same gene panel.
 - id: mse_all
@@ -404,6 +687,7 @@ protocols:
       population: PBULK
       space: GEX
       expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -429,7 +713,19 @@ protocols:
   metric_reported: MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    - batch
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - ground_truth
+    - pseudobulk_preprocessing_code
+    details: batch-matched controls within cell line for large batches (Tahoe, SciPlex3, Norman) or equal-batch global control mean within cell line for Essential
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -443,7 +739,6 @@ protocols:
   - regression_metrics_code
   - pseudobulk_preprocessing_code
   confidence: code_backed
-  reference_details: batch-matched controls for large batches or equal-batch global control mean for Essential
   details: The released evaluator computes the elementwise squared-error mean over the complete perturbation-by-gene
     matrix, equivalent to an equal mean of per-perturbation MSE because each perturbation has the same gene panel.
 - id: spearman_all
@@ -496,6 +791,7 @@ protocols:
       population: PBULK
       space: GEX
       expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -521,7 +817,19 @@ protocols:
   metric_reported: Spearman correlation
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    - batch
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - ground_truth
+    - pseudobulk_preprocessing_code
+    details: batch-matched controls within cell line for large batches (Tahoe, SciPlex3, Norman) or equal-batch global control mean within cell line for Essential
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -535,7 +843,6 @@ protocols:
   - regression_metrics_code
   - pseudobulk_preprocessing_code
   confidence: code_backed
-  reference_details: batch-matched controls for large batches or equal-batch global control mean for Essential
   details: The released evaluator computes Spearman correlation across genes separately for each perturbation and
     then takes the equal mean across perturbations.
 - id: pearson_all
@@ -588,6 +895,7 @@ protocols:
       population: PBULK
       space: GEX
       expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
@@ -613,7 +921,19 @@ protocols:
   metric_reported: Pearson correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    - batch
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - ground_truth
+    - pseudobulk_preprocessing_code
+    details: batch-matched controls within cell line for large batches (Tahoe, SciPlex3, Norman) or equal-batch global control mean within cell line for Essential
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -627,12 +947,11 @@ protocols:
   - regression_metrics_code
   - pseudobulk_preprocessing_code
   confidence: code_backed
-  reference_details: batch-matched controls for large batches or equal-batch global control mean for Essential
   details: The released evaluator computes Pearson correlation across genes separately for each perturbation and
     then takes the equal mean across perturbations.
 - id: signed_deg_macro_f1
   contexts:
-  - unseen_single_gene
+  - essential_unseen_single_gene
   - unseen_single_compound
   observed_representation:
     input_state:
@@ -672,7 +991,7 @@ protocols:
     input_state:
       population: DE
       space: GEX
-      expression_scale: other
+      expression_scale: not_applicable
     steps: []
     output:
       population: DE
@@ -692,20 +1011,53 @@ protocols:
       evidence:
       - deg_macro_f1_code
       - deg_gene_aggregation_code
-      details: deg_evaluate.py scores up/non-DEG/down calls across all genes in each perturbation's significant_genes
-        entry without excluding the perturbed target gene(s).
+      details: deg_evaluate.py scores up/non-DEG/down predictions across all genes without excluding the perturbed target gene(s).
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: macro F1 of signed DEG classes
   metric_canonical: macro_f1
   ranking_equivalence_family: macro-f1
+  comparison_axis: across_conditions_per_feature
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    - batch
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - deg_labels_and_metric
+    - deg_preprocessing_code
+    - deg_sciplex3_batch_code
+    details: >-
+      Observed labels compare perturbed vs control cells within each cell_line (Essential pools batches per cell_line in deg_essential.py;
+      SciPlex3 and Tahoe test per (cell_line, plate) batch against matched vehicle controls and majority-vote across plates);
+      benchmarked models directly predict signed DEG class logits (observed_only pairing).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - deg_macro_f1_code
     - deg_gene_aggregation_code
+    - deg_preprocessing_code
+    - deg_sciplex3_batch_code
+    - task_list_code
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: unknown
+      evidence:
+      - deg_labels_and_metric
+      - deg_preprocessing_code
+      - deg_sciplex3_batch_code
+      summary: >-
+        Paper Section 4.2.2 (c6d0becb:L197) states that all (perturbation, batch) combinations with fewer
+        than 30 cells are discarded, whereas pinned code diverges in both threshold and grouping: (1) SciPlex3
+        (deg_sciplex3.py#L25,L36-L42) and Tahoe (deg_tahoe.py#L44,L51-L54) hardcode min_cells_per_drug_and_plate = 20
+        (> 20 cells per plate/drug pair); (2) Essential (deg_essential.py#L11,L27-L30) applies strict > 30 cells
+        grouped by gene_id across the entire cell_line (ignoring batch, as noted in Section 4.2.2 c6d0becb:L191)
+        rather than >= 30 per (perturbation, batch). Ranking impact is unknown without re-running DEG label generation.
   evidence:
   - benchmark_scope
   - deg_labels_and_metric
@@ -714,8 +1066,9 @@ protocols:
   - deg_macro_f1_code
   - deg_gene_aggregation_code
   - deg_preprocessing_code
+  - deg_sciplex3_batch_code
+  - task_list_code
   confidence: code_backed
-  reference_details: batch-matched controls or pooled controls for Essential
   details: The released evaluator computes class-specific F1 across perturbations separately for each gene, averages
     only ground-truth classes present for that gene, and then takes an equal mean across genes.
   de_definition:
@@ -724,10 +1077,12 @@ protocols:
     multiple_testing: benjamini_hochberg
     evidence_basis: mixed
     evaluated_object: signed_classes
-    thresholds: []
-    applies_to: both
-    details: Truth labels are downregulated, unchanged, or upregulated. Per-batch voting and the t-test/BH truth-label
-      construction remain paper-defined; the released evaluator fixes the metric reduction after those labels exist.
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    applies_to: observed
+    details: Ground-truth DEG labels assign sign(t_score) * (pvals_adj < 0.05) via Scanpy sc.tl.rank_genes_groups (t-test, BH correction; per-plate majority vote on SciPlex3/Tahoe, per-cell-line pooled in Essential); models predict class logits directly.
 reporting_pipelines:
 - id: l2_all__reported
   label: Reported L2 error

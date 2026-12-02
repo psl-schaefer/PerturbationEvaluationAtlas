@@ -23,8 +23,7 @@ contexts:
   evidence:
   - task_design
   - datasets_and_tasks
-  details: Seven selected granular cell-type–cytokine combinations with significant responses are held out; their
-    broad cell types and cytokines remain observed separately.
+  details: Seven selected granular cell-type–cytokine combinations with significant responses are held out and reported in Appendix D.1.2 / Tables S12-S13 (main Table 2 reports four of those pairs); their broad cell types and cytokines remain observed separately.
   intervention_compositions:
   - biological: 1
   target_context_data: perturbation_responses_available
@@ -34,8 +33,10 @@ contexts:
   evidence:
   - task_design
   - datasets_and_tasks
+  - liver_benchmark_code
   details: Three and 10 microgram/kg TCDD responses in granular liver cell types are withheld while lower and higher
-    dosage concepts remain observed.
+    dosage concepts remain observed. scripts/benchmark_liver.py#L1026-L1030 excludes cell types with fewer than
+    300 intervention or test cells (retaining 7 of 11 cell types in Tables S14-S16; 3 in Table 2).
   intervention_compositions:
   - chemical: 1
   target_context_data: perturbation_responses_available
@@ -77,17 +78,72 @@ evidence:
     ... RBF kernel ... multivariate Gaussian distributions ... entropically regularized optimal transport divergence.
   interpretation: Defines the three joint-distribution distances and their common ratio-to-best-observed-population
     baseline.
-- id: sinkhorn_code_snapshot
-  source_type: project_documentation
-  source_url: https://anonymous.4open.science/r/mlgenx-sccbgm/conceptlab/evaluation/metrics.py
-  locator: Anonymous first-party code snapshot, conceptlab/evaluation/metrics.py and scripts/benchmark_scdata.py
-  excerpt: "def sinkhorn_divergence(x, y, reg=0.1):\n    dist_mat = ot.dist(x, y, metric=\"sqeuclidean\")\n    ...\n\
-    \    sinkhorn_xy = ot.sinkhorn2([], [], dist_mat, reg)\n    ...\n    sinkhorn_div = (\n        dist_mat_max\
-    \ * sinkhorn_xy\n        - 0.5 * dist_mat_xx_max * sinkhorn_xx\n        - 0.5 * dist_mat_yy_max * sinkhorn_yy\n\
-    \    )\n\nprint(\"Computing Sinkhorn Divergence with epsilon = 0.1 ...\")\n...\nsinkhorn_reg=0.1,"
-  interpretation: The downloadable anonymous first-party snapshot fixes the regularization parameter at 0.1, uses
-    squared-Euclidean costs, and applies the debiased cross-minus-within Sinkhorn construction. The snapshot is
-    public but cannot be linked to an immutable Git commit because its upstream repository is anonymized.
+- id: pca_preprocessing_paper
+  source_type: paper
+  source_url: https://arxiv.org/abs/2606.07760
+  document_sha256: d428eaacc8debea4ab80ecea55bfe34d6a1a6bf2529cebe535378789a3dd5bcc
+  line_start: 1005
+  line_end: 1007
+  locator: Appendix D.4, Neural Architectures and training parameters
+  excerpt: When possible for each model, gene expression data was reduced to 128 principal components (PCs),
+    which were computed exclusively from the training data to prevent data leakage.
+  interpretation: Establishes the 128-PC training-fitted PCA representation used for model evaluation across real-data benchmarks.
+- id: pca_embedding_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: conceptlab/data/dataset.py
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/conceptlab/data/dataset.py#L71-L98
+  excerpt: "        if single_cell_preproc:\n            sc.pp.normalize_total(adata, target_sum=target_sum)\n            adata.layers[\"og\"] = adata.X.copy()\n            sc.pp.log1p(adata)\n            sc.pp.highly_variable_genes(adata, n_top_genes=n_top_genes, subset=use_hvg)\n        n_components = min(128, adata_train.X.shape[1] - 1, adata_train.X.shape[0] - 1)\n        adata.uns[\"pc_transform\"] = PCA(n_components=n_components).fit(adata_train.X)\n        for x_data in [adata, adata_train, adata_test, adata_inter]:\n            x_data.obsm[\"X_pca\"] = x_data.uns[\"pc_transform\"].transform(x_data.X)"
+  interpretation: Executes count normalization, log1p, top-3000 HVG selection (contrary to Appendix D.1 HEG prose), and fits 128-PC PCA exclusively on adata_train.X to populate obsm['X_pca'].
+- id: kang_data_config_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: fm_config/data/kang.yaml
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/fm_config/data/kang.yaml#L6-L12
+  excerpt: "target_sum: 1214 # target sum for normalization"
+  interpretation: Sets fixed target_sum 1214 (Kang dataset precomputed median) in Kang and Nault data configs.
+- id: cui_data_config_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: fm_config/data/cui.yaml
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/fm_config/data/cui.yaml#L6-L13
+  excerpt: "single_cell_preproc: true\ntarget_sum: null # target sum for normalization"
+  interpretation: Sets target_sum null (Scanpy median total counts) for Cui Immune Dictionary preprocessing.
+- id: cbm_model_config_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: fm_config/model/cbm.yaml
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/fm_config/model/cbm.yaml#L1-L10
+  excerpt: "obsm_key: X_pca"
+  interpretation: Confirms model training and evaluation operate on the 128-PC obsm['X_pca'] representation.
+- id: liver_benchmark_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: scripts/benchmark_liver.py
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/scripts/benchmark_liver.py#L906-L1040
+  excerpt: "    OBSM_KEY = \"X_pca\"\n        sc.pp.highly_variable_genes(adata, n_top_genes=3000, subset=True)\n        if len(adata_inter.X) < 300 or len(adata_test.X) < 300:\n        pc_transform = sklearn.decomposition.PCA(n_components=128).fit(adata_train.X)\n            x_data.obsm[OBSM_KEY] = pc_transform.transform(x_data.X)"
+  interpretation: Confirms Nault liver benchmark filters cell types with <300 intervention or test cells, selects 3,000 HVGs, fits 128-PC PCA on adata_train.X, and evaluates on X_pca.
+- id: liver_eval_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: scripts/benchmark_liver.py
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/scripts/benchmark_liver.py#L1280-L1355
+  excerpt: "                    val = clab.evaluation.interventions.evaluate_intervention_mmd_with_target(\n                        x_train=adata_train.obsm[OBSM_KEY],\n                        x_ivn=pred_adata.obsm[OBSM_KEY],\n                        x_target=intervention_adata.obsm[OBSM_KEY],\n                    val = clab.evaluation.interventions.evaluate_intervention_w2_with_target(\n                        sinkhorn_reg=0.1,"
+  interpretation: Confirms Nault liver evaluation invokes rMMD, rFID, and rSD (sinkhorn_reg=0.1) in 128-PC X_pca space.
+- id: results_aggregation_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: notebooks/analysis/results_aggregation.ipynb
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/notebooks/analysis/results_aggregation.ipynb#L286-L296
+  excerpt: "    .groupby(['model', 'Cell Group'])[metric_name]\n    .agg(['mean', 'sem'])"
+  interpretation: Aggregates subtype-level ratios by model and Cell Group using uniform mean and pandas sample SEM (ddof=1).
 - id: preprocess_norm_code
   source_type: code
   repo_url: https://github.com/almaan/scCBGM
@@ -169,6 +225,45 @@ evidence:
     \    sinkhorn_reg=0.1,\n)\nprint(\"Computing FID ...\")\nfrechet_score = clab.evaluation.interventions.evaluate_intervention_frechet_with_target("
   interpretation: Verifies that the single-cell benchmark runner invokes rMMD, rSD with sinkhorn_reg=0.1, and rFID
     on the single-cell matrices.
+- id: sccbgm_split_no_subsample_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: conceptlab/data/data_utils.py
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/conceptlab/data/data_utils.py#L22-L30
+  excerpt: "    is_test = np.isin(labels, hold_out_label)\n    is_inter = np.isin(labels, mod_label)\n    is_train\
+    \ = ~is_test\n\n    # Create AnnData objects for each split\n    adata_train = adata[is_train].copy()\n    adata_test\
+    \ = adata[is_test].copy()\n    adata_inter = adata[is_inter].copy()\n"
+  interpretation: Retains all held-out target cells (adata_test) and all intervention-source cells (adata_inter)
+    without cell subsampling.
+- id: sccbgm_predict_all_inter_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: conceptlab/models/cb_vae.py
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/conceptlab/models/cb_vae.py#L529-L545
+  excerpt: "        with torch.no_grad():\n            inter_preds = self.model.intervene(\n                x_intervene_on.to(\"\
+    cuda\"),\n                mask=mask.to(\"cuda\"),\n                concepts=inter_concepts.to(\"cuda\"),\n \
+    \           )\n\n        inter_preds = inter_preds[\"x_pred\"].cpu().numpy()\n\n        pred_adata = adata_inter.copy()\n\
+    \n        if self.obsm_key != \"X\":\n            x_inter_preds = np.zeros_like(adata_inter.X)\n           \
+    \ pred_adata.obsm[self.obsm_key] = inter_preds\n        else:\n            x_inter_preds = inter_preds\n"
+  interpretation: Generates counterfactual predictions for every cell in adata_inter (n_pred = len(adata_inter)),
+    without matching to len(adata_test).
+- id: sccbgm_eval_passthrough_code
+  source_type: code
+  repo_url: https://github.com/almaan/scCBGM
+  commit: 5436a2bc3f0e341e755cfa6de2c9636095f2854c
+  file_path: scripts/benchmark_scdata.py
+  permalink: https://github.com/almaan/scCBGM/blob/5436a2bc3f0e341e755cfa6de2c9636095f2854c/scripts/benchmark_scdata.py#L65-L85
+  excerpt: "        mmd_score = clab.evaluation.interventions.evaluate_intervention_mmd_with_target(\n         \
+    \   x_train=(\n                adata_train.obsm[cfg.model.obsm_key]\n                if cfg.model.obsm_key !=\
+    \ \"X\"\n                else adata_train.X\n            ),\n            x_ivn=(\n                adata_preds.obsm[cfg.model.obsm_key]\n\
+    \                if cfg.model.obsm_key != \"X\"\n                else adata_preds.X\n            ),\n      \
+    \      x_target=(\n                adata_test.obsm[cfg.model.obsm_key]\n                if cfg.model.obsm_key\
+    \ != \"X\"\n                else adata_test.X\n            ),\n            labels_train=adata_train.obs[dataset.mmd_label].values,\n\
+    \        )\n\n        score_dict.update(mmd_score)\n        print(mmd_score)"
+  interpretation: Passes full adata_test (x_target), full adata_preds (x_ivn), and full adata_train directly into
+    distributional evaluators without cell subsampling or count-matching.
 protocols:
 - id: relative_mmd
   contexts:
@@ -184,42 +279,71 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: median_input_total
+        strategy: other
+        value: null
+      details: kang.yaml and liver.yaml set target_sum 1214 (Kang dataset median) while cui.yaml sets target_sum null (Scanpy median); dataset.py default is 1000.
       evidence:
       - datasets_and_tasks
-      - preprocess_norm_code
+      - pca_embedding_code
+      - kang_data_config_code
+      - cui_data_config_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - datasets_and_tasks
+      - pca_embedding_code
       - preprocess_norm_code
+    - operation: embed
+      target_space: PCA
+      method: pca
+      dimensions: 128
+      fit_scope: training_split
+      evidence:
+      - pca_preprocessing_paper
+      - pca_embedding_code
+      - cbm_model_config_code
+      details: PCA(n_components=min(128, n_genes-1, n_train-1)) fit exclusively on adata_train.X after 3,000-gene selection (conceptlab/data/dataset.py#L75-L97); Kang/Nault configs set target_sum 1214 and Cui sets null (Scanpy median).
     output:
       population: SC
-      space: GEX
+      space: PCA
     pipeline_completeness: complete
     evidence:
     - datasets_and_tasks
+    - pca_preprocessing_paper
+    - pca_embedding_code
     - preprocess_norm_code
-    details: Raw single-cell UMI counts across Kang, Immune Dictionary, and Nault are normalized per cell to the
-      median total count (sc.pp.normalize_total default) and natural log1p-transformed (sc.pp.log1p) before retaining
-      the top 3,000 most highly expressed genes.
+    - kang_data_config_code
+    - cui_data_config_code
+    details: Single-cell UMI counts are library-size normalized (target_sum 1214 in kang.yaml/liver.yaml, median in cui.yaml), natural log1p-transformed, filtered to 3,000 genes, and projected into 128 training-fitted principal components (obsm['X_pca']).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: embed
+      target_space: PCA
+      method: pca
+      dimensions: 128
+      fit_scope: training_split
+      evidence:
+      - pca_preprocessing_paper
+      - pca_embedding_code
+      - benchmark_scdata_code
+      - liver_eval_code
+      details: GEX-decoding baselines (biolord, CinemaOT, scGen) are projected via training-fit adata_inter.uns['pc_transform'] into 128-PC X_pca before evaluation, whereas latent-PCA models (scCBGM, scCBGM-FM, Vanilla-FM, CVAE) output 128-PC obsm['X_pca'] directly.
     output:
       population: SC
-      space: GEX
+      space: PCA
     pipeline_completeness: partial
     evidence:
     - datasets_and_tasks
+    - pca_preprocessing_paper
+    - pca_embedding_code
     - benchmark_scdata_code
-    details: Compared models (scCBGM, Flow Matching variants, biolord, CinemaOT) generate single-cell counterfactual
-      profiles directly on the log1p median-normalized 3,000-gene scale (or via model-specific PCA inverse transform)
-      via heterogeneous architectures.
+    - liver_eval_code
+    details: All compared models are evaluated on 128-PC obsm['X_pca'] in benchmark_scdata.py and benchmark_liver.py, either by decoding directly into X_pca or projecting log1p GEX predictions through the training-fitted PCA transform.
   comparison_features:
     feature_set: HEG
     details: top 3,000 most highly expressed genes after dataset-specific preprocessing
@@ -231,10 +355,25 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: no_subsampling
+    details: Retains all held-out target cells (adata_test) and translates all intervention-source cells (adata_inter)
+      into adata_preds, passing the complete observed and predicted cell matrices directly to the distributional
+      metric without cell subsampling or count-matching (with training groups having fewer than 10 cells skipped
+      only in the rMMD baseline denominator).
+    evidence:
+    - metrics_mmd_code
+    - interventions_mmd_ratio_code
+    - benchmark_scdata_code
+    - sccbgm_split_no_subsample_code
+    - sccbgm_predict_all_inter_code
+    - sccbgm_eval_passthrough_code
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: rMMD
   metric_canonical: unbiased_singlebandwidth_rbf_mmd_squared
   ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -242,9 +381,21 @@ protocols:
     - metrics_mmd_code
     - interventions_mmd_ratio_code
     - benchmark_scdata_code
+    - pca_embedding_code
+    - liver_eval_code
     details: 'Verified in almaan/scCBGM (commit 5436a2bc3f0e341e755cfa6de2c9636095f2854c): calculate_mmd computes
-      unbiased RBF-kernel squared MMD (clamped at 0) with gamma = 1 / n_features, normalized by the best training
-      concept population with at least 10 cells.'
+      unbiased RBF-kernel squared MMD (clamped at 0) with gamma = 1 / n_features on 128-PC obsm["X_pca"], normalized
+      by the best training concept population with at least 10 cells.'
+    discrepancy:
+      kinds:
+      - feature_selection_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - datasets_and_tasks
+      - pca_embedding_code
+      summary: Paper Appendix D.1 states preprocessing retains the top 3,000 most highly expressed genes (HEG), whereas
+        conceptlab/data/dataset.py#L75 executes sc.pp.highly_variable_genes(n_top_genes=3000) (HVG), which can change
+        model rankings.
   evidence:
   - task_design
   - datasets_and_tasks
@@ -270,42 +421,71 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: median_input_total
+        strategy: other
+        value: null
+      details: kang.yaml and liver.yaml set target_sum 1214 (Kang dataset median) while cui.yaml sets target_sum null (Scanpy median); dataset.py default is 1000.
       evidence:
       - datasets_and_tasks
-      - preprocess_norm_code
+      - pca_embedding_code
+      - kang_data_config_code
+      - cui_data_config_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - datasets_and_tasks
+      - pca_embedding_code
       - preprocess_norm_code
+    - operation: embed
+      target_space: PCA
+      method: pca
+      dimensions: 128
+      fit_scope: training_split
+      evidence:
+      - pca_preprocessing_paper
+      - pca_embedding_code
+      - cbm_model_config_code
+      details: PCA(n_components=min(128, n_genes-1, n_train-1)) fit exclusively on adata_train.X after 3,000-gene selection (conceptlab/data/dataset.py#L75-L97); Kang/Nault configs set target_sum 1214 and Cui sets null (Scanpy median).
     output:
       population: SC
-      space: GEX
+      space: PCA
     pipeline_completeness: complete
     evidence:
     - datasets_and_tasks
+    - pca_preprocessing_paper
+    - pca_embedding_code
     - preprocess_norm_code
-    details: Raw single-cell UMI counts across Kang, Immune Dictionary, and Nault are normalized per cell to the
-      median total count (sc.pp.normalize_total default) and natural log1p-transformed (sc.pp.log1p) before retaining
-      the top 3,000 most highly expressed genes.
+    - kang_data_config_code
+    - cui_data_config_code
+    details: Single-cell UMI counts are library-size normalized (target_sum 1214 in kang.yaml/liver.yaml, median in cui.yaml), natural log1p-transformed, filtered to 3,000 genes, and projected into 128 training-fitted principal components (obsm['X_pca']).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: embed
+      target_space: PCA
+      method: pca
+      dimensions: 128
+      fit_scope: training_split
+      evidence:
+      - pca_preprocessing_paper
+      - pca_embedding_code
+      - benchmark_scdata_code
+      - liver_eval_code
+      details: GEX-decoding baselines (biolord, CinemaOT, scGen) are projected via training-fit adata_inter.uns['pc_transform'] into 128-PC X_pca before evaluation, whereas latent-PCA models (scCBGM, scCBGM-FM, Vanilla-FM, CVAE) output 128-PC obsm['X_pca'] directly.
     output:
       population: SC
-      space: GEX
+      space: PCA
     pipeline_completeness: partial
     evidence:
     - datasets_and_tasks
+    - pca_preprocessing_paper
+    - pca_embedding_code
     - benchmark_scdata_code
-    details: Compared models (scCBGM, Flow Matching variants, biolord, CinemaOT) generate single-cell counterfactual
-      profiles directly on the log1p median-normalized 3,000-gene scale (or via model-specific PCA inverse transform)
-      via heterogeneous architectures.
+    - liver_eval_code
+    details: All compared models are evaluated on 128-PC obsm['X_pca'] in benchmark_scdata.py and benchmark_liver.py, either by decoding directly into X_pca or projecting log1p GEX predictions through the training-fitted PCA transform.
   comparison_features:
     feature_set: HEG
     details: top 3,000 most highly expressed genes after dataset-specific preprocessing
@@ -317,10 +497,25 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: no_subsampling
+    details: Retains all held-out target cells (adata_test) and translates all intervention-source cells (adata_inter)
+      into adata_preds, passing the complete observed and predicted cell matrices directly to the distributional
+      metric without cell subsampling or count-matching (with training groups having fewer than 10 cells skipped
+      only in the rMMD baseline denominator).
+    evidence:
+    - metrics_frechet_code
+    - interventions_ratio_code
+    - benchmark_scdata_code
+    - sccbgm_split_no_subsample_code
+    - sccbgm_predict_all_inter_code
+    - sccbgm_eval_passthrough_code
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: rFID
   metric_canonical: frechet_distance
   ranking_equivalence_family: frechet-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -328,9 +523,21 @@ protocols:
     - metrics_frechet_code
     - interventions_ratio_code
     - benchmark_scdata_code
+    - pca_embedding_code
+    - liver_eval_code
     details: 'Verified in almaan/scCBGM (commit 5436a2bc3f0e341e755cfa6de2c9636095f2854c): frechet_distance computes
-      multivariate Gaussian Fréchet distance on single-cell matrices, normalized by the minimum distance among training
-      concept populations.'
+      multivariate Gaussian Fréchet distance on 128-PC single-cell matrices (obsm["X_pca"]), normalized by the minimum
+      distance among training concept populations.'
+    discrepancy:
+      kinds:
+      - feature_selection_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - datasets_and_tasks
+      - pca_embedding_code
+      summary: Paper Appendix D.1 states preprocessing retains the top 3,000 most highly expressed genes (HEG), whereas
+        conceptlab/data/dataset.py#L75 executes sc.pp.highly_variable_genes(n_top_genes=3000) (HVG), which can change
+        model rankings.
   evidence:
   - task_design
   - datasets_and_tasks
@@ -356,42 +563,71 @@ protocols:
     - operation: normalize_counts
       method: total_count
       target:
-        strategy: median_input_total
+        strategy: other
+        value: null
+      details: kang.yaml and liver.yaml set target_sum 1214 (Kang dataset median) while cui.yaml sets target_sum null (Scanpy median); dataset.py default is 1000.
       evidence:
       - datasets_and_tasks
-      - preprocess_norm_code
+      - pca_embedding_code
+      - kang_data_config_code
+      - cui_data_config_code
     - operation: log_transform
       base: e
       pseudocount: 1
       evidence:
       - datasets_and_tasks
+      - pca_embedding_code
       - preprocess_norm_code
+    - operation: embed
+      target_space: PCA
+      method: pca
+      dimensions: 128
+      fit_scope: training_split
+      evidence:
+      - pca_preprocessing_paper
+      - pca_embedding_code
+      - cbm_model_config_code
+      details: PCA(n_components=min(128, n_genes-1, n_train-1)) fit exclusively on adata_train.X after 3,000-gene selection (conceptlab/data/dataset.py#L75-L97); Kang/Nault configs set target_sum 1214 and Cui sets null (Scanpy median).
     output:
       population: SC
-      space: GEX
+      space: PCA
     pipeline_completeness: complete
     evidence:
     - datasets_and_tasks
+    - pca_preprocessing_paper
+    - pca_embedding_code
     - preprocess_norm_code
-    details: Raw single-cell UMI counts across Kang, Immune Dictionary, and Nault are normalized per cell to the
-      median total count (sc.pp.normalize_total default) and natural log1p-transformed (sc.pp.log1p) before retaining
-      the top 3,000 most highly expressed genes.
+    - kang_data_config_code
+    - cui_data_config_code
+    details: Single-cell UMI counts are library-size normalized (target_sum 1214 in kang.yaml/liver.yaml, median in cui.yaml), natural log1p-transformed, filtered to 3,000 genes, and projected into 128 training-fitted principal components (obsm['X_pca']).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: embed
+      target_space: PCA
+      method: pca
+      dimensions: 128
+      fit_scope: training_split
+      evidence:
+      - pca_preprocessing_paper
+      - pca_embedding_code
+      - benchmark_scdata_code
+      - liver_eval_code
+      details: GEX-decoding baselines (biolord, CinemaOT, scGen) are projected via training-fit adata_inter.uns['pc_transform'] into 128-PC X_pca before evaluation, whereas latent-PCA models (scCBGM, scCBGM-FM, Vanilla-FM, CVAE) output 128-PC obsm['X_pca'] directly.
     output:
       population: SC
-      space: GEX
+      space: PCA
     pipeline_completeness: partial
     evidence:
     - datasets_and_tasks
+    - pca_preprocessing_paper
+    - pca_embedding_code
     - benchmark_scdata_code
-    details: Compared models (scCBGM, Flow Matching variants, biolord, CinemaOT) generate single-cell counterfactual
-      profiles directly on the log1p median-normalized 3,000-gene scale (or via model-specific PCA inverse transform)
-      via heterogeneous architectures.
+    - liver_eval_code
+    details: All compared models are evaluated on 128-PC obsm['X_pca'] in benchmark_scdata.py and benchmark_liver.py, either by decoding directly into X_pca or projecting log1p GEX predictions through the training-fitted PCA transform.
   comparison_features:
     feature_set: HEG
     details: top 3,000 most highly expressed genes after dataset-specific preprocessing
@@ -403,10 +639,25 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: no_subsampling
+    details: Retains all held-out target cells (adata_test) and translates all intervention-source cells (adata_inter)
+      into adata_preds, passing the complete observed and predicted cell matrices directly to the distributional
+      metric without cell subsampling or count-matching (with training groups having fewer than 10 cells skipped
+      only in the rMMD baseline denominator).
+    evidence:
+    - metrics_sinkhorn_code
+    - interventions_ratio_code
+    - benchmark_scdata_code
+    - sccbgm_split_no_subsample_code
+    - sccbgm_predict_all_inter_code
+    - sccbgm_eval_passthrough_code
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: rSD
   metric_canonical: sinkhorn_divergence
   ranking_equivalence_family: sinkhorn-divergence
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -414,14 +665,25 @@ protocols:
     - metrics_sinkhorn_code
     - interventions_ratio_code
     - benchmark_scdata_code
+    - pca_embedding_code
+    - liver_eval_code
     details: 'Verified in almaan/scCBGM (commit 5436a2bc3f0e341e755cfa6de2c9636095f2854c): sinkhorn_divergence fixes
       reg=0.1 with squared-Euclidean costs normalized by per-matrix maximum before restoring scale, invoked via
-      evaluate_intervention_w2_with_target(..., sinkhorn_reg=0.1).'
+      evaluate_intervention_w2_with_target(..., sinkhorn_reg=0.1) on 128-PC obsm["X_pca"].'
+    discrepancy:
+      kinds:
+      - feature_selection_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - datasets_and_tasks
+      - pca_embedding_code
+      summary: Paper Appendix D.1 states preprocessing retains the top 3,000 most highly expressed genes (HEG), whereas
+        conceptlab/data/dataset.py#L75 executes sc.pp.highly_variable_genes(n_top_genes=3000) (HVG), which can change
+        model rankings.
   evidence:
   - task_design
   - datasets_and_tasks
   - metric_definitions
-  - sinkhorn_code_snapshot
   - preprocess_norm_code
   - metrics_sinkhorn_code
   - interventions_ratio_code
@@ -460,15 +722,17 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - task_design
-    confidence: explicit
-    details: Average subtype-level ratios within each reported broad cell group; tables report means and SEM across
-      model runs.
+    - results_aggregation_code
+    - liver_benchmark_code
+    confidence: code_backed
+    details: Average subtype-level ratios within each reported broad cell group (excluding Nault liver cell types with <300 cells); notebooks/analysis/results_aggregation.ipynb reports mean and sample SEM (ddof=1) across model runs.
   evidence:
   - metric_definitions
   - task_design
   - interventions_mmd_ratio_code
   - benchmark_scdata_code
-  confidence: explicit
+  - results_aggregation_code
+  confidence: code_backed
 - id: relative_frechet_distance__reported
   label: Reported rFID
   inputs:
@@ -498,15 +762,17 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - task_design
-    confidence: explicit
-    details: Average subtype-level ratios within each reported broad cell group; tables report means and SEM across
-      model runs.
+    - results_aggregation_code
+    - liver_benchmark_code
+    confidence: code_backed
+    details: Average subtype-level ratios within each reported broad cell group (excluding Nault liver cell types with <300 cells); notebooks/analysis/results_aggregation.ipynb reports mean and sample SEM (ddof=1) across model runs.
   evidence:
   - metric_definitions
   - task_design
   - interventions_ratio_code
   - benchmark_scdata_code
-  confidence: explicit
+  - results_aggregation_code
+  confidence: code_backed
 - id: relative_sinkhorn_divergence__reported
   label: Reported rSD
   inputs:
@@ -536,12 +802,14 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - task_design
-    confidence: explicit
-    details: Average subtype-level ratios within each reported broad cell group; tables report means and SEM across
-      model runs.
+    - results_aggregation_code
+    - liver_benchmark_code
+    confidence: code_backed
+    details: Average subtype-level ratios within each reported broad cell group (excluding Nault liver cell types with <300 cells); notebooks/analysis/results_aggregation.ipynb reports mean and sample SEM (ddof=1) across model runs.
   evidence:
   - metric_definitions
   - task_design
   - interventions_ratio_code
   - benchmark_scdata_code
+  - results_aggregation_code
   confidence: code_backed

@@ -3,7 +3,7 @@ paper:
   citekey: perturbQA
   role: model_paper
   record_type: paper
-coverage: transcriptomic_de_and_direction_prediction_tasks
+coverage: reported_single_gene_and_k562_gene_set_de_and_direction_auroc_excluding_table2_text_generation
 contexts:
 - id: four_single_gene_screens_de_classification
   datasets:
@@ -11,6 +11,23 @@ contexts:
   - replogle2022_rpe1_essential
   - nadig2025_hepg2
   - nadig2025_jurkat
+  dataset_selections:
+    replogle2022_k562_gwps:
+      subset_scope: selected
+      subset_details: 1,564 train / 267 test perturbations across 4,136 genes with 5,000 subsampled non-targeting
+        control cells; DE/non-DE labels filtered for concordance with replogle2022_k562_essential.
+    replogle2022_rpe1_essential:
+      subset_scope: selected
+      subset_details: 1,596 train / 406 test perturbations across 4,760 genes (11,485 control cells; top 20 DEGs
+        p < 0.01 + 100 sampled non-DEGs p > 0.1 per perturbation).
+    nadig2025_hepg2:
+      subset_scope: selected
+      subset_details: 1,086 train / 278 test perturbations across 7,435 genes (4,976 control cells; top 20 DEGs p
+        < 0.01 + 100 sampled non-DEGs p > 0.1 per perturbation).
+    nadig2025_jurkat:
+      subset_scope: selected
+      subset_details: 1,227 train / 313 test perturbations across 6,842 genes (12,013 control cells; top 20 DEGs
+        p < 0.01 + 100 sampled non-DEGs p > 0.1 per perturbation).
   evaluation_sampling: non_de_downsampled
   evidence:
   - task_and_datasets
@@ -27,11 +44,65 @@ contexts:
   - replogle2022_rpe1_essential
   - nadig2025_hepg2
   - nadig2025_jurkat
+  dataset_selections:
+    replogle2022_k562_gwps:
+      subset_scope: selected
+      subset_details: Evaluates direction of change (y_de=1 pairs only) across 1,564 train / 267 test perturbations
+        and 4,136 genes (concordant DE pairs across K562 GWPS and essential at p < 0.05).
+    replogle2022_rpe1_essential:
+      subset_scope: selected
+      subset_details: Evaluates direction of change on y_de=1 pairs across 1,596 train / 406 test perturbations
+        and 4,760 genes.
+    nadig2025_hepg2:
+      subset_scope: selected
+      subset_details: Evaluates direction of change on y_de=1 pairs across 1,086 train / 278 test perturbations
+        and 7,435 genes.
+    nadig2025_jurkat:
+      subset_scope: selected
+      subset_details: Evaluates direction of change on y_de=1 pairs across 1,227 train / 313 test perturbations
+        and 6,842 genes.
   evidence:
   - task_and_datasets
   - label_construction
   details: Direction is evaluated only for perturbation-gene pairs labeled differentially expressed; complete perturbation
     identities are split 75:25.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
+- id: k562_gene_set_de_classification
+  datasets:
+  - replogle2022_k562_gwps
+  dataset_selections:
+    replogle2022_k562_gwps:
+      subset_scope: selected
+      subset_details: K562-Set differential-expression benchmark over 20 Replogle 2022 K562 gene-expression clusters
+        (1,401 train / 357 test perturbations; 20,606 train / 5,235 test pairs; 5,000 subsampled NTCs; K562 essential
+        used only to filter concordant DE/non-DE labels).
+  evidence:
+  - task_and_datasets
+  - k562_set_design
+  - code_k562_set_loader
+  details: Each cell is scored by the average log(TP10k+1) expression across constituent genes of each of the 20
+    Replogle 2022 K562 co-regulation gene sets (K562-Set), split 75:25 across perturbations. Table 2 free-text
+    gene-set enrichment (ROUGE-1 recall, BERTScore, human preference) is non-transcriptomic text generation and
+    excluded.
+  intervention_compositions:
+  - genetic: 1
+  target_context_data: perturbation_responses_available
+- id: k562_gene_set_direction_classification
+  datasets:
+  - replogle2022_k562_gwps
+  dataset_selections:
+    replogle2022_k562_gwps:
+      subset_scope: selected
+      subset_details: K562-Set direction-of-change benchmark evaluated on y_de=1 pairs across 20 Replogle 2022 K562
+        gene-expression clusters (1,401 train / 357 test perturbations; 11,239 train / 2,832 test DE pairs).
+  evidence:
+  - task_and_datasets
+  - k562_set_design
+  - code_k562_set_loader
+  details: Direction of change is evaluated only on perturbation-gene-set pairs with y_de=1 across the 20 Replogle
+    2022 K562 gene-expression clusters, split 75:25 across perturbations.
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -94,6 +165,51 @@ evidence:
     f"{dataset_name}-dir.csv"; data = {"train": [], "test": []}; data[item["split"]].append(item)'
   interpretation: Links the released four-screen DE and direction label tables to their perturbation-disjoint train
     and test partitions.
+- id: table1_caption
+  source_type: paper
+  source_url: https://arxiv.org/abs/2502.21290
+  document_sha256: 24629e5e1480d03edd2948e72a536d0c97f6715d52c7c8ce74d2377bce6840b4
+  line_start: 138
+  line_end: 138
+  locator: Table 1 caption
+  excerpt: 'Table 1: Results on differential expression and direction of change as binary prediction. AUROC is computed
+    over the predictions associated with each gene, and averaged over perturbations. Standard deviation is reported
+    over 3 runs (where applicable) or 3 rounds of sub-sampling. For more details, see Appendix A. 4.'
+  interpretation: Table 1 caption states "averaged over perturbations", contradicting Section 5.2 (line 122) and
+    executed perturbqa/eval.py#L23-L49 which compute per-gene AUROC and macro-average over downstream genes.
+- id: k562_set_design
+  source_type: paper
+  source_url: https://arxiv.org/abs/2502.21290
+  document_sha256: 24629e5e1480d03edd2948e72a536d0c97f6715d52c7c8ce74d2377bce6840b4
+  line_start: 361
+  line_end: 393
+  locator: Appendix A.1 and Table 4, K562-Set construction
+  excerpt: We downloaded K562 genome-wide gene sets from the supplementary data associated with Figure 4B of Replogle
+    et al. (2022). ... For differential expression analysis, we took the average of the log(TP10k+1) values over
+    each gene set, for each cell, similar to a pathway activity score (Wagle et al., 2018). ... K562-Set | 5,000
+    | 919,124 | 9851 | 1401 | 357 | 20
+  interpretation: Defines K562-Set pathway-activity scores over 20 Replogle 2022 K562 gene-expression clusters (1,401
+    train / 357 test perturbations, 5,000 subsampled NTCs).
+- id: k562_set_baselines
+  source_type: paper
+  source_url: https://arxiv.org/abs/2502.21290
+  document_sha256: 24629e5e1480d03edd2948e72a536d0c97f6715d52c7c8ce74d2377bce6840b4
+  line_start: 431
+  line_end: 434
+  locator: Appendix A.4, K562-Set baseline scoring
+  excerpt: For K562-Set, we pooled the mean embedding of each gene set's genes before the prediction head in Gat.
+    On Gears and scGpt, we used the mean predicted log-fold change over each gene set's genes (mirrors data pre-processing).
+  interpretation: Documents how K562-Set baselines score the 20 gene sets, including GEARS and scGPT mean predicted
+    log-fold change over constituent genes relative to controls.
+- id: code_k562_set_loader
+  source_type: code
+  repo_url: https://github.com/genentech/PerturbQA
+  commit: c975e3102af94a9cf0bc77c1cfbb4df159c4b5dc
+  file_path: perturbqa/data.py
+  permalink: https://github.com/genentech/PerturbQA/blob/c975e3102af94a9cf0bc77c1cfbb4df159c4b5dc/perturbqa/data.py#L22-L55
+  excerpt: 'options = ["k562", "rpe1", "hepg2", "jurkat", "k562_set"]'
+  interpretation: Exposes k562_set-de.csv and k562_set-dir.csv alongside the four single-gene datasets in the official
+    PerturbQA loader.
 protocols:
 - id: de_macro_auroc
   contexts:
@@ -117,6 +233,7 @@ protocols:
       population: DE
       space: GEX
       expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: DE
@@ -166,7 +283,23 @@ protocols:
   metric_reported: Differential expression AUROC
   metric_canonical: macro_auroc
   ranking_equivalence_family: macro-auroc
+  comparison_axis: across_conditions_per_feature
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - task_and_datasets
+    - prediction_and_metrics
+    - label_construction
+    - code_macro_auroc
+    - code_dataset_loaders
+    details: Appendix A.2 and Table 4 pool all non-targeting control (NTC) cells per dataset (subsampling 5,000 NTCs
+      in K562 genome-wide) without batch or replicate stratification (no_matching). Direct classifiers (Physical,
+      Gat, GenePt, Summer, Llm, Retrieval) score discrete DE labels without predicted controls (observed_only),
+      whereas continuous baselines (Gears, ScGpt) extract absolute predicted log-fold change relative to dataset
+      NTC controls.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -176,18 +309,19 @@ protocols:
   - task_and_datasets
   - prediction_and_metrics
   - label_construction
+  - table1_caption
   - code_macro_auroc
   - code_dataset_loaders
   confidence: code_backed
-  cross_perturbation_group: pooled_response
-  details: For continuous-response baselines the ranking score is absolute predicted log-fold change. The cross-perturbation
-    construction is retained exactly here and proposed for a dedicated version-2 taxonomy field.
+  details: For continuous-response baselines the ranking score is absolute predicted log-fold change. AUROC is
+    computed per downstream gene across perturbations and macro-averaged across genes (Section 5.2 line 122 and
+    perturbqa/eval.py lines 23-49), contradicting the Table 1 caption (line 138) which states "averaged over perturbations."
   de_definition:
     method: unknown
     reference_population: control
     multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
-    evaluated_object: signed_classes
+    evaluated_object: binary_calls
     thresholds: []
     applies_to: both
     top_k: 120
@@ -219,6 +353,7 @@ protocols:
       population: DE
       space: GEX
       expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: DE
@@ -269,7 +404,22 @@ protocols:
   metric_reported: Direction of change AUROC
   metric_canonical: macro_auroc
   ranking_equivalence_family: macro-auroc
+  comparison_axis: across_conditions_per_feature
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - task_and_datasets
+    - prediction_and_metrics
+    - label_construction
+    - code_macro_auroc
+    - code_dataset_loaders
+    details: Appendix A.2 and Table 4 pool all non-targeting control (NTC) cells per dataset (subsampling 5,000 NTCs
+      in K562 genome-wide) without batch or replicate stratification (no_matching). Direct classifiers (Gat, GenePt,
+      Summer, Llm, Retrieval) score discrete direction labels without predicted controls (observed_only), whereas
+      continuous baselines (Gears, ScGpt) extract signed predicted log-fold change relative to dataset NTC controls.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -279,12 +429,14 @@ protocols:
   - task_and_datasets
   - prediction_and_metrics
   - label_construction
+  - table1_caption
   - code_macro_auroc
   - code_dataset_loaders
   confidence: code_backed
-  cross_perturbation_group: pooled_response
   details: Direction labels are decrease versus increase and continuous-response baselines use signed predicted
-    log-fold change. AUROC is computed per downstream gene across perturbations, then macro-averaged over genes.
+    log-fold change. AUROC is computed per downstream gene across perturbations and macro-averaged over genes
+    (Section 5.2 line 122 and perturbqa/eval.py lines 23-49), contradicting the Table 1 caption (line 138) which
+    states "averaged over perturbations."
   de_definition:
     method: unknown
     reference_population: control
@@ -301,6 +453,199 @@ protocols:
       the manuscript alternates signed-rank and rank-sum terminology and label-generation code is not released.
       Continuous-response baselines use signed predicted log-fold change; AUROC is computed per downstream gene
       across perturbations and macro-averaged over genes.
+- id: k562_set_de_macro_auroc
+  contexts:
+  - k562_gene_set_de_classification
+  observed_representation:
+    input_state:
+      population: DE
+      space: BIO
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: DE
+      space: BIO
+    pipeline_completeness: partial
+    evidence:
+    - k562_set_design
+    - label_construction
+    details: Each cell is scored by the mean of log(TP10k+1) values across each of the 20 Replogle 2022 K562
+      gene sets; upstream Wilcoxon testing and BH correction produce binary DE labels per (perturbation, gene_set)
+      pair.
+  predicted_representation:
+    input_state:
+      population: DE
+      space: BIO
+      expression_scale: log_expression
+      reference_population: control
+    steps: []
+    output:
+      population: DE
+      space: BIO
+    pipeline_completeness: partial
+    evidence:
+    - k562_set_baselines
+    - prediction_and_metrics
+    details: Direct classifiers pool or classify gene-set representations, whereas GEARS and scGPT take the mean
+      predicted log-fold change over each gene set's constituent genes and take its absolute value for DE ranking.
+  comparison_features:
+    feature_set: Curated
+    k: 20
+    details: 20 Replogle 2022 K562 genome-wide co-regulation gene sets evaluated across concordant K562-GWPS and
+      K562-essential pairs (k562_set-de.csv).
+    target_gene_policy:
+      policy: not_applicable
+      confidence: code_backed
+      evidence:
+      - k562_set_design
+      - code_k562_set_loader
+      details: Evaluated features are the 20 Replogle 2022 K562 gene-expression clusters/programs rather than individual
+        target genes.
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Differential expression AUROC (K562-Set)
+  metric_canonical: macro_auroc
+  ranking_equivalence_family: macro-auroc
+  comparison_axis: across_conditions_per_feature
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - k562_set_design
+    - k562_set_baselines
+    - code_macro_auroc
+    - code_k562_set_loader
+    details: Subsamples 5,000 unstratified K562 GWPS NTC cells as the reference pool (no_matching); direct classifiers
+      score discrete labels without predicted controls (observed_only), while GEARS and scGPT use mean predicted
+      log-fold change over constituent set genes relative to dataset NTC controls.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - code_macro_auroc
+    - code_k562_set_loader
+  evidence:
+  - task_and_datasets
+  - prediction_and_metrics
+  - k562_set_design
+  - k562_set_baselines
+  - table1_caption
+  - code_macro_auroc
+  - code_k562_set_loader
+  confidence: code_backed
+  details: AUROC is computed across perturbations per gene set and macro-averaged across the 20 K562 gene sets
+    via auc_per_gene (perturbqa/eval.py#L23-L49), contradicting the Table 1 caption ("averaged over perturbations").
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: adjusted_p_value
+    evaluated_object: binary_calls
+    thresholds: []
+    applies_to: both
+    top_k: 20
+    top_k_rule: fixed
+    details: Concordant DE calls across K562 GWPS and K562 essential at p < 0.05 over gene-set mean log(TP10k+1)
+      activity scores; exact Wilcoxon variant (signed-rank vs rank-sum) is unresolved because label-generation
+      code is not released.
+- id: k562_set_direction_macro_auroc
+  contexts:
+  - k562_gene_set_direction_classification
+  observed_representation:
+    input_state:
+      population: DE
+      space: BIO
+      expression_scale: log_expression
+    steps: []
+    output:
+      population: DE
+      space: BIO
+    pipeline_completeness: partial
+    evidence:
+    - k562_set_design
+    - label_construction
+    details: Each cell is scored by the mean of log(TP10k+1) values across each of the 20 Replogle 2022 K562
+      gene sets; upstream Wilcoxon testing and BH correction produce direction labels on y_de=1 pairs.
+  predicted_representation:
+    input_state:
+      population: DE
+      space: BIO
+      expression_scale: log_expression
+      reference_population: control
+    steps: []
+    output:
+      population: DE
+      space: BIO
+    pipeline_completeness: partial
+    evidence:
+    - k562_set_baselines
+    - prediction_and_metrics
+    details: Direct classifiers pool or classify gene-set representations, whereas GEARS and scGPT take the signed
+      mean predicted log-fold change over each gene set's constituent genes.
+  comparison_features:
+    feature_set: Curated
+    k: 20
+    details: 20 Replogle 2022 K562 genome-wide co-regulation gene sets evaluated on y_de=1 pairs (k562_set-dir.csv).
+    target_gene_policy:
+      policy: not_applicable
+      confidence: code_backed
+      evidence:
+      - k562_set_design
+      - code_k562_set_loader
+      details: Evaluated features are the 20 Replogle 2022 K562 gene-expression clusters/programs rather than individual
+        target genes.
+  feature_weighting:
+    weighting: uniform
+  metric_family: differential_expression
+  metric_reported: Direction of change AUROC (K562-Set)
+  metric_canonical: macro_auroc
+  ranking_equivalence_family: macro-auroc
+  comparison_axis: across_conditions_per_feature
+  reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: code_backed
+    evidence:
+    - k562_set_design
+    - k562_set_baselines
+    - code_macro_auroc
+    - code_k562_set_loader
+    details: Subsamples 5,000 unstratified K562 GWPS NTC cells as the reference pool (no_matching); direct classifiers
+      score discrete labels without predicted controls (observed_only), while GEARS and scGPT use mean signed
+      predicted log-fold change over constituent set genes relative to dataset NTC controls.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - code_macro_auroc
+    - code_k562_set_loader
+  evidence:
+  - task_and_datasets
+  - prediction_and_metrics
+  - k562_set_design
+  - k562_set_baselines
+  - table1_caption
+  - code_macro_auroc
+  - code_k562_set_loader
+  confidence: code_backed
+  details: AUROC is computed across perturbations per gene set on y_de=1 pairs and macro-averaged across the 20
+    K562 gene sets via auc_per_gene (perturbqa/eval.py#L23-L49), contradicting the Table 1 caption ("averaged
+    over perturbations").
+  de_definition:
+    method: unknown
+    reference_population: control
+    multiple_testing: benjamini_hochberg
+    evidence_basis: mixed
+    evaluated_object: signed_classes
+    thresholds: []
+    applies_to: both
+    top_k: 20
+    top_k_rule: fixed
+    details: Concordant DE calls across K562 GWPS and K562 essential at p < 0.05 determine y_de=1 eligibility, while
+      the sign of gene-set mean log-fold change supplies decrease-versus-increase labels; exact Wilcoxon variant
+      is unresolved because label-generation code is not released.
 reporting_pipelines:
 - id: de_macro_auroc__reported
   label: Reported Differential expression AUROC
@@ -340,5 +685,50 @@ reporting_pipelines:
       labels contain only one class, then take the unweighted macro mean over the remaining genes.
   evidence:
   - prediction_and_metrics
+  - code_macro_auroc
+  confidence: code_backed
+- id: k562_set_de_macro_auroc__reported
+  label: Reported Differential expression AUROC (K562-Set)
+  inputs:
+  - k562_set_de_macro_auroc
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - prediction_and_metrics
+    - k562_set_design
+    - code_macro_auroc
+    confidence: code_backed
+    details: Compute AUROC separately across perturbations for each of the 20 K562 gene sets, skip gene sets whose
+      evaluated labels contain only one class, then take the unweighted macro mean over the remaining gene sets.
+  evidence:
+  - prediction_and_metrics
+  - k562_set_design
+  - code_macro_auroc
+  confidence: code_backed
+- id: k562_set_direction_macro_auroc__reported
+  label: Reported Direction of change AUROC (K562-Set)
+  inputs:
+  - k562_set_direction_macro_auroc
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - prediction_and_metrics
+    - k562_set_design
+    - code_macro_auroc
+    confidence: code_backed
+    details: Compute AUROC separately across perturbations for each of the 20 K562 gene sets on y_de=1 pairs, skip
+      gene sets whose evaluated labels contain only one class, then take the unweighted macro mean over the remaining
+      gene sets.
+  evidence:
+  - prediction_and_metrics
+  - k562_set_design
   - code_macro_auroc
   confidence: code_backed

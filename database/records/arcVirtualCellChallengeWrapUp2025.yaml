@@ -9,6 +9,10 @@ contexts:
 - id: vcc2025_h1_cross_context_test100
   datasets:
   - arc2025_virtual_cell_challenge_h1
+  dataset_selections:
+    arc2025_virtual_cell_challenge_h1:
+      subset_scope: selected
+      subset_details: 100 held-out final test CRISPRi perturbations (out of 300 profiled in H1 hESCs)
   evidence:
   - challenge_task
   - official_wrap_metric_panel
@@ -32,6 +36,36 @@ evidence:
     accuracy, similarity of each prediction to its matching experimental response relative to other perturbations,
     and all-gene mean absolute error.
   interpretation: Establishes the cross-context H1 task and the intended DES, PDS, and MAE evaluation objects.
+- id: vcc2025_de_bh_paper
+  source_work_id: lit_01M5Y5BQYZ0YDHE3NNFJ7RFZWD
+  source_type: paper
+  source_url: https://doi.org/10.1016/j.cell.2025.06.008
+  document_sha256: 6dda4d681feafefb8c10ac3ea59bd0d78e40bfeb033cc35e2f97b5403bf88ffb
+  line_start: 230
+  line_end: 245
+  locator: VCC 2025 mathematical specification, Section 3.1 Differential Expression Score (DES), lines 230-245
+  excerpt: "For each perturbation p, we compute gene-wise P-values comparing perturbed vs. control cells using\
+    \ the Wilcoxon rank-sum test with tie correction, followed by Benjamini-Hochberg FDR control at level \\alpha=0.05.\
+    \ ... Otherwise, let G_p^(top) denote the top-|G_p| predicted DE genes ranked by absolute fold change |log\
+    \ FC_g^(p)|. ... The overall DES is the mean over perturbations"
+  interpretation: Establishes the authors' stated per-perturbation Benjamini-Hochberg FDR control at alpha=0.05
+    (contrasting with pdex@c8d1563c global BH pooling across all target-gene pairs).
+- id: vcc2025_scoring_formula
+  source_work_id: lit_01M5Y5BQYZ0YDHE3NNFJ7RFZWD
+  source_type: paper
+  source_url: https://doi.org/10.1016/j.cell.2025.06.008
+  document_sha256: 6dda4d681feafefb8c10ac3ea59bd0d78e40bfeb033cc35e2f97b5403bf88ffb
+  line_start: 296
+  line_end: 322
+  locator: VCC 2025 mathematical specification, Sections 3.4-4, Overall Score and Baseline Models, lines 296-322
+  excerpt: "We report an overall score by averaging improvements over a cell-mean baseline computed on the training\
+    \ set. ... DES_scaled = max{0, (DES_pred - DES_base)/(1 - DES_base)}, PDS_scaled = max{0, (PDS_pred - PDS_base)/(1\
+    \ - PDS_base)}, MAE_scaled = max{0, (MAE_base - MAE_pred)/MAE_base} ... Finally, the leaderboard score is\
+    \ S = 1/3 (DES_scaled + PDS_scaled + MAE_scaled). ... As a simple baseline, we define the perturbation mean\
+    \ model, which predicts for every perturbation p in P the same perturbation effect profile, given by the\
+    \ mean across all training perturbations."
+  interpretation: Establishes the training-set perturbation-mean baseline as the intended negative reference for
+    the 2025 Challenge composite and the uniform 1/3 formula over lower-clipped scaled DES, PDS, and MAE.
 - id: official_wrap_metric_panel
   source_work_id: lit_01M5Y5BQYY10MHGB5WZHJKJ97H
   source_type: paper
@@ -83,11 +117,13 @@ evidence:
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/metrics/_anndata.py
   permalink: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/metrics/_anndata.py#L129-L198
-  excerpt: "real_effects = np.vstack([\n    d.perturbation_effect(which=\"real\", abs=False)\n    for d in data.iter_bulk_arrays(embed_key=embed_key)\n\
-    ])\npred_effects = np.vstack([\n    d.perturbation_effect(which=\"pred\", abs=False)\n    for d in data.iter_bulk_arrays(embed_key=embed_key)\n\
-    ])\ndistances = skm.pairwise_distances(\n    real_effects[:, include_mask],\n    pred_effects[p_idx, include_mask].reshape(1,\
-    \ -1),\n    metric=metric,\n).flatten()\nrank = np.flatnonzero(np.argsort(distances) == p_index)[0]\nnorm_ranks[str(p)]\
-    \ = 1 - rank / data.perts.size"
+  excerpt: "real_effects = np.vstack(\n    [\n        d.perturbation_effect(which=\"real\", abs=False)\n    \
+    \    for d in data.iter_bulk_arrays(embed_key=embed_key)\n    ]\n)\npred_effects = np.vstack(\n    [\n   \
+    \     d.perturbation_effect(which=\"pred\", abs=False)\n        for d in data.iter_bulk_arrays(embed_key=embed_key)\n\
+    \    ]\n)\ndistances = skm.pairwise_distances(\n    real_effects[:, include_mask],\n    pred_effects[p_idx,\
+    \ include_mask].reshape(1, -1),\n    metric=metric,\n).flatten()\nsorted_indices = np.argsort(distances)\n\
+    p_index = np.flatnonzero(data.perts == p)[0]\nrank = np.flatnonzero(sorted_indices == p_index)[0]\nnorm_rank\
+    \ = rank / data.perts.size\nnorm_ranks[str(p)] = 1 - norm_rank"
   interpretation: Defines signed control-delta predicted-query retrieval, L1 distance through the registered profile,
     target-gene exclusion, and normalized inverse rank.
 - id: cell_eval_mae_and_aggregation
@@ -196,6 +232,7 @@ evidence:
     means.
 - id: cell_eval_pdex_call_code
   source_type: code
+  source_url: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/_evaluator.py#L290-L319
   repo_url: https://github.com/ArcInstitute/cell-eval
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/_evaluator.py
@@ -210,6 +247,7 @@ evidence:
     using default de_method='wilcoxon'.
 - id: pdex_mann_whitney_code
   source_type: code
+  source_url: https://github.com/ArcInstitute/pdex/blob/c8d1563cf3bb4bbbad765e34b560c4ddd7799ca2/src/pdex/_single_cell.py#L166-L178
   repo_url: https://github.com/ArcInstitute/pdex
   commit: c8d1563cf3bb4bbbad765e34b560c4ddd7799ca2
   file_path: src/pdex/_single_cell.py
@@ -220,6 +258,7 @@ evidence:
   interpretation: Confirms that pdex maps metric='wilcoxon' (used by cell-eval) to scipy.stats.mannwhitneyu.
 - id: pdex_bh_fdr_code
   source_type: code
+  source_url: https://github.com/ArcInstitute/pdex/blob/c8d1563cf3bb4bbbad765e34b560c4ddd7799ca2/src/pdex/_single_cell.py#L433-L441
   repo_url: https://github.com/ArcInstitute/pdex
   commit: c8d1563cf3bb4bbbad765e34b560c4ddd7799ca2
   file_path: src/pdex/_single_cell.py
@@ -227,7 +266,7 @@ evidence:
   excerpt: "dataframe = pd.DataFrame(results)\ndataframe[\"p_value\"] = dataframe[\"p_value\"].fillna(1.0)\ndataframe[\"\
     fdr\"] = false_discovery_control(\n    dataframe[\"p_value\"].values, method=\"bh\"\n)"
   interpretation: Confirms that pdex parallel_differential_expression applies Benjamini-Hochberg FDR adjustment
-    via scipy.stats.false_discovery_control(method='bh').
+    globally across all (target, feature) rows via scipy.stats.false_discovery_control(method='bh').
 - id: vcc2025_normalization_formula
   source_work_id: lit_01M5Y5BQYZ0YDHE3NNFJ7RFZWD
   source_type: paper
@@ -243,6 +282,7 @@ evidence:
     condition mean pseudobulking, and control subtraction.
 - id: cell_eval_normlog_code
   source_type: code
+  source_url: https://github.com/ArcInstitute/cell-eval/blob/27c18c4f215a0345c1428329a41fdf7b24c24b50/src/cell_eval/_evaluator.py#L173-L216
   repo_url: https://github.com/ArcInstitute/cell-eval
   commit: 27c18c4f215a0345c1428329a41fdf7b24c24b50
   file_path: src/cell_eval/_evaluator.py
@@ -315,6 +355,10 @@ protocols:
       - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - cell_eval_pdex_call_code
+      - pdex_mann_whitney_code
+      - pdex_bh_fdr_code
     output:
       population: DE
       space: GEX
@@ -328,7 +372,8 @@ protocols:
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
-    details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change
+    details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change (per-perturbation
+      BH stated in vcc spec vs global BH pooling across all target-gene pairs executed in pdex)
     k: observed significant DEG count
     de_definition:
       method: wilcoxon_mann_whitney
@@ -344,22 +389,41 @@ protocols:
       threshold_combination: all
       applies_to: observed
       ranking_basis: effect_size
-      details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change
+      details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change (per-perturbation
+        BH stated in vcc spec vs global BH pooling across all target-gene pairs executed in pdex)
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
       evidence:
       - cell_eval_des
       details: Pinned cell-eval v0.6.6 DEComparison and DE metrics (src/cell_eval/_types/_de.py and src/cell_eval/metrics/_de.py)
-        rank and threshold Wilcoxon BY-FDR<0.05 DEGs across the evaluated gene universe without excluding or force-including
-        perturbed target genes.
+        rank and threshold Wilcoxon BH-FDR<0.05 DEGs (globally pooled across all target-gene pairs in pdex) across
+        the evaluated gene universe without excluding or force-including perturbed target genes.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: Differential Expression Score (DES)
   metric_canonical: set_overlap_at_truth_size
   ranking_equivalence_family: set-overlap-at-truth-size
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - official_wrap_metric_panel
+    - archived_leaderboard
+    - cell_eval_metric_suite
+    - cell_eval_des
+    - cell_eval_aggregation
+    - official_score_derivation
+    - cell_eval_composite
+    - cell_eval_pdex_call_code
+    - pdex_mann_whitney_code
+    - pdex_bh_fdr_code
+    details: Unstratified pooled H1 non-targeting control cells compared separately in observed adata_real and
+      predicted adata_pred via cell-eval v0.6.6 (no batch/plate/replicate matching).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -367,7 +431,22 @@ protocols:
     - cell_eval_composite
     - cell_eval_des
     - cell_eval_metric_suite
+    - cell_eval_pdex_call_code
+    - pdex_bh_fdr_code
+    discrepancy:
+      kinds:
+      - de_method_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - vcc2025_de_bh_paper
+      - cell_eval_pdex_call_code
+      - pdex_bh_fdr_code
+      summary: vcc (6dda4d68...md:232) specifies per-perturbation Benjamini-Hochberg FDR control at alpha=0.05,
+        whereas pdex@c8d1563c (_single_cell.py:438-441) called by cell-eval v0.6.6 applies scipy.stats.false_discovery_control(...,
+        method='bh') globally across all (target, feature) pairs combined, which alters significance calls and
+        model rankings.
   evidence:
+  - vcc2025_de_bh_paper
   - official_wrap_metric_panel
   - archived_leaderboard
   - cell_eval_metric_suite
@@ -379,7 +458,6 @@ protocols:
   - pdex_mann_whitney_code
   - pdex_bh_fdr_code
   confidence: code_backed
-  reference_details: independently processed observed and predicted non-targeting controls
   details: The predicted significant list is truncated to the observed significant-gene count; the denominator remains
     the observed count.
   de_definition:
@@ -398,9 +476,10 @@ protocols:
     applies_to: both
     top_k_rule: other
     ranking_details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change
-    details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change The predicted
-      significant list is truncated to the observed significant-gene count; the denominator remains the observed
-      count.
+      (per-perturbation BH stated in vcc spec vs global BH pooling in pdex)
+    details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change (per-perturbation
+      BH stated in vcc spec vs global BH pooling in pdex). The predicted significant list is truncated to the
+      observed significant-gene count; the denominator remains the observed count.
 - id: challenge_pds_l1
   contexts:
   - vcc2025_h1_cross_context_test100
@@ -469,9 +548,13 @@ protocols:
       group_by:
       - context
       - perturbation
+      evidence:
+      - cell_eval_mae_and_aggregation
     - operation: subtract_reference
       reference_population: control
       details: separate observed and predicted non-targeting-control pseudobulks
+      evidence:
+      - cell_eval_pds
     output:
       population: PBULK
       space: GEX
@@ -497,9 +580,19 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: Perturbation Discrimination Score (PDS)
-  metric_canonical: transposed_retrieval_rank_l1
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: transposed-retrieval-rank-MAE
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - vcc2025_normalization_formula
+    - cell_eval_pds
+    details: Unstratified pooled H1 non-targeting control cells compared separately in observed adata_real and
+      predicted adata_pred via cell-eval v0.6.6 (no batch/plate/replicate matching).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -516,12 +609,18 @@ protocols:
   - official_score_derivation
   - cell_eval_composite
   confidence: code_backed
-  reference_details: separate observed and predicted non-targeting-control pseudobulks
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: l1
+    candidate_pool: held_out_only
+    tie_handling: index_order
+    rank_denominator: n
   details: Each signed predicted control-delta pseudobulk queries all signed observed control-delta pseudobulks
     by L1 distance; the literal target-gene coordinate is excluded and the match receives 1-r/N for zero-based rank
-    r.
+    r. Note that vcc Behind the Data (6dda4d68...md:420) contains a prose typo writing |x_p - \bar{x}|, whereas
+    the mathematical specification (6dda4d68...md:257), cell-eval v0.6.6 (_anndata.py:155,161 abs=False), and
+    archived noAbsPertScore confirm signed control deltas.
 - id: challenge_mae
   contexts:
   - vcc2025_h1_cross_context_test100
@@ -584,6 +683,8 @@ protocols:
       group_by:
       - context
       - perturbation
+      evidence:
+      - cell_eval_mae_and_aggregation
     output:
       population: PBULK
       space: GEX
@@ -610,6 +711,7 @@ protocols:
   metric_reported: Mean Absolute Error (MAE)
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -687,6 +789,10 @@ protocols:
       - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - cell_eval_pdex_call_code
+      - pdex_mann_whitney_code
+      - pdex_bh_fdr_code
     output:
       population: DE
       space: GEX
@@ -700,7 +806,8 @@ protocols:
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: effect
-    details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change
+    details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change (per-perturbation
+      BH stated in vcc spec vs global BH pooling across all target-gene pairs executed in pdex)
     k: observed significant DEG count
     de_definition:
       method: wilcoxon_mann_whitney
@@ -716,22 +823,38 @@ protocols:
       threshold_combination: all
       applies_to: observed
       ranking_basis: effect_size
-      details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change
+      details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change (per-perturbation
+        BH stated in vcc spec vs global BH pooling across all target-gene pairs executed in pdex)
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
       evidence:
       - cell_eval_des
       details: Pinned cell-eval v0.6.6 DEComparison and DE metrics (src/cell_eval/_types/_de.py and src/cell_eval/metrics/_de.py)
-        rank and threshold Wilcoxon BY-FDR<0.05 DEGs across the evaluated gene universe without excluding or force-including
-        perturbed target genes.
+        rank and threshold Wilcoxon BH-FDR<0.05 DEGs (globally pooled across all target-gene pairs in pdex) across
+        the evaluated gene universe without excluding or force-including perturbed target genes.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: Differential Expression Score (DES), Generalist Prize
   metric_canonical: set_overlap_at_truth_size
   ranking_equivalence_family: set-overlap-at-truth-size
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - official_wrap_metric_panel
+    - archived_leaderboard
+    - cell_eval_des
+    - cell_eval_aggregation
+    - cell_eval_pdex_call_code
+    - pdex_mann_whitney_code
+    - pdex_bh_fdr_code
+    details: Unstratified pooled H1 non-targeting control cells compared separately in observed adata_real and
+      predicted adata_pred via cell-eval v0.6.6 (no batch/plate/replicate matching).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -739,7 +862,22 @@ protocols:
     - cell_eval_composite
     - cell_eval_des
     - cell_eval_metric_suite
+    - cell_eval_pdex_call_code
+    - pdex_bh_fdr_code
+    discrepancy:
+      kinds:
+      - de_method_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - vcc2025_de_bh_paper
+      - cell_eval_pdex_call_code
+      - pdex_bh_fdr_code
+      summary: vcc (6dda4d68...md:232) specifies per-perturbation Benjamini-Hochberg FDR control at alpha=0.05,
+        whereas pdex@c8d1563c (_single_cell.py:438-441) called by cell-eval v0.6.6 applies scipy.stats.false_discovery_control(...,
+        method='bh') globally across all (target, feature) pairs combined, which alters significance calls and
+        model rankings.
   evidence:
+  - vcc2025_de_bh_paper
   - official_wrap_metric_panel
   - archived_leaderboard
   - cell_eval_des
@@ -748,7 +886,6 @@ protocols:
   - pdex_mann_whitney_code
   - pdex_bh_fdr_code
   confidence: code_backed
-  reference_details: independently processed observed and predicted non-targeting controls
   details: Raw, non-baseline-normalized DES used as one of seven Generalist ranking criteria.
   de_definition:
     method: wilcoxon_mann_whitney
@@ -766,8 +903,10 @@ protocols:
     applies_to: both
     top_k_rule: other
     ranking_details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change
-    details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change Raw, non-baseline-normalized
-      DES used as one of seven Generalist ranking criteria.
+      (per-perturbation BH stated in vcc spec vs global BH pooling in pdex)
+    details: separate observed and predicted strict BH-FDR<0.05 lists ranked by absolute log2 fold change (per-perturbation
+      BH stated in vcc spec vs global BH pooling in pdex). Raw, non-baseline-normalized DES used as one of seven
+      Generalist ranking criteria.
 - id: generalist_pds_l1_raw
   contexts:
   - vcc2025_h1_cross_context_test100
@@ -836,9 +975,13 @@ protocols:
       group_by:
       - context
       - perturbation
+      evidence:
+      - cell_eval_mae_and_aggregation
     - operation: subtract_reference
       reference_population: control
       details: separate observed and predicted non-targeting-control pseudobulks
+      evidence:
+      - cell_eval_pds
     output:
       population: PBULK
       space: GEX
@@ -864,9 +1007,19 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: Perturbation Discrimination Score (PDS), Generalist Prize
-  metric_canonical: transposed_retrieval_rank_l1
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: transposed-retrieval-rank-MAE
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - vcc2025_normalization_formula
+    - cell_eval_pds
+    details: Unstratified pooled H1 non-targeting control cells compared separately in observed adata_real and
+      predicted adata_pred via cell-eval v0.6.6 (no batch/plate/replicate matching).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -878,10 +1031,17 @@ protocols:
   - archived_leaderboard
   - cell_eval_pds
   confidence: code_backed
-  reference_details: separate observed and predicted non-targeting-control pseudobulks
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
-  details: Raw, non-baseline-normalized signed L1 PDS used as one of seven Generalist ranking criteria.
+  perturbation_discrimination:
+    distance_metric: l1
+    candidate_pool: held_out_only
+    tie_handling: index_order
+    rank_denominator: n
+  details: Raw, non-baseline-normalized signed L1 PDS used as one of seven Generalist ranking criteria. Note
+    that vcc Behind the Data (6dda4d68...md:420) contains a prose typo writing |x_p - \bar{x}|, whereas the mathematical
+    specification (6dda4d68...md:257), cell-eval v0.6.6 (_anndata.py:155,161 abs=False), and archived noAbsPertScore
+    confirm signed control deltas.
 - id: generalist_mae_raw
   contexts:
   - vcc2025_h1_cross_context_test100
@@ -944,6 +1104,8 @@ protocols:
       group_by:
       - context
       - perturbation
+      evidence:
+      - cell_eval_mae_and_aggregation
     output:
       population: PBULK
       space: GEX
@@ -970,6 +1132,7 @@ protocols:
   metric_reported: Mean Absolute Error (MAE), Generalist Prize
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -1051,9 +1214,13 @@ protocols:
       group_by:
       - context
       - perturbation
+      evidence:
+      - cell_eval_mae_and_aggregation
     - operation: subtract_reference
       reference_population: control
       details: separate observed and predicted non-targeting-control pseudobulks
+      evidence:
+      - cell_eval_pearson_delta
     output:
       population: PBULK
       space: GEX
@@ -1080,7 +1247,17 @@ protocols:
   metric_reported: Pearson delta correlation
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - vcc2025_normalization_formula
+    - cell_eval_pearson_delta
+    details: Unstratified pooled H1 non-targeting control cells compared separately in observed adata_real and
+      predicted adata_pred via cell-eval v0.6.6 (no batch/plate/replicate matching).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1092,7 +1269,6 @@ protocols:
   - archived_leaderboard
   - cell_eval_pearson_delta
   confidence: code_backed
-  reference_details: separate observed and predicted non-targeting-control pseudobulks
   details: Pearson correlation across genes between predicted and observed control-delta pseudobulks.
 - id: generalist_spearman_lfc
   contexts:
@@ -1153,6 +1329,10 @@ protocols:
       - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - cell_eval_pdex_call_code
+      - pdex_mann_whitney_code
+      - pdex_bh_fdr_code
     output:
       population: DE
       space: GEX
@@ -1166,7 +1346,8 @@ protocols:
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
-    details: observed BH-FDR below 0.05
+    details: observed BH-FDR below 0.05 (per-perturbation BH stated in vcc spec vs global BH pooling across all
+      target-gene pairs executed in pdex)
     de_definition:
       method: wilcoxon_mann_whitney
       reference_population: control
@@ -1180,29 +1361,59 @@ protocols:
       threshold_combination: all
       applies_to: observed
       ranking_basis: significance
-      details: observed BH-FDR below 0.05
+      details: observed BH-FDR below 0.05 (per-perturbation BH stated in vcc spec vs global BH pooling across
+        all target-gene pairs executed in pdex)
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
       evidence:
       - cell_eval_spearman_lfc
       details: Pinned cell-eval v0.6.6 DEComparison and DE metrics (src/cell_eval/_types/_de.py and src/cell_eval/metrics/_de.py)
-        rank and threshold Wilcoxon BY-FDR<0.05 DEGs across the evaluated gene universe without excluding or force-including
-        perturbed target genes.
+        rank and threshold Wilcoxon BH-FDR<0.05 DEGs (globally pooled across all target-gene pairs in pdex) across
+        the evaluated gene universe without excluding or force-including perturbed target genes.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: Spearman correlation of log-fold change
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - official_wrap_metric_panel
+    - archived_leaderboard
+    - cell_eval_spearman_lfc
+    - cell_eval_pdex_call_code
+    - pdex_mann_whitney_code
+    - pdex_bh_fdr_code
+    details: Unstratified pooled H1 non-targeting control cells compared separately in observed adata_real and
+      predicted adata_pred via cell-eval v0.6.6 (no batch/plate/replicate matching).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - cell_eval_composite
     - cell_eval_metric_suite
     - cell_eval_spearman_lfc
+    - cell_eval_pdex_call_code
+    - pdex_bh_fdr_code
+    discrepancy:
+      kinds:
+      - de_method_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - vcc2025_de_bh_paper
+      - cell_eval_pdex_call_code
+      - pdex_bh_fdr_code
+      summary: vcc (6dda4d68...md:232) specifies per-perturbation Benjamini-Hochberg FDR control at alpha=0.05,
+        whereas pdex@c8d1563c (_single_cell.py:438-441) called by cell-eval v0.6.6 applies scipy.stats.false_discovery_control(...,
+        method='bh') globally across all (target, feature) pairs combined, which alters significance calls and
+        model rankings.
   evidence:
+  - vcc2025_de_bh_paper
   - official_wrap_metric_panel
   - archived_leaderboard
   - cell_eval_spearman_lfc
@@ -1210,19 +1421,26 @@ protocols:
   - pdex_mann_whitney_code
   - pdex_bh_fdr_code
   confidence: code_backed
-  reference_details: independently processed observed and predicted non-targeting controls
   details: For each perturbation, correlate predicted and observed fold changes across observed-significant genes.
+    Note that metrics/_de.py:132 correlates positive fold_change (clipped to [1/20, 20] in pdex), which is strictly
+    rank-equivalent to log2_fold_change under Spearman.
   de_definition:
     method: wilcoxon_mann_whitney
     reference_population: control
     multiple_testing: benjamini_hochberg
     evidence_basis: effect_size
     evaluated_object: continuous_evidence
-    thresholds: []
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    threshold_combination: all
     applies_to: both
-    ranking_details: observed BH-FDR below 0.05
-    details: observed BH-FDR below 0.05 For each perturbation, correlate predicted and observed fold changes across
-      observed-significant genes.
+    ranking_details: observed BH-FDR below 0.05 (per-perturbation BH stated in vcc spec vs global BH pooling in
+      pdex)
+    details: observed BH-FDR below 0.05 (per-perturbation BH stated in vcc spec vs global BH pooling in pdex).
+      For each perturbation, correlate predicted and observed fold changes across observed-significant genes; metrics/_de.py:132
+      correlates positive fold_change (rank-equivalent to log2_fold_change).
 - id: generalist_auprc
   contexts:
   - vcc2025_h1_cross_context_test100
@@ -1282,6 +1500,10 @@ protocols:
       - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - cell_eval_pdex_call_code
+      - pdex_mann_whitney_code
+      - pdex_bh_fdr_code
     output:
       population: DE
       space: GEX
@@ -1308,14 +1530,43 @@ protocols:
   metric_reported: Area under the precision-recall curve (AUPRC)
   metric_canonical: average_precision
   ranking_equivalence_family: average-precision
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - official_wrap_metric_panel
+    - archived_leaderboard
+    - cell_eval_auprc
+    - cell_eval_pdex_call_code
+    - pdex_mann_whitney_code
+    - pdex_bh_fdr_code
+    details: Unstratified pooled H1 non-targeting control cells compared separately in observed adata_real and
+      predicted adata_pred via cell-eval v0.6.6 (no batch/plate/replicate matching).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - cell_eval_auprc
     - cell_eval_composite
     - cell_eval_metric_suite
+    - cell_eval_pdex_call_code
+    - pdex_bh_fdr_code
+    discrepancy:
+      kinds:
+      - de_method_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - vcc2025_de_bh_paper
+      - cell_eval_pdex_call_code
+      - pdex_bh_fdr_code
+      summary: vcc (6dda4d68...md:232) specifies per-perturbation Benjamini-Hochberg FDR control at alpha=0.05,
+        whereas pdex@c8d1563c (_single_cell.py:438-441) called by cell-eval v0.6.6 applies scipy.stats.false_discovery_control(...,
+        method='bh') globally across all (target, feature) pairs combined, which alters significance calls and
+        model rankings.
   evidence:
+  - vcc2025_de_bh_paper
   - official_wrap_metric_panel
   - archived_leaderboard
   - cell_eval_auprc
@@ -1323,17 +1574,24 @@ protocols:
   - pdex_mann_whitney_code
   - pdex_bh_fdr_code
   confidence: code_backed
-  reference_details: independently processed observed and predicted non-targeting controls
-  details: Observed FDR<0.05 defines binary DEG labels and negative log10 predicted FDR supplies the ranking score.
+  details: Unsigned observed BH-FDR<0.05 defines binary DEG labels (1.0/0.0) and -log10(predicted BH-FDR) supplies
+    the continuous ranking score (no up/down sign distinction; global BH pooling in pdex vs per-perturbation BH
+    stated in vcc spec).
   de_definition:
     method: wilcoxon_mann_whitney
     reference_population: control
     multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
-    evaluated_object: signed_classes
-    thresholds: []
+    evaluated_object: continuous_evidence
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    threshold_combination: all
     applies_to: both
-    details: Observed FDR<0.05 defines binary DEG labels and negative log10 predicted FDR supplies the ranking score.
+    details: Unsigned observed BH-FDR<0.05 defines binary DEG labels (1.0/0.0) and -log10(predicted BH-FDR, replacing
+      0 with 1e-10) supplies the continuous ranking score (no up/down sign distinction; global BH pooling in pdex
+      vs per-perturbation BH stated in vcc spec).
 - id: generalist_spearman_effect_size
   contexts:
   - vcc2025_h1_cross_context_test100
@@ -1393,6 +1651,10 @@ protocols:
       - cell_eval_normlog_code
     - operation: compute_differential_expression
       definition: protocol_de_definition
+      evidence:
+      - cell_eval_pdex_call_code
+      - pdex_mann_whitney_code
+      - pdex_bh_fdr_code
     output:
       population: DE
       space: GEX
@@ -1418,7 +1680,9 @@ protocols:
         value: 0.05
       applies_to: observed
       ranking_basis: significance
-      details: Count of observed and predicted cell-eval/pdex Mann-Whitney U BH-FDR < 0.05 genes per perturbation.
+      details: Count of observed and predicted cell-eval/pdex Mann-Whitney U BH-FDR < 0.05 genes per perturbation
+        (per-perturbation BH stated in vcc spec vs global BH pooling across all target-gene pairs in pdex; left
+        join omits perturbations with 0 observed DEGs).
       threshold_combination: all
     target_gene_policy:
       policy: ordinary
@@ -1426,22 +1690,51 @@ protocols:
       evidence:
       - cell_eval_effect_size_spearman
       details: Pinned cell-eval v0.6.6 DEComparison and DE metrics (src/cell_eval/_types/_de.py and src/cell_eval/metrics/_de.py)
-        rank and threshold Wilcoxon BY-FDR<0.05 DEGs across the evaluated gene universe without excluding or force-including
-        perturbed target genes.
+        rank and threshold Wilcoxon BH-FDR<0.05 DEGs (globally pooled across all target-gene pairs in pdex) across
+        the evaluated gene universe without excluding or force-including perturbed target genes.
   feature_weighting:
     weighting: uniform
   metric_family: differential_expression
   metric_reported: Spearman correlation of effect size
   metric_canonical: deg_count_spearman
   ranking_equivalence_family: cross-perturbation-effect-size-agreement
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - official_wrap_metric_panel
+    - archived_leaderboard
+    - cell_eval_effect_size_spearman
+    - cell_eval_pdex_call_code
+    - pdex_mann_whitney_code
+    - pdex_bh_fdr_code
+    details: Unstratified pooled H1 non-targeting control cells compared separately in observed adata_real and
+      predicted adata_pred via cell-eval v0.6.6 (no batch/plate/replicate matching).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - cell_eval_composite
     - cell_eval_effect_size_spearman
     - cell_eval_metric_suite
+    - cell_eval_pdex_call_code
+    - pdex_bh_fdr_code
+    discrepancy:
+      kinds:
+      - de_method_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - vcc2025_de_bh_paper
+      - cell_eval_pdex_call_code
+      - pdex_bh_fdr_code
+      summary: vcc (6dda4d68...md:232) specifies per-perturbation Benjamini-Hochberg FDR control at alpha=0.05,
+        whereas pdex@c8d1563c (_single_cell.py:438-441) called by cell-eval v0.6.6 applies scipy.stats.false_discovery_control(...,
+        method='bh') globally across all (target, feature) pairs combined, which alters significance calls and
+        model rankings.
   evidence:
+  - vcc2025_de_bh_paper
   - official_wrap_metric_panel
   - archived_leaderboard
   - cell_eval_effect_size_spearman
@@ -1449,21 +1742,26 @@ protocols:
   - pdex_mann_whitney_code
   - pdex_bh_fdr_code
   confidence: code_backed
-  reference_details: independently processed observed and predicted non-targeting controls
   cross_perturbation_group: effect_size
   cross_perturbation_method: cross_perturbation_effect_size_agreement
-  details: Cross-perturbation Spearman correlation between observed and predicted counts of FDR-significant genes;
-    this is computed once across the complete perturbation panel rather than separately per perturbation.
+  details: Cross-perturbation Spearman correlation between observed and predicted counts of unsigned BH-FDR<0.05
+    significant genes; computed once across perturbations with at least one observed DEG (metrics/_de.py:56 left
+    join).
   de_definition:
     method: wilcoxon_mann_whitney
     reference_population: control
     multiple_testing: benjamini_hochberg
     evidence_basis: adjusted_p_value
-    evaluated_object: signed_classes
-    thresholds: []
+    evaluated_object: binary_calls
+    thresholds:
+    - quantity: adjusted_p_value
+      operator: lt
+      value: 0.05
+    threshold_combination: all
     applies_to: both
-    details: Cross-perturbation Spearman correlation between observed and predicted counts of FDR-significant genes;
-      this is computed once across the complete perturbation panel rather than separately per perturbation.
+    details: Cross-perturbation Spearman correlation between observed and predicted counts of unsigned BH-FDR<0.05
+      significant genes (per-perturbation BH stated in vcc spec vs global BH pooling in pdex); computed once across
+      perturbations with at least one observed DEG (metrics/_de.py:56 left join).
 reporting_pipelines:
 - id: challenge_des__reported
   label: Reported Differential Expression Score (DES)
@@ -1482,7 +1780,7 @@ reporting_pipelines:
   - operation: baseline_normalization
     reference_scope:
     - metric
-    negative_reference: other
+    negative_reference: training_perturbation_mean
     positive_reference: theoretical_optimum
     formula: fraction_of_reference_gap
     orientation: higher_is_better
@@ -1490,12 +1788,17 @@ reporting_pipelines:
     clip_lower: 0
     invalid_case_handling: not_applicable
     evidence:
+    - vcc2025_scoring_formula
     - official_score_derivation
     - cell_eval_composite
     confidence: inferred
-    details: max(0,(DES-0.09505113849605416)/(1-0.09505113849605416)); the fixed mean-prediction anchor is algebraically
-      identified from the official leaderboard using the official scorer formula.
+    details: max(0,(DES-0.09505113849605416)/(1-0.09505113849605416)); vcc (6dda4d68...md:296-322) defines the
+      negative reference as the training-set cell-mean baseline, and the fixed anchor is algebraically identified
+      from the archived leaderboard using cell-eval _score.py:94 (which clips below-baseline scores to 0 without
+      disqualification, contrary to commentary minimum-threshold statements at 6dda4d68...md:43,440; confirmed
+      by 9f2b829d...md:80).
   evidence:
+  - vcc2025_scoring_formula
   - archived_leaderboard
   - cell_eval_aggregation
   - cell_eval_composite
@@ -1518,7 +1821,7 @@ reporting_pipelines:
   - operation: baseline_normalization
     reference_scope:
     - metric
-    negative_reference: other
+    negative_reference: training_perturbation_mean
     positive_reference: theoretical_optimum
     formula: fraction_of_reference_gap
     orientation: higher_is_better
@@ -1526,12 +1829,16 @@ reporting_pipelines:
     clip_lower: 0
     invalid_case_handling: not_applicable
     evidence:
+    - vcc2025_scoring_formula
     - official_score_derivation
     - cell_eval_composite
     confidence: inferred
-    details: max(0,(PDS-0.5082)/(1-0.5082)); the fixed mean-prediction anchor is algebraically identified from the
-      official leaderboard using the official scorer formula.
+    details: max(0,(PDS-0.5082)/(1-0.5082)); vcc (6dda4d68...md:296-322) defines the negative reference as the
+      training-set cell-mean baseline, and the fixed anchor is algebraically identified from the archived leaderboard
+      using cell-eval _score.py:94 (clipped at 0 without disqualification, contrary to 6dda4d68...md:43,440; confirmed
+      by 9f2b829d...md:80).
   evidence:
+  - vcc2025_scoring_formula
   - archived_leaderboard
   - cell_eval_aggregation
   - cell_eval_composite
@@ -1554,7 +1861,7 @@ reporting_pipelines:
   - operation: baseline_normalization
     reference_scope:
     - metric
-    negative_reference: other
+    negative_reference: training_perturbation_mean
     positive_reference: theoretical_optimum
     formula: fraction_of_reference_gap
     orientation: higher_is_better
@@ -1562,12 +1869,16 @@ reporting_pipelines:
     clip_lower: 0
     invalid_case_handling: not_applicable
     evidence:
+    - vcc2025_scoring_formula
     - official_score_derivation
     - cell_eval_composite
     confidence: inferred
-    details: max(0,1-MAE/0.02495753319934010); the fixed mean-prediction anchor is algebraically identified from
-      the official leaderboard using the official scorer formula.
+    details: max(0,1-MAE/0.02495753319934010); vcc (6dda4d68...md:296-322) defines the negative reference as the
+      training-set cell-mean baseline, and the fixed anchor is algebraically identified from the archived leaderboard
+      using cell-eval _score.py:94 (clipped at 0 without disqualification, contrary to 6dda4d68...md:43,440; confirmed
+      by 9f2b829d...md:80).
   evidence:
+  - vcc2025_scoring_formula
   - archived_leaderboard
   - cell_eval_aggregation
   - cell_eval_composite
@@ -1695,18 +2006,25 @@ reporting_pipelines:
     function: mean
     weight_source: uniform
     evidence:
+    - vcc2025_scoring_formula
     - official_score_derivation
     - cell_eval_composite
     confidence: inferred
-    details: Equal mean of the three already lower-clipped, fixed-anchor normalized DES, PDS, and MAE components.
+    details: Equal mean (1/3 weight each) of the three already lower-clipped, training-baseline-normalized DES,
+      PDS, and MAE components. Note that wrap-up 9f2b829d...md:123 remarks qualitatively that PDS carried roughly
+      twice the effective spread/variance of DES, whereas the mathematical formula and _score.py apply uniform
+      1/3 weights.
   evidence:
+  - vcc2025_scoring_formula
   - archived_leaderboard
   - official_score_derivation
   - cell_eval_composite
   confidence: inferred
   details: The anchors are algebraically identified from first-party leaderboard outputs using the first-party scorer
     and reproduce every complete distinct archived scoreAvg row to numerical precision; the original baseline CSV
-    and exact deployed scorer SHA were not released.
+    and exact deployed scorer SHA were not released. Note that vcc commentary (6dda4d68...md:43,440) mentions enforcing
+    minimum thresholds on each metric, whereas 9f2b829d...md:80 and cell-eval _score.py:94 clip below-baseline
+    scores at 0 without disqualification.
 - id: generalist_mean_rank
   label: Virtual Cell Challenge 2025 Generalist Prize ranking
   inputs:

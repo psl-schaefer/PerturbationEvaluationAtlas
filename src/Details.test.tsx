@@ -19,7 +19,8 @@ function protocol(id: string, title: string, evidenceIds: string): Protocol {
     metric_family: 'centroid', metric_reported: title, metric_canonical: title.toLowerCase(),
     ranking_equivalence_family: title.toLowerCase(), wide_display_family: title.toLowerCase(),
     matrix_column: 'Shared wide protocol', confidence: 'explicit', evidence_ids: evidenceIds,
-    evaluation_sampling: '', cross_perturbation_group: '', cross_perturbation_method: '',
+    evaluation_sampling: '', comparison_axis: 'across_features_per_condition',
+    cross_perturbation_group: '', cross_perturbation_method: '',
     de_definition: '', code_review_outcome: 'no_verifiable_code', code_review_evidence_ids: '',
     code_review_details: '', details: `${title} description`,
   }
@@ -30,8 +31,9 @@ function context(id: string, protocolId: string, evidenceIds = ''): ProtocolCont
     protocol_context_id: id, protocol_id: protocolId, work_id: 'work-1', paper: 'paper-1',
     role: 'benchmark_paper', context_id: 'context-1', dataset: 'dataset-1',
     dataset_reported: 'Dataset One', dataset_identity_relation: 'canonical',
-    dataset_identity_details: '', subset_scope: 'unknown', subset_ids: '',
-    additional_subset_details: '', intervention_compositions: '[{"genetic":1}]',
+    dataset_identity_details: '', subset_scope: 'unknown', subset_details: '',
+    intervention_compositions: '[{"genetic":1}]', intervention_mechanisms: '',
+    intervention_mechanism_compositions: '',
     target_context_data: 'perturbation_responses_available',
     target_context_combination_component_support: '', dose_generalization: '',
     time_generalization: '', composition_reporting: '', split_provenance: '',
@@ -157,7 +159,8 @@ describe('CellDetails evidence hierarchy', () => {
     protocolA.feature_set = 'HVG'
     protocolA.feature_k = '3,000 base HVGs + forced targets (3,018–3,142 total)'
     protocolA.feature_ranking_basis = ''
-    protocolA.cross_perturbation_group = 'pooled_response'
+    protocolA.comparison_axis = 'across_conditions_and_features'
+    protocolA.cross_perturbation_group = ''
     protocolA.code_review_outcome = 'code_evidence_linked'
 
     const html = renderToStaticMarkup(<CellDetails
@@ -175,11 +178,12 @@ describe('CellDetails evidence hierarchy', () => {
     expect(html).toContain('<dt>Reference population</dt><dd>Control population</dd>')
     expect(html).toContain('Highly variable genes (HVGs)')
     expect(html).toContain('Gene expression (GEX)')
-    expect(html).toContain('Cross-condition · Pooled response')
+    expect(html).toContain('<dt>Comparison axis</dt><dd>Across conditions &amp; features</dd>')
+    expect(html).toContain('Cross-condition · Across conditions and features')
     expect(html).not.toContain('<dt>Feature ranking</dt>')
     expect(html).not.toContain('Not applicable')
     expect(html).not.toContain('normalized_frobenius_error')
-    expect(html).not.toContain('pooled_response')
+    expect(html).not.toContain('across_conditions_and_features')
     expect(html).not.toContain('code_evidence_linked')
   })
 
@@ -346,11 +350,17 @@ describe('CellDetails evidence hierarchy', () => {
     const proto = protocol('protocol-a', 'Weighted MAE', 'ev-proto')
     proto.weight_data = 'observed'
     proto.weight_transform = 'limma moderated t capped and normalized'
-    proto.cross_perturbation_group = 'identity_matching'
-    proto.cross_perturbation_method = 'cosine_retrieval_rank'
+    proto.cross_perturbation_group = 'perturbation_discrimination'
+    proto.cross_perturbation_method = 'predicted_query_rank'
+    proto.discrimination_distance_metric = 'l1'
+    proto.discrimination_candidate_pool = 'held_out_only'
+    proto.discrimination_tie_handling = 'index_order'
+    proto.discrimination_rank_denominator = 'n'
     proto.observed_representation = JSON.stringify({
       steps: [
         { operation: 'normalize_counts', target: { strategy: 'median' } },
+        { operation: 'normalize_counts', method: 'total_count', target: { strategy: 'unknown', value: null } },
+        { operation: 'normalize_counts', method: 'total_count', target: { strategy: 'other', value: null } },
         { operation: 'compute_differential_expression', definition: 'protocol_de_definition' },
       ],
       output: { population: 'DE', space: 'GEX' },
@@ -364,7 +374,8 @@ describe('CellDetails evidence hierarchy', () => {
     })
 
     const ctx = context('context-a', 'protocol-a')
-    ctx.additional_subset_details = 'Highest dose only'
+    ctx.subset_details = 'Highest dose only'
+    ctx.intervention_mechanisms = 'crispri;small_molecule'
 
     const pipeline: ReportingPipeline = {
       reporting_pipeline_id: 'paper-1__final_score',
@@ -397,16 +408,25 @@ describe('CellDetails evidence hierarchy', () => {
 
     expect(html).toContain('Datasets &amp; contexts')
     expect(html).toContain('Replogle K562')
+    expect(html).toContain('CRISPRi, Small molecule')
     expect(html).toContain('Highest dose only')
     expect(html).toContain('Reporting &amp; score transformation (1)')
     expect(html).toContain('Official leaderboard composite')
     expect(html).toContain('Composite score excerpt')
     expect(html).toContain('Median total counts per cell')
+    expect(html).toContain('Unknown target total')
+    expect(html).toContain('Other target total')
+    expect(html).not.toContain('Not specified')
     expect(html).toContain('See evaluated DE definition below')
     expect(html).toContain('<dt>Thresholds</dt><dd>None</dd>')
     expect(html).toContain('<dt>Operator</dt><dd>&lt;</dd>')
     expect(html).toContain('(partial)')
     expect(html).toContain('metrics.py · code cell 4')
+    expect(html).toContain('Perturbation discrimination')
+    expect(html).toContain('Distance: L1 (Manhattan)')
+    expect(html).toContain('Pool: Held-out only')
+    expect(html).toContain('Ties: Index order')
+    expect(html).toContain('Denominator: N')
   })
 
   it('renders a readable paper-code discrepancy callout only when present', () => {
@@ -455,5 +475,88 @@ describe('CellDetails evidence hierarchy', () => {
 
     expect(htmlWithout).not.toContain('discrepancy-callout')
     expect(htmlWithout).not.toContain('Paper–code discrepancy')
+  })
+
+  it('renders structured reference construction qualifiers, collapsible details, and additive single perturbations', () => {
+    const splitProto = protocol('protocol-a', 'Split Pearson delta', 'ev-code')
+    splitProto.reference_population = 'control'
+    splitProto.reference_matching_policy = 'matched'
+    splitProto.reference_matching_factors = 'plate;cell_line'
+    splitProto.reference_pairing = 'split_observed'
+    splitProto.reference_sampling = 'fixed_count'
+    splitProto.reference_sample_size = '500'
+    splitProto.reference_details = 'Disjoint random halves of plate- and cell-line-matched DMSO controls.'
+    splitProto.reference_construction_evidence_ids = 'ev-code'
+
+    const additiveProto = protocol('protocol-b', 'Non-additive residual', '')
+    additiveProto.reference_population = 'additive_single_perturbations'
+    additiveProto.reference_matching_policy = 'unspecified'
+    additiveProto.reference_pairing = 'separate_predicted'
+    additiveProto.reference_details = 'Additive expectation xa + xb - c from constituent singletons.'
+    additiveProto.reference_construction_unresolved_reason = 'Matching strata not stated.'
+
+    const evCode = evidence('ev-code', 'Split-half control code', 'code', {
+      file_path: 'eval/controls.py',
+      permalink: 'https://github.com/example/repo/blob/0123456789abcdef0123456789abcdef01234567/eval/controls.py#L1-L20',
+    })
+
+    const html = renderToStaticMarkup(<CellDetails
+      cell={{ ...cell, protocolIds: ['protocol-a', 'protocol-b'], contextIds: ['context-a'] }}
+      protocolsById={new Map([[splitProto.protocol_id, splitProto], [additiveProto.protocol_id, additiveProto]])}
+      contextsById={new Map([['context-a', context('context-a', 'protocol-a')]])}
+      evidenceById={new Map([[evCode.evidence_id, evCode]])}
+    />)
+
+    expect(html).toContain(
+      '<dt>Reference population</dt><dd>Control population · Matched (plate, cell line) · Split observed · 500 sampled cells</dd>',
+    )
+    expect(html).toContain(
+      '<dt>Reference population</dt><dd>Additive single perturbations · Matching unspecified · Separate predicted</dd>',
+    )
+    expect(html).toContain('<summary>Reference construction details</summary>')
+    expect(html).toContain('Disjoint random halves of plate- and cell-line-matched DMSO controls.')
+    expect(html).toContain('Matching strata not stated.')
+    expect(html).toContain('eval/controls.py')
+    expect(html).not.toContain('split_observed')
+    expect(html).not.toContain('additive_single_perturbations')
+  })
+
+  it('surfaces representation input_state and observed-vs-predicted reference asymmetry', () => {
+    const protocolA = protocol('protocol-a', 'Pearson delta', '')
+    protocolA.observed_representation = JSON.stringify({
+      input_state: { population: 'SC', space: 'GEX', expression_scale: 'counts' },
+      steps: [
+        { operation: 'mean_expression_across_cells' },
+        { operation: 'subtract_reference', reference_population: 'control' },
+      ],
+      output: { population: 'PBULK', space: 'GEX' },
+      pipeline_completeness: 'complete',
+    })
+    protocolA.predicted_representation = JSON.stringify({
+      input_state: {
+        population: 'PBULK',
+        space: 'GEX',
+        expression_scale: 'log_expression',
+        reference_population: 'control',
+      },
+      steps: [],
+      output: { population: 'PBULK', space: 'GEX' },
+      pipeline_completeness: 'partial',
+      details: 'Model directly outputs control-relative log-expression deltas.',
+    })
+
+    const html = renderToStaticMarkup(<CellDetails
+      cell={{ ...cell, protocolIds: ['protocol-a'], contextIds: ['context-a'] }}
+      protocolsById={new Map([[protocolA.protocol_id, protocolA]])}
+      contextsById={new Map([['context-a', context('context-a', 'protocol-a')]])}
+      evidenceById={new Map()}
+    />)
+
+    expect(html).toContain('Input-reference asymmetry:')
+    expect(html).toContain('observed starts as uncentered input, raw counts; predicted enters already referenced to control, log-transformed expression.')
+    expect(html).toContain('Starting input</span><span>SC · GEX · Raw counts')
+    expect(html).toContain('Starting input</span><span>PBULK · GEX · Log-transformed expression')
+    expect(html).toContain('Already referenced to control')
+    expect(html).not.toContain('log_expression')
   })
 })

@@ -3,13 +3,23 @@ paper:
   citekey: scPreGAN
   role: model_paper
   record_type: paper
-coverage: primary_within_species_response_metric_panel
+coverage: complete_reported_within_species_and_cross_species_response_metric_panel
 contexts:
 - id: pbmc_ifnb_unseen_cell_type
   datasets:
   - kang_pbmc
+  dataset_selections:
+    kang_pbmc:
+      subset_scope: selected
+      subset_details: 18,868 control and IFN-beta-stimulated human PBMC cells across 7 cell types, filtered to 2,000
+        highly variable genes (pbmc-2000hvg.h5ad from scgen-reproducibility DataDownloader.py; paper text swaps
+        citation with Haber et al. 2017 while specifying GSE96583).
+  split_provenance: "Out-of-sample holdout per cell type: stimulated cells of the evaluated PBMC cell type are removed
+    from training while its control cells and all control/stimulated cells of the other six cell types remain in
+    training."
   evidence:
   - prediction_tasks
+  - scpregan_ood_config_code
   details: The perturbed cells of one cell type are removed from training while its control cells and other perturbed
     cell types remain.
   intervention_compositions:
@@ -18,10 +28,41 @@ contexts:
 - id: haber_hpoly_unseen_cell_type
   datasets:
   - haber_hpoly
+  dataset_selections:
+    haber_hpoly:
+      subset_scope: selected
+      subset_details: 2,711 H. polygyrus Day-10 infected (Hpoly.Day10) and 3,240 Control mouse intestinal epithelial
+        cells across 8 cell types, filtered to 2,000 highly variable genes (hpoly-2000hvg.h5ad; scPreGAN_OOD_prediction.py#L676-L697;
+        paper text swaps citation with Kang et al. 2018 while specifying GSE92332).
+  split_provenance: "Out-of-sample holdout per cell type: infected cells of the evaluated intestinal epithelial cell
+    type are removed from training while its control cells and all control/infected cells of the other seven cell
+    types remain in training."
   evidence:
   - prediction_tasks
+  - scpregan_ood_config_code
   details: Heligmosomoides polygyrus infection is the biological stimulus; perturbed cells of one intestinal cell
-    type are held out. Infection exposure is represented as other rather than cytokine.
+    type are held out while its control cells and other cell types remain in training.
+  intervention_compositions:
+  - biological: 1
+  target_context_data: controls_only
+- id: hagai_lps_unseen_species
+  datasets:
+  - hagai2018_cross_species_lps
+  dataset_selections:
+    hagai2018_cross_species_lps:
+      subset_scope: selected
+      subset_details: 6,619 orthologous genes across mouse, rat, rabbit, and pig (77,642 total cells; 6h LPS-stimulated
+        vs. unst control phagocytes), filtered to 2,000 highly variable genes (species-2000hvg.h5ad; scPreGAN_OOD_prediction.py#L698-L719).
+  split_provenance: "Out-of-sample holdout per species: LPS-perturbed cells of the evaluated species are removed from
+    training while its unperturbed cells and all unperturbed and LPS-perturbed cells of the other three species
+    remain in training."
+  evidence:
+  - prediction_tasks
+  - deg_overlap
+  - scpregan_ood_config_code
+  details: LPS-stimulated phagocytes across four species (mouse, rat, rabbit, pig); perturbed cells of one target
+    species are held out while its unperturbed cells and the other species' control and perturbed cells remain
+    in training (Figure 3c).
   intervention_compositions:
   - biological: 1
   target_context_data: controls_only
@@ -30,12 +71,17 @@ evidence:
   source_type: paper
   source_url: https://doi.org/10.1093/bioinformatics/btac357
   document_sha256: 9cb863f79b6c8888910be2ff8c34a126d6617433b63677a7e2e6d9337cea75ba
-  line_start: 190
-  line_end: 216
-  locator: Dataset experiments and held-out-cell-type design
-  excerpt: PBMC ... interferon-beta ... [and] H.poly ... for the cell type to be predicted, the perturbed data of
-    this cell type are removed from the training data ... highly variable genes.
-  interpretation: Establishes the two within-species unseen-cell-type response tasks and shared feature universe.
+  line_start: 162
+  line_end: 199
+  locator: Section 2.4 Model training and Section 3.2 Datasets
+  excerpt: Before training the model for a cell type, the perturbed data of this cell type are removed from the training
+    data. The remaining unperturbed data of this cell type as well as the unperturbed and perturbed data of other
+    cell types are used for training ... PBMC ... interferon-beta ... GSE96583 ... 2000 highly variable genes and
+    18868 cells ... H.poly ... 2711 ... 3240 ... eight cell types with 2000 highly variable genes ... LPS dataset
+    (Hagai et al., 2018) ... 6619 genes of four species (mouse, rat, rabbit and pig) with a total of 77642 cells
+    ... 2000 highly variable genes.
+  interpretation: Establishes the out-of-sample holdout scheme, PBMC and H.poly within-species cell-type holdouts,
+    Hagai LPS cross-species holdout, and shared 2,000-HVG universe.
 - id: deg_overlap
   source_type: paper
   source_url: https://doi.org/10.1093/bioinformatics/btac357
@@ -47,19 +93,22 @@ evidence:
     the predicted perturbed data ... and the real unperturbed data are given by Scanpy ... number of common DEGs
     is counted.
   interpretation: Defines an intersection-count score between observed and predicted control-referenced top-100
-    DEG sets.
+    DEG sets across PBMC, H.poly, and LPS (Figure 3a-c).
 - id: ablation_metrics
   source_type: paper
   source_url: https://doi.org/10.1093/bioinformatics/btac357
   document_sha256: 9cb863f79b6c8888910be2ff8c34a126d6617433b63677a7e2e6d9337cea75ba
-  line_start: 248
-  line_end: 248
-  locator: Sub-model evaluation
-  excerpt: train a k-nearest neighbors classifier based on the real perturbed data and the unperturbed data ...
-    accuracy that the predicted perturbed data are classified as perturbed ... squared Pearson correlation (R2)
-    between the predicted perturbed data and the real perturbed data for each cell type ... mean and standard deviation.
-  interpretation: Defines generated-cell perturbation classification accuracy and cell-type-level squared Pearson
-    similarity, with mean reporting across evaluated cell types.
+  line_start: 246
+  line_end: 266
+  locator: Section 4.3 Ablation study and Table 1
+  excerpt: conducted the ablation study on the PBMC dataset ... train a k-nearest neighbors classifier based on the
+    real perturbed data and the unperturbed data, and then calculate the accuracy that the predicted perturbed data
+    are classified as perturbed data. For the second metric, we calculate the squared Pearson correlation (R2) between
+    the predicted perturbed data and the real perturbed data for each cell type and we show the mean and standard
+    deviation ... Table 1. Results for ablation study.
+  interpretation: Confirms that the Table 1 ablation study is restricted to PBMC and defines generated-cell perturbation
+    classification accuracy and cell-type-level squared Pearson similarity with mean reporting across PBMC cell
+    types.
 - id: deg_overlap_code
   source_type: code
   repo_url: https://github.com/JaneJiayiDong/scPreGAN-reproducibility
@@ -72,16 +121,43 @@ evidence:
   interpretation: Implements separate control-referenced Scanpy Wilcoxon rankings, selects the first 100 names from
     each ranking, and counts their set intersection. Contrary to the paper's per-cell-type description, the released
     code filters the predicted comparison by cell type but assigns the full observed data to `ctrl_case_adata`.
+- id: scpregan_ood_config_code
+  source_type: code
+  repo_url: https://github.com/JaneJiayiDong/scPreGAN-reproducibility
+  commit: aaef4313e3acb937d46e7a64e035437d9b3ce07d
+  file_path: scPreGAN_OOD_prediction.py
+  permalink: https://github.com/JaneJiayiDong/scPreGAN-reproducibility/blob/aaef4313e3acb937d46e7a64e035437d9b3ce07d/scPreGAN_OOD_prediction.py#L653-L719
+  excerpt: "def main(data_name):\n    if data_name == 'pbmc':\n        opt = {'dataPath': '/home/wxj/scPreGAN/datasets/pbmc/pbmc-2000hvg.h5ad',\
+    \ 'condition': {\"case\": \"stimulated\", \"control\": \"control\"}, 'cell_type_key': 'cell_type', 'n_classes': 7}\n\
+    \    elif data_name == 'hpoly':\n        opt = {'dataPath': '/home/wxj/scPreGAN/datasets/Hpoly/hpoly-2000hvg.h5ad',\
+    \ 'condition': {\"case\": \"Hpoly.Day10\", \"control\": \"Control\"}, 'cell_type_key': 'cell_label', 'n_classes': 8}\n\
+    \    elif data_name == 'species':\n        opt = {'dataPath': '/home/wxj/scPreGAN/datasets/species/species-2000hvg.h5ad',\
+    \ 'condition': {\"case\": \"LPS6\", \"control\": \"unst\"}, 'cell_type_key': 'species', 'n_classes': 4}"
+  interpretation: Pins the three out-of-sample 2,000-HVG datasets (PBMC 7 cell types, H.poly 8 cell types, LPS 4 species)
+    and their condition labels in the publication-era AC branch.
+- id: hyperopt_knn_and_concat_code
+  source_type: code
+  repo_url: https://github.com/JaneJiayiDong/scPreGAN-reproducibility
+  commit: aaef4313e3acb937d46e7a64e035437d9b3ce07d
+  file_path: hyper_opt_scPreGAN.py
+  permalink: https://github.com/JaneJiayiDong/scPreGAN-reproducibility/blob/aaef4313e3acb937d46e7a64e035437d9b3ce07d/hyper_opt_scPreGAN.py#L651-L760
+  excerpt: "all_adata = adata.concatenate(pred_adata)\n    X_train = all_adata[(all_adata.obs[opt['condition_key']] == opt['condition']['case'])].X\n\
+    \    y_train = (all_adata[(all_adata.obs[opt['condition_key']] == opt['condition']['case'])].obs[opt['cell_type_key']]).tolist()\n\
+    \    knn = KNeighborsClassifier(n_neighbors=50)\n    knn.fit(X_train, y_train)\n    scores = metrics.accuracy_score(y_test, y_pred)"
+  interpretation: Proves that predicted cells are concatenated onto the observed AnnData (sharing the exact observed
+    controls for DEG comparison) and shows that the released kNN evaluates 50-NN cell-type classification on perturbed
+    (case) cells rather than Table 1's binary condition (perturbed vs unperturbed) classifier.
 protocols:
 - id: common_top100_degs
   contexts:
   - pbmc_ifnb_unseen_cell_type
   - haber_hpoly_unseen_cell_type
+  - hagai_lps_unseen_species
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: compute_differential_expression
       definition: protocol_de_definition
@@ -90,15 +166,19 @@ protocols:
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    details: The released evaluator applies control-referenced Scanpy Wilcoxon ranking to preprocessed single-cell
-      expression. It assigns the full observed matrix rather than filtering it within the cell-type loop, contrary
-      to the paper's per-cell-type description; the upstream expression transformation remains unstated.
+    pipeline_completeness: complete
+    evidence:
+    - prediction_tasks
+    - scpregan_ood_config_code
+    details: Input matrices (pbmc-2000hvg.h5ad, hpoly-2000hvg.h5ad, species-2000hvg.h5ad) arrive in log-normalized
+      (normalize_per_cell + log1p) 2,000-HVG form from scgen-reproducibility DataDownloader.py before Scanpy Wilcoxon
+      ranking. Pinned code assigns the full observed matrix rather than filtering it within the cell-type/species loop,
+      contrary to the paper's per-stratum description.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: compute_differential_expression
       definition: protocol_de_definition
@@ -107,9 +187,13 @@ protocols:
     output:
       population: DE
       space: GEX
-    pipeline_completeness: partial
-    details: The released evaluator filters predicted and real-control cells to the current cell type before applying
-      control-referenced Scanpy Wilcoxon ranking; the upstream expression transformation remains unstated.
+    pipeline_completeness: complete
+    evidence:
+    - prediction_tasks
+    - scpregan_ood_config_code
+    details: Generator outputs (ReLU-activated in log-normalized 2,000-HVG space matching train_pbmc.h5ad; scPreGAN/README.md
+      separately lists optional sc.pp.scale in example usage) are filtered with observed controls to the current cell
+      type or species before Scanpy Wilcoxon ranking.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -142,7 +226,27 @@ protocols:
   metric_reported: number of common DEGs
   metric_canonical: intersection_count
   ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    - other
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - prediction_tasks
+    - deg_overlap
+    - deg_overlap_code
+    - hyperopt_knn_and_concat_code
+    - scpregan_ood_config_code
+    details: "Observed and predicted top-100 Wilcoxon DE tests share the exact observed control cells from adata
+      (all_adata = adata.concatenate(pred_adata) in hyper_opt_scPreGAN.py#L654; shared_observed). The paper defines
+      both comparisons matched by cell_type in PBMC and H.poly and by other (species, configured via
+      'cell_type_key': 'species' in scPreGAN_OOD_prediction.py#L705) in Hagai LPS, whereas pinned code filters only
+      ctrl_pred_adata by opt['cell_type_key'] and leaves ctrl_case_adata = adata unfiltered (preserved in
+      code_review.discrepancy)."
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -165,6 +269,7 @@ protocols:
   - prediction_tasks
   - deg_overlap
   - deg_overlap_code
+  - scpregan_ood_config_code
   confidence: code_backed
   de_definition:
     method: wilcoxon_mann_whitney
@@ -180,36 +285,43 @@ protocols:
     top_k_rule: fixed
     ranking_details: First 100 genes returned by Scanpy Wilcoxon statistic order
     details: The atomic score is the set-intersection count between two control-referenced top-100 Wilcoxon rankings.
-      The paper describes both rankings per cell type, but the released evaluator uses the full observed matrix
-      for the observed ranking and only filters the predicted comparison by cell type.
+      The paper describes both rankings per cell type (or species in LPS), but the released evaluator uses the full
+      observed matrix for the observed ranking and only filters the predicted comparison by cell type.
 - id: perturbed_classifier_accuracy
   contexts:
   - pbmc_ifnb_unseen_cell_type
-  - haber_hpoly_unseen_cell_type
   observed_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    details: Evaluation operates on paper-defined highly variable genes; DEG overlap uses condition-specific Scanpy
-      top-100 lists. The cross-species LPS transfer task is outside the Atlas's within-species scope.
+    evidence:
+    - prediction_tasks
+    - scpregan_ood_config_code
+    details: Evaluation operates on the 2,000-HVG PBMC matrix (pbmc-2000hvg.h5ad, log-normalized expression from scgen-reproducibility
+      DataDownloader.py); remains partial because the Table 1 ablation script is not released and scPreGAN/README.md
+      shows optional sc.pp.scale not applied to train_pbmc.h5ad.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: SC
       space: GEX
     pipeline_completeness: partial
-    details: Evaluation operates on paper-defined highly variable genes; DEG overlap uses condition-specific Scanpy
-      top-100 lists. The cross-species LPS transfer task is outside the Atlas's within-species scope.
+    evidence:
+    - prediction_tasks
+    - scpregan_ood_config_code
+    details: Predicted PBMC profiles are generated in the same 2,000-HVG log-expression space (ReLU AC-GAN decoder outputs);
+      remains partial because the Table 1 ablation script is not released and scPreGAN/README.md shows optional
+      sc.pp.scale.
   comparison_features:
     feature_set: HVG
     target_gene_policy:
@@ -219,49 +331,68 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: not_applicable
+    details: Trained kNN classifier accuracy (fraction of predicted cells classified as perturbed) rather than a
+      two-sample cell-cloud distance.
+    evidence:
+    - ablation_metrics
+    confidence: explicit
   metric_family: joint_distribution
   metric_reported: accuracy classified as perturbed data
   metric_canonical: perturbation_classifier_accuracy
   ranking_equivalence_family: classifier-accuracy
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
-    details: The paper-linked reproducibility repository was inspected at commit aaef4313e3acb937d46e7a64e035437d9b3ce07d;
-      no implementation of this exact classifier-accuracy protocol was located.
+    details: The paper-linked repositories (scPreGAN-reproducibility at commit aaef4313e3acb937d46e7a64e035437d9b3ce07d
+      and scPreGAN at commit 3d6f3a6631963a30c82a48621eba6b009cce7d17) were inspected; hyper_opt_scPreGAN.py#L741-L759
+      implements only a 50-NN cell-type classifier on perturbed (case) cells rather than Table 1's binary condition
+      (perturbed vs unperturbed) kNN classifier and omits zero-weight ablation submodels, so no verifiable implementation
+      of this exact Table 1 protocol was located.
   evidence:
   - prediction_tasks
   - ablation_metrics
   confidence: explicit
-  details: A kNN classifier is fitted to real control and perturbed cells, then applied to predicted cells; the
-    score is the fraction assigned to the perturbed class rather than a balanced two-sample distinguishability score.
+  details: A kNN classifier is fitted to real control and perturbed PBMC cells, then applied to predicted cells;
+    the score is the fraction assigned to the perturbed class rather than a balanced two-sample distinguishability
+    score.
 - id: squared_pearson
   contexts:
   - pbmc_ifnb_unseen_cell_type
-  - haber_hpoly_unseen_cell_type
   observed_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: Evaluation operates on paper-defined highly variable genes; DEG overlap uses condition-specific Scanpy
-      top-100 lists. The cross-species LPS transfer task is outside the Atlas's within-species scope.
+    evidence:
+    - prediction_tasks
+    - scpregan_ood_config_code
+    details: Evaluation operates on the 2,000-HVG PBMC matrix in log-normalized expression space (pbmc-2000hvg.h5ad);
+      remains partial because the Table 1 R^2 script is not released and the paper does not specify how single cells
+      are aggregated into PBULK vectors or whether per-gene vs flattened R^2 is computed.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
-    details: Evaluation operates on paper-defined highly variable genes; DEG overlap uses condition-specific Scanpy
-      top-100 lists. The cross-species LPS transfer task is outside the Atlas's within-species scope.
+    evidence:
+    - prediction_tasks
+    - scpregan_ood_config_code
+    details: Predicted PBMC profiles are generated in the same 2,000-HVG log-expression space (ReLU AC-GAN decoder
+      outputs); remains partial because the Table 1 R^2 script is not released and cell-to-PBULK aggregation is
+      unstated.
   comparison_features:
     feature_set: HVG
     target_gene_policy:
@@ -275,11 +406,13 @@ protocols:
   metric_reported: squared Pearson correlation (R2)
   metric_canonical: squared_pearson
   ranking_equivalence_family: squared-pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
-    details: The paper-linked reproducibility repository was inspected at commit aaef4313e3acb937d46e7a64e035437d9b3ce07d;
-      no implementation of this exact squared-Pearson protocol was located.
+    details: The paper-linked repositories (scPreGAN-reproducibility at commit aaef4313e3acb937d46e7a64e035437d9b3ce07d
+      and scPreGAN at commit 3d6f3a6631963a30c82a48621eba6b009cce7d17) were inspected; neither the squared-Pearson
+      (R^2) computation nor zero-weight ablation submodel scripts are present in the repositories.
   evidence:
   - prediction_tasks
   - ablation_metrics
@@ -298,7 +431,7 @@ reporting_pipelines:
     evidence:
     - ablation_metrics
     confidence: explicit
-    details: Mean across evaluated cell types; standard deviation is also reported.
+    details: Mean across the 7 evaluated PBMC cell types in Table 1; standard deviation is also reported.
   evidence:
   - ablation_metrics
   confidence: explicit

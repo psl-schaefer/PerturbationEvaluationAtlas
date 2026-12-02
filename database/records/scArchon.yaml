@@ -3,27 +3,60 @@ paper:
   citekey: scArchon
   role: independent_benchmark
   record_type: paper
-coverage: complete_reported_direct_prediction_metric_panel_excluding_cross_species_context
+coverage: complete_reported_direct_prediction_metric_panel
 contexts:
 - id: kang_unseen_cell_type
   datasets:
   - kang_cross_cell
+  dataset_selections:
+    kang_cross_cell:
+      subset_scope: selected
+      subset_details: Lotfollahi et al. (2019) preprocessed PBMC AnnData (16,893 cells; 8,007 control and 8,886
+        interferon-beta stimulated; 6,998 genes across 7 immune cell types).
   evidence:
   - dataset_design
   - fold_aggregation
+  - fold_control_input_code
   details: Interferon-beta response is predicted for each held-out PBMC cell type; the seven cell types form the
     prediction folds.
+  split_provenance: Leave-one-cell-type-out prediction across the 7 PBMC immune cell types (target stimulated cells
+    held out; target controls retained at prediction time).
   intervention_compositions:
   - biological: 1
   target_context_data: controls_only
 - id: hpoly_unseen_cell_type
   datasets:
   - haber
+  dataset_selections:
+    haber:
+      subset_scope: selected
+      subset_details: Lotfollahi et al. (2019) preprocessed H. polygyrus intestinal epithelial AnnData filtered to cell
+        types with more than 400 cells (2,406 control and 1,786 perturbed cells across 5 cell types; 7,000 genes).
   evidence:
   - dataset_design
   - fold_aggregation
+  - fold_control_input_code
   details: H. polygyrus infection response is predicted for held-out intestinal epithelial cell types retained above
-    the paper's cell-count threshold.
+    the paper's 400-cell threshold.
+  split_provenance: Leave-one-cell-type-out prediction across the 5 retained intestinal epithelial cell types (>400
+    cells each).
+  intervention_compositions:
+  - biological: 1
+  target_context_data: controls_only
+- id: hagai_unseen_species
+  datasets:
+  - hagai2018_cross_species_lps
+  dataset_selections:
+    hagai2018_cross_species_lps:
+      subset_scope: selected
+      subset_details: Lotfollahi et al. (2019) preprocessed cross-species LPS phagocyte AnnData (62,114 cells; 33,350
+        control and 28,764 perturbed; 6,619 orthologous genes across mouse, rat, rabbit, and pig).
+  evidence:
+  - dataset_design
+  - fold_aggregation
+  - fold_control_input_code
+  details: Six-hour LPS stimulation response is predicted for each held-out species among mouse, rat, rabbit, and pig.
+  split_provenance: Leave-one-species-out prediction across the 4 mammalian species (mouse, rat, rabbit, pig).
   intervention_compositions:
   - biological: 1
   target_context_data: controls_only
@@ -33,11 +66,16 @@ contexts:
   dataset_selections:
     zhao2020_glioblastoma_drug_screen:
       subset_scope: selected
-      additional_subset_details: Panobinostat-treated and matched vehicle-control slices.
+      subset_details: Five glioblastoma patients (PW030, PW032, PW034, PW036, PW040) with paired panobinostat-treated
+        and vehicle-control slices (15,707 perturbed cells; 20,098 genes); 65,347 control cells were downsampled to
+        15,707 to match perturbed cell count.
   evidence:
   - dataset_design
   - fold_aggregation
+  - fold_control_input_code
   details: Panobinostat response is predicted for held-out patient-derived glioblastoma contexts.
+  split_provenance: Leave-one-patient-out prediction across the 5 retained glioblastoma patients (PW030, PW032, PW034,
+    PW036, PW040).
   intervention_compositions:
   - chemical: 1
   target_context_data: controls_only
@@ -49,12 +87,17 @@ evidence:
   line_start: 123
   line_end: 138
   locator: Materials and Methods, Datasets
-  excerpt: The Kang dataset ... compris[es] seven different immune cell types ... [with] control ... and interferon-beta
-    perturbed cells. The H. Poly dataset ... consists of intestinal epithelial cells ... infected with ... Heligmosomoides
-    polygyrus ... [and] five different cell types. The Glioblastoma dataset ... include[s] only five patients ...
-    that had both control and panobinostat-treated conditions available.
-  interpretation: Establishes the three included held-out biological-context evaluations. The cross-species LPS
-    task is outside the Atlas's within-species scope.
+  excerpt: The Kang dataset ... compris[es] seven different immune cell types ... 8,007 control cells and 8,886 interferon-beta
+    perturbed cells, and covers 6,998 genes. The H. Poly dataset ... consists of intestinal epithelial cells ... infected
+    with ... Heligmosomoides polygyrus ... We retained only cell types with more than 400 cells ... 2,406 control cells
+    and 1,786 perturbed cells from five different cell types, and 7,000 genes. The species dataset ... consists of cells
+    from the four species mouse, rabbit, pig, and rat treated with lipopolysaccharide (LPS) for six hours ... 62,114 cells
+    (33,350 control and 28,764 perturbed) and 6,619 genes. The Glioblastoma dataset ... include[s] only five patients
+    (PW030, PW032, PW034, PW036, and PW040) that had both control and panobinostat-treated conditions available ...
+    81,054 cells, of which 65,347 are control and 15,707 are perturbed, and 20,098 genes. However, we downsampled the
+    control cells of the dataset to match the number of perturbed cells.
+  interpretation: Establishes all four held-out biological-context evaluations (Kang unseen cell type, H. Poly unseen
+    cell type, Hagai unseen species, and Glioblastoma unseen patient) and their preprocessing filters.
 - id: dataset_preprocessing
   source_type: paper
   source_url: https://doi.org/10.1186/s13059-026-04104-z
@@ -367,11 +410,96 @@ evidence:
     \ / (len(tools_to_plot) - 1)"
   interpretation: 'Confirms the five-metric composite: average prediction-fold score, within-metric method rank,
     equal mean of five ranks, and linear inverse-rank scaling.'
+- id: code_pertpy_bootstrap_mode
+  source_type: code
+  repo_url: https://github.com/scverse/pertpy
+  commit: f7438c140ff8c21708d66a0292a807ea8441308a
+  file_path: src/pertpy/tools/_distances/_distances.py
+  permalink: https://github.com/scverse/pertpy/blob/f7438c140ff8c21708d66a0292a807ea8441308a/src/pertpy/tools/_distances/_distances.py#L896-L908
+  excerpt: |2-
+        def _bootstrap_mode(self, X, Y, n_bootstraps=100, random_state=0, **kwargs) -> MeanVar:
+            rng = np.random.default_rng(random_state)
+    ...
+            distances = []
+            for _ in range(n_bootstraps):
+                X_bootstrapped = X[rng.choice(a=X.shape[0], size=X.shape[0], replace=True)]
+                Y_bootstrapped = Y[rng.choice(a=Y.shape[0], size=Y.shape[0], replace=True)]
+    ...
+                distance = self(X_bootstrapped, Y_bootstrapped, **kwargs)
+                distances.append(distance)
+    ...
+            return MeanVar(mean=float(np.mean(distances)), variance=float(np.var(distances)))
+  interpretation: Proves pertpy Distance._bootstrap_mode resamples X at size X.shape[0] and Y at size Y.shape[0]
+    with replacement across n_bootstraps replicates without equalizing group counts.
+- id: species_enrichment_exclusion
+  source_type: paper
+  source_url: https://doi.org/10.1186/s13059-026-04104-z
+  document_sha256: bcfb2e76ec9044888fe10f324aa56b52399059451755bb646a176a690b95cf24
+  line_start: 61
+  line_end: 70
+  locator: Results, Tool performance ranking and biological evaluation
+  excerpt: Note that common gene set enrichment could not be computed for the Species dataset because the genes
+    are not mapped to the corresponding annotation database. ... This ranking approach was applied across the Kang,
+    the H. Poly and the Glioblastoma datasets in the benchmark. The Species dataset was excluded because gene set
+    enrichment could not be computed.
+  interpretation: Confirms that Hagai cross-species LPS was excluded only from common enriched terms and from
+    the five-metric composite ranking, while all non-enrichment metrics were evaluated on Species.
+- id: biological_evaluation_mouse_paper
+  source_type: paper
+  source_url: https://doi.org/10.1186/s13059-026-04104-z
+  document_sha256: bcfb2e76ec9044888fe10f324aa56b52399059451755bb646a176a690b95cf24
+  line_start: 184
+  line_end: 184
+  locator: Materials and Methods, Biological evaluation
+  excerpt: For the H. Poly dataset, organism variable was set to Mouse. Enrichment terms were retained if the adjusted
+    p-value was below 0.05.
+  interpretation: Documents the manuscript's claim of Mouse organism setting for H. Poly and strict adjusted p-value
+    below 0.05, contrasting with scripts/metrics/metrics.py hardcoding organism='Human' and <= 0.05.
+- id: fold_control_input_code
+  source_type: code
+  repo_url: https://github.com/hdsu-bioquant/scArchon
+  commit: 42f6c2c202936966ae10c522f784881128b7efbb
+  file_path: scripts/trvae/snkmk_trvae.py
+  permalink: https://github.com/hdsu-bioquant/scArchon/blob/42f6c2c202936966ae10c522f784881128b7efbb/scripts/trvae/snkmk_trvae.py#L106-L145
+  excerpt: |2-
+    adata_train = adata[~((adata.obs[batch] == target) &
+                    (adata.obs[condition] == condition_stimulated))].copy()
+    ...
+    ctrl_adata = adata[((adata.obs[batch] == target) & (adata.obs[condition] == condition_control))]
+    stim_adata = adata[((adata.obs[batch] == target) & (adata.obs[condition] == condition_stimulated))]
+    ...
+    eval_adata = ctrl_adata.concatenate(stim_adata, pred)
+  interpretation: Confirms each target fold concatenates the held-out context's shared observed control cells
+    (ctrl_adata) alongside observed stimulated cells (stim_adata) and predicted cells (pred) into eval_adata.
+- id: metric_fold_call_code
+  source_type: code
+  repo_url: https://github.com/hdsu-bioquant/scArchon
+  commit: 42f6c2c202936966ae10c522f784881128b7efbb
+  file_path: scripts/metrics/compute_metrics.py
+  permalink: https://github.com/hdsu-bioquant/scArchon/blob/42f6c2c202936966ae10c522f784881128b7efbb/scripts/metrics/compute_metrics.py#L29-L67
+  excerpt: |2-
+    data_path = f'results/{experiment_name}/h5ad/{experiment_name}_{tool}_{target}.h5ad'  # Path to the folder containing .h5ad files
+    ...
+    keys = {
+        'condition': condition,  # Modify as needed
+        'control': 'control',  # Modify as needed
+        'predicted': 'predicted',  # Modify as needed
+        'stimulated': 'stimulated'  # Modify as needed
+    }
+    ...
+    bootstrap_count = 10
+    ...
+    adata = sc.read_h5ad(data_path)
+    ...
+    metrics = Metrics(adata, keys, bootstrap=bootstrap_count, experiment_name=experiment_name)
+  interpretation: Confirms per-fold metric evaluation reads the single concatenated AnnData object containing
+    control, predicted, and stimulated cell groups for the target fold.
 protocols:
 - id: mse_all
   contexts:
   - kang_unseen_cell_type
   - hpoly_unseen_cell_type
+  - hagai_unseen_species
   - glioblastoma_unseen_patient
   observed_representation:
     input_state:
@@ -420,6 +548,7 @@ protocols:
   metric_reported: MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -444,6 +573,7 @@ protocols:
   contexts:
   - kang_unseen_cell_type
   - hpoly_unseen_cell_type
+  - hagai_unseen_species
   - glioblastoma_unseen_patient
   observed_representation:
     input_state:
@@ -484,10 +614,21 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: other
+    details: Invokes pertpy.tl.Distance('mmd').bootstrap(ground_truth, predicted, n_bootstrap=10), which resamples
+      each matrix with replacement at its own original cell count (X.shape[0] and Y.shape[0]) across 10 replicates
+      without equalizing counts.
+    evidence:
+    - pertpy_metric_code
+    - bootstrap_code
+    - code_pertpy_bootstrap_mode
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: MMD
   metric_canonical: mmd_linear
   ranking_equivalence_family: squared-error
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -512,6 +653,7 @@ protocols:
   contexts:
   - kang_unseen_cell_type
   - hpoly_unseen_cell_type
+  - hagai_unseen_species
   - glioblastoma_unseen_patient
   observed_representation:
     input_state:
@@ -552,10 +694,21 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: other
+    details: Invokes pertpy.tl.Distance('wasserstein').bootstrap(ground_truth, predicted, n_bootstrap=10), which
+      resamples each matrix with replacement at its own original cell count (X.shape[0] and Y.shape[0]) across 10
+      replicates without equalizing counts.
+    evidence:
+    - pertpy_metric_code
+    - bootstrap_code
+    - code_pertpy_bootstrap_mode
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: Wasserstein distance
   metric_canonical: sinkhorn_distance
   ranking_equivalence_family: sinkhorn-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -581,6 +734,7 @@ protocols:
   contexts:
   - kang_unseen_cell_type
   - hpoly_unseen_cell_type
+  - hagai_unseen_species
   - glioblastoma_unseen_patient
   observed_representation:
     input_state:
@@ -621,10 +775,21 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: other
+    details: Invokes pertpy.tl.Distance('t_test').bootstrap(ground_truth, predicted, n_bootstrap=10), which resamples
+      each matrix with replacement at its own original cell count (X.shape[0] and Y.shape[0]) across 10 replicates
+      without equalizing counts.
+    evidence:
+    - pertpy_metric_code
+    - bootstrap_code
+    - code_pertpy_bootstrap_mode
+    confidence: code_backed
   metric_family: marginal_distribution
   metric_reported: t-test score
   metric_canonical: t_test_distance
   ranking_equivalence_family: t-test-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -649,6 +814,7 @@ protocols:
   contexts:
   - kang_unseen_cell_type
   - hpoly_unseen_cell_type
+  - hagai_unseen_species
   - glioblastoma_unseen_patient
   observed_representation:
     input_state:
@@ -699,6 +865,7 @@ protocols:
   metric_reported: Pearson distance
   metric_canonical: pearson_distance
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -724,6 +891,7 @@ protocols:
   contexts:
   - kang_unseen_cell_type
   - hpoly_unseen_cell_type
+  - hagai_unseen_species
   - glioblastoma_unseen_patient
   observed_representation:
     input_state:
@@ -774,6 +942,7 @@ protocols:
   metric_reported: Cosine distance
   metric_canonical: cosine_distance
   ranking_equivalence_family: cosine
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -798,6 +967,7 @@ protocols:
   contexts:
   - kang_unseen_cell_type
   - hpoly_unseen_cell_type
+  - hagai_unseen_species
   - glioblastoma_unseen_patient
   observed_representation:
     input_state:
@@ -850,6 +1020,7 @@ protocols:
   metric_reported: R2 (all genes)
   metric_canonical: squared_pearson
   ranking_equivalence_family: squared-pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -871,6 +1042,7 @@ protocols:
   contexts:
   - kang_unseen_cell_type
   - hpoly_unseen_cell_type
+  - hagai_unseen_species
   - glioblastoma_unseen_patient
   observed_representation:
     input_state:
@@ -927,7 +1099,7 @@ protocols:
       ranking_direction: descending
       top_k: 20
       top_k_rule: fixed
-      details: observed-response Wilcoxon statistic against controls
+      details: observed-response Wilcoxon statistic against controls (Scanpy default rankby_abs=False, signed descending)
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -939,7 +1111,8 @@ protocols:
   metric_reported: R2 (top 20 DEGs)
   metric_canonical: squared_pearson
   ranking_equivalence_family: squared-pearson
-  reference_population: control
+  comparison_axis: across_features_per_condition
+  reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -954,12 +1127,11 @@ protocols:
   - r2_feature_panel_calls_code
   - fold_aggregation
   confidence: code_backed
-  reference_details: Control cells are used only to rank the observed-response Wilcoxon gene panel; predicted cells
-    do not determine the feature set.
 - id: squared_pearson_top100_de
   contexts:
   - kang_unseen_cell_type
   - hpoly_unseen_cell_type
+  - hagai_unseen_species
   - glioblastoma_unseen_patient
   observed_representation:
     input_state:
@@ -1016,7 +1188,7 @@ protocols:
       ranking_direction: descending
       top_k: 100
       top_k_rule: fixed
-      details: observed-response Wilcoxon statistic against controls
+      details: observed-response Wilcoxon statistic against controls (Scanpy default rankby_abs=False, signed descending)
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -1028,7 +1200,8 @@ protocols:
   metric_reported: R2 (top 100 DEGs)
   metric_canonical: squared_pearson
   ranking_equivalence_family: squared-pearson
-  reference_population: control
+  comparison_axis: across_features_per_condition
+  reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -1043,12 +1216,11 @@ protocols:
   - r2_feature_panel_calls_code
   - fold_aggregation
   confidence: code_backed
-  reference_details: Control cells are used only to rank the observed-response Wilcoxon gene panel; predicted cells
-    do not determine the feature set.
 - id: common_degs_top20
   contexts:
   - kang_unseen_cell_type
   - hpoly_unseen_cell_type
+  - hagai_unseen_species
   - glioblastoma_unseen_patient
   observed_representation:
     input_state:
@@ -1105,7 +1277,7 @@ protocols:
       ranking_basis: test_statistic
       top_k: 20
       top_k_rule: fixed
-      details: observed and predicted t-test scores against controls, ranked separately
+      details: observed and predicted t-test scores against controls, ranked separately (Scanpy default rankby_abs=False, signed descending)
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -1117,15 +1289,36 @@ protocols:
   metric_reported: Common DEGs (top 20)
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    - donor
+    - other
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - fold_control_input_code
+    - metric_fold_call_code
+    - common_deg_code
+    - fold_aggregation
+    details: Shared observed control cells from the same held-out fold (cell type in Kang and H. Poly, patient donor
+      in Glioblastoma, or species in Hagai cross-species LPS) are concatenated into eval_adata alongside observed
+      stimulated and predicted cells (snkmk_trvae.py) and passed as reference='control' to scanpy.tl.rank_genes_groups.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - common_deg_code
+    - fold_control_input_code
+    - metric_fold_call_code
     - ranking_code
   evidence:
   - metric_panel
   - common_deg_code
+  - fold_control_input_code
+  - metric_fold_call_code
   - fold_aggregation
   - ranking_code
   confidence: code_backed
@@ -1143,14 +1336,16 @@ protocols:
     ranking_direction: descending
     top_k: 20
     top_k_rule: fixed
-    ranking_details: observed and predicted t-test scores against controls, ranked separately
-    details: observed and predicted t-test scores against controls, ranked separately Intersection count of separately
-      ranked observed and predicted top-20 t-test gene lists. Because k is fixed, count and intersection fraction
-      induce identical model rankings.
+    ranking_details: observed and predicted t-test scores against controls, ranked separately (Scanpy default
+      rankby_abs=False, signed descending)
+    details: observed and predicted t-test scores against controls, ranked separately (Scanpy default rankby_abs=False,
+      signed descending). Intersection count of separately ranked observed and predicted top-20 t-test gene lists.
+      Because k is fixed, count and intersection fraction induce identical model rankings.
 - id: common_degs_top100
   contexts:
   - kang_unseen_cell_type
   - hpoly_unseen_cell_type
+  - hagai_unseen_species
   - glioblastoma_unseen_patient
   observed_representation:
     input_state:
@@ -1207,7 +1402,7 @@ protocols:
       ranking_basis: test_statistic
       top_k: 100
       top_k_rule: fixed
-      details: observed and predicted t-test scores against controls, ranked separately
+      details: observed and predicted t-test scores against controls, ranked separately (Scanpy default rankby_abs=False, signed descending)
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -1219,15 +1414,36 @@ protocols:
   metric_reported: Common DEGs (top 100)
   metric_canonical: topk_overlap
   ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    - donor
+    - other
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - fold_control_input_code
+    - metric_fold_call_code
+    - common_deg_code
+    - fold_aggregation
+    details: Shared observed control cells from the same held-out fold (cell type in Kang and H. Poly, patient donor
+      in Glioblastoma, or species in Hagai cross-species LPS) are concatenated into eval_adata alongside observed
+      stimulated and predicted cells (snkmk_trvae.py) and passed as reference='control' to scanpy.tl.rank_genes_groups.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - common_deg_code
+    - fold_control_input_code
+    - metric_fold_call_code
     - ranking_code
   evidence:
   - metric_panel
   - common_deg_code
+  - fold_control_input_code
+  - metric_fold_call_code
   - fold_aggregation
   - ranking_code
   confidence: code_backed
@@ -1245,10 +1461,11 @@ protocols:
     ranking_direction: descending
     top_k: 100
     top_k_rule: fixed
-    ranking_details: observed and predicted t-test scores against controls, ranked separately
-    details: observed and predicted t-test scores against controls, ranked separately Intersection count of separately
-      ranked observed and predicted top-100 t-test gene lists. Because k is fixed, count and intersection fraction
-      induce identical model rankings.
+    ranking_details: observed and predicted t-test scores against controls, ranked separately (Scanpy default
+      rankby_abs=False, signed descending)
+    details: observed and predicted t-test scores against controls, ranked separately (Scanpy default rankby_abs=False,
+      signed descending). Intersection count of separately ranked observed and predicted top-100 t-test gene lists.
+      Because k is fixed, count and intersection fraction induce identical model rankings.
 - id: common_enriched_terms
   contexts:
   - kang_unseen_cell_type
@@ -1266,8 +1483,11 @@ protocols:
       - enrichment_gene_lists_code
     - operation: embed
       target_space: BIO
-      method: Enrichr over GO Biological Process, Molecular Function, and Cellular Component; MSigDB Hallmark for
-        glioblastoma
+      method: ora
+      resource: Gene Ontology (BP, MF, CC); MSigDB Hallmark (glioblastoma)
+      fit_scope: not_applicable
+      details: Enrichr over-representation analysis on top-1,000 t-test DEGs (adjusted p-value <= 0.05) against
+        GO BP/MF/CC and MSigDB Hallmark.
       evidence:
       - enrichment_gene_lists_code
       - enrichment_significance_code
@@ -1293,8 +1513,11 @@ protocols:
       - enrichment_gene_lists_code
     - operation: embed
       target_space: BIO
-      method: Enrichr over GO Biological Process, Molecular Function, and Cellular Component; MSigDB Hallmark for
-        glioblastoma
+      method: ora
+      resource: Gene Ontology (BP, MF, CC); MSigDB Hallmark (glioblastoma)
+      fit_scope: not_applicable
+      details: Enrichr over-representation analysis on top-1,000 t-test DEGs (adjusted p-value <= 0.05) against
+        GO BP/MF/CC and MSigDB Hallmark.
       evidence:
       - enrichment_gene_lists_code
       - enrichment_significance_code
@@ -1325,7 +1548,7 @@ protocols:
       ranking_basis: test_statistic
       top_k: 1000
       top_k_rule: fixed
-      details: observed and predicted t-test scores against controls, ranked separately
+      details: observed and predicted t-test scores against controls, ranked separately (Scanpy default rankby_abs=False, signed descending)
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -1337,25 +1560,59 @@ protocols:
   metric_reported: Common enriched terms
   metric_canonical: set_intersection_count
   ranking_equivalence_family: enriched-term-overlap
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_type
+    - donor
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - fold_control_input_code
+    - metric_fold_call_code
+    - enrichment_gene_lists_code
+    - fold_aggregation
+    details: Shared observed control cells from the same held-out fold (cell type in Kang and H. Poly, or patient donor
+      in Glioblastoma; hagai_unseen_species is excluded because genes could not be mapped to the enrichment database)
+      are concatenated into eval_adata (snkmk_trvae.py) and passed as reference='control' to scanpy.tl.rank_genes_groups.
   code_review:
     outcome: code_evidence_linked
     evidence:
     - enrichment_gene_lists_code
     - enrichment_intersection_code
     - enrichment_significance_code
+    - fold_control_input_code
+    - metric_fold_call_code
     - ranking_code
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: unknown
+      evidence:
+      - biological_evaluation_mouse_paper
+      - enrichment_gene_lists_code
+      - enrichment_significance_code
+      summary: Paper Methods state organism='Mouse' for H. Poly and strict adjusted p-value below 0.05, whereas
+        scripts/metrics/metrics.py hardcodes organism='Human' across datasets, omits background on go_results, and
+        retains Adjusted P-value <= 0.05.
   evidence:
   - metric_panel
+  - biological_evaluation_mouse_paper
+  - species_enrichment_exclusion
   - enrichment_gene_lists_code
   - enrichment_significance_code
   - enrichment_intersection_code
+  - fold_control_input_code
+  - metric_fold_call_code
   - fold_aggregation
   - ranking_code
   confidence: code_backed
   details: Observed and predicted top-1,000 t-test gene lists are enriched separately; terms at adjusted p<=0.05
     are retained, and the number of shared term labels is scored. The resource differs for glioblastoma (Hallmark)
-    versus the other included datasets (GO), which remains explicit in the long record.
+    versus the other included datasets (GO), and hagai_unseen_species is excluded because genes are not mapped to
+    the annotation database.
   de_definition:
     method: t_test
     reference_population: control
@@ -1368,11 +1625,12 @@ protocols:
     ranking_direction: descending
     top_k: 1000
     top_k_rule: fixed
-    ranking_details: observed and predicted t-test scores against controls, ranked separately
-    details: observed and predicted t-test scores against controls, ranked separately Observed and predicted top-1,000
-      t-test gene lists are enriched separately; terms at adjusted p<=0.05 are retained, and the number of shared
-      term labels is scored. The resource differs for glioblastoma (Hallmark) versus the other included datasets
-      (GO), which remains explicit in the long record.
+    ranking_details: observed and predicted t-test scores against controls, ranked separately (Scanpy default
+      rankby_abs=False, signed descending)
+    details: observed and predicted t-test scores against controls, ranked separately (Scanpy default rankby_abs=False,
+      signed descending). Observed and predicted top-1,000 t-test gene lists are enriched separately; terms at
+      adjusted p<=0.05 are retained, and the number of shared term labels is scored. The resource differs for
+      glioblastoma (Hallmark) versus the other included datasets (GO), and hagai_unseen_species is excluded.
 reporting_pipelines:
 - id: mse_all__reported
   label: Reported MSE
@@ -1397,7 +1655,7 @@ reporting_pipelines:
     - fold_aggregation
     - ranking_code
     confidence: code_backed
-    details: Equal mean across held-out cell-type or patient prediction folds within each dataset.
+    details: Equal mean across held-out cell-type, patient, or species prediction folds within each dataset.
   evidence:
   - bootstrap_code
   - fold_aggregation
@@ -1427,7 +1685,7 @@ reporting_pipelines:
     - fold_aggregation
     - ranking_code
     confidence: code_backed
-    details: Equal mean across held-out cell-type or patient prediction folds within each dataset.
+    details: Equal mean across held-out cell-type, patient, or species prediction folds within each dataset.
   evidence:
   - bootstrap_code
   - fold_aggregation
@@ -1457,7 +1715,7 @@ reporting_pipelines:
     - fold_aggregation
     - ranking_code
     confidence: code_backed
-    details: Equal mean across held-out cell-type or patient prediction folds within each dataset.
+    details: Equal mean across held-out cell-type, patient, or species prediction folds within each dataset.
   evidence:
   - bootstrap_code
   - fold_aggregation
@@ -1487,7 +1745,7 @@ reporting_pipelines:
     - fold_aggregation
     - ranking_code
     confidence: code_backed
-    details: Equal mean across held-out cell-type or patient prediction folds within each dataset.
+    details: Equal mean across held-out cell-type, patient, or species prediction folds within each dataset.
   evidence:
   - bootstrap_code
   - fold_aggregation
@@ -1517,7 +1775,7 @@ reporting_pipelines:
     - fold_aggregation
     - ranking_code
     confidence: code_backed
-    details: Equal mean across held-out cell-type or patient prediction folds within each dataset.
+    details: Equal mean across held-out cell-type, patient, or species prediction folds within each dataset.
   evidence:
   - bootstrap_code
   - fold_aggregation
@@ -1547,7 +1805,7 @@ reporting_pipelines:
     - fold_aggregation
     - ranking_code
     confidence: code_backed
-    details: Equal mean across held-out cell-type or patient prediction folds within each dataset.
+    details: Equal mean across held-out cell-type, patient, or species prediction folds within each dataset.
   evidence:
   - bootstrap_code
   - fold_aggregation
@@ -1742,6 +2000,8 @@ reporting_pipelines:
   evidence:
   - fold_aggregation
   - ranking_code
+  - species_enrichment_exclusion
   confidence: code_backed
-  details: Cross-metric composite kept separate from the atomic representation-metric protocols. The paper excludes
-    the cross-species dataset from this overall score because enrichment terms were unavailable.
+  details: Cross-metric composite kept separate from the atomic representation-metric protocols (implemented via
+    plot_tool_rankings_barplot in scripts/metrics/benchmark.py). The paper excludes the cross-species dataset
+    (hagai_unseen_species) from this overall score because enrichment terms could not be computed.

@@ -10,6 +10,10 @@ contexts:
 - id: norman_additive
   datasets:
   - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: Four random folds of 37 held-out double-gene perturbations from Norman 2019 (189 training conditions per fold with constituent single-gene perturbations observed; 1,000 modeled expression features following scDFM).
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
@@ -23,6 +27,10 @@ contexts:
 - id: norman_holdout_singles
   datasets:
   - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: Four random folds of held-out single-gene perturbations (23, 26, 21, and 23 conditions) from Norman 2019 whose double-gene combinations are also withheld from training (1,000 modeled expression features following scDFM).
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -34,6 +42,10 @@ contexts:
 - id: norman_holdout_doubles
   datasets:
   - norman2019
+  dataset_selections:
+    norman2019:
+      subset_scope: selected
+      subset_details: Four random folds of 15 held-out double-gene perturbations per fold from Norman 2019 (15 per fold in arXiv v2 PDF Table 5) whose constituent single-gene perturbations are also withheld (1,000 modeled expression features following scDFM).
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
@@ -48,6 +60,11 @@ contexts:
 - id: combosciplex_pooled
   datasets:
   - lotfollahi2023_sciplex_combo
+  dataset_selections:
+    lotfollahi2023_sciplex_combo:
+      subset_scope: selected
+      subset_details: "Default scDFM split of ComboSciPlex (32 conditions total; 25 train and 7 test conditions:
+        5 two-drug pairs plus control+Alvespimycin and control+Dacinostat; 1,000 modeled expression features)."
   intervention_compositions:
   - chemical: 1
   - chemical: 2
@@ -97,9 +114,9 @@ evidence:
   line_end: 811
   locator: Appendix F, Table 5
   excerpt: Their constituent single-gene perturbations are also held out
-  interpretation: Each Norman holdout fold has 15 test pairs and also withholds their single-target conditions.
-    Appendix F lists these by fold; the paper does not require that each constituent be absent from every other
-    training pair.
+  interpretation: Each Norman holdout fold has 15 test pairs and also withholds their single-target conditions (arXiv
+    v2 PDF p. 21 Table 5 lists all 15 Fold 1 pairs; LiteratureDB extracted Markdown line 805 omits 7 Fold 1 pairs
+    due to OCR truncation). The paper does not require that each constituent be absent from every other training pair.
 - id: drug
   source_type: paper
   source_url: https://arxiv.org/abs/2606.27752v2
@@ -186,6 +203,26 @@ evidence:
   interpretation: Cell-Eval v0.5.42 intersects observed-significant DE records with the predicted table, then computes
     within-target Spearman across matched fold changes. The paper identifies the library and feature selection;
     its version is unreported.
+- id: problem_setup
+  source_type: paper
+  source_url: https://arxiv.org/abs/2606.27752v2
+  document_sha256: 81bcf1cf83aba5c2283489cdc78a49db8e34c989adbfd7d004669985792b55d7
+  line_start: 51
+  line_end: 51
+  locator: Section 3.1, Problem Setup
+  excerpt: let $P_{0}$ and $P_{c}$ denote the control and target perturbed populations
+  interpretation: Defines a single unstratified control population P_0 shared across conditions in each dataset.
+- id: ablation_table
+  source_type: paper
+  source_url: https://arxiv.org/abs/2606.27752v2
+  document_sha256: 81bcf1cf83aba5c2283489cdc78a49db8e34c989adbfd7d004669985792b55d7
+  line_start: 258
+  line_end: 266
+  locator: Table 2, reward-component ablation
+  excerpt: Norman holdout includes both single- and double-gene test perturbations. Scores are averaged across test
+    conditions within each fold, then equally across the four folds.
+  interpretation: Table 2 additionally reports Energy distance on pooled Norman holdout (singles and doubles averaged
+    together per fold, then across folds) alongside calibrated reward diagnostics.
 protocols:
 - id: energy
   contexts:
@@ -202,12 +239,13 @@ protocols:
     output:
       population: SC
       space: GEX
-    pipeline_completeness: complete
+    pipeline_completeness: partial
     evidence:
     - distributions
     - energy_eq
     details: Direct comparison in the supplied log-normalized expression space. Use all measured cells and 128 generated
-      cells per held-out condition.
+      cells per held-out condition. Upstream count-to-log normalization and 1,000-gene selection are inherited from
+      scDFM without being independently specified or released in PerturbCellRL code.
   predicted_representation:
     input_state:
       population: SC
@@ -236,10 +274,18 @@ protocols:
     k: 1000
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: fixed_predicted
+    n_cells: 128
+    details: Compares 128 generated cells against all real target cells per held-out condition.
+    evidence:
+    - distributions
+    confidence: explicit
   metric_family: joint_distribution
   metric_reported: Energy distance
   metric_canonical: energy_distance
   ranking_equivalence_family: energy-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
@@ -267,11 +313,12 @@ protocols:
     output:
       population: SC
       space: GEX
-    pipeline_completeness: complete
+    pipeline_completeness: partial
     evidence:
     - distributions
     details: Direct comparison in the supplied log-normalized expression space. Use all measured cells and 128 generated
-      cells per held-out condition.
+      cells per held-out condition. Upstream count-to-log normalization and 1,000-gene selection are inherited from
+      scDFM without being independently specified or released in PerturbCellRL code.
   predicted_representation:
     input_state:
       population: SC
@@ -298,10 +345,18 @@ protocols:
     k: 1000
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: fixed_predicted
+    n_cells: 128
+    details: Compares 128 generated cells against all real target cells per held-out condition.
+    evidence:
+    - distributions
+    confidence: explicit
   metric_family: joint_distribution
   metric_reported: MMD
   metric_canonical: unbiased_singlebandwidth_rbf_mmd_squared
   ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
@@ -328,11 +383,12 @@ protocols:
     output:
       population: SC
       space: GEX
-    pipeline_completeness: complete
+    pipeline_completeness: partial
     evidence:
     - distributions
     details: Direct comparison in the supplied log-normalized expression space. Use all measured cells and 128 generated
-      cells per held-out condition.
+      cells per held-out condition. Upstream count-to-log normalization and 1,000-gene selection are inherited from
+      scDFM without being independently specified or released in PerturbCellRL code.
   predicted_representation:
     input_state:
       population: SC
@@ -359,10 +415,19 @@ protocols:
     k: 1000
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: fixed_predicted
+    n_cells: 128
+    details: Compares 128 generated cells against all real target cells per held-out condition, explicitly allowing
+      unequal cell counts.
+    evidence:
+    - distributions
+    confidence: explicit
   metric_family: joint_distribution
   metric_reported: Sliced Wasserstein-1
   metric_canonical: sliced_wasserstein_1
   ranking_equivalence_family: sliced-wasserstein-1
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
@@ -394,9 +459,11 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: complete
+    pipeline_completeness: partial
     evidence:
     - pseudobulk
+    details: Upstream count-to-log normalization and 1,000-gene selection are inherited from scDFM without being
+      independently specified or released in PerturbCellRL code.
   predicted_representation:
     input_state:
       population: SC
@@ -430,6 +497,7 @@ protocols:
   metric_reported: MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: no_verifiable_code
@@ -465,9 +533,11 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: complete
+    pipeline_completeness: partial
     evidence:
     - pseudobulk
+    details: Upstream count-to-log normalization and 1,000-gene selection are inherited from scDFM without being
+      independently specified or released in PerturbCellRL code.
   predicted_representation:
     input_state:
       population: SC
@@ -506,7 +576,18 @@ protocols:
   metric_reported: Pearson Δ
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: explicit
+    evidence:
+    - problem_setup
+    - pseudobulk
+    - reactome
+    details: Subtracts the identical unstratified real control mean (P_0; Appendix E line 782 "shared real control
+      mean") on both observed and predicted sides.
   code_review:
     outcome: no_verifiable_code
     details: Inspected arXiv v2 and searched for an author-released scoring implementation. The manuscript defines
@@ -542,9 +623,11 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: complete
+    pipeline_completeness: partial
     evidence:
     - pseudobulk
+    details: Upstream count-to-log normalization and 1,000-gene selection are inherited from scDFM without being
+      independently specified or released in PerturbCellRL code.
   predicted_representation:
     input_state:
       population: SC
@@ -584,7 +667,16 @@ protocols:
   metric_reported: Pearson Δ-hat
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: training_perturbations
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: explicit
+    evidence:
+    - pseudobulk
+    details: Subtracts the identical, equally weighted centroid of all observed training-perturbation means in the
+      split/fold on both observed and predicted sides (Appendix E line 780).
   code_review:
     outcome: no_verifiable_code
     details: Inspected arXiv v2 and searched for an author-released scoring implementation. The manuscript defines
@@ -617,7 +709,10 @@ protocols:
       evidence:
       - reactome
     - operation: embed
-      method: preranked_gsea
+      target_space: BIO
+      method: gsea
+      resource: Reactome
+      fit_scope: not_applicable
       details: Rank 1,000 expression shifts and compute one preranked GSEA normalized enrichment score per eligible
         Reactome pathway.
       evidence:
@@ -625,9 +720,11 @@ protocols:
     output:
       population: PBULK
       space: BIO
-    pipeline_completeness: complete
+    pipeline_completeness: partial
     evidence:
     - reactome
+    details: Upstream count-to-log normalization and 1,000-gene selection are inherited from scDFM without being
+      independently specified or released in PerturbCellRL code.
   predicted_representation:
     input_state:
       population: SC
@@ -645,7 +742,10 @@ protocols:
       evidence:
       - reactome
     - operation: embed
-      method: preranked_gsea
+      target_space: BIO
+      method: gsea
+      resource: Reactome
+      fit_scope: not_applicable
       details: Rank 1,000 expression shifts and compute one preranked GSEA normalized enrichment score per eligible
         Reactome pathway.
       evidence:
@@ -671,7 +771,17 @@ protocols:
   metric_reported: Reactome GSEA-NES Spearman
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: explicit
+    evidence:
+    - problem_setup
+    - reactome
+    details: Subtracts the identical unstratified real control mean on both observed and predicted sides before
+      preranked GSEApy 1.3.1 NES (Appendix E line 782).
   code_review:
     outcome: no_verifiable_code
     details: Inspected arXiv v2 and searched for an author-released scoring implementation. The manuscript defines
@@ -706,6 +816,8 @@ protocols:
     evidence:
     - pseudobulk
     - cell_eval_de
+    details: Upstream count-to-log normalization and 1,000-gene selection are inherited from scDFM without being
+      independently specified or released in PerturbCellRL code, and the exact Cell-Eval DE parameters are unpublished.
   predicted_representation:
     input_state:
       population: SC
@@ -724,6 +836,8 @@ protocols:
     evidence:
     - pseudobulk
     - cell_eval_de
+    details: PerturbCellRL delegates DE-Spearman to Cell-Eval without releasing its runner script or specifying exact
+      predicted AnnData DE parameters.
   comparison_features:
     feature_set: DEG
     target_gene_policy:
@@ -753,7 +867,20 @@ protocols:
   metric_reported: DE-Spearman
   metric_canonical: spearman
   ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - pseudobulk
+    - cell_eval_de
+    - table
+    details: Uses control as the reference population; exact stratification factors and observed-versus-predicted
+      pairing are not specified in the manuscript or released code.
+    unresolved_reason: PerturbCellRL delegates DE-Spearman to Cell-Eval without releasing its runner script or
+      specifying whether predicted AnnData uses shared observed controls or generated/stratified controls.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -812,10 +939,12 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: complete
+    pipeline_completeness: partial
     evidence:
     - pseudobulk
     - cell_eval_ds
+    details: Upstream count-to-log normalization and 1,000-gene selection are inherited from scDFM without being
+      independently specified or released in PerturbCellRL code.
   predicted_representation:
     input_state:
       population: SC
@@ -862,9 +991,20 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: Discrimination score (DS)
-  metric_canonical: transposed_retrieval_rank_l1
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: transposed-retrieval-rank-MAE
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - pseudobulk
+    - cell_eval_ds
+    details: Form treated-minus-control pseudobulk effects.
+    unresolved_reason: PerturbCellRL delegates DS to Cell-Eval without releasing its runner script or specifying
+      whether predicted AnnData populates ctrl_pred with shared observed controls or generated/stratified controls.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -877,10 +1017,20 @@ protocols:
   - cell_eval_ds
   - table
   details: For each predicted query, rank the matching measured perturbation against measured candidate profiles
-    by Manhattan distance. Score 1 − r/N for zero-based rank r and N evaluated perturbations. The candidate universe
-    for separately summarized Norman holdout singles/doubles is not further specified.
-  cross_perturbation_group: identity_matching
+    by Manhattan distance. Score 1 − r/N for zero-based rank r and N evaluated perturbations. Table 1 Control
+    DS equals (N+1)/(2N) for each setting's held-out test set size (0.5714=4/7 on CSP, 0.5135=19/37 on Add.,
+    0.5216 on H-S, 0.5333=8/15 on H-D), confirming ranking is restricted to held-out test conditions within each
+    setting.
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: l1
+    candidate_pool: held_out_only
+    tie_handling: index_order
+    rank_denominator: n
+    details: Table 1 Control DS equals (N+1)/(2N) for each setting's held-out count (0.5714=4/7 on CSP, 0.5135=19/37
+      on Add., 0.5216 on H-S, 0.5333=8/15 on H-D), proving ranking is restricted to held-out test conditions within
+      each reported setting.
 reporting_pipelines:
 - id: energy_means
   label: Energy by split
@@ -909,8 +1059,11 @@ reporting_pipelines:
   evidence:
   - reductions
   - table
+  - ablation_table
   confidence: explicit
   details: Retain separate values for Norman additive, holdout singles, holdout doubles and the pooled drug split.
+    Table 2 additionally reports Energy distance with Norman holdout singles and doubles pooled per fold before
+    averaging equally across the four folds.
 - id: mmd_means
   label: Mmd by split
   inputs:

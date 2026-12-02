@@ -3,7 +3,9 @@ paper:
   citekey: wongSimpleControlsExceed2025
   role: independent_benchmark
   record_type: paper
-coverage: all_primary_reported_response_metrics
+coverage: 'Partial: primary reported response metrics (Figs. 1–3 on Corrected Adamson UPR, Norman, and Replogle K562 Essential).
+  Supplementary analyses—4-fold CV (Fig. S2), per-gene Pearson correlations across perturbations (Figs. S4, S9), deprecated
+  GEARS Adamson (Fig. S7), and full 3-experiment Corrected Adamson (Fig. S8)—are outside this record.'
 contexts:
 - id: corrected_adamson_upr_unseen_gene
   datasets:
@@ -25,14 +27,22 @@ contexts:
   details: The evaluation includes Norman single- and multi-target conditions; every complete perturbation condition,
     including a gene combination, is assigned to only one split.
   intervention_compositions:
+  - genetic: 1
   - genetic: 2
+  composition_reporting: pooled
   target_context_data: perturbation_responses_available
 - id: replogle_k562_essential_unseen_gene
   datasets:
   - replogle2022_k562_essential
+  dataset_selections:
+    replogle2022_k562_essential:
+      subset_scope: selected
+      subset_details: Filtered out cells whose perturbed target gene T was not present in the transcriptomic readout
+        (Methods 2.2; modify_pertdata_dataloaders).
   evidence:
   - dataset_preprocessing
   - perturbation_split
+  - replogle_target_filter_code
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -66,19 +76,20 @@ evidence:
   line_start: 54
   line_end: 54
   locator: Methods, differential-expression gene selection
-  excerpt: For a perturbation P, we used Scanpy's rank_genes_groups ... grouped by the perturbation condition. We
-    used all control cells in the dataset as the reference for the t-test. We performed DE gene selection independently
-    for each perturbation.
+  excerpt: For a perturbation P, we used Scanpy's rank_genes_groups (version 1.9.3) function grouped by the perturbation
+    condition. We used all control cells in the dataset as the reference for the $t$-test. We performed DE gene selection
+    independently for each perturbation.
   interpretation: Establishes observed, perturbation-specific top-DE gene selection against all controls.
 - id: target_coordinate_is_predictor_only
   source_type: paper
   source_url: https://doi.org/10.1093/bioinformatics/btaf317
   document_sha256: f9b0feceed6dc521d4ba9b8015ce8fec79eb21b7b1e1e9178886ecb8c527c098
   line_start: 69
-  line_end: 128
+  line_end: 109
   locator: Methods, CRISPR-informed mean and performance metrics
-  excerpt: The CRISPR-informed mean sets the predicted target coordinate to zero for CRISPRi or twice its training-set
-    mean for CRISPRa; the evaluation then defines G as all transcriptome genes and G_DE_t as the top 20 DE genes.
+  excerpt: 'For the CRISPR-informed mean model, the model returned $m$ as its prediction as defined by the following:
+    ... if CRISPRi: ... $m_t = 0$ ... if CRISPRa: ... $G=$ set of all genes in the transcriptome ... $G_{\text {DE_t
+    }}=$ set of 20 top differentially expressed genes for $C_{t}$'
   interpretation: Distinguishes a target-coordinate change in one baseline predictor from evaluation-feature selection;
     the published all-gene and top-20 panels do not describe target removal.
 - id: pearson_definitions
@@ -86,10 +97,10 @@ evidence:
   source_url: https://doi.org/10.1093/bioinformatics/btaf317
   document_sha256: f9b0feceed6dc521d4ba9b8015ce8fec79eb21b7b1e1e9178886ecb8c527c098
   line_start: 101
-  line_end: 130
+  line_end: 135
   locator: Methods, performance metrics
-  excerpt: Pearson (t) = Pearson correlation ... Pearson DE (t) ... Pearson Delta (t) ... Pearson DE Delta (t) ...
-    For summary Pearson metrics ... we averaged the Pearson scores over every target.
+  excerpt: Pearson $(t)=$ Pearson correlation ... Pearson DE $(t)$ ... Pearson Delta $(t)$ ... Pearson DE Delta( $t$
+    ) ... For summary Pearson metrics reported in Section 3, we averaged the Pearson scores over every target
   interpretation: Defines the four expression-space Pearson protocols and their equal-weight perturbation aggregation.
 - id: rank_definition
   source_type: paper
@@ -99,8 +110,9 @@ evidence:
   line_end: 137
   locator: Methods, rank metric
   excerpt: the rank score of a perturbation with target = t is calculated as the index of the average prediction
-    for t in a sorted list of all average predictions for all perturbations ... [sorted by] cosine similarity to
-    the actual average expression of cells with target = t
+    for t in a sorted list of all average predictions for all perturbations (including target = t). The list is sorted
+    from highest cosine similarity (to the actual average expression of cells with target = t) at the lowest index
+    to lowest cosine similarity at the highest index.
   interpretation: Defines observed-query identity retrieval over uncentered all-gene pseudobulks using cosine similarity.
 - id: pearson_code
   source_type: code
@@ -122,19 +134,56 @@ evidence:
     - mean_ctrl[pert_de_idx])[0]'
   interpretation: Confirms pseudobulk construction, control centering, observed DE indexing, and per-perturbation
     computation.
+- id: pearson_summary_code
+  source_type: code
+  repo_url: https://github.com/pfizer-opensource/perturb_seq
+  commit: 41f70980b481b9c854772cd8b8c5a4753c1c3eac
+  file_path: scgpt/utils/util.py
+  permalink: https://github.com/pfizer-opensource/perturb_seq/blob/41f70980b481b9c854772cd8b8c5a4753c1c3eac/scgpt/utils/util.py#L466-L574
+  excerpt: "mean_ctrl = np.array(ctrl_adata.X.mean(0)).flatten()\ntrue_perturbed = results[\"truth\"]\ntrue_mean_perturbed_by_condition\
+    \ = np.array([true_perturbed[condition2idx[c]].mean(0) for c in conditions])\ntrue_mean_delta_by_condition = true_mean_perturbed_by_condition\
+    \ - mean_ctrl\npred_perturbed = results[\"pred\"]\npred_mean_perturbed_by_condition = np.array([pred_perturbed[condition2idx[c]].mean(0)\
+    \ for c in conditions])\npred_mean_delta_by_condition = pred_mean_perturbed_by_condition - mean_ctrl"
+  interpretation: 'Implements compute_perturbation_metrics used for summary figure scores: averages cell-level truth
+    and pred matrices per perturbation, subtracts the global ctrl_adata centroid identically from both sides, skips
+    all-zero rows, and computes Pearson across all genes and top-20 DE genes.'
+- id: pearson_runner_code
+  source_type: code
+  repo_url: https://github.com/pfizer-opensource/perturb_seq
+  commit: 41f70980b481b9c854772cd8b8c5a4753c1c3eac
+  file_path: runner.py
+  permalink: https://github.com/pfizer-opensource/perturb_seq/blob/41f70980b481b9c854772cd8b8c5a4753c1c3eac/runner.py#L252-L266
+  excerpt: "test_res = eval_perturb(pert_data.dataloader[\"test_loader\"], best_model, gene_ids, gene_idx_map, var,\
+    \ loss_type=opt.loss_type)\ntest_metrics = compute_perturbation_metrics(test_res, pert_data.adata[pert_data.adata.obs[\"\
+    condition\"] == \"ctrl\"])\ncondition_map = get_condition_performance_breakdown(test_res, pert_data.adata[pert_data.adata.obs[\"\
+    condition\"] == \"ctrl\"])"
+  interpretation: Invokes compute_perturbation_metrics with all cells where condition == "ctrl" as ctrl_adata.
+- id: pearson_seed_aggregation_code
+  source_type: code
+  repo_url: https://github.com/pfizer-opensource/perturb_seq
+  commit: 41f70980b481b9c854772cd8b8c5a4753c1c3eac
+  file_path: analysis.py
+  permalink: https://github.com/pfizer-opensource/perturb_seq/blob/41f70980b481b9c854772cd8b8c5a4753c1c3eac/analysis.py#L166-L193
+  excerpt: "if \"_run_\" in path:\n    run_number = re.findall(r\"run_[0-9]+\", path)[0]\n    same_run_paths = [p\
+    \ for p in paths if \"run_\" in p and p.replace(re.findall(r\"run_[0-9]+\", p)[0], \"\") == stripped_path]\n \
+    \   reduced_sr_results = {key: (np.mean(sr_results[key]), np.std(sr_results[key])) for key in sr_results}"
+  interpretation: Aggregates test-set Pearson metrics across 10 independent training runs (run_0..run_9) by taking
+    their arithmetic mean.
 - id: rank_code
   source_type: code
   repo_url: https://github.com/pfizer-opensource/perturb_seq
   commit: 41f70980b481b9c854772cd8b8c5a4753c1c3eac
   file_path: library.py
-  permalink: https://github.com/pfizer-opensource/perturb_seq/blob/41f70980b481b9c854772cd8b8c5a4753c1c3eac/library.py#L1077-L1097
-  excerpt: 'rank_map[query1][query2] = 1.0 - scipy.spatial.distance.cosine(pert_map[query1][0], pert_map[query2][1])
+  permalink: https://github.com/pfizer-opensource/perturb_seq/blob/41f70980b481b9c854772cd8b8c5a4753c1c3eac/library.py#L1066-L1097
+  excerpt: 'pert_map[query] = np.mean(all_truth, axis=0), np.mean(all_pred, axis=0)
+
+    rank_map[query1][query2] = 1.0 - scipy.spatial.distance.cosine(pert_map[query1][0], pert_map[query2][1])
 
     sorted_items = sorted(rank_map[query].items(), key=lambda x: x[1], reverse=True)
 
     rank = my_index / float(length)'
-  interpretation: Confirms that each observed response queries the set of predictions and that rank is normalized
-    by the number of candidates.
+  interpretation: Confirms cell-level averaging per perturbation in get_rank, observed-query cosine similarity matching
+    against all predictions, and zero-based index divided by candidate count.
 - id: rank_aggregation_code
   source_type: code
   repo_url: https://github.com/pfizer-opensource/perturb_seq
@@ -143,6 +192,28 @@ evidence:
   permalink: https://github.com/pfizer-opensource/perturb_seq/blob/41f70980b481b9c854772cd8b8c5a4753c1c3eac/analysis.py#L867-L872
   excerpt: "for model_type in model_to_rank_map:\n    avg_rank = np.mean(list(model_to_rank_map[model_type].values()))"
   interpretation: Confirms equal-weight averaging of normalized ranks across held-out perturbations.
+- id: rank_best_run_code
+  source_type: code
+  repo_url: https://github.com/pfizer-opensource/perturb_seq
+  commit: 41f70980b481b9c854772cd8b8c5a4753c1c3eac
+  file_path: analysis.py
+  permalink: https://github.com/pfizer-opensource/perturb_seq/blob/41f70980b481b9c854772cd8b8c5a4753c1c3eac/analysis.py#L855-L865
+  excerpt: "gears_best_run_file = best_models[\"gears\"][dataset][0]\ngears_best_run_number = find_best_run_number(gears_best_run_file,\
+    \ \"gears\")\np_models = [\"linear_additive\", \"latent_additive\", \"decoder_only\"]\nmodel_to_rank_map.update({p_model:\
+    \ pickle.load(open(best_models[p_model][dataset][0], \"rb\")) for p_model in p_models})"
+  interpretation: Selects the single best-performing run out of 10 runs (ranked by test-set PDED/PD via find_best_models)
+    before plotting and averaging Figure 1e rank scores.
+- id: replogle_target_filter_code
+  source_type: code
+  repo_url: https://github.com/pfizer-opensource/perturb_seq
+  commit: 41f70980b481b9c854772cd8b8c5a4753c1c3eac
+  file_path: library.py
+  permalink: https://github.com/pfizer-opensource/perturb_seq/blob/41f70980b481b9c854772cd8b8c5a4753c1c3eac/library.py#L572-L609
+  excerpt: "def modify_pertdata_dataloaders(pert_data, logger=None):\n    gene_set = set(pert_data.adata.var['gene_name'].values)\n\
+    \    for gene in gene_names:\n        if gene not in gene_set:\n            present = False\n            skipped.add(gene)\n\
+    \            break"
+  interpretation: Filters out cells whose perturbed target gene is absent from the dataset's transcriptomic gene
+    panel.
 - id: deg_calling_code
   source_type: code
   repo_url: https://github.com/pfizer-opensource/perturb_seq
@@ -163,32 +234,50 @@ protocols:
   - replogle_k562_essential_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: &id001
-    - dataset_preprocessing
-    details: log-transformed expression matrices supplied through the GEARS data interface; no additional expression
-      preprocessing
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pearson_summary_code
+      - pearson_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: log-transformed expression matrices supplied through the GEARS data interface; no additional expression
-      preprocessing
+    - pearson_summary_code
+    - pearson_code
+    details: Single-cell log-transformed expression matrices supplied through the GEARS data interface (pre-normalized),
+      averaged per perturbation inside compute_perturbation_metrics and get_condition_performance_breakdown.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pearson_summary_code
+      - pearson_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - dataset_preprocessing
+    - pearson_summary_code
+    - pearson_code
+    details: Single-cell predicted expression matrices in GEARS log-transformed space, averaged per perturbation inside
+      compute_perturbation_metrics and get_condition_performance_breakdown.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -197,6 +286,7 @@ protocols:
       evidence:
       - target_coordinate_is_predictor_only
       - pearson_code
+      - pearson_summary_code
       details: The metric uses all genes or the source-defined top-DE panel without target removal. The CRISPR-informed
         mean changes the predictor's target coordinate; it is not an evaluation-feature exclusion.
   feature_weighting:
@@ -205,14 +295,19 @@ protocols:
   metric_reported: Pearson
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - pearson_code
+    - pearson_summary_code
+    - pearson_runner_code
   evidence:
   - pearson_definitions
   - pearson_code
+  - pearson_summary_code
+  - pearson_runner_code
   confidence: code_backed
 - id: pearson_top20_de
   contexts:
@@ -221,31 +316,50 @@ protocols:
   - replogle_k562_essential_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: log-transformed expression matrices supplied through the GEARS data interface; no additional expression
-      preprocessing
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pearson_summary_code
+      - pearson_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: log-transformed expression matrices supplied through the GEARS data interface; no additional expression
-      preprocessing
+    - pearson_summary_code
+    - pearson_code
+    details: Single-cell log-transformed expression matrices supplied through the GEARS data interface (pre-normalized),
+      averaged per perturbation inside compute_perturbation_metrics and get_condition_performance_breakdown.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pearson_summary_code
+      - pearson_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - dataset_preprocessing
+    - pearson_summary_code
+    - pearson_code
+    details: Single-cell predicted expression matrices in GEARS log-transformed space, averaged per perturbation inside
+      compute_perturbation_metrics and get_condition_performance_breakdown.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -273,6 +387,7 @@ protocols:
       - target_coordinate_is_predictor_only
       - deg_selection
       - pearson_code
+      - pearson_summary_code
       details: The metric uses all genes or the source-defined top-DE panel without target removal. The CRISPR-informed
         mean changes the predictor's target coordinate; it is not an evaluation-feature exclusion.
   feature_weighting:
@@ -281,16 +396,21 @@ protocols:
   metric_reported: Pearson DE
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
     - pearson_code
+    - pearson_summary_code
+    - pearson_runner_code
     - deg_calling_code
   evidence:
   - deg_selection
   - pearson_definitions
   - pearson_code
+  - pearson_summary_code
+  - pearson_runner_code
   - deg_calling_code
   confidence: code_backed
 - id: pearson_control_all
@@ -300,28 +420,22 @@ protocols:
   - replogle_k562_essential_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pearson_summary_code
+      - pearson_code
     - operation: subtract_reference
       reference_population: control
-      details: all control cells
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: log-transformed expression matrices supplied through the GEARS data interface; no additional expression
-      preprocessing
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps:
-    - operation: subtract_reference
-      reference_population: control
+      evidence:
+      - pearson_summary_code
+      - pearson_code
       details: all control cells
     output:
       population: PBULK
@@ -329,8 +443,39 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: log-transformed expression matrices supplied through the GEARS data interface; no additional expression
-      preprocessing
+    - pearson_summary_code
+    - pearson_code
+    details: Single-cell log-transformed expression matrices supplied through the GEARS data interface (pre-normalized),
+      averaged per perturbation and centered by the global control mean inside compute_perturbation_metrics.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pearson_summary_code
+      - pearson_code
+    - operation: subtract_reference
+      reference_population: control
+      evidence:
+      - pearson_summary_code
+      - pearson_code
+      details: all control cells
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - dataset_preprocessing
+    - pearson_summary_code
+    - pearson_code
+    details: Single-cell predicted expression matrices in GEARS log-transformed space, averaged per perturbation and
+      centered by the shared observed global control mean inside compute_perturbation_metrics.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -339,6 +484,7 @@ protocols:
       evidence:
       - target_coordinate_is_predictor_only
       - pearson_code
+      - pearson_summary_code
       details: The metric uses all genes or the source-defined top-DE panel without target removal. The CRISPR-informed
         mean changes the predictor's target coordinate; it is not an evaluation-feature exclusion.
   feature_weighting:
@@ -347,14 +493,31 @@ protocols:
   metric_reported: Pearson Delta
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - pearson_definitions
+    - pearson_code
+    - pearson_summary_code
+    - pearson_runner_code
+    details: All datasets consist of K562 cells; mean_ctrl averages all unperturbed control cells (condition == "ctrl")
+      globally and is subtracted identically from both observed and predicted condition means (scgpt/utils/util.py#L472-L485,
+      library.py#L340-L356).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - pearson_code
+    - pearson_summary_code
+    - pearson_runner_code
   evidence:
   - pearson_definitions
   - pearson_code
+  - pearson_summary_code
+  - pearson_runner_code
   confidence: code_backed
 - id: pearson_control_top20_de
   contexts:
@@ -363,28 +526,22 @@ protocols:
   - replogle_k562_essential_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pearson_summary_code
+      - pearson_code
     - operation: subtract_reference
       reference_population: control
-      details: all control cells
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: log-transformed expression matrices supplied through the GEARS data interface; no additional expression
-      preprocessing
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps:
-    - operation: subtract_reference
-      reference_population: control
+      evidence:
+      - pearson_summary_code
+      - pearson_code
       details: all control cells
     output:
       population: PBULK
@@ -392,8 +549,39 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: log-transformed expression matrices supplied through the GEARS data interface; no additional expression
-      preprocessing
+    - pearson_summary_code
+    - pearson_code
+    details: Single-cell log-transformed expression matrices supplied through the GEARS data interface (pre-normalized),
+      averaged per perturbation and centered by the global control mean inside compute_perturbation_metrics.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - pearson_summary_code
+      - pearson_code
+    - operation: subtract_reference
+      reference_population: control
+      evidence:
+      - pearson_summary_code
+      - pearson_code
+      details: all control cells
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - dataset_preprocessing
+    - pearson_summary_code
+    - pearson_code
+    details: Single-cell predicted expression matrices in GEARS log-transformed space, averaged per perturbation and
+      centered by the shared observed global control mean inside compute_perturbation_metrics.
   comparison_features:
     feature_set: DEG
     feature_ranking_basis: significance
@@ -421,6 +609,7 @@ protocols:
       - target_coordinate_is_predictor_only
       - deg_selection
       - pearson_code
+      - pearson_summary_code
       details: The metric uses all genes or the source-defined top-DE panel without target removal. The CRISPR-informed
         mean changes the predictor's target coordinate; it is not an evaluation-feature exclusion.
   feature_weighting:
@@ -429,16 +618,35 @@ protocols:
   metric_reported: Pearson DE Delta
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - deg_selection
+    - pearson_definitions
+    - pearson_code
+    - pearson_summary_code
+    - pearson_runner_code
+    - deg_calling_code
+    details: All datasets consist of K562 cells; mean_ctrl averages all unperturbed control cells (condition == "ctrl")
+      globally and is subtracted identically from both observed and predicted condition means across the perturbation's
+      top-20 DE genes (scgpt/utils/util.py#L537-L563, library.py#L340-L356).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - pearson_code
+    - pearson_summary_code
+    - pearson_runner_code
     - deg_calling_code
   evidence:
   - deg_selection
   - pearson_definitions
   - pearson_code
+  - pearson_summary_code
+  - pearson_runner_code
   - deg_calling_code
   confidence: code_backed
 - id: standard_cosine_rank
@@ -448,31 +656,46 @@ protocols:
   - replogle_k562_essential_unseen_gene
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
       expression_scale: log_expression
-    steps: []
-    output:
-      population: PBULK
-      space: GEX
-    pipeline_completeness: partial
-    evidence: *id001
-    details: log-transformed expression matrices supplied through the GEARS data interface; no additional expression
-      preprocessing
-  predicted_representation:
-    input_state:
-      population: PBULK
-      space: GEX
-      expression_scale: log_expression
-    steps: []
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - rank_code
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - dataset_preprocessing
-    details: log-transformed expression matrices supplied through the GEARS data interface; no additional expression
-      preprocessing
+    - rank_code
+    details: Single-cell log-transformed expression matrices supplied through the GEARS data interface (pre-normalized),
+      averaged per perturbation in get_rank and get_gears_rank prior to cosine-similarity ranking.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - rank_code
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - dataset_preprocessing
+    - rank_code
+    details: Single-cell predicted expression matrices in GEARS log-transformed space, averaged per perturbation in
+      get_rank and get_gears_rank prior to cosine-similarity ranking.
   comparison_features:
     feature_set: All
     target_gene_policy:
@@ -488,8 +711,9 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: Rank
-  metric_canonical: observed_query_rank_cosine
+  metric_canonical: perturbation_discrimination_score
   ranking_equivalence_family: retrieval-rank-cosine
+  comparison_axis: across_conditions
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -501,8 +725,13 @@ protocols:
   - rank_code
   - rank_aggregation_code
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: observed_query_rank
+  perturbation_discrimination:
+    distance_metric: cosine
+    candidate_pool: held_out_only
+    tie_handling: index_order
+    rank_denominator: n
   details: For each observed held-out perturbation pseudobulk, rank its matching prediction among all predicted
     held-out perturbation pseudobulks by descending cosine similarity; report zero-based index divided by candidate
     count, then average across queries. The wide matrix aligns the metric name with PerturBench's observed-query
@@ -520,9 +749,21 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - pearson_definitions
-    confidence: explicit
+    - pearson_summary_code
+    confidence: code_backed
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - pearson_seed_aggregation_code
+    confidence: code_backed
+    details: Mean across 10 independently trained model runs (run_0..run_9) for DL and neural baseline models (analysis.py#L166-L193);
+      deterministic mean baselines are evaluated once.
   evidence:
   - pearson_code
+  - pearson_summary_code
+  - pearson_seed_aggregation_code
   - pearson_definitions
   confidence: code_backed
 - id: pearson_top20_de__reported
@@ -537,9 +778,21 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - pearson_definitions
-    confidence: explicit
+    - pearson_summary_code
+    confidence: code_backed
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - pearson_seed_aggregation_code
+    confidence: code_backed
+    details: Mean across 10 independently trained model runs (run_0..run_9) for DL and neural baseline models (analysis.py#L166-L193);
+      deterministic mean baselines are evaluated once.
   evidence:
   - pearson_code
+  - pearson_summary_code
+  - pearson_seed_aggregation_code
   - pearson_definitions
   confidence: code_backed
 - id: pearson_control_all__reported
@@ -554,9 +807,21 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - pearson_definitions
-    confidence: explicit
+    - pearson_summary_code
+    confidence: code_backed
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - pearson_seed_aggregation_code
+    confidence: code_backed
+    details: Mean across 10 independently trained model runs (run_0..run_9) for DL and neural baseline models (analysis.py#L166-L193);
+      deterministic mean baselines are evaluated once.
   evidence:
   - pearson_code
+  - pearson_summary_code
+  - pearson_seed_aggregation_code
   - pearson_definitions
   confidence: code_backed
 - id: pearson_control_top20_de__reported
@@ -571,9 +836,21 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - pearson_definitions
-    confidence: explicit
+    - pearson_summary_code
+    confidence: code_backed
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - pearson_seed_aggregation_code
+    confidence: code_backed
+    details: Mean across 10 independently trained model runs (run_0..run_9) for DL and neural baseline models (analysis.py#L166-L193);
+      deterministic mean baselines are evaluated once.
   evidence:
   - pearson_code
+  - pearson_summary_code
+  - pearson_seed_aggregation_code
   - pearson_definitions
   confidence: code_backed
 - id: standard_cosine_rank__reported
@@ -588,7 +865,15 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - rank_aggregation_code
+    - rank_best_run_code
     confidence: code_backed
+    details: Equal-weight mean of normalized retrieval ranks across held-out perturbations (analysis.py#L867-L872).
+      For 10-run trained model families (GEARS, scGPT, and PerturBench neural baselines), Figure 1e selects the single
+      best-performing run achieving the highest test-set PDED/PD performance before computing ranks (f9b0feceed...:L164;
+      analysis.py#L855-L865).
   evidence:
   - rank_aggregation_code
+  - rank_best_run_code
   confidence: code_backed
+  details: Figure 1e evaluates the best-of-10 run per trained model family (selected by highest test-set PDED performance)
+    and averages normalized retrieval ranks across held-out perturbations.

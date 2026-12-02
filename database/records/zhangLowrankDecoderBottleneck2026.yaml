@@ -3,8 +3,10 @@ paper:
   citekey: zhangLowrankDecoderBottleneck2026
   role: independent_benchmark
   record_type: paper
-coverage: Partial. Appendix B.1, Table 4 full held-out support, predicted-cell decoder configurations. The distance-stratified
-  subset and data-reproducibility reference are outside this record.
+coverage: Partial. Appendix B.1, Table 4 full held-out support, predicted-cell decoder configurations. Excluded from
+  this record are the Table 1/4 Far (> 0.5 cosine) slice, experimental reproducibility reference, Tables 13–14 (HepG2
+  Tahoe+ST cosine and Jaccard top-20), Appendix E (direction recovery and identity retrieval), and Appendix G.1–G.4
+  (TxPert, Tahoe-100M, single-cell PDC, and gene-family-held-out evaluations).
 contexts:
 - id: four_line_few_shot
   datasets:
@@ -22,12 +24,11 @@ contexts:
   dataset_selections:
     replogle_nadig_four_cell_lines:
       subset_scope: selected
-      additional_subset_details: Cell-line test sizes on common support are K562 963, RPE1 1,029, HepG2 903, and
-        Jurkat 1,077.
+      subset_details: Cell-line test sizes on common support are K562 963, RPE1 1,029, HepG2 903, and Jurkat 1,077.
 evidence:
 - id: split
   source_type: paper
-  source_url: http://arxiv.org/abs/2611.05849
+  source_url: http://arxiv.org/pdf/2611.05849v1
   document_sha256: 7f84c95089cece4f14d06617526f476512925a9fce593b7853082dba13acda58
   line_start: 42
   line_end: 44
@@ -37,7 +38,7 @@ evidence:
     three source lines are available.
 - id: score
   source_type: paper
-  source_url: http://arxiv.org/abs/2611.05849
+  source_url: http://arxiv.org/pdf/2611.05849v1
   document_sha256: 7f84c95089cece4f14d06617526f476512925a9fce593b7853082dba13acda58
   line_start: 44
   line_end: 50
@@ -46,7 +47,7 @@ evidence:
   interpretation: Pearson compares observed and predicted change from their respective control means.
 - id: features
   source_type: paper
-  source_url: http://arxiv.org/abs/2611.05849
+  source_url: http://arxiv.org/pdf/2611.05849v1
   document_sha256: 7f84c95089cece4f14d06617526f476512925a9fce593b7853082dba13acda58
   line_start: 389
   line_end: 391
@@ -55,13 +56,24 @@ evidence:
   interpretation: The gene axis has 2,000 HVGs.
 - id: report
   source_type: paper
-  source_url: http://arxiv.org/abs/2611.05849
+  source_url: http://arxiv.org/pdf/2611.05849v1
   document_sha256: 7f84c95089cece4f14d06617526f476512925a9fce593b7853082dba13acda58
   line_start: 457
   line_end: 465
   locator: Appendix B.1, Table 4
   excerpt: Mean PDC on all held-out perturbations
   interpretation: Per-line means use common support. The table also reports a mean over the four lines.
+- id: inference_context
+  source_type: paper
+  source_url: http://arxiv.org/pdf/2611.05849v1
+  document_sha256: 7f84c95089cece4f14d06617526f476512925a9fce593b7853082dba13acda58
+  line_start: 401
+  line_end: 403
+  locator: Appendix A.1, Models and inference
+  excerpt: the decoder receives 64 control cells from the same batch (gem group) as context for each perturbation
+    and returns 64 predicted cells, which we average into a pseudobulk prediction.
+  interpretation: Establishes the S=64 same-batch control context size per perturbation and cell-level averaging on the
+    predicted side.
 - id: implementation
   source_type: code
   repo_url: https://github.com/HowIII/lowrank-decoder-reliability
@@ -99,6 +111,40 @@ evidence:
   interpretation: hvg_expression and hvg_mask extract the fixed 2,000-HVG expression matrix identically for all
     cells and perturbations, and pdc_table passes the matched (n_perts, 2000) response matrices directly to pdc
     without per-perturbation target masking.
+- id: pseudobulk_code
+  source_type: code
+  repo_url: https://github.com/HowIII/lowrank-decoder-reliability
+  commit: 698e70edc0eff32ddc59fd2ac87e0df5e24cbc5f
+  file_path: src/lowrank_reliability/metrics.py
+  permalink: https://github.com/HowIII/lowrank-decoder-reliability/blob/698e70edc0eff32ddc59fd2ac87e0df5e24cbc5f/src/lowrank_reliability/metrics.py#L126-L150
+  excerpt: "def pseudobulk_response(\n    X,\n    labels: Iterable,\n    control: str = CONTROL,\n    control_mean:\
+    \ np.ndarray | None = None,\n) -> Responses:\n    \"\"\"Per-perturbation mean expression minus the control mean.\n\
+    \n    With ``control_mean=None`` the control mean is the mean of the rows of\n    ``X`` labelled ``control``.\
+    \ For predictions this is the mean prediction for\n    the control cells, which is how the paper's evaluation scores\
+    \ the model's\n    output; pass the cell line's observed control mean to use one vector for\n    both sides of\
+    \ Eq. 1. The control row is dropped from the result.\n    \"\"\"\n    means = pseudobulk(X, labels)\n    if control_mean\
+    \ is None:\n        if control not in means.index():\n            raise ValueError(f\"no rows labelled {control!r}\")\n\
+    \        reference = means.row(control)\n    else:\n        reference = np.asarray(control_mean, dtype=np.float64).ravel()\n\
+    \    kept = [n for n in means.names if n != control]\n    return Responses(tuple(kept), means.subset(kept).values\
+    \ - reference[None, :])"
+  interpretation: Establishes per-perturbation cell averaging followed by subtraction of each side's own control-cell
+    mean (control_mean=None).
+- id: normalization_code
+  source_type: code
+  repo_url: https://github.com/HowIII/lowrank-decoder-reliability
+  commit: 698e70edc0eff32ddc59fd2ac87e0df5e24cbc5f
+  file_path: src/lowrank_reliability/metrics.py
+  permalink: https://github.com/HowIII/lowrank-decoder-reliability/blob/698e70edc0eff32ddc59fd2ac87e0df5e24cbc5f/src/lowrank_reliability/metrics.py#L226-L243
+  excerpt: "def log1p_cp10k(counts, target_sum: float = 1e4):\n    \"\"\"log(1 + x) of counts scaled to ``target_sum``\
+    \ per cell.\n\n    Each cell is scaled by its total count over all genes, so the panel should\n    be selected\
+    \ after this step. Dense input returns a float64 array; sparse\n    input returns a CSR matrix.\n    \"\"\"\n \
+    \   if sparse.issparse(counts):\n        m = sparse.csr_matrix(counts, dtype=np.float64)\n        totals = np.asarray(m.sum(axis=1)).ravel()\n\
+    \        scale = np.divide(target_sum, totals, out=np.zeros_like(totals), where=totals > 0)\n        m = sparse.diags(scale)\
+    \ @ m\n        m.data = np.log1p(m.data)\n        return sparse.csr_matrix(m)\n    x = np.asarray(counts, dtype=np.float64)\n\
+    \    totals = x.sum(axis=1, keepdims=True)\n    scale = np.divide(target_sum, totals, out=np.zeros_like(totals),\
+    \ where=totals > 0)\n    return np.log1p(x * scale)"
+  interpretation: Establishes full-library total-count scaling to 10,000 per cell followed by natural-log log1p transformation
+    prior to 2,000-HVG selection.
 protocols:
 - id: pearson_delta
   contexts:
@@ -107,42 +153,76 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - normalization_code
+      - hvg_panel_code
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - normalization_code
+      - hvg_panel_code
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - score
+      - pseudobulk_code
     - operation: subtract_reference
       reference_population: control
-      details: Observed control mean in target line.
+      evidence:
+      - score
+      - pseudobulk_code
+      details: Observed control mean in target cell line.
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - score
-    details: Observed target-cell condition mean minus measured control mean.
+    - normalization_code
+    - hvg_panel_code
+    - pseudobulk_code
+    details: Observed target-line cells are scaled to 10,000 counts per cell over the full library, log1p-transformed,
+      restricted to 2,000 HVGs, averaged per perturbation, and centered by the observed cell-line control mean.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
       - context
       - perturbation
+      evidence:
+      - score
+      - pseudobulk_code
     - operation: subtract_reference
       reference_population: control
+      evidence:
+      - score
+      - pseudobulk_code
       details: Model prediction for the control condition.
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - score
-    details: Average predicted post-perturbation profiles and subtract predicted control.
+    - inference_context
+    - hvg_panel_code
+    - pseudobulk_code
+    details: Average S=64 predicted post-perturbation profiles in 2,000-HVG log1p(cp10k) space and subtract the model's
+      predicted control mean (Table 4 notes scVI was scored against a separately built observed response).
   comparison_features:
     feature_set: HVG
     details: The 2,000 evaluation HVGs used for the matched comparisons.
@@ -159,22 +239,56 @@ protocols:
     k: 2000
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: fixed_predicted
+    n_cells: 64
+    confidence: explicit
+    evidence:
+    - score
+    - features
+    - inference_context
+    details: Each perturbation receives S=64 control cells from the same gem-group batch to generate 64 predicted post-perturbation
+      profiles (averaged into pseudobulk), whereas observed pseudobulk averages all measured cells.
   metric_family: centroid
   metric_reported: Pearson delta correlation (PDC)
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - cell_line
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - score
+    - features
+    - inference_context
+    - implementation
+    - pseudobulk_code
+    details: 'Observed: all measured control cells in the target cell line. Predicted: the decoder receives S=64 control
+      cells from the same batch (gem group) as context per perturbation (Appendix A.1, L403) and subtracts the cell-line
+      predicted control mean (Eq. 1; metrics.py#L126-L150 with control_mean=None).'
   code_review:
     outcome: code_evidence_linked
     evidence:
     - implementation
+    - hvg_panel_code
+    - pseudobulk_code
+    - normalization_code
     details: PDC is implemented by mean-centering along the gene axis separately for each vector and taking a normalized
-      dot product.
+      dot product; pseudobulk_response and log1p_cp10k establish cell averaging, separate predicted control subtraction,
+      and full-library log1p(cp10k) normalization.
   evidence:
   - score
   - features
+  - inference_context
   - implementation
-  confidence: explicit
+  - hvg_panel_code
+  - pseudobulk_code
+  - normalization_code
+  confidence: code_backed
   details: Equation 1 uses each side’s own control reference.
 reporting_pipelines:
 - id: pearson_delta_reporting

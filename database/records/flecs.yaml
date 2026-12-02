@@ -3,7 +3,7 @@ paper:
   citekey: flecs
   role: model_paper
   record_type: paper
-coverage: complete_transcriptomic_small_molecule_response_metric_panel
+coverage: complete_transcriptomic_small_molecule_response_metric_panel; fig5h_and_ed_fig5e_held_out_cells_of_seen_training_drugs_fig5c_unperturbed_controls_fig2f_velocity_confidence_and_figs3g_4g_5j_pantherdb_go_excluded
 contexts:
 - id: sciplex_a549_unseen_drug
   datasets:
@@ -11,13 +11,20 @@ contexts:
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      subset_ids:
-      - a549
-      additional_subset_details: Unseen-drug evaluation after the paper's drug filtering; the linked evidence does
-        not expose the exact retained list.
+      subset_details: A549 cell-line arm, replicate rep1, 10 uM (dose_value == 10000.) vs. control (0.), restricted
+        to Ensembl genes overlapping the FANTOM5 adenocarcinoma GRN and top 4,000 Cell Ranger HVGs (25,581 cells
+        x 4,000 genes). Out of 44 filtered drugs (>50 cells, ChEMBL Morgan fingerprint, classifier accuracy filter)
+        split 30 train / 14 validation (seed=0), Extended Data Fig. 5f evaluates the 5 unseen validation drugs with
+        classifier accuracy > 0.8 (Carmofur, Gandotinib (LY2784544), Resminostat, Trametinib (GSK1120212), Triamcinolone
+        Acetonide) alongside 8 training drugs with accuracy > 0.85.
   evidence:
   - drug_evaluation
+  - sciplex_filtering_paper
+  - sciplex_arm_filter_code
+  - drug_filter_code
   details: Extended Data Figure 5f evaluates drugs that were not represented during interventional-model training.
+    Trajectories roll out from 24h control cells over 10 timepoints (0-48h elapsed) and are scored against pooled
+    24h and 72h target perturbed cells (pert_adata).
   intervention_compositions:
   - chemical: 1
   target_context_data: perturbation_responses_available
@@ -35,6 +42,18 @@ evidence:
     a function of time along generated trajectories.
   interpretation: Establishes both the held-out-cell evaluation for represented drugs and the genuinely unseen-drug
     evaluation, as well as EMD as the sole reported response metric.
+- id: sciplex_filtering_paper
+  source_type: paper
+  source_url: https://arxiv.org/abs/2503.20027
+  document_sha256: 86b577f2ffe1d26c661406c53f842bdb426847eacdb99365610035ffa93febff
+  line_start: 243
+  line_end: 251
+  locator: Methods, Datasets and Filtering procedure
+  excerpt: we focus specifically on A549 cells and the 12 compounds that offered the clearest perturbation signals
+    ... For each compound, we use only cells treated with the highest dose ... Perturbations with fewer than 50 cells
+    or a test accuracy below 0.7 were excluded.
+  interpretation: Documents the paper's stated A549 sci-Plex3 compound count (12 compounds) and binary boosting-tree
+    classifier accuracy cutoff (>0.7) at the highest dose.
 - id: emd_definition
   source_type: paper
   source_url: https://arxiv.org/abs/2503.20027
@@ -90,6 +109,48 @@ evidence:
   interpretation: Fits a 50-component PCA jointly within each drug evaluation, computes EMD at each of ten trajectory
     times for ten resampled generated populations, and reports per-drug intervened and observational curves. The
     represented- and held-out-drug contexts are established by the paper evidence rather than this code range.
+- id: flecs_matched_resampling_code
+  source_type: code
+  repo_url: https://github.com/Bertinus/FLeCS
+  commit: ffa766b784e4d58c53055993cb12ee82561998c0
+  file_path: figure5/EvaluationInterventionalSciplex3.ipynb
+  permalink: https://github.com/Bertinus/FLeCS/blob/ffa766b784e4d58c53055993cb12ee82561998c0/figure5/EvaluationInterventionalSciplex3.ipynb#L3860-L3876
+  excerpt: "    \"    for seed in range(10):\\n\",\n    \"\\n\",\n    \"        n_traj = len(combined_adata[combined_adata.obs[\\\
+    \"type\\\"] == \\\"generated (interv)\\\"]) // path_length\\n\",\n    \"        X_targ = combined_adata[combined_adata.obs[\\\
+    \"type\\\"] == \\\"perturbed\\\"].obsm[\\\"X_pca\\\"]\\n\",\n    \"\\n\",\n    \"        for j in range(path_length):\\\
+    n\",\n    \"            j_time_point_traj = [j + path_length*i for i in np.random.randint(n_traj, size=len(pert_adata))]\\\
+    n\",\n    \"            X_j = combined_adata[combined_adata.obs[\\\"type\\\"] == \\\"generated (interv)\\\"\
+    ][j_time_point_traj].obsm[\\\"X_pca\\\"]\\n\",\n    \"            X_j_obs = combined_adata[combined_adata.obs[\\\
+    \"type\\\"] == \\\"generated (obs)\\\"][j_time_point_traj].obsm[\\\"X_pca\\\"]\\n\",\n    \"            \\n\"\
+    ,\n    \"            emd = compute_emd(X_targ, X_j)\\n\",\n    \"            res_df = pd.DataFrame([[(48/(path_length-1))*j,\
+    \ emd, \\\"intervened\\\"]], columns=[\\\"time\\\", \\\"emd\\\", \\\"mode\\\"])\\n\",\n    \"\\n\",\n    \"\
+    \            emd = compute_emd(X_targ, X_j_obs)\\n\",\n    \"            res_df_obs = pd.DataFrame([[(48/(path_length-1))*j,\
+    \ emd, \\\"observational\\\"]], columns=[\\\"time\\\", \\\"emd\\\", \\\"mode\\\"])\\n\",\n    \"\\n\",\n   \
+    \ \"            all_res_df = pd.concat([all_res_df, res_df, res_df_obs])\\n\","
+  interpretation: Resamples generated cells with replacement via np.random.randint(n_traj, size=len(pert_adata))
+    for each of 10 seeds and each trajectory timepoint so n_pred exactly equals n_obs = len(pert_adata) before compute_emd.
+- id: sciplex_arm_filter_code
+  source_type: code
+  repo_url: https://github.com/Bertinus/FLeCS
+  commit: ffa766b784e4d58c53055993cb12ee82561998c0
+  file_path: figure5/SciplexPreprocessing.ipynb
+  permalink: https://github.com/Bertinus/FLeCS/blob/ffa766b784e4d58c53055993cb12ee82561998c0/figure5/SciplexPreprocessing.ipynb#L75-L94
+  excerpt: "adata = adata[adata.obs[\"cell_line\"] == 'A549', adata.var[\"ensembl_id\"].apply(lambda x: x.startswith(\"\
+    ENSG\"))].copy() ... adata = adata[adata.obs[\"replicate\"] == 'rep1'].copy() ... adata = adata[adata.obs[\"dose_value\"\
+    ].apply(lambda d: d==10000. or d==0.)].copy() ... AnnData object with n_obs × n_vars = 25581 × 58347"
+  interpretation: Verifies the sci-Plex3 preprocessing selection to A549 cells, Ensembl gene IDs, replicate rep1,
+    and 10 uM (10000.) or control (0.) doses (25,581 cells).
+- id: drug_filter_code
+  source_type: code
+  repo_url: https://github.com/Bertinus/FLeCS
+  commit: ffa766b784e4d58c53055993cb12ee82561998c0
+  file_path: figure5/EvaluationInterventionalSciplex3.ipynb
+  permalink: https://github.com/Bertinus/FLeCS/blob/ffa766b784e4d58c53055993cb12ee82561998c0/figure5/EvaluationInterventionalSciplex3.ipynb#L3962-L4008
+  excerpt: "clean_perts_train = set([k for k, v in pert_accuracies_dict.items() if v > 0.85]).intersection(train_perts_with_fp_dict.keys())\n\
+    clean_perts_valid = set([k for k, v in pert_accuracies_dict.items() if v > 0.8]).intersection(valid_perts_with_fp_dict.keys())\n\
+    {'Carmofur', 'Gandotinib (LY2784544)', 'Resminostat', 'Trametinib (GSK1120212)', 'Triamcinolone Acetonide'}"
+  interpretation: Establishes that the executed notebook retains 8 training compounds (>0.85 classifier accuracy)
+    and 5 unseen validation compounds (>0.8 classifier accuracy) for 13 total compounds rather than 12 at >0.7.
 protocols:
 - id: emd_pca
   contexts:
@@ -112,7 +173,10 @@ protocols:
       - metric_input_code
     - operation: embed
       target_space: PCA
-      method: 50-component PCA fitted jointly within each drug evaluation
+      method: pca
+      dimensions: 50
+      fit_scope: pooled_observed_and_predicted
+      details: 50-component PCA fitted jointly on concatenated observed and generated cells within each drug evaluation.
       evidence:
       - drug_evaluation_code
     output:
@@ -124,7 +188,10 @@ protocols:
     - metric_input_code
     - drug_evaluation_code
     details: Raw counts on the selected 4,000-gene panel are per-cell normalized, MAGIC-imputed, and projected into
-      the joint 50-component PCA used for each drug's target and generated populations.
+      the joint 50-component PCA used for each drug's target and generated populations. Note that SciplexDPTCellPathsWithKO.ipynb#L110
+      aliases adata.layers["counts"] = adata.X without .copy() before Cell 17 normalization, so restoring counts
+      at Cell 41 intends raw-count normalization + MAGIC (t=3, n_pca=300) without log1p, though in-place mutation
+      behavior depends on runtime AnnData slicing.
   predicted_representation:
     input_state:
       population: SC
@@ -133,7 +200,10 @@ protocols:
     steps:
     - operation: embed
       target_space: PCA
-      method: 50-component PCA fitted jointly within each drug evaluation
+      method: pca
+      dimensions: 50
+      fit_scope: pooled_observed_and_predicted
+      details: 50-component PCA fitted jointly on concatenated observed and generated cells within each drug evaluation.
       evidence:
       - drug_evaluation_code
     output:
@@ -157,10 +227,21 @@ protocols:
       details: No evaluated context in this protocol has a gene perturbation target.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: matched_equal
+    details: For each drug, trajectory timepoint, and 10 random seeds, resamples generated cells with replacement
+      to match the exact observed perturbed cell count (size=len(pert_adata)), ensuring n_pred == n_obs before computing
+      exact balanced EMD in 50-PC space.
+    evidence:
+    - emd_code
+    - drug_evaluation_code
+    - flecs_matched_resampling_code
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: Earth Mover's distance
   metric_canonical: earth_movers_distance
   ranking_equivalence_family: earth-movers-distance
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -169,15 +250,37 @@ protocols:
     - metric_input_code
     - emd_code
     - drug_evaluation_code
+    - flecs_matched_resampling_code
+    - sciplex_arm_filter_code
+    - drug_filter_code
     details: The official repository has no release tag. Commit ffa766b784e4d58c53055993cb12ee82561998c0 is the
-      final revision before the arXiv submission and contains the exact Figure 5 preprocessing and EMD evaluator.
+      final revision before the arXiv submission and contains the exact Figure 5 preprocessing, drug filtering, matched
+      resampling, and EMD evaluator (noting SciplexDPTCellPathsWithKO.ipynb#L110 adata.layers["counts"] = adata.X
+      aliasing prior to Cell 17/41 normalization).
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: changes_rankings
+      evidence:
+      - sciplex_filtering_paper
+      - drug_filter_code
+      - sciplex_arm_filter_code
+      summary: Paper Methods (86b577f2:L243-L251) specifies 12 A549 sci-Plex3 compounds treated at the highest dose
+        and filtered at held-out classifier accuracy >0.7, whereas executed notebook code (SciplexPreprocessing.ipynb#L75-L79,
+        EvaluationInterventionalSciplex3.ipynb#L3962-L4008) restricts to rep1 at 10 uM and retains 13 compounds using
+        stricter thresholds (>0.85 for 8 training drugs and >0.8 for 5 unseen validation drugs shown in Extended Data
+        Fig. 5f), which changes the evaluated unseen-drug cohort and can alter model rankings.
   evidence:
   - drug_evaluation
+  - sciplex_filtering_paper
   - emd_definition
   - hvg_preprocessing_code
   - metric_input_code
   - emd_code
   - drug_evaluation_code
+  - flecs_matched_resampling_code
+  - sciplex_arm_filter_code
+  - drug_filter_code
   confidence: code_backed
   details: Exact balanced empirical EMD with uniform weights and Euclidean distance in a joint 50-component PCA.
     The evaluator resamples ten generated populations at each of ten trajectory times per drug, but neither the
@@ -193,10 +296,11 @@ reporting_pipelines:
   - emd_definition
   - drug_evaluation_code
   confidence: code_backed
-  details: Figure 5h and Extended Data Figures 5e-f report per-drug trajectory curves using sns.lineplot over ten
-    resampled generated cell populations (seed in range(10)) at each trajectory time point (default arithmetic mean
-    and 95% CI), with no scalar reduction across trajectory times or drugs; a five-split random-half lower bound
-    is overlaid separately.
+  details: Only Extended Data Figure 5f reports the curated sciplex_a549_unseen_drug unseen-drug trajectory curves
+    (using sns.lineplot arithmetic mean and 95% CI over ten resampled generated cell populations, seed in range(10),
+    at each of ten trajectory time points, with a five-split random-half lower bound overlaid separately and no
+    scalar reduction across trajectory times or drugs). Figure 5h and Extended Data Figure 5e instead report held-out
+    cells of seen training drugs and are excluded under the Prediction-Task Admission Rule.
   steps:
   - operation: aggregation
     unit: resample

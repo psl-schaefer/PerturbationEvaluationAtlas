@@ -4,7 +4,10 @@ paper:
   display_name: scLong
   role: model_paper
   record_type: paper
-coverage: Figure 2b, genetic-perturbation MSE and Pearson across all four reported target-visibility strata.
+coverage: Figure 2b (Norman genetic perturbation MSE and Pearson across four target-visibility strata) and Figure
+  3b / Supplementary Table 12 (LINCS L1000 chemical perturbation RMSE, Pearson, Spearman, Pos-P@100, Neg-P@100);
+  excludes Fig. 2c-d GI magnitude correlation and top-15 synergy/suppressor overlap, DeepCDR/DeepDDS cancer drug
+  IC50 and combination sensitivity, DeepSEM GRN inference, zero-shot batch integration, and marker gene clustering.
 contexts:
 - id: norman_double_seen_0
   datasets:
@@ -12,6 +15,9 @@ contexts:
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 0
   evidence:
   - split
   details: Norman K562 held-out double perturbations. 0 of the two target genes appear in training. The condition
@@ -22,6 +28,9 @@ contexts:
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 1
   evidence:
   - split
   details: Norman K562 held-out double perturbations. 1 of the two target genes appear in training. The condition
@@ -32,6 +41,9 @@ contexts:
   intervention_compositions:
   - genetic: 2
   target_context_data: perturbation_responses_available
+  target_context_combination_component_support:
+    available:
+      genetic: 2
   evidence:
   - split
   details: Norman K562 held-out double perturbations. 2 of the two target genes appear in training. The condition
@@ -45,6 +57,26 @@ contexts:
   evidence:
   - split
   details: Cells perturbed at a target gene absent from the training set.
+- id: lincs_l1000_unseen_compound
+  datasets:
+  - lincs_l1000_level5
+  dataset_selections:
+    lincs_l1000_level5:
+      subset_scope: selected
+      subset_details: "DeepCE LINCS L1000 subset covering 7 cell lines, 978 landmark genes, and 810 compounds across
+        6 dosage levels (5,005 profiles total: 3,965 train, 544 dev, 496 test; zero compound overlap across train/dev/test)."
+  intervention_compositions:
+  - chemical: 1
+  target_context_data: perturbation_responses_available
+  split_provenance: Compound-disjoint train/dev/test partition (3,965 / 544 / 496 profiles) across 7 shared cell
+    lines with zero compound overlap; test metrics evaluated at the best validation Pearson epoch across 5 seeds.
+  evidence:
+  - l1000_results
+  - l1000_methods
+  - l1000_train_sh
+  - l1000_driver_code
+  details: Unseen-compound chemical perturbation response prediction on the DeepCE LINCS L1000 Level-5 subset (Fig.
+    3b, Supplementary Table 12).
 evidence:
 - id: split
   source_type: paper
@@ -148,6 +180,75 @@ evidence:
     pre- to post-perturbation:'
   interpretation: The Methods compare predicted and observed gene vectors after subtracting the input expression
     vector and define PCC as the Pearson correlation coefficient.
+- id: l1000_results
+  source_type: paper
+  source_url: https://www.nature.com/articles/s41467-026-69102-y
+  document_sha256: 69391eea53971b91d571a1730225eb71bda91cf11ec1c4d2c5e73939aec0f5fc
+  line_start: 67
+  line_end: 75
+  locator: Results and Fig. 3, chemical perturbation prediction
+  excerpt: In this task, we used a subset of the L1000 dataset, which contains 7 distinct cell lines, 978 genes, and
+    810 drug compounds, with drugs tested at 6 different dosage levels. ... totaling 5005 examples, with 3965 used
+    for training, 544 for validation, and 496 for testing. ... Evaluation metrics included root mean square error
+    (RMSE), Spearman and Pearson correlation scores, and top-100 precision for the highest (Pos-P@100) and lowest
+    (Neg-P@100) predicted expression values (Methods). ... mean and error bars indicate the standard deviation across
+    n=5 independent training runs with different random seeds.
+  interpretation: Establishes the LINCS L1000 chemical perturbation benchmark (7 cell lines, 978 landmark genes,
+    810 compounds, 6 doses, 3,965/544/496 split), its 5 evaluation metrics, and 5-seed aggregation (Fig. 3b, Supplementary
+    Table 12).
+- id: l1000_methods
+  source_type: paper
+  source_url: https://www.nature.com/articles/s41467-026-69102-y
+  document_sha256: 69391eea53971b91d571a1730225eb71bda91cf11ec1c4d2c5e73939aec0f5fc
+  line_start: 270
+  line_end: 289
+  locator: Methods, Prediction of transcriptional responses to chemical perturbations
+  excerpt: The final performance was evaluated on the test set, using the checkpoint that achieved the best validation
+    performance. ... Spearman and Pearson correlation coefficients, root mean squared error (RMSE), and precision
+    for top-K positive and negative predictions were used as evaluation metrics. ... RMSE(x, y) = sqrt(1/n sum (x_i
+    - y_i)^2) ... To compute the positive precision at K (Pos-P@K), we identify the top-K genes with the highest
+    expression values in y as G_y and in x as G_x. Pos-P@K = 1/K |G_y intersect G_x|. The negative precision at K
+    (Neg-P@K) is computed analogously, using the lowest-expressed genes in x and y. In our calculations, we set K=100.
+  interpretation: Defines best-validation checkpoint selection, per-profile RMSE across n=978 genes, Spearman/Pearson
+    correlation, and Pos-P@100 / Neg-P@100 set overlap.
+- id: l1000_train_sh
+  source_type: code
+  repo_url: https://github.com/BaiDing1234/scLong
+  commit: 41b72021540918e4386c4f2264351d7a6cbeed99
+  file_path: gene_profile/script/train_deepce.sh
+  permalink: https://github.com/BaiDing1234/scLong/blob/41b72021540918e4386c4f2264351d7a6cbeed99/gene_profile/script/train_deepce.sh#L1-L9
+  excerpt: "for i in 1 2 3 4 5\ndo\n    python ../DeepCE/main_deepce.py --drug_file \"../DeepCE/data/drugs_smiles.csv\"\
+    \ \\\n    --gene_file \"../DeepCE/data/gene_vector.csv\"  --train_file \"../DeepCE/data/signature_train.csv\" \\\
+    \n    --dev_file \"../DeepCE/data/signature_dev.csv\" --test_file \"../DeepCE/data/signature_test.csv\" \\\n  \
+    \  --dropout 0.1 --batch_size 32 --max_epoch 100 --seed $i"
+  interpretation: Verifies the 5-seed execution (`--seed 1..5`) against DeepCE `signature_{train,dev,test}.csv`.
+- id: l1000_driver_code
+  source_type: code
+  repo_url: https://github.com/BaiDing1234/scLong
+  commit: 41b72021540918e4386c4f2264351d7a6cbeed99
+  file_path: gene_profile/DeepCE/main_deepce.py
+  permalink: https://github.com/BaiDing1234/scLong/blob/41b72021540918e4386c4f2264351d7a6cbeed99/gene_profile/DeepCE/main_deepce.py#L229-L259
+  excerpt: "rmse_score = rmse(lb_np, predict_np)\n        pearson, _ = correlation(lb_np, predict_np, 'pearson')\n\
+    \        spearman, _ = correlation(lb_np, predict_np, 'spearman')\n        precision_neg, precision_pos = precision_k(lb_np,\
+    \ predict_np, k)\nbest_dev_epoch = np.argmax(pearson_list_dev)\nprint(\"Epoch %d got Pearson's correlation on test\
+    \ set w.r.t dev set: %.4f\" % (best_dev_epoch + 1, pearson_list_test[best_dev_epoch]))"
+  interpretation: Verifies that test metrics (`rmse`, `pearson`, `spearman`, `Pos-P@100`, `Neg-P@100`) are selected
+    at `best_dev_epoch = np.argmax(pearson_list_dev)`.
+- id: l1000_metric_code
+  source_type: code
+  repo_url: https://github.com/BaiDing1234/scLong
+  commit: 41b72021540918e4386c4f2264351d7a6cbeed99
+  file_path: gene_profile/DeepCE/utils/metric.py
+  permalink: https://github.com/BaiDing1234/scLong/blob/41b72021540918e4386c4f2264351d7a6cbeed99/gene_profile/DeepCE/utils/metric.py#L6-L41
+  excerpt: "def precision_k(label_test, label_predict, k):\n    neg_test_set = label_test[:, :num_neg]\n    pos_test_set\
+    \ = label_test[:, -num_pos:]\n    precision_k_neg.append(len(neg_test.intersection(neg_predict)) / k)\n    precision_k_pos.append(len(pos_test.intersection(pos_predict)) / k)\n\
+    \    return np.mean(precision_k_neg), np.mean(precision_k_pos)\ndef rmse(label_test, label_predict):\n    return\
+    \ np.sqrt(mean_squared_error(label_test, label_predict))\ndef correlation(label_test, label_predict, correlation_type):\n\
+    \    for lb_test, lb_predict in zip(label_test, label_predict):\n        score.append(corr(lb_test, lb_predict)[0])\n\
+    \    return np.mean(score), score"
+  interpretation: Implements per-profile `Pos-P@100`/`Neg-P@100`, per-profile Pearson and Spearman averaged uniformly
+    over test profiles, and globally pooled `np.sqrt(mean_squared_error(label_test, label_predict))` over the entire
+    (496 x 978) test matrix rather than per-profile RMSE.
 protocols:
 - id: mse_top20
   contexts:
@@ -203,10 +304,18 @@ protocols:
     k: 20
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: not_applicable
+    details: Paper-defined per-sample paired cell-level endpoint MSE; unpaired two-sample cell-count matching does
+      not apply.
+    evidence:
+    - score
+    confidence: explicit
   metric_family: joint_distribution
   metric_reported: MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_cell
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -216,9 +325,25 @@ protocols:
     - rank_construction
     - mean_de_metrics
     - alternative_de
-    details: The published evaluator implements scores on per-perturbation mean profiles, whereas the paper gives
-      per-cell equations and a within-condition variance selector. The Figure 2b script reads a precomputed pickle,
-      and the public repository does not map its values to a particular GEARS metric key.
+    details: The published evaluator (`GEARS/gears_reduce/inference.py`) implements scores on per-perturbation mean
+      profiles using `rank_genes_groups_cov_all[:20]` (and `top_non_dropout_de_20`), whereas Methods (`L240-L258`)
+      give per-cell equations and a within-condition variance selector. The Figure 2b plotting script (`results_process/norman_mse_pearson.py#L29`)
+      reads an unshipped pickle (`pkls/norman_mse_pod_pearson.pkl`).
+    discrepancy:
+      kinds:
+      - feature_selection_mismatch
+      - aggregation_axis_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - score
+      - implementation
+      - de_selector
+      - mean_de_metrics
+      - alternative_de
+      summary: Methods (L240-L258) define D_c as the 20 genes with highest within-condition variance and score per-sample
+        MSE, whereas pinned `GEARS/gears_reduce/inference.py#L503-L518,#L678-L693` selects `rank_genes_groups_cov_all[:20]`
+        (Scanpy t-test DEGs, plus a separate non-dropout branch) and computes MSE over per-perturbation means (with
+        the caveat that `results_process/norman_mse_pearson.py#L29` plots an unshipped `pkls/norman_mse_pod_pearson.pkl`).
   evidence:
   - score
   - figure
@@ -295,11 +420,36 @@ protocols:
     k: 20
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: not_applicable
+    details: Paper-defined per-sample paired cell-level delta Pearson correlation; unpaired two-sample cell-count
+      matching does not apply.
+    evidence:
+    - score
+    - pcc_formula
+    confidence: explicit
   metric_family: joint_distribution
   metric_reported: PCC
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_cell
   reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - score
+    - pcc_formula
+    - mean_de_metrics
+    - implementation
+    details: Methods (L246-L250) subtract each sample's randomly paired pre-perturbation input control cell `x`
+      (`GEARS/gears_reduce/pertdata.py#L378-L385`), whereas pinned `GEARS/gears_reduce/inference.py#L678-L693`
+      subtracts a single global control centroid `ctrl[0]` (`no_matching`, `shared_observed`), and `norman_mse_pearson.py#L29`
+      reads an unshipped pickle (`pkls/norman_mse_pod_pearson.pkl`).
+    unresolved_reason: Competing sources (Methods per-cell randomly paired input `x` vs `inference.py` global `ctrl[0]`)
+      and unshipped `pkls/norman_mse_pod_pearson.pkl` prevent resolving which reference matching and pairing produced
+      the reported Fig. 2b bars.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -308,9 +458,28 @@ protocols:
     - rank_construction
     - mean_de_metrics
     - alternative_de
-    details: The published evaluator implements scores on per-perturbation mean profiles, whereas the paper gives
-      per-cell equations and a within-condition variance selector. The Figure 2b script reads a precomputed pickle,
-      and the public repository does not map its values to a particular GEARS metric key.
+    details: The published evaluator (`GEARS/gears_reduce/inference.py`) implements scores on per-perturbation mean
+      profiles using `rank_genes_groups_cov_all[:20]` and global `ctrl[0]` subtraction, whereas Methods (`L240-L258`)
+      give per-cell equations subtracting input cell `x` over a within-condition variance selector. The Figure 2b
+      script reads an unshipped pickle (`pkls/norman_mse_pod_pearson.pkl`).
+    discrepancy:
+      kinds:
+      - feature_selection_mismatch
+      - aggregation_axis_mismatch
+      - reference_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - score
+      - pcc_formula
+      - implementation
+      - de_selector
+      - mean_de_metrics
+      - alternative_de
+      summary: Methods (L240-L258) define D_c as the 20 highest-variance genes per condition and score per-sample
+        PCC after subtracting pre-perturbation input cell `x`, whereas pinned `GEARS/gears_reduce/inference.py#L503-L518,#L678-L693`
+        selects `rank_genes_groups_cov_all[:20]` (plus a separate non-dropout branch), aggregates per perturbation
+        (`p_idx.mean(0)`), and subtracts dataset-wide `ctrl[0]` (with the caveat that `results_process/norman_mse_pearson.py#L29`
+        plots an unshipped `pkls/norman_mse_pod_pearson.pkl`).
   evidence:
   - score
   - figure
@@ -326,6 +495,440 @@ protocols:
     them DE genes, while the Methods describe largest within-condition variance. The released evaluator instead
     computes condition means on ranked DE markers, including a distinct non-dropout variant. The plotting script
     reads a precomputed table, so the exact route used for the bars is unresolved.
+- id: l1000_rmse_all
+  contexts:
+  - lincs_l1000_unseen_compound
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - l1000_results
+    - l1000_methods
+    - l1000_metric_code
+    details: Prepared LINCS L1000 Level-5 moderated differential z-score signatures across 978 landmark genes (`DeepCE/data/signature_test.csv`,
+      referred to in Methods L270 as post-perturbation gene expression profiles).
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - l1000_results
+    - l1000_methods
+    - l1000_metric_code
+    details: Model-predicted 978-gene response profiles trained directly against DeepCE Level-5 signatures.
+  comparison_features:
+    feature_set: Curated
+    k: 978
+    details: Fixed panel of 978 LINCS L1000 landmark genes.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Chemical perturbation benchmark with no gene perturbation target.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: RMSE
+  metric_canonical: rmse
+  ranking_equivalence_family: mean-per-perturbation-rmse
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - l1000_results
+    - l1000_methods
+    - l1000_metric_code
+    details: Precomputed LINCS L1000 Level-5 moderated differential z-scores; no additional control subtraction occurs
+      at scoring time.
+    unresolved_reason: Upstream LINCS L1000 Level-5 plate and replicate control-matching factors are not documented
+      in scLong or the DeepCE signature CSV files.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - l1000_metric_code
+    - l1000_driver_code
+    details: Verified in `BaiDing1234/scLong` at commit `41b72021540918e4386c4f2264351d7a6cbeed99` (`gene_profile/DeepCE/utils/metric.py#L27-L28`,
+      `main_deepce.py#L229`). Note global matrix pooling in `rmse()` vs per-profile equation in Methods (L278-L280).
+    discrepancy:
+      kinds:
+      - aggregation_axis_mismatch
+      ranking_impact: changes_rankings
+      evidence:
+      - l1000_methods
+      - l1000_metric_code
+      summary: Methods (L278-L280) define RMSE per gene-expression profile (`sqrt(1/n sum_{i=1}^n (x_i - y_i)^2)`),
+        whereas `gene_profile/DeepCE/utils/metric.py#L27-L28` calls `np.sqrt(mean_squared_error(label_test, label_predict))`
+        pooled globally over the entire `(496 x 978)` test matrix before taking the square root, which can alter
+        model rankings relative to averaging per-profile RMSE.
+  evidence:
+  - l1000_results
+  - l1000_methods
+  - l1000_metric_code
+  - l1000_driver_code
+  confidence: code_backed
+  details: Figure 3b and Supplementary Table 12. Root mean squared error across the 978 LINCS L1000 landmark genes.
+- id: l1000_pearson_all
+  contexts:
+  - lincs_l1000_unseen_compound
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - l1000_results
+    - l1000_methods
+    - l1000_metric_code
+    details: Prepared LINCS L1000 Level-5 moderated differential z-score signatures across 978 landmark genes (`DeepCE/data/signature_test.csv`).
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - l1000_results
+    - l1000_methods
+    - l1000_metric_code
+    details: Model-predicted 978-gene response profiles trained directly against DeepCE Level-5 signatures.
+  comparison_features:
+    feature_set: Curated
+    k: 978
+    details: Fixed panel of 978 LINCS L1000 landmark genes.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Chemical perturbation benchmark with no gene perturbation target.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Pearson
+  metric_canonical: pearson
+  ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - l1000_results
+    - l1000_methods
+    - l1000_metric_code
+    details: Precomputed LINCS L1000 Level-5 moderated differential z-scores; no additional control subtraction occurs
+      at scoring time.
+    unresolved_reason: Upstream LINCS L1000 Level-5 plate and replicate control-matching factors are not documented
+      in scLong or the DeepCE signature CSV files.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - l1000_metric_code
+    - l1000_driver_code
+    details: Verified in `BaiDing1234/scLong` at commit `41b72021540918e4386c4f2264351d7a6cbeed99` (`gene_profile/DeepCE/utils/metric.py#L31-L41`,
+      `main_deepce.py#L232`).
+  evidence:
+  - l1000_results
+  - l1000_methods
+  - l1000_metric_code
+  - l1000_driver_code
+  confidence: code_backed
+  details: Figure 3b and Supplementary Table 12. Per-profile `scipy.stats.pearsonr` across the 978 landmark genes.
+- id: l1000_spearman_all
+  contexts:
+  - lincs_l1000_unseen_compound
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - l1000_results
+    - l1000_methods
+    - l1000_metric_code
+    details: Prepared LINCS L1000 Level-5 moderated differential z-score signatures across 978 landmark genes (`DeepCE/data/signature_test.csv`).
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - l1000_results
+    - l1000_methods
+    - l1000_metric_code
+    details: Model-predicted 978-gene response profiles trained directly against DeepCE Level-5 signatures.
+  comparison_features:
+    feature_set: Curated
+    k: 978
+    details: Fixed panel of 978 LINCS L1000 landmark genes.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Chemical perturbation benchmark with no gene perturbation target.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Spearman
+  metric_canonical: spearman
+  ranking_equivalence_family: spearman
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - l1000_results
+    - l1000_methods
+    - l1000_metric_code
+    details: Precomputed LINCS L1000 Level-5 moderated differential z-scores; no additional control subtraction occurs
+      at scoring time.
+    unresolved_reason: Upstream LINCS L1000 Level-5 plate and replicate control-matching factors are not documented
+      in scLong or the DeepCE signature CSV files.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - l1000_metric_code
+    - l1000_driver_code
+    details: Verified in `BaiDing1234/scLong` at commit `41b72021540918e4386c4f2264351d7a6cbeed99` (`gene_profile/DeepCE/utils/metric.py#L31-L41`,
+      `main_deepce.py#L235`).
+  evidence:
+  - l1000_results
+  - l1000_methods
+  - l1000_metric_code
+  - l1000_driver_code
+  confidence: code_backed
+  details: Figure 3b and Supplementary Table 12. Per-profile `scipy.stats.spearmanr` across the 978 landmark genes.
+- id: l1000_pos_p100
+  contexts:
+  - lincs_l1000_unseen_compound
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - l1000_results
+    - l1000_methods
+    - l1000_metric_code
+    details: Prepared LINCS L1000 Level-5 moderated differential z-score signatures across 978 landmark genes (`DeepCE/data/signature_test.csv`).
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - l1000_results
+    - l1000_methods
+    - l1000_metric_code
+    details: Model-predicted 978-gene response profiles trained directly against DeepCE Level-5 signatures.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: Separate observed and predicted top-100 genes with highest signed response values (`np.argsort(...)[:, -100:]`).
+    k: 100
+    de_definition:
+      method: effect_size_only
+      reference_population: none
+      multiple_testing: not_applicable
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: both
+      ranking_basis: effect_size
+      ranking_direction: descending
+      top_k: 100
+      top_k_rule: fixed
+      details: Separate observed and predicted K=100 selections by descending signed z-score (`DeepCE/utils/metric.py#L6-L24`,
+        Methods L282-L288).
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Chemical perturbation benchmark with no gene perturbation target.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Pos-P@100
+  metric_canonical: topk_overlap
+  ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - l1000_results
+    - l1000_methods
+    - l1000_metric_code
+    details: Precomputed LINCS L1000 Level-5 moderated differential z-scores; no additional control subtraction occurs
+      at scoring time.
+    unresolved_reason: Upstream LINCS L1000 Level-5 plate and replicate control-matching factors are not documented
+      in scLong or the DeepCE signature CSV files.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - l1000_metric_code
+    - l1000_driver_code
+    details: Verified in `BaiDing1234/scLong` at commit `41b72021540918e4386c4f2264351d7a6cbeed99` (`gene_profile/DeepCE/utils/metric.py#L6-L24`,
+      `main_deepce.py#L240`).
+  evidence:
+  - l1000_results
+  - l1000_methods
+  - l1000_metric_code
+  - l1000_driver_code
+  confidence: code_backed
+  details: Figure 3b and Supplementary Table 12. Intersection size of observed and predicted top-100 highest-expressed
+    genes divided by 100 (`|G_y intersect G_x| / 100`).
+- id: l1000_neg_p100
+  contexts:
+  - lincs_l1000_unseen_compound
+  observed_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - l1000_results
+    - l1000_methods
+    - l1000_metric_code
+    details: Prepared LINCS L1000 Level-5 moderated differential z-score signatures across 978 landmark genes (`DeepCE/data/signature_test.csv`).
+  predicted_representation:
+    input_state:
+      population: PBULK
+      space: GEX
+      expression_scale: standardized_expression
+      reference_population: control
+    steps: []
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: complete
+    evidence:
+    - l1000_results
+    - l1000_methods
+    - l1000_metric_code
+    details: Model-predicted 978-gene response profiles trained directly against DeepCE Level-5 signatures.
+  comparison_features:
+    feature_set: DEG
+    feature_ranking_basis: effect
+    details: Separate observed and predicted top-100 genes with lowest signed response values (`np.argsort(...)[:, :100]`).
+    k: 100
+    de_definition:
+      method: effect_size_only
+      reference_population: none
+      multiple_testing: not_applicable
+      evidence_basis: effect_size
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: both
+      ranking_basis: effect_size
+      ranking_direction: ascending
+      top_k: 100
+      top_k_rule: fixed
+      details: Separate observed and predicted K=100 selections by ascending signed z-score (`DeepCE/utils/metric.py#L6-L24`,
+        Methods L282-L288).
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence: []
+      details: Chemical perturbation benchmark with no gene perturbation target.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: Neg-P@100
+  metric_canonical: topk_overlap
+  ranking_equivalence_family: topk-overlap
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: observed_only
+    confidence: uncertain
+    evidence:
+    - l1000_results
+    - l1000_methods
+    - l1000_metric_code
+    details: Precomputed LINCS L1000 Level-5 moderated differential z-scores; no additional control subtraction occurs
+      at scoring time.
+    unresolved_reason: Upstream LINCS L1000 Level-5 plate and replicate control-matching factors are not documented
+      in scLong or the DeepCE signature CSV files.
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - l1000_metric_code
+    - l1000_driver_code
+    details: Verified in `BaiDing1234/scLong` at commit `41b72021540918e4386c4f2264351d7a6cbeed99` (`gene_profile/DeepCE/utils/metric.py#L6-L24`,
+      `main_deepce.py#L240`).
+  evidence:
+  - l1000_results
+  - l1000_methods
+  - l1000_metric_code
+  - l1000_driver_code
+  confidence: code_backed
+  details: Figure 3b and Supplementary Table 12. Intersection size of observed and predicted bottom-100 lowest-expressed
+    genes divided by 100 (`|G_y intersect G_x| / 100`).
 reporting_pipelines:
 - id: mse_top20_mean
   label: Mean MSE
@@ -342,7 +945,8 @@ reporting_pipelines:
     - case_reduction
     confidence: explicit
     details: Average sample scores within the test scenario as specified in the Methods. The released GEARS evaluator
-      instead averages condition-level metrics equally across perturbations in each scenario.
+      instead averages condition-level metrics equally across perturbations in each scenario, and Figure 2b reads an
+      unshipped pickle (`pkls/norman_mse_pod_pearson.pkl`).
   - operation: aggregation
     unit: seed
     function: mean
@@ -375,7 +979,8 @@ reporting_pipelines:
     - case_reduction
     confidence: explicit
     details: Average sample scores within the test scenario as specified in the Methods. The released GEARS evaluator
-      instead averages condition-level metrics equally across perturbations in each scenario.
+      instead averages condition-level metrics equally across perturbations in each scenario, and Figure 2b reads an
+      unshipped pickle (`pkls/norman_mse_pod_pearson.pkl`).
   - operation: aggregation
     unit: seed
     function: mean
@@ -393,3 +998,162 @@ reporting_pipelines:
   confidence: explicit
   details: The final aggregation over five training seeds is explicit. The preceding within-scenario reduction differs
     between the Methods and the public evaluator.
+- id: l1000_rmse_mean
+  label: Mean L1000 RMSE
+  inputs:
+  - l1000_rmse_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - l1000_methods
+    - l1000_metric_code
+    confidence: explicit
+    details: Intended mean across the 496 test chemical-cell-line profiles at `best_dev_epoch` (`main_deepce.py#L246-L259`);
+      note `DeepCE/utils/metric.py#L27-L28` instead pools `(496 x 978)` entries before square root.
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - l1000_results
+    - l1000_train_sh
+    confidence: code_backed
+    details: Equal mean across 5 independent training seeds (`--seed 1..5`, Fig. 3b).
+  evidence:
+  - l1000_results
+  - l1000_methods
+  - l1000_train_sh
+  - l1000_driver_code
+  - l1000_metric_code
+  confidence: code_backed
+  details: Test-set RMSE evaluated at the best validation Pearson epoch and averaged across 5 seeds.
+- id: l1000_pearson_mean
+  label: Mean L1000 Pearson
+  inputs:
+  - l1000_pearson_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - l1000_metric_code
+    - l1000_driver_code
+    confidence: code_backed
+    details: Equal mean across the 496 test chemical-cell-line profiles at `best_dev_epoch` (`main_deepce.py#L246-L259`).
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - l1000_results
+    - l1000_train_sh
+    confidence: code_backed
+    details: Equal mean across 5 independent training seeds (`--seed 1..5`, Fig. 3b).
+  evidence:
+  - l1000_results
+  - l1000_train_sh
+  - l1000_driver_code
+  - l1000_metric_code
+  confidence: code_backed
+  details: Per-profile Pearson correlation averaged equally across 496 test profiles at `best_dev_epoch` and across
+    5 seeds.
+- id: l1000_spearman_mean
+  label: Mean L1000 Spearman
+  inputs:
+  - l1000_spearman_all
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - l1000_metric_code
+    - l1000_driver_code
+    confidence: code_backed
+    details: Equal mean across the 496 test chemical-cell-line profiles at `best_dev_epoch` (`main_deepce.py#L246-L259`).
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - l1000_results
+    - l1000_train_sh
+    confidence: code_backed
+    details: Equal mean across 5 independent training seeds (`--seed 1..5`, Fig. 3b).
+  evidence:
+  - l1000_results
+  - l1000_train_sh
+  - l1000_driver_code
+  - l1000_metric_code
+  confidence: code_backed
+  details: Per-profile Spearman correlation averaged equally across 496 test profiles at `best_dev_epoch` and across
+    5 seeds.
+- id: l1000_pos_p100_mean
+  label: Mean L1000 Pos-P@100
+  inputs:
+  - l1000_pos_p100
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - l1000_metric_code
+    - l1000_driver_code
+    confidence: code_backed
+    details: Equal mean across the 496 test chemical-cell-line profiles at `best_dev_epoch` (`main_deepce.py#L246-L259`).
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - l1000_results
+    - l1000_train_sh
+    confidence: code_backed
+    details: Equal mean across 5 independent training seeds (`--seed 1..5`, Fig. 3b).
+  evidence:
+  - l1000_results
+  - l1000_train_sh
+  - l1000_driver_code
+  - l1000_metric_code
+  confidence: code_backed
+  details: Per-profile Pos-P@100 averaged equally across 496 test profiles at `best_dev_epoch` and across 5 seeds.
+- id: l1000_neg_p100_mean
+  label: Mean L1000 Neg-P@100
+  inputs:
+  - l1000_neg_p100
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - l1000_metric_code
+    - l1000_driver_code
+    confidence: code_backed
+    details: Equal mean across the 496 test chemical-cell-line profiles at `best_dev_epoch` (`main_deepce.py#L246-L259`).
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    evidence:
+    - l1000_results
+    - l1000_train_sh
+    confidence: code_backed
+    details: Equal mean across 5 independent training seeds (`--seed 1..5`, Fig. 3b).
+  evidence:
+  - l1000_results
+  - l1000_train_sh
+  - l1000_driver_code
+  - l1000_metric_code
+  confidence: code_backed
+  details: Per-profile Neg-P@100 averaged equally across 496 test profiles at `best_dev_epoch` and across 5 seeds.

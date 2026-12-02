@@ -3,11 +3,20 @@ paper:
   citekey: sharmaAveragingGenePerturbation2026
   role: independent_benchmark
   record_type: paper
-coverage: complete_reported_model_identity_retrieval_panel_excluding_observed_only_strength_reproducibility_analyses
+coverage: complete_reported_model_identity_retrieval_panel_excluding_observed_only_strength_and_c2s_null_token_ablation_analyses
 contexts:
 - id: hct116_state_zero_shot_identity_retrieval
   datasets:
   - huang2025_xatlas_hct116
+  dataset_selections:
+    huang2025_xatlas_hct116:
+      subset_scope: selected
+      subset_details: >-
+        62 HCT116 perturbations from the 800-perturbation frozen evaluation set present in both the STATE
+        ST-SE-Replogle RPE1 perturbation mapping and common retrieval vocabulary; 774 downstream genes above the
+        60th control-expression percentile after removing candidate perturbation targets (Supplement A.4:L368, Table
+        4:L374). Committed identity_retrieval.py@8870267 implements the shared algorithm on the 731-candidate /
+        756-gene universe.
   evidence:
   - model_implementations
   - retrieval_definition
@@ -19,6 +28,13 @@ contexts:
 - id: hct116_c2s_zero_shot_identity_retrieval
   datasets:
   - huang2025_xatlas_hct116
+  dataset_selections:
+    huang2025_xatlas_hct116:
+      subset_scope: selected
+      subset_details: >-
+        731 HCT116 perturbations from the 800-perturbation frozen evaluation set present in the common C2S/STATE
+        retrieval vocabulary; 756 downstream genes above the 60th control-expression percentile after removing
+        candidate perturbation targets (Supplement A.4:L368, Table 4:L376-L378).
   evidence:
   - model_implementations
   - retrieval_definition
@@ -136,48 +152,196 @@ evidence:
     mrr = np.mean(1.0 / true_ranks)'
   interpretation: Confirms row normalization, predicted-query cosine retrieval, average-rank tie handling, and all
     four reported summaries.
+- id: c2s_control_matching_and_logfc_code
+  source_type: code
+  repo_url: https://github.com/yashsharma25/perturbation-dose-axis
+  commit: 88702672ac6573830276f81359fd59fef9b09bb6
+  file_path: models/c2s/c2s_zero.py
+  permalink: https://github.com/yashsharma25/perturbation-dose-axis/blob/88702672ac6573830276f81359fd59fef9b09bb6/models/c2s/c2s_zero.py#L409-L433
+  excerpt: |-
+    y_ctrl = baseline_by_batch[batch_name]
+    y_actual = X_expression_block[i]
+    pr = pert_results.setdefault(true_pert_gene, make_pert_entry(n_genes))
+    pr["pred_sum"] += y_pred
+    pr["actual_sum"] += y_actual
+    pr["ctrl_sum"] += y_ctrl
+    pr["count"] += 1
+  interpretation: >-
+    Accumulates per-cell predicted expression, observed expression, and sample-matched observed control mean
+    (baseline_by_batch[batch_name]) into shared per-perturbation sums used to compute actual_mean, ctrl_mean,
+    and c2s_pred in identity_retrieval.py.
+- id: c2s_batch_baseline_code
+  source_type: code
+  repo_url: https://github.com/yashsharma25/perturbation-dose-axis
+  commit: 88702672ac6573830276f81359fd59fef9b09bb6
+  file_path: models/c2s/c2s_zero.py
+  permalink: https://github.com/yashsharma25/perturbation-dose-axis/blob/88702672ac6573830276f81359fd59fef9b09bb6/models/c2s/c2s_zero.py#L547-L560
+  excerpt: |-
+    for batch_name in adata.obs.loc[pass_mask, sample_field].unique():
+        idxs = np.where(is_control & (adata.obs[sample_field].to_numpy() == batch_name))[0]
+        Xm = adata.X[idxs]
+        baseline_by_batch[batch_name] = np.asarray(Xm.mean(axis=0)).ravel().astype(np.float32)
+        baseline_control_counts[batch_name] = len(idxs)
+  interpretation: >-
+    Computes batch-matched (sample_field='sample') non-targeting control centroids across passing control cells.
+- id: state_decode_and_retrieval_input_code
+  source_type: code
+  repo_url: https://github.com/yashsharma25/perturbation-dose-axis
+  commit: 88702672ac6573830276f81359fd59fef9b09bb6
+  file_path: models/diagnostics/identity_retrieval.py
+  permalink: https://github.com/yashsharma25/perturbation-dose-axis/blob/88702672ac6573830276f81359fd59fef9b09bb6/models/diagnostics/identity_retrieval.py#L204-L246
+  excerpt: |-
+    for batch in STATE_BATCHES:
+        path = f"{batch}/pred_de.csv"
+        for chunk in pd.read_csv(path, usecols=["target", "feature", "target_mean", "reference_mean"], chunksize=500_000):
+            tm = chunk.loc[mask, "target_mean"].to_numpy(dtype=float)
+            rm = chunk.loc[mask, "reference_mean"].to_numpy(dtype=float)
+            response = np.log((tm + EPS) / (rm + EPS))
+            np.add.at(state_sum, (ii, jj), response)
+            np.add.at(state_n,   (ii, jj), 1)
+  interpretation: >-
+    Reads STATE target_mean and reference_mean from cell-eval pred_de.csv across batch_000000 and batch_000001
+    (generated via models/state/drive_state.py#L88-L94 after gene_decoder decoding in fix_post_infer.py#L65-L86)
+    and computes np.log((tm + 1e-4) / (rm + 1e-4)) averaged across the two batches.
+- id: state_fix_post_infer_code
+  source_type: code
+  repo_url: https://github.com/yashsharma25/perturbation-dose-axis
+  commit: 88702672ac6573830276f81359fd59fef9b09bb6
+  file_path: models/state/fix_post_infer.py
+  permalink: https://github.com/yashsharma25/perturbation-dose-axis/blob/88702672ac6573830276f81359fd59fef9b09bb6/models/state/fix_post_infer.py#L65-L86
+  excerpt: |-
+    Z = torch.tensor(np.asarray(pred_adata.obsm["X_state"]), dtype=torch.float32)
+    model = StateTransitionPerturbationModel.load_from_checkpoint(CKPT, map_location="cpu")
+    with torch.no_grad():
+        pred_array = model.gene_decoder(Z).cpu().numpy().astype(np.float32)
+    ap = ad.AnnData(X=pred_array, obs=pred_adata.obs.copy(), var=pred_adata.var.copy())
+  interpretation: >-
+    Decodes STATE latent embeddings X_state (including non-targeting control cells) back to 2,000 genes using
+    model.gene_decoder(Z) before cell-eval run computes pred_de.csv.
+- id: nsr_rho_screen_raw_counts_code
+  source_type: code
+  repo_url: https://github.com/yashsharma25/perturbation-dose-axis
+  commit: 88702672ac6573830276f81359fd59fef9b09bb6
+  file_path: data_prep/nsr_rho_screen.py
+  permalink: https://github.com/yashsharma25/perturbation-dose-axis/blob/88702672ac6573830276f81359fd59fef9b09bb6/data_prep/nsr_rho_screen.py#L69-L80
+  excerpt: |-
+    def read_normalised(reader, rows, n_genes, target_sum=1e4):
+        """Cells as log1p counts-per-target_sum, matching their preprocessing."""
+        block = np.zeros((len(rows), n_genes), dtype=np.float32)
+        kept = 0
+        for position, row in enumerate(rows):
+            columns, values = reader.row(int(row))
+            depth = values.sum()
+            if depth <= 0:
+                continue
+            block[kept, columns] = values * (target_sum / depth)
+            kept += 1
+        return np.log1p(block[:kept])
+  interpretation: >-
+    Row-normalizes HCT116_filtered_dual.h5ad .X by cell library depth (target_sum=1e4) before np.log1p, establishing
+    that the X-Atlas HCT116 .h5ad .X matrix stores raw UMI counts (whereas c2s_zero.py#L342,L553,L855 reads
+    adata.X directly without library-size normalization).
 protocols:
 - id: state_cosine_top1
   contexts:
   - hct116_state_zero_shot_identity_retrieval
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - nsr_rho_screen_raw_counts_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Accumulate single-cell observed and sample-matched non-targeting control expression from HCT116_filtered_dual.h5ad
+        .X in c2s_zero.py#L342,L409-L433,L547-L560,L855 (no normalization step in c2s_zero.py, while nsr_rho_screen.py#L69-L80
+        row-normalizes .X from raw counts) and divide by cell count n in identity_retrieval.py#L125-L128.
+    - operation: log_transform
+      base: e
+      pseudocount: 0.0001
+      evidence:
+      - retrieval_logfc_code
+      details: Natural log of (mean + 1e-4) in models/diagnostics/identity_retrieval.py#L18,L170-L177.
     - operation: subtract_reference
       reference_population: control
-      details: matched non-targeting-control mean for each response
+      evidence:
+      - retrieval_logfc_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Subtract sample-matched observed non-targeting control mean (ctrl_mean accumulated in c2s_zero.py).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Gene-center each response vector across retained downstream genes (Mc = M - M.mean(axis=1, keepdims=True)).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Project out the gene-centered generic observed-response direction gc = Y.mean(axis=0) - mean(Y.mean(axis=0)).
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - model_implementations
+    - nsr_rho_screen_raw_counts_code
     - retrieval_logfc_code
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
     - generic_response_projection_code
-    details: control-referenced log-fold-change response vectors, followed by projection of the generic observed-response
-      direction
+    details: Single-cell accumulation from HCT116_filtered_dual.h5ad .X (c2s_zero.py#L342,L855 reads .X directly
+      without normalization while nsr_rho_screen.py#L69-L80 row-normalizes .X from raw counts), followed by
+      sample-matched log-fold-change response vectors (ln((x + 1e-4)/(ctrl + 1e-4))), per-profile gene centering,
+      and orthogonal projection of the centered generic observed-response direction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: linear_normalized_expression
     steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 0.0001
+      evidence:
+      - state_decode_and_retrieval_input_code
+      - state_fix_post_infer_code
+      details: Natural log of (mean + 1e-4) applied separately within each inference batch (batch_000000 and batch_000001)
+        to model.gene_decoder-decoded target_mean and reference_mean from cell-eval pred_de.csv.
     - operation: subtract_reference
       reference_population: control
-      details: matched non-targeting-control mean for each response
+      evidence:
+      - state_decode_and_retrieval_input_code
+      - state_fix_post_infer_code
+      details: Subtract predicted non-targeting control mean (pred_de.csv reference_mean) per batch and average the
+        two per-batch log-fold-change vectors (state_sum / state_n in identity_retrieval.py#L204-L246,L272; non-commutative
+        with batch-pooled averaging before log_transform -> subtract_reference).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Gene-center each response vector across retained downstream genes (Mc = M - M.mean(axis=1, keepdims=True)).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Project out the gene-centered generic observed-response direction gc = Y.mean(axis=0) - mean(Y.mean(axis=0)).
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - model_implementations
-    - retrieval_logfc_code
+    - state_decode_and_retrieval_input_code
+    - state_fix_post_infer_code
     - generic_response_projection_code
-    details: control-referenced log-fold-change response vectors, followed by projection of the generic observed-response
-      direction
+    details: Decoded STATE per-batch log-fold-change vectors relative to decoded non-targeting controls from external
+      cell-eval pred_de.csv, averaged across batch_000000 and batch_000001 (per-batch avg(logFC) is non-commutative
+      with pooling target_mean/reference_mean prior to log_transform), followed by per-profile gene centering and
+      orthogonal projection of the centered generic observed-response direction. Inference config xatlas_emb_infer.yaml
+      and the 62-candidate/774-gene STATE rerun script are omitted at @88702672.
   comparison_features:
     feature_set: Other
     details: genes above the 60th percentile of mean control expression after excluding every candidate perturbation
@@ -191,16 +355,37 @@ protocols:
       evidence:
       - model_implementations
       - retrieval_feature_filter_code
-      details: In models/diagnostics/identity_retrieval.py, the 60th-percentile mean control-expression threshold
-        is computed and applied across all common features first, and every candidate perturbation target is then
-        intersected out without backfill, leaving 774 downstream genes before retrieval scoring.
+      details: >-
+        In models/diagnostics/identity_retrieval.py@8870267, the 60th-percentile mean control-expression threshold
+        is applied across common features first and every candidate perturbation target is removed without backfill
+        (731-candidate / 756-gene universe); the same algorithm was rerun on the 62-candidate / 774-gene STATE-vocabulary
+        universe (Supplement A.4:L368, Table 4:L374), though that 62-candidate script is not separately committed
+        at 8870267.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Top-1 retrieval
-  metric_canonical: transposed_retrieval_top1_cosine
+  metric_canonical: topk_retrieval_accuracy
   ranking_equivalence_family: transposed-retrieval-top1-cosine
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - batch
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
+    - retrieval_logfc_code
+    - state_decode_and_retrieval_input_code
+    - state_fix_post_infer_code
+    - model_implementations
+    details: >-
+      Asymmetric pairing: observed Y uses sample-matched observed non-targeting control means (ctrl_mean accumulated
+      in models/c2s/c2s_zero.py), whereas STATE predictions use pred_de.csv target_mean and reference_mean computed
+      by cell-eval on gene_decoder-decoded non-targeting control cells averaged across batch_000000 and batch_000001.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -208,6 +393,14 @@ protocols:
     - generic_response_projection_code
     - retrieval_feature_filter_code
     - retrieval_logfc_code
+    - state_decode_and_retrieval_input_code
+    - state_fix_post_infer_code
+    - nsr_rho_screen_raw_counts_code
+    details: >-
+      models/diagnostics/identity_retrieval.py@8870267 implements the shared retrieval, 60th-percentile filtering,
+      target exclusion, generic-direction projection, and STATE pred_de.csv per-batch avg(logFC) ingestion on the
+      731-candidate / 756-gene universe; inference config xatlas_emb_infer.yaml and the 62-candidate / 774-gene
+      STATE-vocabulary rerun script (Supplement A.4:L368) are omitted at @8870267.
   evidence:
   - retrieval_definition
   - retrieval_results
@@ -217,53 +410,120 @@ protocols:
   - retrieval_logfc_code
   - generic_response_projection_code
   - cosine_retrieval_and_summary_code
+  - state_decode_and_retrieval_input_code
+  - state_fix_post_infer_code
+  - nsr_rho_screen_raw_counts_code
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: cosine
+    candidate_pool: held_out_only
+    tie_handling: midrank
+    rank_denominator: not_applicable
   details: STATE prediction queries 62 observed HCT116 response candidates after gene-centering each response vector
-    and projecting out the centered generic observed-response direction. Ontology v1.4 has no dedicated transform
-    value, so this ranking-relevant residualization is retained explicitly here and in space_method.
+    and projecting out the centered generic observed-response direction (residualization encoded in representation
+    steps; 62-candidate rerun script not separately committed at 8870267).
 - id: state_cosine_top10
   contexts:
   - hct116_state_zero_shot_identity_retrieval
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - nsr_rho_screen_raw_counts_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Accumulate single-cell observed and sample-matched non-targeting control expression from HCT116_filtered_dual.h5ad
+        .X in c2s_zero.py#L342,L409-L433,L547-L560,L855 (no normalization step in c2s_zero.py, while nsr_rho_screen.py#L69-L80
+        row-normalizes .X from raw counts) and divide by cell count n in identity_retrieval.py#L125-L128.
+    - operation: log_transform
+      base: e
+      pseudocount: 0.0001
+      evidence:
+      - retrieval_logfc_code
+      details: Natural log of (mean + 1e-4) in models/diagnostics/identity_retrieval.py#L18,L170-L177.
     - operation: subtract_reference
       reference_population: control
-      details: matched non-targeting-control mean for each response
+      evidence:
+      - retrieval_logfc_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Subtract sample-matched observed non-targeting control mean (ctrl_mean accumulated in c2s_zero.py).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Gene-center each response vector across retained downstream genes (Mc = M - M.mean(axis=1, keepdims=True)).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Project out the gene-centered generic observed-response direction gc = Y.mean(axis=0) - mean(Y.mean(axis=0)).
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - model_implementations
+    - nsr_rho_screen_raw_counts_code
     - retrieval_logfc_code
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
     - generic_response_projection_code
-    details: control-referenced log-fold-change response vectors, followed by projection of the generic observed-response
-      direction
+    details: Single-cell accumulation from HCT116_filtered_dual.h5ad .X (c2s_zero.py#L342,L855 reads .X directly
+      without normalization while nsr_rho_screen.py#L69-L80 row-normalizes .X from raw counts), followed by
+      sample-matched log-fold-change response vectors (ln((x + 1e-4)/(ctrl + 1e-4))), per-profile gene centering,
+      and orthogonal projection of the centered generic observed-response direction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: linear_normalized_expression
     steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 0.0001
+      evidence:
+      - state_decode_and_retrieval_input_code
+      - state_fix_post_infer_code
+      details: Natural log of (mean + 1e-4) applied separately within each inference batch (batch_000000 and batch_000001)
+        to model.gene_decoder-decoded target_mean and reference_mean from cell-eval pred_de.csv.
     - operation: subtract_reference
       reference_population: control
-      details: matched non-targeting-control mean for each response
+      evidence:
+      - state_decode_and_retrieval_input_code
+      - state_fix_post_infer_code
+      details: Subtract predicted non-targeting control mean (pred_de.csv reference_mean) per batch and average the
+        two per-batch log-fold-change vectors (state_sum / state_n in identity_retrieval.py#L204-L246,L272; non-commutative
+        with batch-pooled averaging before log_transform -> subtract_reference).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Gene-center each response vector across retained downstream genes (Mc = M - M.mean(axis=1, keepdims=True)).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Project out the gene-centered generic observed-response direction gc = Y.mean(axis=0) - mean(Y.mean(axis=0)).
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - model_implementations
-    - retrieval_logfc_code
+    - state_decode_and_retrieval_input_code
+    - state_fix_post_infer_code
     - generic_response_projection_code
-    details: control-referenced log-fold-change response vectors, followed by projection of the generic observed-response
-      direction
+    details: Decoded STATE per-batch log-fold-change vectors relative to decoded non-targeting controls from external
+      cell-eval pred_de.csv, averaged across batch_000000 and batch_000001 (per-batch avg(logFC) is non-commutative
+      with pooling target_mean/reference_mean prior to log_transform), followed by per-profile gene centering and
+      orthogonal projection of the centered generic observed-response direction. Inference config xatlas_emb_infer.yaml
+      and the 62-candidate/774-gene STATE rerun script are omitted at @88702672.
   comparison_features:
     feature_set: Other
     details: genes above the 60th percentile of mean control expression after excluding every candidate perturbation
@@ -277,16 +537,37 @@ protocols:
       evidence:
       - model_implementations
       - retrieval_feature_filter_code
-      details: In models/diagnostics/identity_retrieval.py, the 60th-percentile mean control-expression threshold
-        is computed and applied across all common features first, and every candidate perturbation target is then
-        intersected out without backfill, leaving 774 downstream genes before retrieval scoring.
+      details: >-
+        In models/diagnostics/identity_retrieval.py@8870267, the 60th-percentile mean control-expression threshold
+        is applied across common features first and every candidate perturbation target is removed without backfill
+        (731-candidate / 756-gene universe); the same algorithm was rerun on the 62-candidate / 774-gene STATE-vocabulary
+        universe (Supplement A.4:L368, Table 4:L374), though that 62-candidate script is not separately committed
+        at 8870267.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: Top-10 retrieval
-  metric_canonical: transposed_retrieval_top10_cosine
+  metric_canonical: topk_retrieval_accuracy
   ranking_equivalence_family: transposed-retrieval-top10-cosine
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - batch
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
+    - retrieval_logfc_code
+    - state_decode_and_retrieval_input_code
+    - state_fix_post_infer_code
+    - model_implementations
+    details: >-
+      Asymmetric pairing: observed Y uses sample-matched observed non-targeting control means (ctrl_mean accumulated
+      in models/c2s/c2s_zero.py), whereas STATE predictions use pred_de.csv target_mean and reference_mean computed
+      by cell-eval on gene_decoder-decoded non-targeting control cells averaged across batch_000000 and batch_000001.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -294,6 +575,14 @@ protocols:
     - generic_response_projection_code
     - retrieval_feature_filter_code
     - retrieval_logfc_code
+    - state_decode_and_retrieval_input_code
+    - state_fix_post_infer_code
+    - nsr_rho_screen_raw_counts_code
+    details: >-
+      models/diagnostics/identity_retrieval.py@8870267 implements the shared retrieval, 60th-percentile filtering,
+      target exclusion, generic-direction projection, and STATE pred_de.csv per-batch avg(logFC) ingestion on the
+      731-candidate / 756-gene universe; inference config xatlas_emb_infer.yaml and the 62-candidate / 774-gene
+      STATE-vocabulary rerun script (Supplement A.4:L368) are omitted at @8870267.
   evidence:
   - retrieval_definition
   - retrieval_results
@@ -303,53 +592,120 @@ protocols:
   - retrieval_logfc_code
   - generic_response_projection_code
   - cosine_retrieval_and_summary_code
+  - state_decode_and_retrieval_input_code
+  - state_fix_post_infer_code
+  - nsr_rho_screen_raw_counts_code
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: cosine
+    candidate_pool: held_out_only
+    tie_handling: midrank
+    rank_denominator: not_applicable
   details: STATE prediction queries 62 observed HCT116 response candidates after gene-centering each response vector
-    and projecting out the centered generic observed-response direction. Ontology v1.4 has no dedicated transform
-    value, so this ranking-relevant residualization is retained explicitly here and in space_method.
+    and projecting out the centered generic observed-response direction (residualization encoded in representation
+    steps; 62-candidate rerun script not separately committed at 8870267).
 - id: state_cosine_median_rank
   contexts:
   - hct116_state_zero_shot_identity_retrieval
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - nsr_rho_screen_raw_counts_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Accumulate single-cell observed and sample-matched non-targeting control expression from HCT116_filtered_dual.h5ad
+        .X in c2s_zero.py#L342,L409-L433,L547-L560,L855 (no normalization step in c2s_zero.py, while nsr_rho_screen.py#L69-L80
+        row-normalizes .X from raw counts) and divide by cell count n in identity_retrieval.py#L125-L128.
+    - operation: log_transform
+      base: e
+      pseudocount: 0.0001
+      evidence:
+      - retrieval_logfc_code
+      details: Natural log of (mean + 1e-4) in models/diagnostics/identity_retrieval.py#L18,L170-L177.
     - operation: subtract_reference
       reference_population: control
-      details: matched non-targeting-control mean for each response
+      evidence:
+      - retrieval_logfc_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Subtract sample-matched observed non-targeting control mean (ctrl_mean accumulated in c2s_zero.py).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Gene-center each response vector across retained downstream genes (Mc = M - M.mean(axis=1, keepdims=True)).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Project out the gene-centered generic observed-response direction gc = Y.mean(axis=0) - mean(Y.mean(axis=0)).
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - model_implementations
+    - nsr_rho_screen_raw_counts_code
     - retrieval_logfc_code
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
     - generic_response_projection_code
-    details: control-referenced log-fold-change response vectors, followed by projection of the generic observed-response
-      direction
+    details: Single-cell accumulation from HCT116_filtered_dual.h5ad .X (c2s_zero.py#L342,L855 reads .X directly
+      without normalization while nsr_rho_screen.py#L69-L80 row-normalizes .X from raw counts), followed by
+      sample-matched log-fold-change response vectors (ln((x + 1e-4)/(ctrl + 1e-4))), per-profile gene centering,
+      and orthogonal projection of the centered generic observed-response direction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: linear_normalized_expression
     steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 0.0001
+      evidence:
+      - state_decode_and_retrieval_input_code
+      - state_fix_post_infer_code
+      details: Natural log of (mean + 1e-4) applied separately within each inference batch (batch_000000 and batch_000001)
+        to model.gene_decoder-decoded target_mean and reference_mean from cell-eval pred_de.csv.
     - operation: subtract_reference
       reference_population: control
-      details: matched non-targeting-control mean for each response
+      evidence:
+      - state_decode_and_retrieval_input_code
+      - state_fix_post_infer_code
+      details: Subtract predicted non-targeting control mean (pred_de.csv reference_mean) per batch and average the
+        two per-batch log-fold-change vectors (state_sum / state_n in identity_retrieval.py#L204-L246,L272; non-commutative
+        with batch-pooled averaging before log_transform -> subtract_reference).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Gene-center each response vector across retained downstream genes (Mc = M - M.mean(axis=1, keepdims=True)).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Project out the gene-centered generic observed-response direction gc = Y.mean(axis=0) - mean(Y.mean(axis=0)).
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - model_implementations
-    - retrieval_logfc_code
+    - state_decode_and_retrieval_input_code
+    - state_fix_post_infer_code
     - generic_response_projection_code
-    details: control-referenced log-fold-change response vectors, followed by projection of the generic observed-response
-      direction
+    details: Decoded STATE per-batch log-fold-change vectors relative to decoded non-targeting controls from external
+      cell-eval pred_de.csv, averaged across batch_000000 and batch_000001 (per-batch avg(logFC) is non-commutative
+      with pooling target_mean/reference_mean prior to log_transform), followed by per-profile gene centering and
+      orthogonal projection of the centered generic observed-response direction. Inference config xatlas_emb_infer.yaml
+      and the 62-candidate/774-gene STATE rerun script are omitted at @88702672.
   comparison_features:
     feature_set: Other
     details: genes above the 60th percentile of mean control expression after excluding every candidate perturbation
@@ -363,16 +719,37 @@ protocols:
       evidence:
       - model_implementations
       - retrieval_feature_filter_code
-      details: In models/diagnostics/identity_retrieval.py, the 60th-percentile mean control-expression threshold
-        is computed and applied across all common features first, and every candidate perturbation target is then
-        intersected out without backfill, leaving 774 downstream genes before retrieval scoring.
+      details: >-
+        In models/diagnostics/identity_retrieval.py@8870267, the 60th-percentile mean control-expression threshold
+        is applied across common features first and every candidate perturbation target is removed without backfill
+        (731-candidate / 756-gene universe); the same algorithm was rerun on the 62-candidate / 774-gene STATE-vocabulary
+        universe (Supplement A.4:L368, Table 4:L374), though that 62-candidate script is not separately committed
+        at 8870267.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: median retrieval rank
-  metric_canonical: transposed_retrieval_median_rank_cosine
+  metric_canonical: retrieval_median_rank
   ranking_equivalence_family: transposed-retrieval-median-rank-cosine
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - batch
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
+    - retrieval_logfc_code
+    - state_decode_and_retrieval_input_code
+    - state_fix_post_infer_code
+    - model_implementations
+    details: >-
+      Asymmetric pairing: observed Y uses sample-matched observed non-targeting control means (ctrl_mean accumulated
+      in models/c2s/c2s_zero.py), whereas STATE predictions use pred_de.csv target_mean and reference_mean computed
+      by cell-eval on gene_decoder-decoded non-targeting control cells averaged across batch_000000 and batch_000001.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -380,6 +757,14 @@ protocols:
     - generic_response_projection_code
     - retrieval_feature_filter_code
     - retrieval_logfc_code
+    - state_decode_and_retrieval_input_code
+    - state_fix_post_infer_code
+    - nsr_rho_screen_raw_counts_code
+    details: >-
+      models/diagnostics/identity_retrieval.py@8870267 implements the shared retrieval, 60th-percentile filtering,
+      target exclusion, generic-direction projection, and STATE pred_de.csv per-batch avg(logFC) ingestion on the
+      731-candidate / 756-gene universe; inference config xatlas_emb_infer.yaml and the 62-candidate / 774-gene
+      STATE-vocabulary rerun script (Supplement A.4:L368) are omitted at @8870267.
   evidence:
   - retrieval_definition
   - retrieval_results
@@ -389,53 +774,120 @@ protocols:
   - retrieval_logfc_code
   - generic_response_projection_code
   - cosine_retrieval_and_summary_code
+  - state_decode_and_retrieval_input_code
+  - state_fix_post_infer_code
+  - nsr_rho_screen_raw_counts_code
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: cosine
+    candidate_pool: held_out_only
+    tie_handling: midrank
+    rank_denominator: not_applicable
   details: STATE prediction queries 62 observed HCT116 response candidates after gene-centering each response vector
-    and projecting out the centered generic observed-response direction. Ontology v1.4 has no dedicated transform
-    value, so this ranking-relevant residualization is retained explicitly here and in space_method.
+    and projecting out the centered generic observed-response direction (residualization encoded in representation
+    steps; 62-candidate rerun script not separately committed at 8870267).
 - id: state_cosine_mrr
   contexts:
   - hct116_state_zero_shot_identity_retrieval
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - nsr_rho_screen_raw_counts_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Accumulate single-cell observed and sample-matched non-targeting control expression from HCT116_filtered_dual.h5ad
+        .X in c2s_zero.py#L342,L409-L433,L547-L560,L855 (no normalization step in c2s_zero.py, while nsr_rho_screen.py#L69-L80
+        row-normalizes .X from raw counts) and divide by cell count n in identity_retrieval.py#L125-L128.
+    - operation: log_transform
+      base: e
+      pseudocount: 0.0001
+      evidence:
+      - retrieval_logfc_code
+      details: Natural log of (mean + 1e-4) in models/diagnostics/identity_retrieval.py#L18,L170-L177.
     - operation: subtract_reference
       reference_population: control
-      details: matched non-targeting-control mean for each response
+      evidence:
+      - retrieval_logfc_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Subtract sample-matched observed non-targeting control mean (ctrl_mean accumulated in c2s_zero.py).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Gene-center each response vector across retained downstream genes (Mc = M - M.mean(axis=1, keepdims=True)).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Project out the gene-centered generic observed-response direction gc = Y.mean(axis=0) - mean(Y.mean(axis=0)).
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - model_implementations
+    - nsr_rho_screen_raw_counts_code
     - retrieval_logfc_code
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
     - generic_response_projection_code
-    details: control-referenced log-fold-change response vectors, followed by projection of the generic observed-response
-      direction
+    details: Single-cell accumulation from HCT116_filtered_dual.h5ad .X (c2s_zero.py#L342,L855 reads .X directly
+      without normalization while nsr_rho_screen.py#L69-L80 row-normalizes .X from raw counts), followed by
+      sample-matched log-fold-change response vectors (ln((x + 1e-4)/(ctrl + 1e-4))), per-profile gene centering,
+      and orthogonal projection of the centered generic observed-response direction.
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: linear_normalized_expression
     steps:
+    - operation: log_transform
+      base: e
+      pseudocount: 0.0001
+      evidence:
+      - state_decode_and_retrieval_input_code
+      - state_fix_post_infer_code
+      details: Natural log of (mean + 1e-4) applied separately within each inference batch (batch_000000 and batch_000001)
+        to model.gene_decoder-decoded target_mean and reference_mean from cell-eval pred_de.csv.
     - operation: subtract_reference
       reference_population: control
-      details: matched non-targeting-control mean for each response
+      evidence:
+      - state_decode_and_retrieval_input_code
+      - state_fix_post_infer_code
+      details: Subtract predicted non-targeting control mean (pred_de.csv reference_mean) per batch and average the
+        two per-batch log-fold-change vectors (state_sum / state_n in identity_retrieval.py#L204-L246,L272; non-commutative
+        with batch-pooled averaging before log_transform -> subtract_reference).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Gene-center each response vector across retained downstream genes (Mc = M - M.mean(axis=1, keepdims=True)).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Project out the gene-centered generic observed-response direction gc = Y.mean(axis=0) - mean(Y.mean(axis=0)).
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - model_implementations
-    - retrieval_logfc_code
+    - state_decode_and_retrieval_input_code
+    - state_fix_post_infer_code
     - generic_response_projection_code
-    details: control-referenced log-fold-change response vectors, followed by projection of the generic observed-response
-      direction
+    details: Decoded STATE per-batch log-fold-change vectors relative to decoded non-targeting controls from external
+      cell-eval pred_de.csv, averaged across batch_000000 and batch_000001 (per-batch avg(logFC) is non-commutative
+      with pooling target_mean/reference_mean prior to log_transform), followed by per-profile gene centering and
+      orthogonal projection of the centered generic observed-response direction. Inference config xatlas_emb_infer.yaml
+      and the 62-candidate/774-gene STATE rerun script are omitted at @88702672.
   comparison_features:
     feature_set: Other
     details: genes above the 60th percentile of mean control expression after excluding every candidate perturbation
@@ -449,16 +901,37 @@ protocols:
       evidence:
       - model_implementations
       - retrieval_feature_filter_code
-      details: In models/diagnostics/identity_retrieval.py, the 60th-percentile mean control-expression threshold
-        is computed and applied across all common features first, and every candidate perturbation target is then
-        intersected out without backfill, leaving 774 downstream genes before retrieval scoring.
+      details: >-
+        In models/diagnostics/identity_retrieval.py@8870267, the 60th-percentile mean control-expression threshold
+        is applied across common features first and every candidate perturbation target is removed without backfill
+        (731-candidate / 756-gene universe); the same algorithm was rerun on the 62-candidate / 774-gene STATE-vocabulary
+        universe (Supplement A.4:L368, Table 4:L374), though that 62-candidate script is not separately committed
+        at 8870267.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: mean reciprocal rank
-  metric_canonical: transposed_retrieval_reciprocal_rank_cosine
+  metric_canonical: retrieval_reciprocal_rank
   ranking_equivalence_family: transposed-retrieval-reciprocal-rank-cosine
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - batch
+    pairing: separate_predicted
+    confidence: code_backed
+    evidence:
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
+    - retrieval_logfc_code
+    - state_decode_and_retrieval_input_code
+    - state_fix_post_infer_code
+    - model_implementations
+    details: >-
+      Asymmetric pairing: observed Y uses sample-matched observed non-targeting control means (ctrl_mean accumulated
+      in models/c2s/c2s_zero.py), whereas STATE predictions use pred_de.csv target_mean and reference_mean computed
+      by cell-eval on gene_decoder-decoded non-targeting control cells averaged across batch_000000 and batch_000001.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -466,6 +939,14 @@ protocols:
     - generic_response_projection_code
     - retrieval_feature_filter_code
     - retrieval_logfc_code
+    - state_decode_and_retrieval_input_code
+    - state_fix_post_infer_code
+    - nsr_rho_screen_raw_counts_code
+    details: >-
+      models/diagnostics/identity_retrieval.py@8870267 implements the shared retrieval, 60th-percentile filtering,
+      target exclusion, generic-direction projection, and STATE pred_de.csv per-batch avg(logFC) ingestion on the
+      731-candidate / 756-gene universe; inference config xatlas_emb_infer.yaml and the 62-candidate / 774-gene
+      STATE-vocabulary rerun script (Supplement A.4:L368) are omitted at @8870267.
   evidence:
   - retrieval_definition
   - retrieval_results
@@ -475,53 +956,129 @@ protocols:
   - retrieval_logfc_code
   - generic_response_projection_code
   - cosine_retrieval_and_summary_code
+  - state_decode_and_retrieval_input_code
+  - state_fix_post_infer_code
+  - nsr_rho_screen_raw_counts_code
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
+  perturbation_discrimination:
+    distance_metric: cosine
+    candidate_pool: held_out_only
+    tie_handling: midrank
+    rank_denominator: not_applicable
   details: STATE prediction queries 62 observed HCT116 response candidates after gene-centering each response vector
-    and projecting out the centered generic observed-response direction. Ontology v1.4 has no dedicated transform
-    value, so this ranking-relevant residualization is retained explicitly here and in space_method.
+    and projecting out the centered generic observed-response direction (residualization encoded in representation
+    steps; 62-candidate rerun script not separately committed at 8870267).
 - id: c2s_cosine_top1
   contexts:
   - hct116_c2s_zero_shot_identity_retrieval
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - nsr_rho_screen_raw_counts_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Accumulate single-cell observed and sample-matched non-targeting control expression from HCT116_filtered_dual.h5ad
+        .X in c2s_zero.py#L342,L409-L433,L547-L560,L855 (no normalization step in c2s_zero.py, while nsr_rho_screen.py#L69-L80
+        row-normalizes .X from raw counts) and divide by cell count n in identity_retrieval.py#L125-L128.
+    - operation: log_transform
+      base: e
+      pseudocount: 0.0001
+      evidence:
+      - retrieval_logfc_code
+      details: Natural log of (mean + 1e-4) in models/diagnostics/identity_retrieval.py#L18,L170-L177.
     - operation: subtract_reference
       reference_population: control
-      details: matched non-targeting-control mean for each response
+      evidence:
+      - retrieval_logfc_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Subtract sample-matched observed non-targeting control mean (ctrl_mean accumulated in c2s_zero.py).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Gene-center each response vector across retained downstream genes (Mc = M - M.mean(axis=1, keepdims=True)).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Project out the gene-centered generic observed-response direction gc = Y.mean(axis=0) - mean(Y.mean(axis=0)).
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - model_implementations
+    - nsr_rho_screen_raw_counts_code
     - retrieval_logfc_code
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
     - generic_response_projection_code
-    details: control-referenced log-fold-change response vectors, followed by projection of the generic observed-response
-      direction
+    details: Single-cell accumulation from HCT116_filtered_dual.h5ad .X (c2s_zero.py#L342,L855 reads .X directly
+      without normalization while nsr_rho_screen.py#L69-L80 row-normalizes .X from raw counts), followed by
+      sample-matched log-fold-change response vectors (ln((x + 1e-4)/(ctrl + 1e-4))), per-profile gene centering,
+      and orthogonal projection of the centered generic observed-response direction.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - nsr_rho_screen_raw_counts_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Accumulate single-cell C2S-reconstructed expression (fit against log(expr + 1e-8) on HCT116_filtered_dual.h5ad
+        .X in c2s_zero.py#L257-L292,L409-L433,L855) and divide by cell count n in identity_retrieval.py#L127.
+    - operation: log_transform
+      base: e
+      pseudocount: 0.0001
+      evidence:
+      - retrieval_logfc_code
+      details: Natural log of (c2s_pred + 1e-4) in models/diagnostics/identity_retrieval.py#L18,L170-L177.
     - operation: subtract_reference
       reference_population: control
-      details: matched non-targeting-control mean for each response
+      evidence:
+      - retrieval_logfc_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Subtract the exact same sample-matched observed non-targeting control mean (ctrl_mean) used for observed Y.
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Gene-center each response vector across retained downstream genes (Mc = M - M.mean(axis=1, keepdims=True)).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Project out the gene-centered generic observed-response direction gc = Y.mean(axis=0) - mean(Y.mean(axis=0)).
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - model_implementations
+    - nsr_rho_screen_raw_counts_code
     - retrieval_logfc_code
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
     - generic_response_projection_code
-    details: control-referenced log-fold-change response vectors, followed by projection of the generic observed-response
-      direction
+    details: Single-cell accumulation of C2S predictions reconstructed on the HCT116_filtered_dual.h5ad .X scale
+      (c2s_zero.py#L342,L855 ingests .X directly with no normalization step while nsr_rho_screen.py#L69-L80 row-normalizes
+      .X from raw counts), followed by sample-matched log-fold-change response vectors (ln((c2s_pred + 1e-4)/(ctrl
+      + 1e-4))), per-profile gene centering, and orthogonal projection of the centered generic observed-response
+      direction.
   comparison_features:
     feature_set: Other
     details: genes above the 60th percentile of mean control expression after excluding every candidate perturbation
@@ -542,9 +1099,25 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: Top-1 retrieval
-  metric_canonical: transposed_retrieval_top1_cosine
+  metric_canonical: topk_retrieval_accuracy
   ranking_equivalence_family: transposed-retrieval-top1-cosine
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - batch
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
+    - retrieval_logfc_code
+    - model_implementations
+    details: >-
+      Both observed Y and Cell2Sentence predictions X_c2s divide by the exact same sample-matched observed
+      non-targeting control mean (ctrl_mean accumulated per perturbed cell via baseline_by_batch[batch_name] in
+      models/c2s/c2s_zero.py).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -552,6 +1125,13 @@ protocols:
     - generic_response_projection_code
     - retrieval_feature_filter_code
     - retrieval_logfc_code
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
+    - nsr_rho_screen_raw_counts_code
+    details: >-
+      models/c2s/c2s_zero.py@8870267 reads off-repo HCT116_filtered_dual.h5ad .X directly with no normalization step
+      (while data_prep/nsr_rho_screen.py#L69-L80 row-normalizes .X from raw counts), and identity_retrieval.py@8870267
+      implements the 4-step logFC -> centering -> generic-projection cosine retrieval.
   evidence:
   - retrieval_definition
   - retrieval_results
@@ -561,52 +1141,131 @@ protocols:
   - retrieval_logfc_code
   - generic_response_projection_code
   - cosine_retrieval_and_summary_code
+  - c2s_control_matching_and_logfc_code
+  - c2s_batch_baseline_code
+  - nsr_rho_screen_raw_counts_code
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
-  details: Cell2Sentence prediction queries 731 observed HCT116 response candidates after gene-centering each response
-    vector and projecting out the centered generic observed-response direction.
+  perturbation_discrimination:
+    distance_metric: cosine
+    candidate_pool: held_out_only
+    tie_handling: midrank
+    rank_denominator: not_applicable
+  details: >-
+    Cell2Sentence prediction queries 731 observed HCT116 response candidates after gene-centering each response
+    vector and projecting out the centered generic observed-response direction. Supplement A.4:L366 also notes an
+    800-perturbation (19,200 cells) C2S real-vs-null-token LogFC bound (Pearson/Spearman/Cosine delta <= 4e-4;
+    committed c2s_zero.py#L487 sets EVAL_SUBSET_TOTAL=50), outside this identity-retrieval panel.
 - id: c2s_cosine_top10
   contexts:
   - hct116_c2s_zero_shot_identity_retrieval
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - nsr_rho_screen_raw_counts_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Accumulate single-cell observed and sample-matched non-targeting control expression from HCT116_filtered_dual.h5ad
+        .X in c2s_zero.py#L342,L409-L433,L547-L560,L855 (no normalization step in c2s_zero.py, while nsr_rho_screen.py#L69-L80
+        row-normalizes .X from raw counts) and divide by cell count n in identity_retrieval.py#L125-L128.
+    - operation: log_transform
+      base: e
+      pseudocount: 0.0001
+      evidence:
+      - retrieval_logfc_code
+      details: Natural log of (mean + 1e-4) in models/diagnostics/identity_retrieval.py#L18,L170-L177.
     - operation: subtract_reference
       reference_population: control
-      details: matched non-targeting-control mean for each response
+      evidence:
+      - retrieval_logfc_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Subtract sample-matched observed non-targeting control mean (ctrl_mean accumulated in c2s_zero.py).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Gene-center each response vector across retained downstream genes (Mc = M - M.mean(axis=1, keepdims=True)).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Project out the gene-centered generic observed-response direction gc = Y.mean(axis=0) - mean(Y.mean(axis=0)).
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - model_implementations
+    - nsr_rho_screen_raw_counts_code
     - retrieval_logfc_code
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
     - generic_response_projection_code
-    details: control-referenced log-fold-change response vectors, followed by projection of the generic observed-response
-      direction
+    details: Single-cell accumulation from HCT116_filtered_dual.h5ad .X (c2s_zero.py#L342,L855 reads .X directly
+      without normalization while nsr_rho_screen.py#L69-L80 row-normalizes .X from raw counts), followed by
+      sample-matched log-fold-change response vectors (ln((x + 1e-4)/(ctrl + 1e-4))), per-profile gene centering,
+      and orthogonal projection of the centered generic observed-response direction.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - nsr_rho_screen_raw_counts_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Accumulate single-cell C2S-reconstructed expression (fit against log(expr + 1e-8) on HCT116_filtered_dual.h5ad
+        .X in c2s_zero.py#L257-L292,L409-L433,L855) and divide by cell count n in identity_retrieval.py#L127.
+    - operation: log_transform
+      base: e
+      pseudocount: 0.0001
+      evidence:
+      - retrieval_logfc_code
+      details: Natural log of (c2s_pred + 1e-4) in models/diagnostics/identity_retrieval.py#L18,L170-L177.
     - operation: subtract_reference
       reference_population: control
-      details: matched non-targeting-control mean for each response
+      evidence:
+      - retrieval_logfc_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Subtract the exact same sample-matched observed non-targeting control mean (ctrl_mean) used for observed Y.
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Gene-center each response vector across retained downstream genes (Mc = M - M.mean(axis=1, keepdims=True)).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Project out the gene-centered generic observed-response direction gc = Y.mean(axis=0) - mean(Y.mean(axis=0)).
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - model_implementations
+    - nsr_rho_screen_raw_counts_code
     - retrieval_logfc_code
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
     - generic_response_projection_code
-    details: control-referenced log-fold-change response vectors, followed by projection of the generic observed-response
-      direction
+    details: Single-cell accumulation of C2S predictions reconstructed on the HCT116_filtered_dual.h5ad .X scale
+      (c2s_zero.py#L342,L855 ingests .X directly with no normalization step while nsr_rho_screen.py#L69-L80 row-normalizes
+      .X from raw counts), followed by sample-matched log-fold-change response vectors (ln((c2s_pred + 1e-4)/(ctrl
+      + 1e-4))), per-profile gene centering, and orthogonal projection of the centered generic observed-response
+      direction.
   comparison_features:
     feature_set: Other
     details: genes above the 60th percentile of mean control expression after excluding every candidate perturbation
@@ -627,9 +1286,25 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: Top-10 retrieval
-  metric_canonical: transposed_retrieval_top10_cosine
+  metric_canonical: topk_retrieval_accuracy
   ranking_equivalence_family: transposed-retrieval-top10-cosine
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - batch
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
+    - retrieval_logfc_code
+    - model_implementations
+    details: >-
+      Both observed Y and Cell2Sentence predictions X_c2s divide by the exact same sample-matched observed
+      non-targeting control mean (ctrl_mean accumulated per perturbed cell via baseline_by_batch[batch_name] in
+      models/c2s/c2s_zero.py).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -637,6 +1312,13 @@ protocols:
     - generic_response_projection_code
     - retrieval_feature_filter_code
     - retrieval_logfc_code
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
+    - nsr_rho_screen_raw_counts_code
+    details: >-
+      models/c2s/c2s_zero.py@8870267 reads off-repo HCT116_filtered_dual.h5ad .X directly with no normalization step
+      (while data_prep/nsr_rho_screen.py#L69-L80 row-normalizes .X from raw counts), and identity_retrieval.py@8870267
+      implements the 4-step logFC -> centering -> generic-projection cosine retrieval.
   evidence:
   - retrieval_definition
   - retrieval_results
@@ -646,52 +1328,131 @@ protocols:
   - retrieval_logfc_code
   - generic_response_projection_code
   - cosine_retrieval_and_summary_code
+  - c2s_control_matching_and_logfc_code
+  - c2s_batch_baseline_code
+  - nsr_rho_screen_raw_counts_code
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
-  details: Cell2Sentence prediction queries 731 observed HCT116 response candidates after gene-centering each response
-    vector and projecting out the centered generic observed-response direction.
+  perturbation_discrimination:
+    distance_metric: cosine
+    candidate_pool: held_out_only
+    tie_handling: midrank
+    rank_denominator: not_applicable
+  details: >-
+    Cell2Sentence prediction queries 731 observed HCT116 response candidates after gene-centering each response
+    vector and projecting out the centered generic observed-response direction. Supplement A.4:L366 also notes an
+    800-perturbation (19,200 cells) C2S real-vs-null-token LogFC bound (Pearson/Spearman/Cosine delta <= 4e-4;
+    committed c2s_zero.py#L487 sets EVAL_SUBSET_TOTAL=50), outside this identity-retrieval panel.
 - id: c2s_cosine_median_rank
   contexts:
   - hct116_c2s_zero_shot_identity_retrieval
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - nsr_rho_screen_raw_counts_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Accumulate single-cell observed and sample-matched non-targeting control expression from HCT116_filtered_dual.h5ad
+        .X in c2s_zero.py#L342,L409-L433,L547-L560,L855 (no normalization step in c2s_zero.py, while nsr_rho_screen.py#L69-L80
+        row-normalizes .X from raw counts) and divide by cell count n in identity_retrieval.py#L125-L128.
+    - operation: log_transform
+      base: e
+      pseudocount: 0.0001
+      evidence:
+      - retrieval_logfc_code
+      details: Natural log of (mean + 1e-4) in models/diagnostics/identity_retrieval.py#L18,L170-L177.
     - operation: subtract_reference
       reference_population: control
-      details: matched non-targeting-control mean for each response
+      evidence:
+      - retrieval_logfc_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Subtract sample-matched observed non-targeting control mean (ctrl_mean accumulated in c2s_zero.py).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Gene-center each response vector across retained downstream genes (Mc = M - M.mean(axis=1, keepdims=True)).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Project out the gene-centered generic observed-response direction gc = Y.mean(axis=0) - mean(Y.mean(axis=0)).
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - model_implementations
+    - nsr_rho_screen_raw_counts_code
     - retrieval_logfc_code
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
     - generic_response_projection_code
-    details: control-referenced log-fold-change response vectors, followed by projection of the generic observed-response
-      direction
+    details: Single-cell accumulation from HCT116_filtered_dual.h5ad .X (c2s_zero.py#L342,L855 reads .X directly
+      without normalization while nsr_rho_screen.py#L69-L80 row-normalizes .X from raw counts), followed by
+      sample-matched log-fold-change response vectors (ln((x + 1e-4)/(ctrl + 1e-4))), per-profile gene centering,
+      and orthogonal projection of the centered generic observed-response direction.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - nsr_rho_screen_raw_counts_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Accumulate single-cell C2S-reconstructed expression (fit against log(expr + 1e-8) on HCT116_filtered_dual.h5ad
+        .X in c2s_zero.py#L257-L292,L409-L433,L855) and divide by cell count n in identity_retrieval.py#L127.
+    - operation: log_transform
+      base: e
+      pseudocount: 0.0001
+      evidence:
+      - retrieval_logfc_code
+      details: Natural log of (c2s_pred + 1e-4) in models/diagnostics/identity_retrieval.py#L18,L170-L177.
     - operation: subtract_reference
       reference_population: control
-      details: matched non-targeting-control mean for each response
+      evidence:
+      - retrieval_logfc_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Subtract the exact same sample-matched observed non-targeting control mean (ctrl_mean) used for observed Y.
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Gene-center each response vector across retained downstream genes (Mc = M - M.mean(axis=1, keepdims=True)).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Project out the gene-centered generic observed-response direction gc = Y.mean(axis=0) - mean(Y.mean(axis=0)).
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - model_implementations
+    - nsr_rho_screen_raw_counts_code
     - retrieval_logfc_code
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
     - generic_response_projection_code
-    details: control-referenced log-fold-change response vectors, followed by projection of the generic observed-response
-      direction
+    details: Single-cell accumulation of C2S predictions reconstructed on the HCT116_filtered_dual.h5ad .X scale
+      (c2s_zero.py#L342,L855 ingests .X directly with no normalization step while nsr_rho_screen.py#L69-L80 row-normalizes
+      .X from raw counts), followed by sample-matched log-fold-change response vectors (ln((c2s_pred + 1e-4)/(ctrl
+      + 1e-4))), per-profile gene centering, and orthogonal projection of the centered generic observed-response
+      direction.
   comparison_features:
     feature_set: Other
     details: genes above the 60th percentile of mean control expression after excluding every candidate perturbation
@@ -712,9 +1473,25 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: median retrieval rank
-  metric_canonical: transposed_retrieval_median_rank_cosine
+  metric_canonical: retrieval_median_rank
   ranking_equivalence_family: transposed-retrieval-median-rank-cosine
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - batch
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
+    - retrieval_logfc_code
+    - model_implementations
+    details: >-
+      Both observed Y and Cell2Sentence predictions X_c2s divide by the exact same sample-matched observed
+      non-targeting control mean (ctrl_mean accumulated per perturbed cell via baseline_by_batch[batch_name] in
+      models/c2s/c2s_zero.py).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -722,6 +1499,13 @@ protocols:
     - generic_response_projection_code
     - retrieval_feature_filter_code
     - retrieval_logfc_code
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
+    - nsr_rho_screen_raw_counts_code
+    details: >-
+      models/c2s/c2s_zero.py@8870267 reads off-repo HCT116_filtered_dual.h5ad .X directly with no normalization step
+      (while data_prep/nsr_rho_screen.py#L69-L80 row-normalizes .X from raw counts), and identity_retrieval.py@8870267
+      implements the 4-step logFC -> centering -> generic-projection cosine retrieval.
   evidence:
   - retrieval_definition
   - retrieval_results
@@ -731,52 +1515,131 @@ protocols:
   - retrieval_logfc_code
   - generic_response_projection_code
   - cosine_retrieval_and_summary_code
+  - c2s_control_matching_and_logfc_code
+  - c2s_batch_baseline_code
+  - nsr_rho_screen_raw_counts_code
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
-  details: Cell2Sentence prediction queries 731 observed HCT116 response candidates after gene-centering each response
-    vector and projecting out the centered generic observed-response direction.
+  perturbation_discrimination:
+    distance_metric: cosine
+    candidate_pool: held_out_only
+    tie_handling: midrank
+    rank_denominator: not_applicable
+  details: >-
+    Cell2Sentence prediction queries 731 observed HCT116 response candidates after gene-centering each response
+    vector and projecting out the centered generic observed-response direction. Supplement A.4:L366 also notes an
+    800-perturbation (19,200 cells) C2S real-vs-null-token LogFC bound (Pearson/Spearman/Cosine delta <= 4e-4;
+    committed c2s_zero.py#L487 sets EVAL_SUBSET_TOTAL=50), outside this identity-retrieval panel.
 - id: c2s_cosine_mrr
   contexts:
   - hct116_c2s_zero_shot_identity_retrieval
   observed_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - nsr_rho_screen_raw_counts_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Accumulate single-cell observed and sample-matched non-targeting control expression from HCT116_filtered_dual.h5ad
+        .X in c2s_zero.py#L342,L409-L433,L547-L560,L855 (no normalization step in c2s_zero.py, while nsr_rho_screen.py#L69-L80
+        row-normalizes .X from raw counts) and divide by cell count n in identity_retrieval.py#L125-L128.
+    - operation: log_transform
+      base: e
+      pseudocount: 0.0001
+      evidence:
+      - retrieval_logfc_code
+      details: Natural log of (mean + 1e-4) in models/diagnostics/identity_retrieval.py#L18,L170-L177.
     - operation: subtract_reference
       reference_population: control
-      details: matched non-targeting-control mean for each response
+      evidence:
+      - retrieval_logfc_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Subtract sample-matched observed non-targeting control mean (ctrl_mean accumulated in c2s_zero.py).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Gene-center each response vector across retained downstream genes (Mc = M - M.mean(axis=1, keepdims=True)).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Project out the gene-centered generic observed-response direction gc = Y.mean(axis=0) - mean(Y.mean(axis=0)).
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - model_implementations
+    - nsr_rho_screen_raw_counts_code
     - retrieval_logfc_code
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
     - generic_response_projection_code
-    details: control-referenced log-fold-change response vectors, followed by projection of the generic observed-response
-      direction
+    details: Single-cell accumulation from HCT116_filtered_dual.h5ad .X (c2s_zero.py#L342,L855 reads .X directly
+      without normalization while nsr_rho_screen.py#L69-L80 row-normalizes .X from raw counts), followed by
+      sample-matched log-fold-change response vectors (ln((x + 1e-4)/(ctrl + 1e-4))), per-profile gene centering,
+      and orthogonal projection of the centered generic observed-response direction.
   predicted_representation:
     input_state:
-      population: PBULK
+      population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+      evidence:
+      - nsr_rho_screen_raw_counts_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Accumulate single-cell C2S-reconstructed expression (fit against log(expr + 1e-8) on HCT116_filtered_dual.h5ad
+        .X in c2s_zero.py#L257-L292,L409-L433,L855) and divide by cell count n in identity_retrieval.py#L127.
+    - operation: log_transform
+      base: e
+      pseudocount: 0.0001
+      evidence:
+      - retrieval_logfc_code
+      details: Natural log of (c2s_pred + 1e-4) in models/diagnostics/identity_retrieval.py#L18,L170-L177.
     - operation: subtract_reference
       reference_population: control
-      details: matched non-targeting-control mean for each response
+      evidence:
+      - retrieval_logfc_code
+      - c2s_control_matching_and_logfc_code
+      - c2s_batch_baseline_code
+      details: Subtract the exact same sample-matched observed non-targeting control mean (ctrl_mean) used for observed Y.
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Gene-center each response vector across retained downstream genes (Mc = M - M.mean(axis=1, keepdims=True)).
+    - operation: other
+      evidence:
+      - generic_response_projection_code
+      details: Project out the gene-centered generic observed-response direction gc = Y.mean(axis=0) - mean(Y.mean(axis=0)).
     output:
       population: PBULK
       space: GEX
     pipeline_completeness: partial
     evidence:
     - model_implementations
+    - nsr_rho_screen_raw_counts_code
     - retrieval_logfc_code
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
     - generic_response_projection_code
-    details: control-referenced log-fold-change response vectors, followed by projection of the generic observed-response
-      direction
+    details: Single-cell accumulation of C2S predictions reconstructed on the HCT116_filtered_dual.h5ad .X scale
+      (c2s_zero.py#L342,L855 ingests .X directly with no normalization step while nsr_rho_screen.py#L69-L80 row-normalizes
+      .X from raw counts), followed by sample-matched log-fold-change response vectors (ln((c2s_pred + 1e-4)/(ctrl
+      + 1e-4))), per-profile gene centering, and orthogonal projection of the centered generic observed-response
+      direction.
   comparison_features:
     feature_set: Other
     details: genes above the 60th percentile of mean control expression after excluding every candidate perturbation
@@ -797,9 +1660,25 @@ protocols:
     weighting: uniform
   metric_family: centroid
   metric_reported: mean reciprocal rank
-  metric_canonical: transposed_retrieval_reciprocal_rank_cosine
+  metric_canonical: retrieval_reciprocal_rank
   ranking_equivalence_family: transposed-retrieval-reciprocal-rank-cosine
+  comparison_axis: across_conditions
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - batch
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
+    - retrieval_logfc_code
+    - model_implementations
+    details: >-
+      Both observed Y and Cell2Sentence predictions X_c2s divide by the exact same sample-matched observed
+      non-targeting control mean (ctrl_mean accumulated per perturbed cell via baseline_by_batch[batch_name] in
+      models/c2s/c2s_zero.py).
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -807,6 +1686,13 @@ protocols:
     - generic_response_projection_code
     - retrieval_feature_filter_code
     - retrieval_logfc_code
+    - c2s_control_matching_and_logfc_code
+    - c2s_batch_baseline_code
+    - nsr_rho_screen_raw_counts_code
+    details: >-
+      models/c2s/c2s_zero.py@8870267 reads off-repo HCT116_filtered_dual.h5ad .X directly with no normalization step
+      (while data_prep/nsr_rho_screen.py#L69-L80 row-normalizes .X from raw counts), and identity_retrieval.py@8870267
+      implements the 4-step logFC -> centering -> generic-projection cosine retrieval.
   evidence:
   - retrieval_definition
   - retrieval_results
@@ -816,11 +1702,22 @@ protocols:
   - retrieval_logfc_code
   - generic_response_projection_code
   - cosine_retrieval_and_summary_code
+  - c2s_control_matching_and_logfc_code
+  - c2s_batch_baseline_code
+  - nsr_rho_screen_raw_counts_code
   confidence: code_backed
-  cross_perturbation_group: identity_matching
+  cross_perturbation_group: perturbation_discrimination
   cross_perturbation_method: predicted_query_rank
-  details: Cell2Sentence prediction queries 731 observed HCT116 response candidates after gene-centering each response
-    vector and projecting out the centered generic observed-response direction.
+  perturbation_discrimination:
+    distance_metric: cosine
+    candidate_pool: held_out_only
+    tie_handling: midrank
+    rank_denominator: not_applicable
+  details: >-
+    Cell2Sentence prediction queries 731 observed HCT116 response candidates after gene-centering each response
+    vector and projecting out the centered generic observed-response direction. Supplement A.4:L366 also notes an
+    800-perturbation (19,200 cells) C2S real-vs-null-token LogFC bound (Pearson/Spearman/Cosine delta <= 4e-4;
+    committed c2s_zero.py#L487 sets EVAL_SUBSET_TOTAL=50), outside this identity-retrieval panel.
 reporting_pipelines:
 - id: state_cosine_top1__reported
   label: Reported Top-1 retrieval

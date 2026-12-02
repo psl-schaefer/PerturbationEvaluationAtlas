@@ -11,6 +11,13 @@ contexts:
 - id: tahoe_deep_plate
   datasets:
   - tahoe100m
+  dataset_selections:
+    tahoe100m:
+      subset_scope: selected
+      subset_details: 'Tahoe-100M Plate 7 deep-control cohort (16 cell lines: top 15 cell lines by abundance plus
+        SNU-423 / CVCL_0366; 86 drugs at 0.05 uM with >=400 cells per cell line; 7,007 cross-screen matched genes),
+        capping treated conditions at 400 cells and splitting DMSO_TF vehicle controls per cell line into two disjoint
+        400-cell halves (half A for calibration/baseline construction, half B for independent scoring).'
   intervention_compositions:
   - chemical: 1
   target_context_data: perturbation_responses_available
@@ -22,6 +29,7 @@ contexts:
   - plate
   - heldout
   - figure_1b
+  - tahoe_16line_raw_code
 evidence:
 - id: plate
   source_type: paper
@@ -85,6 +93,41 @@ evidence:
     \ y),"
   interpretation: The reusable dual-regime scorer evaluates the predictions built with one reference against target
     effects from either reference; the independent path uses the other half.
+- id: tahoe_16line_raw_code
+  source_type: code
+  repo_url: https://github.com/yyb2020/safedelta
+  commit: 6789706cc63dfe0a60e7a717fb51c63590452422
+  file_path: paper/workflows/tahoe_16line_raw.py
+  permalink: https://github.com/yyb2020/safedelta/blob/6789706cc63dfe0a60e7a717fb51c63590452422/paper/workflows/tahoe_16line_raw.py#L16-L49
+  excerpt: "genes=pd.read_csv(SPEC/'gene-axis.tsv',sep='\\t')\n...\nctl=list(dc).index(\"[('DMSO_TF', 0.0, 'uM')]\")\n\
+    lines=table.sum(axis=1).sort_values(ascending=False).index[:15].tolist()+[snu]\ndrugs=[c for c in table.columns\
+    \ if c!=ctl and (table.loc[lines,c]>=400).all()]\n...\nfor f in (0,1):\n    take=ix[f*400:(f+1)*400]\n\
+    ...\nw=np.log1p(1e4*dd/np.maximum(library[cell-start],1).astype(np.float32))"
+  interpretation: Code-backs Plate 7 16-line (top 15 plus SNU-423) and 86-drug selection, 7,007-gene axis alignment,
+    10,000-count + log1p normalization, and per-cell-line disjoint 400+400 DMSO_TF vehicle control half splitting.
+- id: weightrule2_workflow_code
+  source_type: code
+  repo_url: https://github.com/yyb2020/safedelta
+  commit: 6789706cc63dfe0a60e7a717fb51c63590452422
+  file_path: paper/legacy_sources/weightrule2.py
+  permalink: https://github.com/yyb2020/safedelta/blob/6789706cc63dfe0a60e7a717fb51c63590452422/paper/legacy_sources/weightrule2.py#L16-L95
+  excerpt: "z = np.load(\"plate7_16line_pseudobulk.npz\", allow_pickle=True)\nA = deep[:1376].reshape(nL, nD,\
+    \ -1).astype(np.float32)\nC = deep[1376:1408].reshape(nL, 2, -1).astype(np.float32)\nd_build = A - C[:, 0:1,\
+    \ :]; d_truth = A - C[:, 1:2, :]\n...\nfor L in range(nL): base[L] = (S - d_build[L]) / (nL - 1)\n...\nb =\
+    \ base[L][H]; t = d_truth[L][H]\nrec = dict(k=k, split=s, line=L, L0=float(pcc(b, t).mean()))\n...\nrec[\"\
+    simplex_r%g\" % rg] = float(pcc(b + corr, t).mean())"
+  interpretation: Proves that Figure 1b's shared baseline (base[L]) and all adapters (b + corr) use control half
+    A (d_build) while held-out PCC evaluation and gain over base[L] use independent control half B (d_truth).
+- id: pcc_primitive_code
+  source_type: code
+  repo_url: https://github.com/yyb2020/safedelta
+  commit: 6789706cc63dfe0a60e7a717fb51c63590452422
+  file_path: src/safedelta/core.py
+  permalink: https://github.com/yyb2020/safedelta/blob/6789706cc63dfe0a60e7a717fb51c63590452422/src/safedelta/core.py#L24-L32
+  excerpt: "def pcc(pred, truth):\n    p, t = centre(pred), centre(truth)\n    den = np.linalg.norm(p, axis=-1)\
+    \ * np.linalg.norm(t, axis=-1)\n    out = np.full(np.shape(den), np.nan, dtype=float)\n    np.divide((p *\
+    \ t).sum(axis=-1), den, out=out, where=den > 0)\n    return float(out) if out.ndim == 0 else out"
+  interpretation: Code-backs gene-centered Pearson correlation with NaN return for zero-variance vectors.
 protocols:
 - id: independent_response_pcc
   contexts:
@@ -129,23 +172,28 @@ protocols:
     - response
     - heldout
     - independent_scorer
+    - tahoe_16line_raw_code
+    - weightrule2_workflow_code
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: An adapter fitted to calibration effects referenced to half A outputs an effect vector; the shared
-      predictor averages the corresponding drug effect across other contexts.
+    pipeline_completeness: complete
+    details: In paper/legacy_sources/weightrule2.py#L21-L25,L69-L94, both the shared predictor base[L] = (S - d_build[L])
+      / (nL - 1) and all fitted/fixed adapters (b + corr) are constructed directly from d_build = A - C[:, 0:1,
+      :] (already centered by disjoint control half A on the log1p-CP10K scale).
     evidence:
     - response
     - heldout
     - shared_model
     - independent_scorer
+    - weightrule2_workflow_code
   comparison_features:
     feature_set: Curated
     details: 7,007 genes on the deep plate matched to the study’s cross-screen panel.
@@ -161,13 +209,38 @@ protocols:
   metric_reported: Independent-control PCC
   metric_canonical: pearson_correlation
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: matched
+    matching_factors:
+    - plate
+    - cell_line
+    pairing: split_observed
+    sampling: fixed_count
+    sample_size: 400
+    confidence: code_backed
+    evidence:
+    - plate
+    - response
+    - heldout
+    - independent_scorer
+    - tahoe_16line_raw_code
+    - weightrule2_workflow_code
+    details: paper/workflows/tahoe_16line_raw.py#L18-L35 selects Tahoe-100M Plate 7 and splits each cell line's
+      DMSO_TF vehicle cells into two disjoint 400-cell halves; paper/legacy_sources/weightrule2.py#L21,L69-L71 builds
+      calibration effects and the shared predictor against half A (d_build = A - C[:, 0:1, :]) and scores held-out
+      drugs against independent half B (d_truth = A - C[:, 1:2, :]).
   code_review:
     outcome: code_evidence_linked
     evidence:
     - independent_scorer
-    details: The released independent-control utility confirms the A/B reference convention. Figure-specific trial
-      membership is established from the paper.
+    - tahoe_16line_raw_code
+    - weightrule2_workflow_code
+    - pcc_primitive_code
+    details: Pinned tahoe_16line_raw.py, weightrule2.py, and safedelta/core.py confirm Plate 7 16-line/86-drug selection,
+      1e4 normalization + log1p, 400+400 per-(plate, cell_line) DMSO_TF control splitting, A/B subtraction, PCC
+      computation, and held-out gain over the shared predictor.
   evidence:
   - plate
   - response
@@ -175,11 +248,12 @@ protocols:
   - figure_1b
   - shared_model
   - independent_scorer
+  - tahoe_16line_raw_code
+  - weightrule2_workflow_code
+  - pcc_primitive_code
   confidence: code_backed
   details: Pearson correlation across genes for each held-out drug. The reported gain subtracts the same-drug shared-predictor
     score before averaging.
-  reference_details: Calibration effects reference A; measured held-out responses reference independent B. Both
-    scores in the gain use the same B-referenced truth.
 reporting_pipelines:
 - id: heldout_gain
   label: Mean held-out PCC gain over the shared predictor

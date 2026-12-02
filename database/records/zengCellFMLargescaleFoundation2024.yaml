@@ -3,9 +3,10 @@ paper:
   citekey: zengCellFMLargescaleFoundation2024
   role: model_paper
   record_type: paper
-coverage: Published article, Figure 3b–c. Two top-20-gene scores for the forward response prediction task on Adamson
-  and Norman. Figure 3d illustrates individual perturbations. Reverse inference and virtual unmeasured combinations
-  have separate endpoints.
+coverage: Published article Figure 3b-c (top20_mse, top20_delta_pearson) and Supplementary Fig. S4 (top20_delta_r2)
+  on adamson2016 and norman2019; excludes Supplementary Fig. S9b (sciplex3 CellOT IID cell holdout, out of scope
+  per condition-disjoint admission rule), Fig. 3e-f and Supplementary Figs. S6-S8 (reverse perturbation inference),
+  and Supplementary Fig. S5 (virtual combination UMAP visualization).
 contexts:
 - id: adamson2016
   datasets:
@@ -13,12 +14,16 @@ contexts:
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
-  split_provenance: Held-out perturbation conditions in K562. The author example uses the GEARS simulation split.
-    Figure 3 reports dataset-level scores, without identifying fold seeds or separate constituent-gene support categories.
+  split_provenance: Held-out single-gene perturbation conditions in K562 using the GEARS simulation split. Figure 3b-c
+    and Supplementary Fig. S4 captions describe a "zero-shot setting", which refers to freezing CellFM gene embeddings
+    while training the GEARS GNN+MLP decoder on target-context training perturbations (`GenePerturbation.ipynb#L1739`,
+    `finetune_method='frozen'`). Pinned `tutorials/Perturbation/gears/gears.py#L356-L357,#L456-L463` assigns `val_loader
+    = self.dataloader['test_loader']` and selects `best_model` by minimum test-loader `mse_de`.
   evidence:
   - paper_panel
   - datasets
   - demo_split
+  - gears_test_val_code
 - id: norman2019
   datasets:
   - norman2019
@@ -26,12 +31,16 @@ contexts:
   - genetic: 1
   - genetic: 2
   target_context_data: perturbation_responses_available
-  split_provenance: Held-out perturbation conditions in K562. The author example uses the GEARS simulation split.
-    Figure 3 reports dataset-level scores, without identifying fold seeds or separate constituent-gene support categories.
+  split_provenance: Held-out single- and dual-gene perturbation conditions in K562 using the GEARS simulation split
+    without constituent singleton-support stratification. Figure 3b-c and Supplementary Fig. S4 captions describe a "zero-shot
+    setting", which refers to freezing CellFM gene embeddings while training the GEARS GNN+MLP decoder on target-context
+    training perturbations (`GenePerturbation.ipynb#L1739`). Pinned `tutorials/Perturbation/gears/gears.py#L356-L357,#L456-L463`
+    assigns `val_loader = self.dataloader['test_loader']` and selects `best_model` by minimum test-loader `mse_de`.
   evidence:
   - paper_panel
   - datasets
   - demo_split
+  - gears_test_val_code
   composition_reporting: pooled
 evidence:
 - id: paper_panel
@@ -141,6 +150,46 @@ evidence:
   excerpt: "for m in metric2fct.keys():\n\n        metrics[m] = np.mean(metrics[m])\n        metrics[m + '_de']\
     \ = np.mean(metrics[m + '_de'])"
   interpretation: The released scorer averages the per-perturbation DE scores.
+- id: supp_s4_r2
+  source_type: supplement
+  source_url: https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-025-59926-5/MediaObjects/41467_2025_59926_MOESM1_ESM.pdf
+  external_only_reason: The official Nature Communications supplementary PDF is not included in LiteratureDB.
+  locator: Supplementary Fig. S4
+  excerpt: A comparative analysis of CellFM against other models on the Norman and Adamson datasets in a zero-shot
+    setting, emphasizing the R2 between the predicted and actual changes in gene expression for the top differentially
+    expressed genes.
+  interpretation: Establishes the Supplementary Fig. S4 De ΔR² metric comparing predicted and actual gene-expression
+    changes on the top differentially expressed genes for Adamson and Norman.
+- id: gears_pertdata_load
+  source_type: code
+  repo_url: https://github.com/biomed-AI/CellFM
+  commit: e303d99f87b6ace93f2147280c25239ec04b1b98
+  file_path: tutorials/Perturbation/gears/pertdata.py
+  permalink: https://github.com/biomed-AI/CellFM/blob/e303d99f87b6ace93f2147280c25239ec04b1b98/tutorials/Perturbation/gears/pertdata.py#L48-L63
+  excerpt: "if data_name in ['norman', 'adamson', 'dixit']:\n            if data_name == 'norman':\n                url = 'https://dataverse.harvard.edu/api/access/datafile/6154020'\n            elif data_name == 'adamson':\n                url = 'https://dataverse.harvard.edu/api/access/datafile/6154417'\n            adata_path = os.path.join(data_path, 'perturb_processed.h5ad')\n            self.adata = sc.read_h5ad(adata_path)"
+  interpretation: Verifies that Adamson and Norman evaluation loads the pre-normalized and log1p-transformed GEARS
+    Dataverse `perturb_processed.h5ad` matrices (`log_expression`), consistent with Methods Pre-processing (L281)
+    and Supplementary Table S4 dimensions.
+- id: gears_test_val_code
+  source_type: code
+  repo_url: https://github.com/biomed-AI/CellFM
+  commit: e303d99f87b6ace93f2147280c25239ec04b1b98
+  file_path: tutorials/Perturbation/gears/gears.py
+  permalink: https://github.com/biomed-AI/CellFM/blob/e303d99f87b6ace93f2147280c25239ec04b1b98/tutorials/Perturbation/gears/gears.py#L356-L463
+  excerpt: "train_loader = self.dataloader['train_loader']\n        val_loader = self.dataloader['test_loader']\n            if val_metrics['mse_de'] < min_val:\n                min_val = val_metrics['mse_de']\n                best_model = deepcopy(self.model)\n                self.best_model = best_model"
+  interpretation: Reveals that the vendored GEARS training loop sets `val_loader = self.dataloader['test_loader']`
+    and selects the `best_model` checkpoint using minimum `test_loader` `mse_de` (test-set checkpoint selection
+    leakage undocumented in the paper).
+- id: cellfm_metrics_r2
+  source_type: code
+  repo_url: https://github.com/biomed-AI/CellFM
+  commit: e303d99f87b6ace93f2147280c25239ec04b1b98
+  file_path: metrics.py
+  permalink: https://github.com/biomed-AI/CellFM/blob/e303d99f87b6ace93f2147280c25239ec04b1b98/metrics.py#L148-L160
+  excerpt: "r2.append(1-L2.sum()/((target-target.mean())**2).sum())\n            de_r2.append(1-L2[de_idx].sum()/((de_target-de_target.mean())**2).sum())\n        res['de_R2']=np.array(de_r2).mean()\n        return res[self.key]"
+  interpretation: Defines uncentered `de_R2` in the root MindSpore `metrics.py` module, which is not invoked by
+    `tutorials/Perturbation/GenePerturbation.ipynb` (and differs from Supplementary Fig. S4's delta-expression De
+    ΔR² description).
 protocols:
 - id: top20_mse
   contexts:
@@ -150,7 +199,7 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -159,17 +208,18 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - paper_panel
     - score
-    details: Condition mean of single-cell score inputs. The scale of the released score matrices is not independently
-      specified for these panels.
+    - gears_pertdata_load
+    details: Condition mean of single-cell GEARS Dataverse `perturb_processed.h5ad` inputs (`gears/pertdata.py#L48-L63`,
+      already total-count normalized and log1p-transformed, consistent with Methods Pre-processing L281 and Table S4).
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -178,12 +228,12 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - paper_panel
     - score
-    details: Condition mean of single-cell score inputs. The scale of the released score matrices is not independently
-      specified for these panels.
+    - gears_pertdata_load
+    details: Condition mean of GEARS decoder predictions on the same `log_expression` scale as `perturb_processed.h5ad`.
   comparison_features:
     feature_set: DEG
     k: 20
@@ -220,6 +270,7 @@ protocols:
   metric_reported: Top-20 DE MSE
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -230,7 +281,21 @@ protocols:
     - topk
     - select
     - index_control
-    details: CellFM vendors the scored GEARS implementation. The two branches use distinct centering conventions.
+    - gears_pertdata_load
+    - gears_test_val_code
+    details: CellFM vendors the scored GEARS implementation. `gears/gears.py#L356-L357,#L456-L463` selects the best
+      checkpoint using `val_loader = self.dataloader['test_loader']`.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: changes_rankings
+      evidence:
+      - paper_panel
+      - gears_test_val_code
+      summary: The paper presents Fig. 3b as standard held-out test generalization in a "zero-shot setting" without
+        disclosing test-set checkpoint selection, whereas pinned `tutorials/Perturbation/gears/gears.py#L356-L357,#L456-L463`
+        assigns `val_loader = self.dataloader['test_loader']` and selects `best_model` by minimum `test_loader` `mse_de`,
+        which can inflate test performance and alter model rankings.
   evidence:
   - paper_panel
   - datasets
@@ -241,7 +306,9 @@ protocols:
   - topk
   - select
   - index_control
-  confidence: explicit
+  - gears_pertdata_load
+  - gears_test_val_code
+  confidence: code_backed
   details: Figure 3b. Mean squared difference between absolute observed and predicted coordinates.
 - id: top20_delta_pearson
   contexts:
@@ -251,7 +318,7 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -262,17 +329,18 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - paper_panel
     - score
-    details: Condition mean of single-cell score inputs. Subtract the same measured control vector from both arms.
-      The scale of the released score matrices is not independently specified for these panels.
+    - gears_pertdata_load
+    details: Condition mean of single-cell GEARS Dataverse `perturb_processed.h5ad` inputs (`log_expression`), subtracting
+      the dataset-wide measured control centroid `ctrl_x`.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
       group_by:
@@ -283,12 +351,13 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
     - paper_panel
     - score
-    details: Condition mean of single-cell score inputs. Subtract the same measured control vector from both arms.
-      The scale of the released score matrices is not independently specified for these panels.
+    - gears_pertdata_load
+    details: Condition mean of GEARS decoder predictions (`log_expression`), subtracting the same dataset-wide measured
+      control centroid `ctrl_x`.
   comparison_features:
     feature_set: DEG
     k: 20
@@ -325,7 +394,19 @@ protocols:
   metric_reported: Top-20 DE Pearson Δ
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: shared_observed
+    confidence: code_backed
+    evidence:
+    - control
+    - index_control
+    - score
+    details: '`gears/inference.py#L25-L26,#L45-L48,#L105-L114` computes a single dataset-wide centroid `ctrl_x`
+      over all `condition == ''ctrl''` cells without covariate matching and subtracts the exact same `ctrl_de` vector
+      from both `pred_de.mean(0)` and `truth_de.mean(0)`.'
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -336,7 +417,21 @@ protocols:
     - select
     - control
     - index_control
-    details: CellFM vendors the scored GEARS implementation. The two branches use distinct centering conventions.
+    - gears_pertdata_load
+    - gears_test_val_code
+    details: CellFM vendors the scored GEARS implementation. `gears/gears.py#L356-L357,#L456-L463` selects the best
+      checkpoint using `val_loader = self.dataloader['test_loader']`.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: changes_rankings
+      evidence:
+      - paper_panel
+      - gears_test_val_code
+      summary: The paper presents Fig. 3c as standard held-out test generalization in a "zero-shot setting" without
+        disclosing test-set checkpoint selection, whereas pinned `tutorials/Perturbation/gears/gears.py#L356-L357,#L456-L463`
+        assigns `val_loader = self.dataloader['test_loader']` and selects `best_model` by minimum `test_loader` `mse_de`,
+        which can inflate test performance and alter model rankings.
   evidence:
   - paper_panel
   - datasets
@@ -348,8 +443,121 @@ protocols:
   - select
   - control
   - index_control
-  confidence: explicit
+  - gears_pertdata_load
+  - gears_test_val_code
+  confidence: code_backed
   details: Figure 3c. Pearson correlation across control-centered coordinates.
+- id: top20_delta_r2
+  contexts:
+  - adamson2016
+  - norman2019
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - perturbation
+      - context
+    - operation: subtract_reference
+      reference_population: control
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - paper_panel
+    - supp_s4_r2
+    - gears_pertdata_load
+    details: Condition mean of single-cell GEARS Dataverse `perturb_processed.h5ad` inputs (`log_expression`), subtracting
+      control expression to form expression changes for Supplementary Fig. S4 `De ΔR²`; exact R² computation script
+      is absent from `biomed-AI/CellFM`.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: log_expression
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - perturbation
+      - context
+    - operation: subtract_reference
+      reference_population: control
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - paper_panel
+    - supp_s4_r2
+    - gears_pertdata_load
+    details: Condition mean of predicted `log_expression` minus control expression; exact R² evaluation driver is
+      absent from `biomed-AI/CellFM`.
+  comparison_features:
+    feature_set: DEG
+    k: 20
+    feature_ranking_basis: significance
+    details: Top 20 observed differentially expressed genes per condition (`De ΔR²` in Supplementary Fig. S4); exact
+      DE selection and target handling for the R² panel cannot be verified because `gears/inference.py` omits R² scoring.
+    de_definition:
+      method: t_test
+      reference_population: control
+      multiple_testing: none
+      evidence_basis: test_statistic
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: test_statistic
+      top_k: 20
+      top_k_rule: fixed
+      details: Assumed consistent with the GEARS top-20 observed Scanpy t-test DE set used for Fig. 3b-c (`rank_genes_groups_cov_all[:20]`),
+        though the Supplementary Fig. S4 R² script is not shipped.
+    target_gene_policy:
+      policy: unspecified
+      confidence: uncertain
+      evidence:
+      - paper_panel
+      - supp_s4_r2
+      details: Supplementary Fig. S4 reports `De ΔR²` on top DEGs without releasing the executed R² evaluation script,
+        so target-gene handling cannot be independently verified.
+      unresolved_reason: '`tutorials/Perturbation/gears/inference.py#L5` imports `r2_score` without calling it, and
+        root `metrics.py#L148-L160` defines an uncentered `de_R2` not called by `GenePerturbation.ipynb`, leaving
+        target-gene handling in Supplementary Fig. S4 unresolved.'
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: De ΔR²
+  metric_canonical: r2
+  ranking_equivalence_family: r2
+  comparison_axis: across_features_per_condition
+  reference_population: control
+  reference_construction:
+    matching_policy: unspecified
+    pairing: unspecified
+    confidence: uncertain
+    evidence:
+    - paper_panel
+    - supp_s4_r2
+    details: Evaluates changes in gene expression relative to control (`De ΔR²`), but the R² scoring script is missing
+      from `biomed-AI/CellFM`.
+    unresolved_reason: Neither main text L58 nor Supplementary Fig. S4 specifies control matching or observed-vs-predicted
+      control pairing for `De ΔR²`, and no executed R² scorer exists in `biomed-AI/CellFM`.
+  code_review:
+    outcome: no_verifiable_code
+    details: "Inspected biomed-AI/CellFM at commit e303d99f87b6ace93f2147280c25239ec04b1b98: tutorials/Perturbation/gears/inference.py#L5
+      imports sklearn.metrics.r2_score without computing R², while root metrics.py#L148-L160 defines an uncentered
+      de_R2 that is not invoked by GenePerturbation.ipynb and does not match Supplementary Fig. S4's De ΔR²
+      (changes in gene expression)."
+  evidence:
+  - paper_panel
+  - supp_s4_r2
+  - cellfm_metrics_r2
+  confidence: uncertain
+  details: Supplementary Fig. S4 and Results L58. Coefficient of determination (R²) between predicted and actual
+    gene-expression changes (delta) on top differentially expressed genes in Adamson and Norman.
 reporting_pipelines:
 - id: top20_mse_mean
   label: Top-20 DE MSE summary
@@ -388,4 +596,23 @@ reporting_pipelines:
   evidence:
   - paper_panel
   - macro
+  confidence: explicit
+- id: top20_delta_r2_mean
+  label: Top-20 DE ΔR² summary
+  inputs:
+  - top20_delta_r2
+  status: encoded
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - paper_panel
+    - supp_s4_r2
+    confidence: explicit
+    details: Average per-condition R² scores within each dataset (Results L58 and Supplementary Fig. S4).
+  evidence:
+  - paper_panel
+  - supp_s4_r2
   confidence: explicit

@@ -4,12 +4,18 @@ paper:
   role: model_paper
   record_type: paper
   display_name: MultiPert
-coverage: Figure 5A–B leave-one-perturbation-out RNA scores. Figure 5C surface-protein (ADT) results, the random
+coverage: Figure 5A-B leave-one-perturbation-out RNA scores. Figure 5C surface-protein (ADT) results, the random
   within-perturbation split in Figure 2, and mechanistic analyses are excluded.
 contexts:
 - id: papalexi_nine_knockouts
   datasets:
   - papalexi2021_thp1_eccite
+  dataset_selections:
+    papalexi2021_thp1_eccite:
+      subset_scope: selected
+      subset_details: Nine THP-1 single-gene knockouts retained after filtering conditions with <10 cells in
+        remove_rare_perturbations; 8,984 cells total and top 5,000 Scanpy HVGs.
+  split_provenance: Leave-one-out cross-validation across the nine retained THP-1 perturbations (>=10 cells).
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -48,13 +54,14 @@ evidence:
   document_sha256: 4670dd36b149ea72707df90f20db9eac1d87efbb2771b5f24b4deead87399f97
   line_start: 259
   line_end: 259
-  locator: Figure 5A–C caption
+  locator: Figure 5A-C caption
   excerpt: Fig 5. Perturbation analysis combined with multi-omics data reveals the biology mechanisms. (A-C) MSE
     and PCC values obtained by GEARS and MultiPert corresponding to transcriptome, and PCC values corresponding
     to proteome. (D) The lollipop plot of MultiPert-predicted PDL1 abundance changes…
   interpretation: The panels report RNA MSE, RNA Pearson correlation and protein Pearson correlation.
 - id: case_matrix
   source_type: code
+  source_url: https://github.com/MengyuanZhaoo/MultiPert/blob/0d5ce9663c21edbc6ade43ae4ae5176e8fc08201/code/metrics.py#L56-L68
   repo_url: https://github.com/MengyuanZhaoo/MultiPert
   commit: 0d5ce9663c21edbc6ade43ae4ae5176e8fc08201
   file_path: code/metrics.py
@@ -67,6 +74,7 @@ evidence:
   interpretation: Selects the predicted and measured test-cell matrices separately for each withheld perturbation.
 - id: scoring
   source_type: code
+  source_url: https://github.com/MengyuanZhaoo/MultiPert/blob/0d5ce9663c21edbc6ade43ae4ae5176e8fc08201/code/metrics.py#L8-L16
   repo_url: https://github.com/MengyuanZhaoo/MultiPert
   commit: 0d5ce9663c21edbc6ade43ae4ae5176e8fc08201
   file_path: code/metrics.py
@@ -79,6 +87,7 @@ evidence:
     flattens both matrices.
 - id: rna_hvg_preprocessing
   source_type: code
+  source_url: https://github.com/MengyuanZhaoo/MultiPert/blob/0d5ce9663c21edbc6ade43ae4ae5176e8fc08201/code/data_loader.py#L8-L14
   repo_url: https://github.com/MengyuanZhaoo/MultiPert
   commit: 0d5ce9663c21edbc6ade43ae4ae5176e8fc08201
   file_path: code/data_loader.py
@@ -86,8 +95,47 @@ evidence:
   excerpt: "def preprocess_transcriptomics(data, n_hvgs):\n    sc.pp.filter_genes(data, min_cells = 10)\n    sc.pp.normalize_total(data,\
     \ 10000)\n    sc.pp.log1p(data)\n    sc.pp.highly_variable_genes(data,  n_top_genes=n_hvgs)\n    data = data[:,\
     \ data.var['highly_variable']]\n    return data"
-  interpretation: Transcriptomic preprocessing selects the top 5,000 Scanpy HVGs without target-gene exclusion or
-    force-inclusion; code/main.py evaluates all columns of this matrix directly via calculate_metrics.
+  interpretation: Transcriptomic preprocessing selects the top 5,000 Scanpy HVGs without target-gene exclusion
+    or force-inclusion; code/main.py evaluates all columns of this matrix directly via calculate_metrics.
+- id: trainer_log_mse_code
+  source_type: code
+  source_url: https://github.com/MengyuanZhaoo/MultiPert/blob/0d5ce9663c21edbc6ade43ae4ae5176e8fc08201/code/trainer.py#L74-L76
+  repo_url: https://github.com/MengyuanZhaoo/MultiPert
+  commit: 0d5ce9663c21edbc6ade43ae4ae5176e8fc08201
+  file_path: code/trainer.py
+  permalink: https://github.com/MengyuanZhaoo/MultiPert/blob/0d5ce9663c21edbc6ade43ae4ae5176e8fc08201/code/trainer.py#L74-L76
+  locator: code/trainer.py lines 74-76 at commit 0d5ce96
+  excerpt: "            rna_loss_fusion = criterion(final_rna, perturbed_rna)\n            adt_loss_fusion = criterion(final_adt,\
+    \ perturbed_adt)\n            reconstruction_loss = rna_loss_fusion + adt_loss_fusion"
+  interpretation: Trains decoder_rna output (final_rna) directly with MSELoss against perturbed_rna in normalize_total(10000)
+    + log1p 5,000-HVG space.
+- id: main_eval_logscale_code
+  source_type: code
+  source_url: https://github.com/MengyuanZhaoo/MultiPert/blob/0d5ce9663c21edbc6ade43ae4ae5176e8fc08201/code/main.py#L139-L176
+  repo_url: https://github.com/MengyuanZhaoo/MultiPert
+  commit: 0d5ce9663c21edbc6ade43ae4ae5176e8fc08201
+  file_path: code/main.py
+  permalink: https://github.com/MengyuanZhaoo/MultiPert/blob/0d5ce9663c21edbc6ade43ae4ae5176e8fc08201/code/main.py#L139-L176
+  locator: code/main.py lines 139-176 at commit 0d5ce96
+  excerpt: "            final_rna = decoder_rna(rna_combined)\n            rna_perturb_test.append(perturbed_rna.cpu().numpy())\n\
+    \            rna_perturb_pred.append(final_rna.cpu().numpy())\n    per_perturb_metrics = calculate_metrics(rna_perturb_test,\
+    \ rna_perturb_pred, perturb_info_test)"
+  interpretation: Evaluates decoder_rna predictions (final_rna) directly against preprocessed log1p expression
+    (perturbed_rna) via calculate_metrics with no post-prediction transformation.
+- id: random_split_main_code
+  source_type: code
+  source_url: https://github.com/MengyuanZhaoo/MultiPert/blob/0d5ce9663c21edbc6ade43ae4ae5176e8fc08201/code/data_loader.py#L58-L76
+  repo_url: https://github.com/MengyuanZhaoo/MultiPert
+  commit: 0d5ce9663c21edbc6ade43ae4ae5176e8fc08201
+  file_path: code/data_loader.py
+  permalink: https://github.com/MengyuanZhaoo/MultiPert/blob/0d5ce9663c21edbc6ade43ae4ae5176e8fc08201/code/data_loader.py#L58-L76
+  locator: code/data_loader.py lines 58-76 at commit 0d5ce96
+  excerpt: "def split_dataset(dataset, perturb_info, train_ratio=0.6, val_ratio=0.2):\n    unique_perturbs = np.unique(perturb_info)\n\
+    \    for perturb in unique_perturbs:\n        perturb_indices = np.where(perturb_info == perturb)[0]\n   \
+    \     train_size = int(train_ratio * len(perturb_indices))\n        val_size = int(val_ratio * len(perturb_indices))\n\
+    \        test_size = len(perturb_indices) - train_size - val_size"
+  interpretation: Shows that main.py calls split_dataset for random 60:20:20 within-perturbation splitting, whereas
+    the leave-one-perturbation-out driver loop for Fig 5A-B is not separately released.
 protocols:
 - id: mse_rna
   contexts:
@@ -96,34 +144,53 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - rna_hvg_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - rna_hvg_preprocessing
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - rna_hvg_preprocessing
     - case_matrix
     - scoring
-    details: Score RNA over test-cell by feature entries within each held-out knockout. The public scoring routine
-      retains cell-level values and pairs entries in the order supplied.
+    details: preprocess_transcriptomics (code/data_loader.py#L8-L14) filters genes (min_cells=10), normalizes
+      counts per cell to 10,000, applies natural log1p, and retains 5,000 HVGs; scoring retains single-cell vectors
+      per condition.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - trainer_log_mse_code
+    - main_eval_logscale_code
     - case_matrix
     - scoring
-    details: Score RNA over test-cell by feature entries within each held-out knockout. The public scoring routine
-      retains cell-level values and pairs entries in the order supplied.
+    details: decoder_rna outputs predicted single-cell log-expression profiles directly in normalize_total(10000)
+      + log1p 5,000-HVG space (trained with MSELoss in trainer.py#L74 and scored via main.py#L139-L175 without
+      post-prediction transform).
   comparison_features:
     feature_set: All
+    details: All 5,000 Scanpy highly variable genes retained by preprocess_transcriptomics (code/data_loader.py#L8-L14);
+      paper prose refers to this panel as across all genes / transcriptome (4670dd36:L202, L259).
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -136,25 +203,44 @@ protocols:
         target gene.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: not_applicable
+    confidence: code_backed
+    evidence:
+    - case_matrix
+    - scoring
+    details: Paired elementwise cell-by-gene RNA MSE (y_true vs y_pred in supplied row order); unpaired two-sample
+      cell-count matching does not apply.
   metric_family: joint_distribution
   metric_reported: MSE on RNA
   metric_canonical: mse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_cell
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
+    - rna_hvg_preprocessing
+    - trainer_log_mse_code
+    - main_eval_logscale_code
+    - random_split_main_code
     - case_matrix
     - scoring
-    details: The linked release implements the scoring operations described here.
+    details: Pinned code/metrics.py (calculate_metrics / calculate_base_metrics) implements exact per-perturbation
+      MSE scoring, code/data_loader.py#L8-L14 implements preprocessing, and code/main.py#L139-L175 runs inference
+      evaluation. Note that code/main.py#L82 uses split_dataset (random 60:20:20 within-perturbation split),
+      while the Figure 5A-B leave-one-perturbation-out driver loop is not separately released.
   evidence:
   - holdout
   - panel
+  - rna_hvg_preprocessing
+  - trainer_log_mse_code
+  - main_eval_logscale_code
   - case_matrix
   - scoring
   confidence: code_backed
-  details: Score RNA over test-cell by feature entries within each held-out knockout. The public scoring routine
-    retains cell-level values and pairs entries in the order supplied.
+  details: Score RNA over paired test-cell by 5,000-HVG entries within each held-out knockout via sklearn mean_squared_error
+    (equivalent to the uniform mean of per-cell MSE across features).
 - id: pearson_rna
   contexts:
   - papalexi_nine_knockouts
@@ -162,34 +248,53 @@ protocols:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
-    steps: []
+      expression_scale: counts
+    steps:
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+      evidence:
+      - rna_hvg_preprocessing
+    - operation: log_transform
+      base: e
+      pseudocount: 1
+      evidence:
+      - rna_hvg_preprocessing
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - rna_hvg_preprocessing
     - case_matrix
     - scoring
-    details: Score RNA over test-cell by feature entries within each held-out knockout. The public scoring routine
-      retains cell-level values and pairs entries in the order supplied.
+    details: preprocess_transcriptomics (code/data_loader.py#L8-L14) filters genes (min_cells=10), normalizes
+      counts per cell to 10,000, applies natural log1p, and retains 5,000 HVGs; scoring retains single-cell vectors
+      per condition.
   predicted_representation:
     input_state:
       population: SC
       space: GEX
-      expression_scale: unknown
+      expression_scale: log_expression
     steps: []
     output:
       population: SC
       space: GEX
-    pipeline_completeness: partial
+    pipeline_completeness: complete
     evidence:
+    - trainer_log_mse_code
+    - main_eval_logscale_code
     - case_matrix
     - scoring
-    details: Score RNA over test-cell by feature entries within each held-out knockout. The public scoring routine
-      retains cell-level values and pairs entries in the order supplied.
+    details: decoder_rna outputs predicted single-cell log-expression profiles directly in normalize_total(10000)
+      + log1p 5,000-HVG space (trained with MSELoss in trainer.py#L74 and scored via main.py#L139-L175 without
+      post-prediction transform).
   comparison_features:
     feature_set: All
+    details: All 5,000 Scanpy highly variable genes retained by preprocess_transcriptomics (code/data_loader.py#L8-L14);
+      paper prose refers to this panel as across all genes / transcriptome (4670dd36:L202, L259).
     target_gene_policy:
       policy: ordinary
       confidence: code_backed
@@ -202,23 +307,41 @@ protocols:
         target gene.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: not_applicable
+    confidence: code_backed
+    evidence:
+    - case_matrix
+    - scoring
+    details: Paired flattened cell-by-gene RNA Pearson correlation (y_true vs y_pred in supplied row order); unpaired
+      two-sample cell-count matching does not apply.
   metric_family: joint_distribution
   metric_reported: PCC on RNA
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
+    - rna_hvg_preprocessing
+    - trainer_log_mse_code
+    - main_eval_logscale_code
+    - random_split_main_code
     - case_matrix
     - scoring
-    details: The linked release implements the scoring operations described here.
+    details: Pinned code/metrics.py (calculate_metrics / calculate_base_metrics) implements exact per-perturbation
+      flattened Pearson scoring, code/data_loader.py#L8-L14 implements preprocessing, and code/main.py#L139-L175
+      runs inference evaluation. Note that code/main.py#L82 uses split_dataset (random 60:20:20 within-perturbation
+      split), while the Figure 5A-B leave-one-perturbation-out driver loop is not separately released.
   evidence:
   - holdout
   - panel
+  - rna_hvg_preprocessing
+  - trainer_log_mse_code
+  - main_eval_logscale_code
   - case_matrix
   - scoring
   confidence: code_backed
-  details: Score RNA over test-cell by feature entries within each held-out knockout. The public scoring routine
-    retains cell-level values and pairs entries in the order supplied.
+  details: Score RNA over flattened test-cell by 5,000-HVG matrices within each held-out knockout via scipy.stats.pearsonr.
 reporting_pipelines: []

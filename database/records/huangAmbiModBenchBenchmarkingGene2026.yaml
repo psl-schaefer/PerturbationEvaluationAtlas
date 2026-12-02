@@ -11,6 +11,11 @@ contexts:
 - id: rpe1_gene_holdout
   datasets:
   - replogle2022_rpe1_essential
+  dataset_selections:
+    replogle2022_rpe1_essential:
+      subset_scope: selected
+      subset_details: 1,089 eligible RPE1 perturbations (>=3 cells, finite response, ProTrek-650M embedding available)
+        across 4,063 common genes, partitioned into six 871/218 train/test splits (seeds 42, 41, 52, 63, 74, 85).
   intervention_compositions:
   - genetic: 1
   target_context_data: perturbation_responses_available
@@ -29,9 +34,14 @@ evidence:
   line_start: 307
   line_end: 307
   locator: Appendix B, RPE1 response construction and target splits
-  excerpt: six 871/218 target splits
-  interpretation: Of 1,089 targets, 871 are available in each split and 218 held out. The measured response subtracts
-    a shared control mean in the 4,063-gene intersection.
+  excerpt: RPE1 responses are mean stored counts in perturbed cells minus the mean of all non-targeting control
+    cells. Each eligible perturbation has at least three cells, a finite response and an available protein embedding.
+    The resulting 1,089 targets are not restricted to transcription factors. The gene space is the intersection
+    of the prediction-file headers and response columns, preserving response-column order, with 4,063 genes.
+    A shared control mean is used across targets. Seeds 42, 41, 52, 63, 74 and 85 define six 871/218 target splits.
+  interpretation: Of 1,089 targets, 871 are available in each split and 218 held out. The measured response is
+    mean stored perturbed counts minus a single unstratified shared non-targeting control mean across all 4,063
+    common genes.
 - id: score
   source_type: paper
   source_url: https://arxiv.org/abs/2609.32527
@@ -39,9 +49,12 @@ evidence:
   line_start: 85
   line_end: 93
   locator: Section 4.2, Equation 2 and RPE1 primary score
-  excerpt: A zero prediction receives half credit.
-  interpretation: Select the largest 100 observed absolute changes and compare signs, granting a half point to a
-    zero prediction.
+  excerpt: Let J_k(y_t) contain the k largest entries of |y_t|, with deterministic tie breaking. ... A zero prediction
+    receives half credit. Positive rescaling leaves the score unchanged. The gene set is determined only during
+    scoring and is never supplied to a predictor. ... RPE1 uses D_100 of Equation 2 as its primary score.
+  interpretation: Selects the 100 largest observed absolute changes from the aligned 4,063-gene vector (with deterministic
+    lexical tie breaking per Appendix B.4) and compares signs, granting half credit to a zero prediction, with
+    no target-gene exclusion or masking.
 - id: paired
   source_type: paper
   source_url: https://arxiv.org/abs/2609.32527
@@ -81,29 +94,33 @@ protocols:
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: Mean stored counts in perturbed cells minus mean stored counts across all non-targeting controls.
+    pipeline_completeness: complete
+    details: Mean stored counts in perturbed cells minus the shared mean of stored counts across all non-targeting
+      control cells in the 4,063-gene intersection.
     evidence:
     - rpe1
   predicted_representation:
     input_state:
       population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
+      reference_population: control
     steps: []
     output:
       population: PBULK
       space: GEX
-    pipeline_completeness: partial
-    details: The model predicts a signed response vector. The baseline is the split-specific mean of training-target
-      responses.
+    pipeline_completeness: complete
+    details: All six benchmarked predictors (training mean, zero, nearest embedding, ridge, kernel ridge, and spectrally
+      normalized response network) are fitted on and directly output pseudobulk count-difference response vectors
+      in the 4,063-gene space.
     evidence:
+    - rpe1
     - score
     - paired
   comparison_features:
     feature_set: DEG
-    details: 100 strongest absolute observed changes from 4,063 scored genes with deterministic tie breaking. Membership
-      does not depend on a significance test.
+    details: 100 strongest absolute observed changes from 4,063 scored genes with deterministic lexical tie breaking.
+      Membership does not depend on a significance test.
     k: 100
     feature_ranking_basis: effect
     de_definition:
@@ -113,29 +130,46 @@ protocols:
       evidence_basis: effect_size
       evaluated_object: top_k_set
       thresholds: []
+      ranking_basis: effect_size
+      ranking_direction: descending
       applies_to: observed
       top_k: 100
+      top_k_rule: fixed
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: inferred
       evidence:
       - rpe1
       - score
-      details: The scored panel is described, but the full upstream inclusion or removal rule for the perturbed
-        gene is not established.
-      unresolved_reason: The cited scoring evidence does not establish target-specific handling across preprocessing
-        and final feature selection.
+      details: Equation 2 (e7ff5e5d:L85-93) and Appendix B.1/B.4 (e7ff5e5d:L307, L337) select the top 100 genes
+        by descending |y_t| (lexical secondary key) across the full 4,063-gene intersection without excluding or
+        masking the perturbed target gene; inspecting the anonymous ambimod-4D5B release (rebuttal/round6/scripts/r6_common.py:L207-215)
+        confirms dk() sorts all 4,063 common genes ordinarily.
   feature_weighting:
     weighting: uniform
   metric_family: centroid
   metric_reported: D100 direction agreement
   metric_canonical: direction_agreement
   ranking_equivalence_family: direction-agreement
+  comparison_axis: across_features_per_condition
   reference_population: control
+  reference_construction:
+    matching_policy: no_matching
+    pairing: observed_only
+    confidence: explicit
+    evidence:
+    - rpe1
+    - score
+    - paired
+    - reported
+    details: Single global mean across all non-targeting control cells in the RPE1 screen, subtracted only on the
+      observed side (e7ff5e5d:L307).
   code_review:
     outcome: no_verifiable_code
-    details: Section 7 points to the anonymous ambimod-4D5B release. No immutable version of the table-producing
-      evaluator was established; Equation 2 defines the tie and zero rules.
+    details: Section 7 links to the anonymous repository https://anonymous.4open.science/r/ambimod-4D5B/ (inspected,
+      including rebuttal/round6/scripts/r6_common.py, r6_cellboot.py, and src/mechid/evaluation/metrics.py), while
+      the placeholder github.com/ambimod/ambimod URL in CITATION.cff/pyproject.toml returns HTTP 404. Because anonymous
+      4open lacks an immutable commit hash, no verifiable code permalink can be linked.
   evidence:
   - rpe1
   - score

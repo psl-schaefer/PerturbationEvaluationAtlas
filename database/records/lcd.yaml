@@ -248,6 +248,35 @@ evidence:
   interpretation: Shows that LCD and CPA operate on raw count data and normalize generated counts via normalizer(1e4),
     whereas GEARS, PePer, SALT, Ctrl, and Perturbed operate directly on data_normalized (log1p of 10,000-scaled
     counts).
+- id: released_prediction_n_samples
+  source_type: code
+  repo_url: https://github.com/larslorch/lcd-clipr
+  commit: 8fa006cd3c88495eea7890f2579762af0ae2a60d
+  file_path: lcd_clipr/experiment/methods.py
+  permalink: https://github.com/larslorch/lcd-clipr/blob/8fa006cd3c88495eea7890f2579762af0ae2a60d/lcd_clipr/experiment/methods.py#L25-L35
+  excerpt: "    parser = argparse.ArgumentParser()\n    parser.add_argument(\"--descr\", type=str, required=True)\n\
+    \    parser.add_argument(\"--method\", type=str, required=True)\n    parser.add_argument(\"--seed\", type=int,\
+    \ required=True)\n    parser.add_argument(\"--path_results\", type=Path, required=True)\n    parser.add_argument(\"\
+    --path_data\", type=Path)\n    parser.add_argument(\"--fold\", type=int)\n    parser.add_argument(\"--path_methods_config\"\
+    , type=Path, required=True)\n    parser.add_argument(\"--n_samples\", type=int, default=1000)\n    kwargs =\
+    \ parser.parse_args()\n"
+  interpretation: Defines default --n_samples=1000 predicted cells per perturbation passed to every evaluated method
+    and baseline.
+- id: released_make_metric_no_obs_cap
+  source_type: code
+  repo_url: https://github.com/larslorch/lcd-clipr
+  commit: 8fa006cd3c88495eea7890f2579762af0ae2a60d
+  file_path: lcd_clipr/metrics.py
+  permalink: https://github.com/larslorch/lcd-clipr/blob/8fa006cd3c88495eea7890f2579762af0ae2a60d/lcd_clipr/metrics.py#L273-L292
+  excerpt: "def make_metric(metric):\n    \"\"\"\n    Helper function for evaluating a metric for multiple environments\
+    \ with possible unequal shapes\n    \"\"\"\n\n    @partial(jax.jit, static_argnums=(0,))\n    def _compute_metric(n_masked,\
+    \ mask, pred, true, n=None, **kwargs):\n\n        assert mask is None or mask.ndim == 2, \"mask must be given\
+    \ per environment and gene\"\n\n        def _obs_subset(arr):\n            if n is not None:\n             \
+    \   if arr.ndim == 1:\n                    pass\n                elif arr.ndim == 2:\n                    arr\
+    \ = arr[:n]\n                else:\n                    raise ValueError(f\"Array must be 1D or 2D. Got {arr.ndim}\"\
+    )\n            return arr\n"
+  interpretation: Evaluates mmd_ave with default n=None (no cell subsampling or cap on observed perturbed cells),
+    comparing all observed cells against the 1,000 generated predictions.
 protocols:
 - id: mmd_rbf_top20_de
   contexts:
@@ -336,10 +365,24 @@ protocols:
         rankby_abs=True, n_genes=20) without target-specific inclusion or exclusion overrides in the top-20 DE mask.
   feature_weighting:
     weighting: uniform
+  cell_sample_size:
+    policy: fixed_predicted
+    n_cells: 1000
+    details: Generates 1,000 predicted cells per test perturbation (--n_samples=1000) and compares them against
+      all available observed perturbed cells without subsampling via unbiased multi-bandwidth RBF MMD.
+    evidence:
+    - metric_implementation
+    - released_mmd_rmse
+    - released_metric_scope
+    - released_observed_normalization
+    - released_prediction_n_samples
+    - released_make_metric_no_obs_cap
+    confidence: code_backed
   metric_family: joint_distribution
   metric_reported: MMD
   metric_canonical: unbiased_multibandwidth_rbf_mmd_squared
   ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -470,6 +513,7 @@ protocols:
   metric_reported: RMSE
   metric_canonical: rmse
   ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
   reference_population: none
   code_review:
     outcome: code_evidence_linked
@@ -601,7 +645,19 @@ protocols:
   metric_reported: Pearson delta relative to the perturbed centroid
   metric_canonical: pearson
   ranking_equivalence_family: pearson
+  comparison_axis: across_features_per_condition
   reference_population: training_perturbations
+  reference_construction:
+    matching_policy: unspecified
+    pairing: shared_observed
+    confidence: uncertain
+    evidence:
+    - published_metric_clarification
+    - released_pearson_delta
+    - released_metric_scope
+    details: average observed training-perturbation condition mean, called the perturbed centroid in the final publication
+    unresolved_reason: Migrated protocol record does not yet explicitly establish concrete control/reference matching
+      factors; requires targeted paper/code audit to resolve.
   code_review:
     outcome: code_evidence_linked
     evidence:
@@ -618,8 +674,6 @@ protocols:
   - released_pearson_delta
   - released_metric_scope
   confidence: code_backed
-  reference_details: average observed training-perturbation condition mean, called the perturbed centroid in the
-    final publication
   details: Pearson correlation across all 1,000 HVGs after subtracting the same average observed training-perturbation
     centroid from predicted and observed condition means. The main figure preserves one score per held-out perturbation.
     The final article and release supersede the preprint's generic mean-correlation wording.
