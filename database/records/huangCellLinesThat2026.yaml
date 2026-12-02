@@ -181,8 +181,8 @@ contexts:
   target_context_data: perturbation_responses_available
   split_provenance: All compounds with a replicate pair, their stereoisomers and alternate salts withheld. The source
     is the A549 response.
-  details: Replicate-well pairs; both source–target well orientations. The target response is excluded from prediction.Source
-    and target come from replicate wells.
+  details: Replicate-well pairs; both source–target well orientations. The target response is excluded from prediction.
+    Source and target come from replicate wells.
   evidence:
   - input
   - bp
@@ -190,7 +190,7 @@ contexts:
     tahoe100m:
       subset_scope: selected
       subset_details: Replicate-well pairs; both source–target well orientations. The target response is excluded from
-        prediction.Source and target come from replicate wells.
+        prediction. Source and target come from replicate wells.
 - id: ridge_held_compound_same
   datasets:
   - tahoe100m
@@ -217,8 +217,8 @@ contexts:
   target_context_data: perturbation_responses_available
   split_provenance: All compounds with a replicate pair, their stereoisomers and alternate salts withheld. Predict each
     of five target lines using the mean of other source lines, omitting the target.
-  details: Replicate-well pairs; both source–target well orientations. The target response is excluded from prediction.Source
-    and target come from replicate wells.
+  details: Replicate-well pairs; both source–target well orientations. The target response is excluded from prediction.
+    Source and target come from replicate wells.
   evidence:
   - input
   - bp
@@ -226,7 +226,7 @@ contexts:
     tahoe100m:
       subset_scope: selected
       subset_details: Replicate-well pairs; both source–target well orientations. The target response is excluded from
-        prediction.Source and target come from replicate wells.
+        prediction. Source and target come from replicate wells.
 - id: op3_no_fit_same
   datasets:
   - kaggle2023_single_cell_perturbations
@@ -240,6 +240,8 @@ contexts:
   evidence:
   - op3
   - s9
+  - op3_sources
+  - op3_sample
   dataset_selections:
     kaggle2023_single_cell_perturbations:
       subset_scope: selected
@@ -258,6 +260,8 @@ contexts:
   evidence:
   - op3
   - s9
+  - op3_sources
+  - op3_sample
   dataset_selections:
     kaggle2023_single_cell_perturbations:
       subset_scope: selected
@@ -460,6 +464,52 @@ evidence:
   excerpt: C.pear(mo(tg), y) - C.pear(mo(rp), y)
   interpretation: Exclude the target line from each prediction and correlate with its observed response from the same
     versus replicate well.
+- id: op3_scale
+  source_type: code
+  repo_url: https://github.com/xuanruihuang/well-is-the-unit
+  commit: c20c11a201986a9578a8f1a294853a71104b7ded
+  file_path: code/sw_op3.py
+  permalink: https://github.com/xuanruihuang/well-is-the-unit/blob/c20c11a201986a9578a8f1a294853a71104b7ded/code/sw_op3.py#L30-L47
+  excerpt: X.multiply(1e4 / tot[:, None])
+  interpretation: The release consumes well-by-type raw-count pseudobulks, normalizes to 10,000, applies log1p and filters
+    target genes by mean DMSO expression ≥ 0.2.
+- id: op3_ctrl
+  source_type: code
+  repo_url: https://github.com/xuanruihuang/well-is-the-unit
+  commit: c20c11a201986a9578a8f1a294853a71104b7ded
+  file_path: code/sw_op3.py
+  permalink: https://github.com/xuanruihuang/well-is-the-unit/blob/c20c11a201986a9578a8f1a294853a71104b7ded/code/sw_op3.py#L48-L62
+  excerpt: R[i] = P[i] - P[refs].mean(0)
+  interpretation: Compute each type’s response against the mean of its same-plate DMSO wells, then average other types’
+    response vectors.
+- id: op3_sources
+  source_type: code
+  repo_url: https://github.com/xuanruihuang/well-is-the-unit
+  commit: c20c11a201986a9578a8f1a294853a71104b7ded
+  file_path: code/sw_op3.py
+  permalink: https://github.com/xuanruihuang/well-is-the-unit/blob/c20c11a201986a9578a8f1a294853a71104b7ded/code/sw_op3.py#L69-L84
+  excerpt: inp = TN if t in BM else oth
+  interpretation: The main endpoint uses four T/NK source types for B-cell and myeloid targets, and the other five available
+    types for other targets. The all-other-types calculation in this block is a separate squared endpoint on an intersection
+    panel.
+- id: op3_sample
+  source_type: code
+  repo_url: https://github.com/xuanruihuang/well-is-the-unit
+  commit: c20c11a201986a9578a8f1a294853a71104b7ded
+  file_path: code/sw_op3.py
+  permalink: https://github.com/xuanruihuang/well-is-the-unit/blob/c20c11a201986a9578a8f1a294853a71104b7ded/code/sw_op3.py#L63-L81
+  excerpt: 'for (a, b) in pairs[:60]:'
+  interpretation: Randomly order within-donor/compound well pairs with seed zero; use up to 60 pairs and average the
+    two well orientations for each target.
+- id: op3_report
+  source_type: code
+  repo_url: https://github.com/xuanruihuang/well-is-the-unit
+  commit: c20c11a201986a9578a8f1a294853a71104b7ded
+  file_path: code/sw_op3.py
+  permalink: https://github.com/xuanruihuang/well-is-the-unit/blob/c20c11a201986a9578a8f1a294853a71104b7ded/code/sw_op3.py#L80-L93
+  excerpt: np.nanmedian([r[k] for r in sub])
+  interpretation: Report compound-specific medians of pair-by-target orientation averages for same-well and other-well
+    Pearson.
 protocols:
 - id: state_split_treated
   contexts:
@@ -1378,14 +1428,18 @@ protocols:
   - op3_no_fit_replicate
   observed_representation:
     input_state:
-      population: SC
+      population: PBULK
       space: GEX
-      expression_scale: unknown
+      expression_scale: counts
     steps:
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
+    - operation: normalize_counts
+      method: total_count
+      target:
+        strategy: fixed
+        value: 10000
+    - operation: log_transform
+      base: e
+      pseudocount: 1
     - operation: subtract_reference
       reference_population: control
     output:
@@ -1394,7 +1448,8 @@ protocols:
     pipeline_completeness: partial
     evidence:
     - op3
-    - s9
+    - op3_scale
+    - op3_ctrl
     details: Use the target cell type’s plate-matched solvent wells for the observed response. Compare it to the mean
       of other types from the same or another well.
   predicted_representation:
@@ -1403,7 +1458,9 @@ protocols:
       space: GEX
       expression_scale: unknown
       reference_population: control
-    steps: []
+    steps:
+    - operation: other
+      details: Average the reference-subtracted profiles of the other immune types in the source well.
     output:
       population: PBULK
       space: GEX
@@ -1411,10 +1468,12 @@ protocols:
     evidence:
     - op3
     - s9
+    - op3_ctrl
+    - op3_sources
     details: Predicted response vector already on the control-well difference scale.
   comparison_features:
     feature_set: Other
-    details: Expressed genes of the target immune type.
+    details: Genes with mean normalized log expression ≥ 0.2 across DMSO wells of the target type.
     target_gene_policy:
       policy: not_applicable
       confidence: explicit
@@ -1431,16 +1490,36 @@ protocols:
   comparison_axis: across_features_per_condition
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    evidence: []
-    details: Inspected code/sw_op3.py at c20c11a201986a9578a8f1a294853a71104b7ded. It implements Pearson comparisons
-      but restricts the sources for some cell types. The exact five-source Supplementary Table 9 run was not verified.
+    outcome: code_evidence_linked
+    evidence:
+    - op3_scale
+    - op3_ctrl
+    - op3_sources
+    - op3_sample
+    - op3_report
+    details: Reviewed the author’s OP3 script for the three compounds tabulated in Supplementary Table 9. Its four-source
+      exception affects two target types. Exact numerical attribution would require the run artifact.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: unknown
+      evidence:
+      - s9
+      - op3_sources
+      summary: Supplementary Table 9 specifies the other five immune types as predictors for each target. The released
+        primary same/other Pearson branch uses four T/NK types for B cells and myeloid cells, and uses the other five
+        types for the remaining targets. The table-level effect is unknown.
   evidence:
   - op3
   - s9
-  confidence: explicit
-  details: Use the target cell type’s plate-matched solvent wells for the observed response. Compare it to the mean
-    of other types from the same or another well.
+  - op3_scale
+  - op3_ctrl
+  - op3_sources
+  - op3_sample
+  - op3_report
+  confidence: code_backed
+  details: Supplementary Table 9 specifies prediction by the mean response of the other five types in a donor/compound
+    well. The released scorer restricts sources for two targets.
   reference_construction:
     matching_policy: matched
     matching_factors:
@@ -1448,13 +1527,12 @@ protocols:
     - donor
     - plate
     pairing: observed_only
-    confidence: explicit
+    confidence: code_backed
     evidence:
-    - op3
+    - op3_ctrl
     - s9
-    details: Use the target cell type’s plate-matched solvent wells for the observed response. Compare it to the mean
-      of other types from the same or another well. The scorer consumes a predicted response vector. No extra subtraction
-      is applied to it at scoring.
+    details: The scoring input is the predicted delta formed from source types. Each immune type is contrasted against its own same-plate DMSO reference. Source-type responses are averaged
+      after subtraction.
 reporting_pipelines:
 - id: state_split_median
   label: Median over test records within each reported well pairing.
@@ -1530,22 +1608,34 @@ reporting_pipelines:
     confidence: explicit
     details: Median over test records within each reported well pairing.
 - id: op3_median
-  label: Median over test records within each reported well pairing.
+  label: Average orientations within each target and replicate-well pair, then take a median by compound and same/other-well
+    setting.
   inputs:
   - op3_dmso
   status: encoded
-  confidence: explicit
+  confidence: code_backed
   evidence:
   - s9
+  - op3_sample
+  - op3_report
   steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - op3_sample
+    confidence: code_backed
+    details: Average the Pearson coefficients of the two well orientations.
   - operation: aggregation
     unit: other
     function: median
     weight_source: uniform
     evidence:
     - s9
-    confidence: explicit
-    details: Median over test records within each reported well pairing.
+    - op3_report
+    confidence: code_backed
+    details: Median of the target-by-well-pair records within each compound and same/other-well setting.
 - id: mean_baseline_medians
   label: Take the median across target lines within each replicate pair.
   inputs:

@@ -161,6 +161,24 @@ evidence:
     than Frangieh
   locator: Manuscript, line 312
   interpretation: Jiang reports paired full-effect MSE contrasts against uniform fusion and stacking.
+- id: paired_table
+  source_type: paper
+  source_url: https://arxiv.org/pdf/2607.28090v1
+  document_sha256: cf9bfafdfe15ea385493f5c55e752cebdf5be01fddcc96aa175426e0f9cb847d
+  line_start: 243
+  line_end: 243
+  excerpt: Wins / 200
+  locator: Manuscript, line 243
+  interpretation: Table 3 compares paired full-effect MSE for 200 held recipient queries.
+- id: harm_table
+  source_type: paper
+  source_url: https://arxiv.org/pdf/2607.28090v1
+  document_sha256: cf9bfafdfe15ea385493f5c55e752cebdf5be01fddcc96aa175426e0f9cb847d
+  line_start: 230
+  line_end: 230
+  excerpt: Cos. | Harm
+  locator: Manuscript, line 230
+  interpretation: Table 2 reports the fraction of adverse paired comparisons relative to LowRank.
 protocols:
 - id: full_mse
   contexts:
@@ -951,3 +969,158 @@ reporting_pipelines:
     - assign
     confidence: explicit
     details: Unweighted mean across 200 held recipient queries, each intervention represented once.
+- id: frangieh_wins
+  label: Count Frangieh wins against each stated comparator.
+  inputs:
+  - full_mse
+  status: encoded
+  confidence: explicit
+  evidence:
+  - metrics
+  - paired_table
+  - assign
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: other
+    weight_source: uniform
+    evidence:
+    - metrics
+    - paired_table
+    - assign
+    confidence: explicit
+    details: Count held perturbation identities with strictly lower full-effect MSE than the corresponding comparator
+      in Table 3. The denominator is 200 and ties are excluded from the count.
+- id: frangieh_harm
+  label: Fraction of Frangieh recipient queries harmed relative to LowRank.
+  inputs:
+  - full_mse
+  status: encoded
+  confidence: explicit
+  evidence:
+  - metrics
+  - harm_table
+  - assign
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: other
+    weight_source: uniform
+    evidence:
+    - metrics
+    - harm_table
+    - assign
+    confidence: explicit
+    details: Average the indicator of a strictly higher MSE than LowRank across 200 held recipients. Ties contribute
+      zero.
+- id: jiang_wins
+  label: Fraction of Jiang recipient queries improved relative to uniform fusion.
+  inputs:
+  - jiang_mse
+  status: encoded
+  confidence: explicit
+  evidence:
+  - metrics
+  - jiang_score
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: other
+    weight_source: uniform
+    evidence:
+    - metrics
+    - jiang_score
+    confidence: explicit
+    details: Count a win for strictly lower paired MSE than uniform fusion and divide by the number of held queries.
+      Ties contribute zero.
+- id: jiang_harm
+  label: Fraction of Jiang recipient queries harmed relative to uniform fusion.
+  inputs:
+  - jiang_mse
+  status: encoded
+  confidence: explicit
+  evidence:
+  - metrics
+  - jiang_score
+  steps:
+  - operation: aggregation
+    unit: perturbation
+    function: other
+    weight_source: uniform
+    evidence:
+    - metrics
+    - jiang_score
+    confidence: explicit
+    details: Count harm for strictly higher paired MSE than uniform fusion and divide by the number of held queries.
+      Ties contribute zero.
+- id: frangieh_paired_mse
+  label: Mean paired difference in held recipient MSE against a stated comparator.
+  inputs:
+  - full_mse
+  status: encoded
+  confidence: explicit
+  evidence:
+  - metrics
+  - paired_table
+  - assign
+  steps:
+  - operation: baseline_normalization
+    reference_scope:
+    - perturbation
+    negative_reference: other
+    formula: difference_from_baseline
+    orientation: lower_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    confidence: explicit
+    evidence:
+    - metrics
+    - paired_table
+    - assign
+    details: Subtract the matched comparator MSE from method MSE for each held query. Use the paired comparator stated
+      in the result table. Table 1 uses LowRank as the reference and Table 3 compares PerturbMap-GR to each named alternative.
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    - paired_table
+    - assign
+    confidence: explicit
+    details: Average the paired differences over held identities. For selected comparisons, the paper reports 95% confidence
+      intervals using an outer-fold-stratified paired bootstrap over identities.
+- id: jiang_paired_mse
+  label: Mean paired difference in held recipient MSE against a stated comparator.
+  inputs:
+  - jiang_mse
+  status: encoded
+  confidence: explicit
+  evidence:
+  - metrics
+  - jiang_score
+  steps:
+  - operation: baseline_normalization
+    reference_scope:
+    - perturbation
+    negative_reference: other
+    formula: difference_from_baseline
+    orientation: lower_is_better
+    clipping: none
+    invalid_case_handling: not_applicable
+    confidence: explicit
+    evidence:
+    - metrics
+    - jiang_score
+    details: Subtract the matched comparator MSE from method MSE for each held query. Figure 4 uses uniform fusion as
+      the default comparator and also compares with out-of-fold stacking.
+  - operation: aggregation
+    unit: perturbation
+    function: mean
+    weight_source: uniform
+    evidence:
+    - metrics
+    - jiang_score
+    confidence: explicit
+    details: Average the paired differences over held identities. For selected comparisons, the paper reports 95% confidence
+      intervals using an outer-fold-stratified paired bootstrap over identities.

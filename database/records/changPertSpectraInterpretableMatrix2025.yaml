@@ -171,6 +171,62 @@ evidence:
   permalink: https://github.com/insitro/PertSpectra/blob/9c4fbdacdadcb8ca559226170e93e6b61436819c/norman_pertspectra_metrics.ipynb#L156-L171
   excerpt: '"test_corr = np.array(test_corr_singles + test_corr_combos)[:, 1].astype(float)\n",'
   interpretation: The exported Figure 2 score vector mixes the separately computed singleton and combination scores.
+- id: noise_filter
+  source_type: code
+  repo_url: https://github.com/insitro/PertSpectra
+  commit: 9c4fbdacdadcb8ca559226170e93e6b61436819c
+  file_path: utils.py
+  permalink: https://github.com/insitro/PertSpectra/blob/9c4fbdacdadcb8ca559226170e93e6b61436819c/utils.py#L317-L334
+  excerpt: noise_prefixes = set(
+  interpretation: Before checkpoint scoring, filter genes with prefixes RPL, RPS, MT-, NEAT1, MALAT1 or NDUF.
+- id: a549_retain_targets
+  source_type: code
+  repo_url: https://github.com/insitro/PertSpectra
+  commit: 9c4fbdacdadcb8ca559226170e93e6b61436819c
+  file_path: data_preprocessing/inhouse_prior_graph_preprocessing.ipynb
+  permalink: https://github.com/insitro/PertSpectra/blob/9c4fbdacdadcb8ca559226170e93e6b61436819c/data_preprocessing/inhouse_prior_graph_preprocessing.ipynb#L78-L84
+  excerpt: in pert_list
+  interpretation: Keep measured genes called highly variable or whose symbol equals a perturbation label.
+- id: a549_panel_inputs
+  source_type: code
+  repo_url: https://github.com/insitro/PertSpectra
+  commit: 9c4fbdacdadcb8ca559226170e93e6b61436819c
+  file_path: data_preprocessing/inhouse_prior_graph_preprocessing.ipynb
+  permalink: https://github.com/insitro/PertSpectra/blob/9c4fbdacdadcb8ca559226170e93e6b61436819c/data_preprocessing/inhouse_prior_graph_preprocessing.ipynb#L67-L68
+  excerpt: n_top_genes=5000
+  interpretation: Use 5,000 HVGs as the initial candidate panel.
+- id: a549_checkpoint_filter
+  source_type: code
+  repo_url: https://github.com/insitro/PertSpectra
+  commit: 9c4fbdacdadcb8ca559226170e93e6b61436819c
+  file_path: PertSpectra_load_checkpoints/pertspectra_inhouse.ipynb
+  permalink: https://github.com/insitro/PertSpectra/blob/9c4fbdacdadcb8ca559226170e93e6b61436819c/PertSpectra_load_checkpoints/pertspectra_inhouse.ipynb#L66-L67
+  excerpt: = filter_noisy_genes(
+  interpretation: Apply the noise-gene filter to the preprocessed object used for the saved reconstruction.
+- id: k562_retain_targets
+  source_type: code
+  repo_url: https://github.com/insitro/PertSpectra
+  commit: 9c4fbdacdadcb8ca559226170e93e6b61436819c
+  file_path: data_preprocessing/norman_prior_graph_preprocessing.ipynb
+  permalink: https://github.com/insitro/PertSpectra/blob/9c4fbdacdadcb8ca559226170e93e6b61436819c/data_preprocessing/norman_prior_graph_preprocessing.ipynb#L112-L118
+  excerpt: in pert_list
+  interpretation: Keep measured genes called highly variable or whose symbol equals a perturbation label.
+- id: k562_panel_inputs
+  source_type: code
+  repo_url: https://github.com/insitro/PertSpectra
+  commit: 9c4fbdacdadcb8ca559226170e93e6b61436819c
+  file_path: data_preprocessing/norman_prior_graph_preprocessing.ipynb
+  permalink: https://github.com/insitro/PertSpectra/blob/9c4fbdacdadcb8ca559226170e93e6b61436819c/data_preprocessing/norman_prior_graph_preprocessing.ipynb#L69-L84
+  excerpt: n_top_genes=5000
+  interpretation: Use 5,000 HVGs as the initial candidate panel. In Norman, the added labels are observed singletons.
+- id: k562_checkpoint_filter
+  source_type: code
+  repo_url: https://github.com/insitro/PertSpectra
+  commit: 9c4fbdacdadcb8ca559226170e93e6b61436819c
+  file_path: PertSpectra_load_checkpoints/pertspectra_norman.ipynb
+  permalink: https://github.com/insitro/PertSpectra/blob/9c4fbdacdadcb8ca559226170e93e6b61436819c/PertSpectra_load_checkpoints/pertspectra_norman.ipynb#L65-L66
+  excerpt: = filter_noisy_genes(
+  interpretation: Apply the noise-gene filter to the preprocessed object used for the saved reconstruction.
 protocols:
 - id: a549_combination_spearman
   contexts:
@@ -204,7 +260,9 @@ protocols:
       expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
-      details: Average rows of the concatenated checkpoint reconstruction across held-out cells for the fold.
+      group_by:
+      - context
+      - perturbation
     output:
       population: PBULK
       space: GEX
@@ -216,24 +274,24 @@ protocols:
     - a549_profile
     - a549_stored
     - a549_pool
-    details: Unstructured checkpoint array containing reconstructions from the full held-out population. The scorer
-      accesses this same array for each observed condition.
+    details: The paper defines a predicted mean for each held-out perturbation. The released scorer instead reuses the
+      same fold-wide predicted reconstruction mean, as documented in the code-review discrepancy.
   comparison_features:
     feature_set: HVG
-    details: Retained highly variable genes in the model expression matrix.
+    details: The paper specifies 5,000 HVGs. The released panel additionally retains genes matching perturbation labels
+      and subsequently removes noise-prefix genes. The final feature count can differ from 5,000.
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: force_include_target
+      confidence: code_backed
       evidence:
-      - scoring
-      - genes
-      - kfold
+      - a549_retain_targets
+      - a549_panel_inputs
+      - noise_filter
+      - a549_checkpoint_filter
       - a549_profile
-      - a549_stored
-      - a549_pool
-      details: Retained highly variable genes in the model expression matrix.
-      unresolved_reason: The scoring description does not establish whether intervention targets were included, excluded
-        or handled separately in this panel.
+      details: The preprocessing notebook adds measured genes that match singleton perturbation labels to the initial
+        5,000 HVGs. Combination labels do not force inclusion of a component absent as a singleton. A subsequent global
+        noise-prefix filter can remove even those targets. The scorer uses all retained expression columns.
     k: 5000
   feature_weighting:
     weighting: uniform
@@ -250,12 +308,17 @@ protocols:
     - a549_stored
     - a549_profile
     - a549_pool
+    - a549_retain_targets
+    - a549_panel_inputs
+    - noise_filter
+    - a549_checkpoint_filter
     details: The metrics notebook computes a Spearman correlation per combination; the published plotting path then
       pools it with scores for same-condition singleton test cells.
     discrepancy:
       kinds:
       - aggregation_axis_mismatch
       - other
+      - feature_selection_mismatch
       ranking_impact: changes_rankings
       evidence:
       - scoring
@@ -264,10 +327,16 @@ protocols:
       - a549_stored
       - a549_profile
       - a549_pool
+      - genes
+      - a549_retain_targets
+      - a549_panel_inputs
+      - noise_filter
+      - a549_checkpoint_filter
       summary: The manuscript describes condition-specific predicted means and a 30% combination holdout. The linked
         notebook uses five-fold combination holdouts and compares each observed condition to the mean of the full held-out
         reconstruction array. Figure 2 additionally includes singleton scores. Both the predicted vector and mixture
-        of test units can alter rankings.
+        of test units can alter rankings. Both preprocessing notebooks also union measured perturbation labels into
+        the HVGs before removing noise-prefix genes.
   evidence:
   - scoring
   - genes
@@ -275,6 +344,10 @@ protocols:
   - a549_profile
   - a549_stored
   - a549_pool
+  - a549_retain_targets
+  - a549_panel_inputs
+  - noise_filter
+  - a549_checkpoint_filter
   confidence: code_backed
   details: Compute a separate rank correlation for each held-out two-target condition. Figure 2 reports a mixture of
     singleton and combination scores; a combination-only summary is unavailable.
@@ -310,7 +383,9 @@ protocols:
       expression_scale: log_expression
     steps:
     - operation: mean_expression_across_cells
-      details: Average rows of the concatenated checkpoint reconstruction across held-out cells for the fold.
+      group_by:
+      - context
+      - perturbation
     output:
       population: PBULK
       space: GEX
@@ -322,24 +397,24 @@ protocols:
     - k562_profile
     - k562_stored
     - k562_pool
-    details: Unstructured checkpoint array containing reconstructions from the full held-out population. The scorer
-      accesses this same array for each observed condition.
+    details: The paper defines a predicted mean for each held-out perturbation. The released scorer instead reuses the
+      same fold-wide predicted reconstruction mean, as documented in the code-review discrepancy.
   comparison_features:
     feature_set: HVG
-    details: Retained highly variable genes in the model expression matrix.
+    details: The paper specifies 5,000 HVGs. The released panel additionally retains genes matching perturbation labels
+      and subsequently removes noise-prefix genes. The final feature count can differ from 5,000.
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: force_include_target
+      confidence: code_backed
       evidence:
-      - scoring
-      - genes
-      - kfold
+      - k562_retain_targets
+      - k562_panel_inputs
+      - noise_filter
+      - k562_checkpoint_filter
       - k562_profile
-      - k562_stored
-      - k562_pool
-      details: Retained highly variable genes in the model expression matrix.
-      unresolved_reason: The scoring description does not establish whether intervention targets were included, excluded
-        or handled separately in this panel.
+      details: The preprocessing notebook adds measured genes that match singleton perturbation labels to the initial
+        5,000 HVGs. Combination labels do not force inclusion of a component absent as a singleton. A subsequent global
+        noise-prefix filter can remove even those targets. The scorer uses all retained expression columns.
     k: 5000
   feature_weighting:
     weighting: uniform
@@ -356,12 +431,17 @@ protocols:
     - k562_stored
     - k562_profile
     - k562_pool
+    - k562_retain_targets
+    - k562_panel_inputs
+    - noise_filter
+    - k562_checkpoint_filter
     details: The metrics notebook computes a Spearman correlation per combination; the published plotting path then
       pools it with scores for same-condition singleton test cells.
     discrepancy:
       kinds:
       - aggregation_axis_mismatch
       - other
+      - feature_selection_mismatch
       ranking_impact: changes_rankings
       evidence:
       - scoring
@@ -370,10 +450,16 @@ protocols:
       - k562_stored
       - k562_profile
       - k562_pool
+      - genes
+      - k562_retain_targets
+      - k562_panel_inputs
+      - noise_filter
+      - k562_checkpoint_filter
       summary: The manuscript describes condition-specific predicted means and a 30% combination holdout. The linked
         notebook uses five-fold combination holdouts and compares each observed condition to the mean of the full held-out
         reconstruction array. Figure 2 additionally includes singleton scores. Both the predicted vector and mixture
-        of test units can alter rankings.
+        of test units can alter rankings. Both preprocessing notebooks also union measured perturbation labels into
+        the HVGs before removing noise-prefix genes.
   evidence:
   - scoring
   - genes
@@ -381,6 +467,10 @@ protocols:
   - k562_profile
   - k562_stored
   - k562_pool
+  - k562_retain_targets
+  - k562_panel_inputs
+  - noise_filter
+  - k562_checkpoint_filter
   confidence: code_backed
   details: Compute a separate rank correlation for each held-out two-target condition. Figure 2 reports a mixture of
     singleton and combination scores; a combination-only summary is unavailable.

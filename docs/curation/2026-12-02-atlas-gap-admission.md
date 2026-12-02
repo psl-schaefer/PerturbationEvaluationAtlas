@@ -4,6 +4,8 @@ The benchmark roster comprised 37 papers and one additional phase of the Broad O
 
 The 11 previously curated framework references retain their existing page citations. Two of them, Marrakchi and Raju, also appeared in the session’s PDF review and are marked separately below. Little and Nugent belong to the DKO dataset study. The Turbine write-up, scPertEval and CellGemma were excluded from the original assignment.
 
+The [subsequent source and code review](2026-12-02-atlas-gap-source-review.md) records corrections to these admission-time decisions. Counts in this document describe the original admission.
+
 ## Decisions by work
 
 Protocol counts are additions relative to the existing Atlas record. A context can support multiple protocols, and a protocol can apply to multiple contexts.
@@ -19,7 +21,7 @@ Protocol counts are additions relative to the existing Atlas record. A context c
 | 08 | [CGC](../../database/records/cgc.yaml) | Added | 11 | The CD4 T-cell, cytokine and drug comparisons differ in the responses available in the target context. Replicate-based recovery and deterministic interaction recovery have separate scoring definitions. |
 | 09 | [Zhu · AUPRC](../../database/records/zhuAUPRCMetricEvaluating2025.yaml) | Added | 9 | Kang cell-type holdouts and 100 withheld cell-type–compound combinations in Open Problems. PR integration in the BiB paper and companion R analysis receives a separate paper–code annotation. |
 | 10 | [Wang · Reliable perturbations](../../database/records/wangReliableSinglecellPerturbations2026.yaml) | Added | 7 | The common test set for the quality-filtered retraining comparison holds out genetic identities. Replicate ceilings and the reliability of observed responses alone do not qualify as prediction endpoints. |
-| 12 | GRNFormer | Deferred | 0 | Deferred. Section 4.2 (lines 103, 119–121) gives Perturb-seq response scores. The split unit is unspecified and the released evaluator addresses GRN edge recovery. Bulk IC50 panels are outside scope. |
+| 12 | GRNFormer | Deferred | 0 | Deferred. Section 4.2 (lines 103, 119–121) gives Perturb-seq response scores. The split unit is unspecified. The identically named repository checked on admission belongs to a different GRN inference paper. Bulk IC50 panels are outside scope. |
 | 13 | [rbio1](../../database/records/istrateRbio1trainingScientificReasoning2025.yaml) | Added | 8 | PerturbQA binary gene-response calls include within-line and held-line generalization. Records distinguish the training and evaluation resources from the figure-specific scorer. |
 | 15 | [CausalDiscrepancyVAE](../../database/records/zhangIdentifiabilityGuaranteesCausal2023.yaml) | Added | 5 | All 112 Norman double interventions are excluded during training. Appendix G includes RMSE, R² and MMD. The single-node experiment divides cells from already observed interventions. |
 | 16 | [DCD-FG](../../database/records/lopezLargeScaleDifferentiableCausal2022.yaml) | Added | 2 | Intervention-disjoint evaluation within each of three melanoma environments. The released likelihood masks the targeted coordinate and averages over the full dimension. |
@@ -53,12 +55,12 @@ Protocol counts are additions relative to the existing Atlas record. A context c
 
 ## Dataset records
 
-- [balmas2025_ips2_monolayer](../../database/datasets/balmas2025_ips2_monolayer.yaml)
+- [balmas2025_ips2_monolayer](../../database/datasets/balmas2024_ips2_monolayer.yaml)
 - [chang2025_a549_combinatorial](../../database/datasets/chang2025_a549_combinatorial.yaml)
-- [feng2026_gw_ipsc](../../database/datasets/feng2026_gw_ipsc.yaml)
-- [feng2026_ts_ipsc](../../database/datasets/feng2026_ts_ipsc.yaml)
+- [feng2026_gw_ipsc](../../database/datasets/feng2024_gw_ipsc.yaml)
+- [feng2026_ts_ipsc](../../database/datasets/feng2024_ts_ipsc.yaml)
 - [ishikawa2023_renge_hipsc](../../database/datasets/ishikawa2023_renge_hipsc.yaml)
-- [nourreddine2026_ipsc](../../database/datasets/nourreddine2026_ipsc.yaml)
+- [nourreddine2026_ipsc](../../database/datasets/nourreddine2024_ipsc.yaml)
 - [perturbpair_mouse_bmdm](../../database/datasets/perturbpair_mouse_bmdm.yaml)
 - [randolph2021_influenza_pbmc](../../database/datasets/randolph2021_influenza_pbmc.yaml)
 - [son2021_nd_islet_scgof](../../database/datasets/son2021_nd_islet_scgof.yaml)

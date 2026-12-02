@@ -12,12 +12,15 @@ contexts:
   - genetic: 1
   target_context_data: perturbation_responses_available
   split_provenance: Appendix N reserves all cells from 20% of intervention identities for evaluation in each environmental
-    arm.
+    arm. The released loader retains observational cells in training. It samples floor(0.2 × number of perturbation
+    regimes) identities with replacement at seed zero, so duplicates can reduce the realized unique holdout fraction.
   details: control arm fitted separately.
   evidence:
   - split
   - screen
   - partition
+  - scoring_split
+  - realized_split
   dataset_selections:
     frangieh2020_melanoma_perturb_citeseq:
       subset_scope: selected
@@ -29,12 +32,15 @@ contexts:
   - genetic: 1
   target_context_data: perturbation_responses_available
   split_provenance: Appendix N reserves all cells from 20% of intervention identities for evaluation in each environmental
-    arm.
+    arm. The released loader retains observational cells in training. It samples floor(0.2 × number of perturbation
+    regimes) identities with replacement at seed zero, so duplicates can reduce the realized unique holdout fraction.
   details: coculture arm fitted separately.
   evidence:
   - split
   - screen
   - partition
+  - scoring_split
+  - realized_split
   dataset_selections:
     frangieh2020_melanoma_perturb_citeseq:
       subset_scope: selected
@@ -46,12 +52,15 @@ contexts:
   - genetic: 1
   target_context_data: perturbation_responses_available
   split_provenance: Appendix N reserves all cells from 20% of intervention identities for evaluation in each environmental
-    arm.
+    arm. The released loader retains observational cells in training. It samples floor(0.2 × number of perturbation
+    regimes) identities with replacement at seed zero, so duplicates can reduce the realized unique holdout fraction.
   details: interferon arm fitted separately.
   evidence:
   - split
   - screen
   - partition
+  - scoring_split
+  - realized_split
   dataset_selections:
     frangieh2020_melanoma_perturb_citeseq:
       subset_scope: selected
@@ -126,6 +135,65 @@ evidence:
     Cocult, IFN), each containing
   locator: Manuscript, line 1470
   interpretation: The three datasets retain approximately 960 variables.
+- id: scoring_split
+  source_type: code
+  repo_url: https://github.com/mlbio-epfl/PACER
+  commit: ef03398209548f306ad1ea83b3eb994af1311c82
+  file_path: src/data.py
+  permalink: https://github.com/mlbio-epfl/PACER/blob/ef03398209548f306ad1ea83b3eb994af1311c82/src/data.py#L206-L230
+  excerpt: file, number_genes=1000, regimes_to_ignore=regimes_to_ignore, load_ignored=True
+  interpretation: The SCP1064 loader holds out 20% of intervention regimes separately per environmental arm.
+- id: panel_selection
+  source_type: code
+  repo_url: https://github.com/mlbio-epfl/PACER
+  commit: ef03398209548f306ad1ea83b3eb994af1311c82
+  file_path: src/perturbseq_data.py
+  permalink: https://github.com/mlbio-epfl/PACER/blob/ef03398209548f306ad1ea83b3eb994af1311c82/src/perturbseq_data.py#L117-L133
+  excerpt: gene_indices = np.union1d(targeted_genes, variable_genes)
+  interpretation: The loader combines targeted and high-variability genes, then drops globally zero columns.
+- id: score_mask
+  source_type: code
+  repo_url: https://github.com/mlbio-epfl/PACER
+  commit: ef03398209548f306ad1ea83b3eb994af1311c82
+  file_path: src/data.py
+  permalink: https://github.com/mlbio-epfl/PACER/blob/ef03398209548f306ad1ea83b3eb994af1311c82/src/data.py#L248-L255
+  excerpt: mask_test[i, sublist] = 0
+  interpretation: Retained intervention-target coordinates are set to zero in each test cell’s mask.
+- id: test_driver
+  source_type: code
+  repo_url: https://github.com/mlbio-epfl/PACER
+  commit: ef03398209548f306ad1ea83b3eb994af1311c82
+  file_path: PACER.py
+  permalink: https://github.com/mlbio-epfl/PACER/blob/ef03398209548f306ad1ea83b3eb994af1311c82/PACER.py#L386-L403
+  excerpt: data['objective_args_test']
+  interpretation: The released branch applies the chosen analytic or neural scorer to held-out cells and stores the
+    per-regime arrays. The console separately displays a mean.
+- id: neural_scores
+  source_type: code
+  repo_url: https://github.com/mlbio-epfl/PACER
+  commit: ef03398209548f306ad1ea83b3eb994af1311c82
+  file_path: src/objective_mlp.py
+  permalink: https://github.com/mlbio-epfl/PACER/blob/ef03398209548f306ad1ea83b3eb994af1311c82/src/objective_mlp.py#L175-L189
+  excerpt: maes = jnp.abs(X_val - dist_params['mean']).mean(axis=1)
+  interpretation: Neural Gaussian scoring computes conditionals from the observed features, masks I-NLL only, then averages
+    cells within regime.
+- id: analytic_scores
+  source_type: code
+  repo_url: https://github.com/mlbio-epfl/PACER
+  commit: ef03398209548f306ad1ea83b3eb994af1311c82
+  file_path: src/objective_mlp.py
+  permalink: https://github.com/mlbio-epfl/PACER/blob/ef03398209548f306ad1ea83b3eb994af1311c82/src/objective_mlp.py#L363-L374
+  excerpt: scores = -jnp.sum(log_probs*mask_val, axis=1)/jnp.sum(mask_val, axis=1)
+  interpretation: The analytic path returns the same masked I-NLL and unmasked cellwise MAE reductions.
+- id: realized_split
+  source_type: code
+  repo_url: https://github.com/mlbio-epfl/PACER
+  commit: ef03398209548f306ad1ea83b3eb994af1311c82
+  file_path: src/perturbseq_data.py
+  permalink: https://github.com/mlbio-epfl/PACER/blob/ef03398209548f306ad1ea83b3eb994af1311c82/src/perturbseq_data.py#L44-L60
+  excerpt: self.regimes_to_ignore = np.random.choice(
+  interpretation: The fixed-seed sampler draws regime indices with NumPy’s default replacement. Cells from sampled regimes
+    are entirely excluded from training, but duplicate draws can reduce the realized holdout fraction.
 protocols:
 - id: interventional_negative_log_likelihood
   contexts:
@@ -147,7 +215,10 @@ protocols:
     - split
     - screen
     - nll_definition
-    details: Predictive log density under the intervention.
+    - neural_scores
+    - analytic_scores
+    details: Negative conditional log density is summed over retained non-target genes and divided by their count in
+      each held-out cell; per-regime scores average the cells.
   predicted_representation:
     input_state:
       population: SC
@@ -163,41 +234,56 @@ protocols:
     - split
     - screen
     - nll_definition
-    details: Predictive log density under the intervention.
+    - neural_scores
+    - analytic_scores
+    details: Negative conditional log density is summed over retained non-target genes and divided by their count in
+      each held-out cell; per-regime scores average the cells.
   comparison_features:
     feature_set: Other
-    details: Approximately 960 expression variables after preprocessing, as reported in Table 10.
+    details: Retained target genes and additional high-variability genes up to a nominal 1,000, with globally zero features
+      removed (approximately 960 retained).
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: exclude_own_target
+      confidence: code_backed
       evidence:
-      - score
-      - split
-      - screen
-      details: Approximately one thousand retained expression features.
-      unresolved_reason: The scoring description does not establish whether intervention targets were included, excluded
-        or handled separately in this panel.
+      - score_mask
+      - neural_scores
+      - analytic_scores
+      details: I-NLL omits retained genes targeted in the scored cell.
+      exclusion_stage: after_feature_selection
+      backfill: 'no'
   feature_weighting:
     weighting: uniform
   metric_family: joint_distribution
   metric_reported: I-NLL
   metric_canonical: interventional_negative_log_likelihood
   ranking_equivalence_family: interventional-negative-log-likelihood
-  comparison_axis: across_cells_and_features_per_condition
+  comparison_axis: across_features_per_cell
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    evidence: []
-    details: The PACER repository contains model-fitting objectives and a synthetic demonstration. It does not identify
-      the cell, gene and target-mask reduction used in the Frangieh evaluator.
+    outcome: code_evidence_linked
+    evidence:
+    - test_driver
+    - neural_scores
+    - analytic_scores
+    - score_mask
+    - panel_selection
+    details: Negative conditional log density is summed over retained non-target genes and divided by their count in
+      each held-out cell; per-regime scores average the cells.
   evidence:
   - score
   - split
   - screen
   - nll_definition
   - variable_count
-  confidence: explicit
-  details: Predictive log density under the intervention.
+  - test_driver
+  - neural_scores
+  - analytic_scores
+  - score_mask
+  - panel_selection
+  confidence: code_backed
+  details: Negative conditional log density is summed over retained non-target genes and divided by their count in each
+    held-out cell; per-regime scores average the cells.
   cell_sample_size:
     policy: not_applicable
     details: Predictive density evaluated on observations.
@@ -226,8 +312,11 @@ protocols:
     - split
     - screen
     - mae_definition
-    details: Expression responses from the test interventions. The source does not identify whether it averages individual
-      residuals, compares predicted and observed gene means, or uses another within-intervention reduction.
+    - neural_scores
+    - analytic_scores
+    details: Gaussian I-MAE averages absolute differences between observed expression and model conditional means over
+      all retained genes per cell, then over cells within each held-out intervention. Conditional means use the observed
+      cell as input.
   predicted_representation:
     input_state:
       population: SC
@@ -243,52 +332,64 @@ protocols:
     - split
     - screen
     - mae_definition
-    details: Expression responses from the test interventions. The source does not identify whether it averages individual
-      residuals, compares predicted and observed gene means, or uses another within-intervention reduction.
+    - neural_scores
+    - analytic_scores
+    details: Gaussian I-MAE averages absolute differences between observed expression and model conditional means over
+      all retained genes per cell, then over cells within each held-out intervention. Conditional means use the observed
+      cell as input.
   comparison_features:
     feature_set: Other
-    details: Approximately 960 expression variables after preprocessing, as reported in Table 10.
+    details: Retained target genes and additional high-variability genes up to a nominal 1,000, with globally zero features
+      removed (approximately 960 retained).
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: code_backed
       evidence:
-      - score
-      - split
-      - screen
-      details: Approximately one thousand retained expression features.
-      unresolved_reason: The scoring description does not establish whether intervention targets were included, excluded
-        or handled separately in this panel.
+      - score_mask
+      - neural_scores
+      - analytic_scores
+      details: I-MAE uses all retained gene coordinates without the likelihood mask.
   feature_weighting:
     weighting: uniform
   metric_family: marginal_distribution
   metric_reported: I-MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
-  comparison_axis: unresolved
+  comparison_axis: across_features_per_cell
   reference_population: none
   code_review:
-    outcome: no_verifiable_code
-    evidence: []
-    details: The PACER repository releases model objectives and a synthetic example. The Frangieh scoring driver and
-      I-MAE reduction could not be located.
+    outcome: code_evidence_linked
+    evidence:
+    - test_driver
+    - neural_scores
+    - analytic_scores
+    - score_mask
+    - panel_selection
+    details: Gaussian I-MAE averages absolute differences between observed expression and model conditional means over
+      all retained genes per cell, then over cells within each held-out intervention. Conditional means use the observed
+      cell as input.
   evidence:
   - score
   - split
   - screen
   - mae_definition
   - variable_count
-  confidence: uncertain
-  details: Mean absolute deviation of predicted and observed held-out responses. The feature-wise errors use cell-level
-    expression as the source. The order of averaging over genes and cells is unresolved.
+  - test_driver
+  - neural_scores
+  - analytic_scores
+  - score_mask
+  - panel_selection
+  confidence: code_backed
+  details: Gaussian I-MAE averages absolute differences between observed expression and model conditional means over
+    all retained genes per cell, then over cells within each held-out intervention. Conditional means use the observed
+    cell as input.
   cell_sample_size:
-    policy: unspecified
-    confidence: uncertain
+    policy: not_applicable
+    confidence: code_backed
     evidence:
-    - score
-    - split
-    - screen
-    details: The scoring description does not resolve within-condition aggregation or sampling.
-    unresolved_reason: The held-out scoring panel does not establish a per-condition cell budget or a sampling rule.
+    - neural_scores
+    - analytic_scores
+    details: Each conditional mean is evaluated against the same input cell.
 reporting_pipelines:
 - id: median_held_intervention
   label: Figure 4 displays medians and quartiles across held-out perturbations within each environmental condition.
@@ -299,7 +400,18 @@ reporting_pipelines:
   confidence: explicit
   evidence:
   - score
+  - neural_scores
+  - analytic_scores
   steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    evidence:
+    - neural_scores
+    - analytic_scores
+    confidence: code_backed
+    details: Average per-cell scores within each test intervention before the published across-intervention quartiles.
   - operation: aggregation
     unit: perturbation
     function: median

@@ -22,6 +22,8 @@ class UncertaintyReportTests(unittest.TestCase):
                 "grnpfn_combination_screens_identity",
                 "wfr_mfm_synthetic_perturbations_identity",
                 "otf_identity",
+                "vclmu_replogle_k562_panel",
+                "stamp_k562_direct_capture_arm",
                 "xatlas_provenance",
                 "sciplex_gxe_work_link",
                 "dcm_k562_processed_artifact",

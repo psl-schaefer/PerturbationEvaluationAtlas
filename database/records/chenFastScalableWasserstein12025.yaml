@@ -13,15 +13,19 @@ contexts:
   target_context_data: controls_only
   split_provenance: Fit each drug on the available cell types. Use controls from the unseen type to predict its treated
     population in each of five runs.
-  details: Nine selected drugs in the Figure 3c sci-Plex 3 panel.
+  details: Nine drugs. The paper names quisinostat; the released sci-Plex 3 OOD runner lists JNJ-26854165 (serdemetan)
+    in its place.
   evidence:
   - split
   - ood
   - ood_masks
+  - named_drugs
+  - executable_drugs
   dataset_selections:
     srivatsan2020_sciplex3:
       subset_scope: selected
-      subset_details: Nine selected drugs in the Figure 3c sci-Plex 3 panel.
+      subset_details: Nine drugs. The paper names quisinostat; the released sci-Plex 3 OOD runner lists JNJ-26854165
+        (serdemetan) in its place.
 evidence:
 - id: split
   source_type: paper
@@ -92,6 +96,41 @@ evidence:
   excerpt: ood_values = adata.obs[ood_attribute].unique()
   interpretation: Both source and target training masks exclude the sampled cell type. Testing uses held-type controls
     and treated cells.
+- id: named_drugs
+  source_type: paper
+  source_url: https://pmc.ncbi.nlm.nih.gov/articles/PMC12261427/pdf/btaf253.pdf
+  document_sha256: a7681cc58dd22831b0d1aa72ee05cde5d4343d31480abe5831e5d7c936503ab3
+  line_start: 222
+  line_end: 222
+  excerpt: Hesperadin, Quisinostat, Alvespimycin
+  locator: Manuscript, line 222
+  interpretation: The paper names quisinostat among its nine sci-Plex 3 test drugs.
+- id: executable_drugs
+  source_type: code
+  repo_url: https://github.com/poseidonchan/w1ot
+  commit: 4598d6c51636d1e1a9d04dab0aff2006ceac44ac
+  file_path: w1ot/experiments.py
+  permalink: https://github.com/poseidonchan/w1ot/blob/4598d6c51636d1e1a9d04dab0aff2006ceac44ac/w1ot/experiments.py#L1083-L1087
+  excerpt: '''hesperadin'', ''tanespimycin'', ''jnj_26854165'''
+  interpretation: The sci-Plex 3 OOD branch lists nine compound identifiers, including JNJ-26854165.
+- id: observed_scale
+  source_type: code
+  repo_url: https://github.com/poseidonchan/w1ot
+  commit: 4598d6c51636d1e1a9d04dab0aff2006ceac44ac
+  file_path: w1ot/experiments.py
+  permalink: https://github.com/poseidonchan/w1ot/blob/4598d6c51636d1e1a9d04dab0aff2006ceac44ac/w1ot/experiments.py#L228-L242
+  excerpt: 'if target_adata.X.max() > 50:'
+  interpretation: For the fitted models, test target expression is transformed only if its maximum exceeds 50. The scorer
+    then uses the expression matrix.
+- id: conditional_normalization
+  source_type: code
+  repo_url: https://github.com/poseidonchan/w1ot
+  commit: 4598d6c51636d1e1a9d04dab0aff2006ceac44ac
+  file_path: w1ot/utils.py
+  permalink: https://github.com/poseidonchan/w1ot/blob/4598d6c51636d1e1a9d04dab0aff2006ceac44ac/w1ot/utils.py#L24-L32
+  excerpt: data = data / row_sums * 10000
+  interpretation: When the maximum exceeds 50, divide each cell by its sum plus 1e-5, scale by 10,000, and apply log1p.
+    Otherwise return the input.
 protocols:
 - id: squared_pearson
   contexts:
@@ -102,6 +141,9 @@ protocols:
       space: GEX
       expression_scale: unknown
     steps:
+    - operation: other
+      details: If the test target matrix maximum exceeds 50, normalize each cell to 10,000 using a 1e-5 denominator
+        offset and apply log1p. Otherwise use the supplied values.
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -115,6 +157,8 @@ protocols:
     - mask
     - summary
     - balance
+    - observed_scale
+    - conditional_normalization
     details: Condition-mean expression on the selected genes.
   predicted_representation:
     input_state:
@@ -174,13 +218,29 @@ protocols:
     - mask
     - summary
     - balance
+    - executable_drugs
+    - observed_scale
+    - conditional_normalization
     details: The released evaluator selects the marker panel and calculates the score in expression space. The populations
       are size-matched before computing any scores.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: unknown
+      evidence:
+      - named_drugs
+      - executable_drugs
+      summary: The paper names quisinostat (JNJ-26481585) among nine drugs. The released OOD runner lists JNJ-26854165
+        (serdemetan) instead. The exact drug panel used for Figure 3c and its effect on model rankings are unresolved.
   evidence:
   - genes
   - mask
   - summary
   - balance
+  - named_drugs
+  - executable_drugs
+  - observed_scale
+  - conditional_normalization
   confidence: code_backed
   details: Score measured and transported gene-wise means.
 - id: l2_distance
@@ -192,6 +252,9 @@ protocols:
       space: GEX
       expression_scale: unknown
     steps:
+    - operation: other
+      details: If the test target matrix maximum exceeds 50, normalize each cell to 10,000 using a 1e-5 denominator
+        offset and apply log1p. Otherwise use the supplied values.
     - operation: mean_expression_across_cells
       group_by:
       - context
@@ -205,6 +268,8 @@ protocols:
     - mask
     - summary
     - balance
+    - observed_scale
+    - conditional_normalization
     details: Condition-mean expression on the selected genes.
   predicted_representation:
     input_state:
@@ -264,13 +329,29 @@ protocols:
     - mask
     - summary
     - balance
+    - executable_drugs
+    - observed_scale
+    - conditional_normalization
     details: The released evaluator selects the marker panel and calculates the score in expression space. The populations
       are size-matched before computing any scores.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: unknown
+      evidence:
+      - named_drugs
+      - executable_drugs
+      summary: The paper names quisinostat (JNJ-26481585) among nine drugs. The released OOD runner lists JNJ-26854165
+        (serdemetan) instead. The exact drug panel used for Figure 3c and its effect on model rankings are unresolved.
   evidence:
   - genes
   - mask
   - summary
   - balance
+  - named_drugs
+  - executable_drugs
+  - observed_scale
+  - conditional_normalization
   confidence: code_backed
   details: Score measured and transported gene-wise means.
 - id: biased_multibandwidth_rbf_mmd_squared
@@ -281,7 +362,10 @@ protocols:
       population: SC
       space: GEX
       expression_scale: unknown
-    steps: []
+    steps:
+    - operation: other
+      details: If the test target matrix maximum exceeds 50, normalize each cell to 10,000 using a 1e-5 denominator
+        offset and apply log1p. Otherwise use the supplied values.
     output:
       population: SC
       space: GEX
@@ -292,6 +376,8 @@ protocols:
     - summary
     - kernel
     - balance
+    - observed_scale
+    - conditional_normalization
     details: Expression in gene coordinates after decoding.
   predicted_representation:
     input_state:
@@ -350,14 +436,30 @@ protocols:
     - summary
     - kernel
     - balance
+    - executable_drugs
+    - observed_scale
+    - conditional_normalization
     details: The released evaluator selects the marker panel and calculates the score in expression space. The populations
       are size-matched before computing any scores.
+    discrepancy:
+      kinds:
+      - other
+      ranking_impact: unknown
+      evidence:
+      - named_drugs
+      - executable_drugs
+      summary: The paper names quisinostat (JNJ-26481585) among nine drugs. The released OOD runner lists JNJ-26854165
+        (serdemetan) instead. The exact drug panel used for Figure 3c and its effect on model rankings are unresolved.
   evidence:
   - genes
   - mask
   - summary
   - kernel
   - balance
+  - named_drugs
+  - executable_drugs
+  - observed_scale
+  - conditional_normalization
   confidence: code_backed
   details: Arithmetic mean of biased MMD² at 50 log-spaced gamma values from 10 to 0.001.
   cell_sample_size:

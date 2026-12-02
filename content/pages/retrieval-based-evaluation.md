@@ -20,7 +20,7 @@ The perturbation discrimination score (PDS; equivalently, **transposed retrieval
 
 ## Classifier discrimination score (CDS)
 
-CDS averages a classifier’s per-cell probabilities within each perturbation and ranks candidate labels by their mean probabilities. On observed Tahoe-100M and Virtual Cell Challenge cells, Marrakchi et al. recovered the perturbation identity from groups of cells even when the same classifier assigned individual cells poorly. This provides a check on how reliably the measured populations themselves can be distinguished [@marrakchiScoreDistributionsNot2026].
+CDS averages a classifier’s per-cell probabilities within each perturbation and ranks candidate labels by their mean probabilities. With cells held out within already observed perturbations in Tahoe-100M and the Virtual Cell Challenge, Marrakchi et al. found that grouping cells improved identification on both datasets. Population accuracy approached 100% on Tahoe-100M and remained lower on the Virtual Cell Challenge. This provides a check on how reliably the measured populations themselves can be distinguished [@marrakchiScoreDistributionsNot2026].
 
 ## Practical considerations
 

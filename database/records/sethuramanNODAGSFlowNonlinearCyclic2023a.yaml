@@ -150,6 +150,40 @@ evidence:
     median and'
   locator: Manuscript, line 263
   interpretation: Figure 4 displays the median and interquartile range over independent trials.
+- id: cocult_notebook
+  source_type: code
+  repo_url: https://github.com/Genentech/nodags-flows
+  commit: a677bdd423d4967454695a40ae0de1d16c734b28
+  file_path: notebooks/perturb_cite_seq_experiments.ipynb
+  permalink: https://github.com/Genentech/nodags-flows/blob/a677bdd423d4967454695a40ae0de1d16c734b28/notebooks/perturb_cite_seq_experiments.ipynb#L38-L51
+  excerpt: cocult/validation_data/intervention_sets.npy
+  interpretation: The notebook example loads the co-culture split of the melanoma screen.
+- id: notebook_likelihood
+  source_type: code
+  repo_url: https://github.com/Genentech/nodags-flows
+  commit: a677bdd423d4967454695a40ae0de1d16c734b28
+  file_path: notebooks/perturb_cite_seq_experiments.ipynb
+  permalink: https://github.com/Genentech/nodags-flows/blob/a677bdd423d4967454695a40ae0de1d16c734b28/notebooks/perturb_cite_seq_experiments.ipynb#L309-L311
+  excerpt: print(np.mean(val_nll))
+  interpretation: The co-culture example averages one likelihood score per held-out intervention.
+- id: cell_forward
+  source_type: code
+  repo_url: https://github.com/Genentech/nodags-flows
+  commit: a677bdd423d4967454695a40ae0de1d16c734b28
+  file_path: notebooks/perturb_cite_seq_experiments.ipynb
+  permalink: https://github.com/Genentech/nodags-flows/blob/a677bdd423d4967454695a40ae0de1d16c734b28/notebooks/perturb_cite_seq_experiments.ipynb#L321-L342
+  excerpt: np.mean([np.abs(data - pred).mean(axis=0) for data, pred in zip(validation_data_cent, predictions)])
+  interpretation: Per-cell forward residuals are converted to absolute values before cell averaging and averaging over
+    genes and regimes.
+- id: forward_fn
+  source_type: code
+  repo_url: https://github.com/Genentech/nodags-flows
+  commit: a677bdd423d4967454695a40ae0de1d16c734b28
+  file_path: models/resblock_trainer.py
+  permalink: https://github.com/Genentech/nodags-flows/blob/a677bdd423d4967454695a40ae0de1d16c734b28/models/resblock_trainer.py#L254-L261
+  excerpt: f_x = self.model.f(data_t)
+  interpretation: The forward pass applies f to each observed cell; its full feature vector is compared against the
+    same input row.
 protocols:
 - id: interventional_negative_log_likelihood
   contexts:
@@ -225,6 +259,7 @@ protocols:
     - center
     - nll_model
     - code_interventional_negative_log_likelihood
+    - notebook_likelihood
     details: Center held-out observations using the loaded observational-data mean. Exclude the intervention coordinate
       from the base noise density, add the flow log determinant, average over observations and divide by the total number
       of nodes before averaging interventions.
@@ -235,6 +270,7 @@ protocols:
   - code_interventional_negative_log_likelihood
   - center
   - nll_model
+  - notebook_likelihood
   confidence: code_backed
   details: Center held-out observations using the loaded observational-data mean. Exclude the intervention coordinate
     from the base noise density, add the flow log determinant, average over observations and divide by the total number
@@ -261,12 +297,8 @@ protocols:
     steps:
     - operation: other
       details: Use the coordinates centered by the supplied observational-data mean.
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
     output:
-      population: PBULK
+      population: SC
       space: GEX
     pipeline_completeness: partial
     evidence:
@@ -277,7 +309,12 @@ protocols:
     - center
     - simulation
     - condmeans
-    details: The implementation takes absolute errors between gene means, then averages over genes and held-out conditions.
+    - mae_paper
+    - cell_forward
+    - forward_fn
+    details: The manuscript defines mean absolute residual per cell. The released co-culture notebook applies the model
+      to each held-out cell, takes the absolute difference before averaging, and then equally weights the held-out intervention
+      means.
   predicted_representation:
     input_state:
       population: SC
@@ -286,12 +323,8 @@ protocols:
     steps:
     - operation: other
       details: Use the coordinates centered by the supplied observational-data mean.
-    - operation: mean_expression_across_cells
-      group_by:
-      - context
-      - perturbation
     output:
-      population: PBULK
+      population: SC
       space: GEX
     pipeline_completeness: partial
     evidence:
@@ -302,7 +335,12 @@ protocols:
     - center
     - simulation
     - condmeans
-    details: The implementation takes absolute errors between gene means, then averages over genes and held-out conditions.
+    - mae_paper
+    - cell_forward
+    - forward_fn
+    details: The manuscript defines mean absolute residual per cell. The released co-culture notebook applies the model
+      to each held-out cell, takes the absolute difference before averaging, and then equally weights the held-out intervention
+      means.
   comparison_features:
     feature_set: Other
     details: 61 selected genes.
@@ -310,35 +348,43 @@ protocols:
       policy: ordinary
       confidence: code_backed
       evidence:
-      - condmeans
-      - simulation
-      details: The scorer averages absolute discrepancies over all 61 vector coordinates, including the intervention
-        coordinate.
+      - mae_paper
+      - cell_forward
+      - forward_fn
+      details: Absolute residuals include every one of the 61 retained coordinates, including the directly perturbed
+        gene.
   feature_weighting:
     weighting: uniform
-  metric_family: centroid
+  metric_family: marginal_distribution
   metric_reported: I-MAE
   metric_canonical: mae
   ranking_equivalence_family: absolute-error
-  comparison_axis: across_features_per_condition
+  comparison_axis: across_features_per_cell
   reference_population: none
   code_review:
     outcome: code_evidence_linked
     evidence:
+    - cocult_notebook
+    - cell_forward
+    - forward_fn
     - center
-    - simulation
     - condmeans
-    details: The implementation takes absolute errors between gene means, then averages over genes and held-out conditions.
+    - simulation
+    details: The manuscript defines mean absolute residual per cell. The released co-culture notebook applies the model
+      to each held-out cell, takes the absolute difference before averaging, and then equally weights the held-out intervention
+      means.
     discrepancy:
       kinds:
       - aggregation_axis_mismatch
       ranking_impact: changes_rankings
       evidence:
       - mae_paper
+      - cell_forward
       - condmeans
       - simulation
-      summary: The paper describes averaging absolute residuals per observation. Code first averages cells for each
-        gene and intervention. Opposite signed residuals can cancel before the absolute value, changing rankings.
+      summary: The experiment notebook implements the paper’s per-observation residual formula. A separate validation
+        CLI instead simulates cells, averages each gene within intervention before computing absolute errors, and permits
+        cancellation. The released notebook illustrates co-culture; the figure-wide invocation is unavailable.
   evidence:
   - score
   - split
@@ -347,8 +393,21 @@ protocols:
   - center
   - simulation
   - condmeans
+  - cocult_notebook
+  - cell_forward
+  - forward_fn
+  - mae_paper
   confidence: code_backed
-  details: The implementation takes absolute errors between gene means, then averages over genes and held-out conditions.
+  details: The manuscript defines mean absolute residual per cell. The released co-culture notebook applies the model
+    to each held-out cell, takes the absolute difference before averaging, and then equally weights the held-out intervention
+    means.
+  cell_sample_size:
+    policy: not_applicable
+    confidence: code_backed
+    evidence:
+    - mae_paper
+    - cell_forward
+    details: The model is scored on each observed cell using its own coordinates as input.
 reporting_pipelines:
 - id: held_intervention_mean
   label: Mean across the held-out intervention identities within each split.
@@ -358,8 +417,8 @@ reporting_pipelines:
   status: encoded
   confidence: code_backed
   evidence:
-  - center
-  - condmeans
+  - cell_forward
+  - notebook_likelihood
   - figure4
   steps:
   - operation: aggregation
@@ -367,8 +426,8 @@ reporting_pipelines:
     function: mean
     weight_source: uniform
     evidence:
-    - center
-    - condmeans
+    - cell_forward
+    - notebook_likelihood
     confidence: code_backed
     details: Mean across the held-out intervention identities within each split.
   - operation: aggregation

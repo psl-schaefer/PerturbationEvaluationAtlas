@@ -136,6 +136,42 @@ evidence:
   excerpt: results = eval_perturb(pert_data.dataloader['test_loader'],adata,model,scaler, obsm_name = 'X_tgpt')
   interpretation: The script uses the held-out test loader and calls an imported compute_metrics. The implementation
     in gears_001 is not in the repository.
+- id: public_mpc
+  source_type: code
+  repo_url: https://github.com/HelloWorldLTY/scEval
+  commit: 58340d1b7333dd9a9d6d3564aa19df2176843331
+  file_path: sceval_lib.py
+  permalink: https://github.com/HelloWorldLTY/scEval/blob/58340d1b7333dd9a9d6d3564aa19df2176843331/sceval_lib.py#L129-L131
+  excerpt: return {"correlation":cor_total / len(pred_model.X.T)}
+  interpretation: The public MPC helper transposes the cell-by-gene matrices and averages the sum of gene correlations
+    over their number.
+- id: public_mpc_loop
+  source_type: code
+  repo_url: https://github.com/HelloWorldLTY/scEval
+  commit: 58340d1b7333dd9a9d6d3564aa19df2176843331
+  file_path: sceval_lib.py
+  permalink: https://github.com/HelloWorldLTY/scEval/blob/58340d1b7333dd9a9d6d3564aa19df2176843331/sceval_lib.py#L102-L110
+  excerpt: scipy.stats.pearsonr(id1,id2)
+  interpretation: Compute Pearson correlation on each paired vector and sum the coefficients.
+- id: executed_example
+  source_type: code
+  repo_url: https://github.com/HelloWorldLTY/scEval
+  commit: 58340d1b7333dd9a9d6d3564aa19df2176843331
+  file_path: Perturbation Prediction/perturbation prediction official.ipynb
+  permalink: https://github.com/HelloWorldLTY/scEval/blob/58340d1b7333dd9a9d6d3564aa19df2176843331/Perturbation Prediction/perturbation
+    prediction official.ipynb#L1658-L1671
+  excerpt: compute_metrics(test_res)
+  interpretation: The saved scGPT example prints all-gene and DE MSE/Pearson outputs by invoking the imported compute_metrics
+    function.
+- id: all_arrays
+  source_type: code
+  repo_url: https://github.com/HelloWorldLTY/scEval
+  commit: 58340d1b7333dd9a9d6d3564aa19df2176843331
+  file_path: Perturbation Prediction/pp_uce_tgpt_scim.py
+  permalink: https://github.com/HelloWorldLTY/scEval/blob/58340d1b7333dd9a9d6d3564aa19df2176843331/Perturbation Prediction/pp_uce_tgpt_scim.py#L69-L84
+  excerpt: pred.extend(p)
+  interpretation: The public regression driver stores full supplied prediction and truth vectors for all-gene scores,
+    and uses batch.de_idx only on its parallel DE arrays.
 protocols:
 - id: pearson_all
   contexts:
@@ -178,16 +214,14 @@ protocols:
     feature_set: All
     details: All genes.
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: inferred
       evidence:
       - scores
-      - results
-      - mpc
-      - test_loader
-      details: All genes.
-      unresolved_reason: The scoring description does not establish whether intervention targets were included, excluded
-        or handled separately in this panel.
+      - all_arrays
+      details: The paper describes whole-panel evaluation for both perturbed and unperturbed genes. The driver passes
+        every column of the supplied expression matrix. Target presence depends on upstream panel filtering, and the
+        imported final scorer is unavailable.
   feature_weighting:
     weighting: uniform
   metric_family: marginal_distribution
@@ -200,13 +234,22 @@ protocols:
     outcome: code_evidence_linked
     evidence:
     - test_loader
-    details: Released driver verifies the test partition and matrices. Metric reduction follows Appendix D.3; the imported
-      gears_001 scorer was not distributed with the script.
+    - executed_example
+    - public_mpc
+    - public_mpc_loop
+    - all_arrays
+    details: The standalone scEval helper implements the per-gene, across-cell MPC in Appendix D.3. The saved scGPT
+      notebook and regression driver instead call an imported compute_metrics. The distributed sources do not identify
+      its executed reduction.
   evidence:
   - scores
   - results
   - mpc
   - test_loader
+  - executed_example
+  - public_mpc
+  - public_mpc_loop
+  - all_arrays
   confidence: code_backed
   details: Appendix D.3 takes the Pearson correlation of a given gene’s predicted and observed expression across cells,
     then averages those correlations over genes.
@@ -297,14 +340,22 @@ protocols:
     evidence:
     - test_loader
     - de_subset
-    details: Released driver verifies the test partition and matrices. Metric reduction follows Appendix D.3; the imported
-      gears_001 scorer was not distributed with the script.
+    - executed_example
+    - public_mpc
+    - public_mpc_loop
+    details: The standalone scEval helper implements the per-gene, across-cell MPC in Appendix D.3. The saved scGPT
+      notebook and regression driver instead call an imported compute_metrics. The distributed sources do not identify
+      its executed reduction. The driver indexes DE genes separately per cell. The correspondence of those columns across
+      conditions is unresolved.
   evidence:
   - scores
   - results
   - mpc
   - test_loader
   - de_subset
+  - executed_example
+  - public_mpc
+  - public_mpc_loop
   confidence: code_backed
   details: Appendix D.3 takes the Pearson correlation of a given gene’s predicted and observed expression across cells,
     then averages those correlations over genes.
@@ -359,16 +410,14 @@ protocols:
     feature_set: All
     details: All genes.
     target_gene_policy:
-      policy: unspecified
-      confidence: uncertain
+      policy: ordinary
+      confidence: inferred
       evidence:
       - scores
-      - results
-      - mse
-      - test_loader
-      details: All genes.
-      unresolved_reason: The scoring description does not establish whether intervention targets were included, excluded
-        or handled separately in this panel.
+      - all_arrays
+      details: The paper describes whole-panel evaluation for both perturbed and unperturbed genes. The driver passes
+        every column of the supplied expression matrix. Target presence depends on upstream panel filtering, and the
+        imported final scorer is unavailable.
   feature_weighting:
     weighting: uniform
   metric_family: marginal_distribution
@@ -381,6 +430,8 @@ protocols:
     outcome: code_evidence_linked
     evidence:
     - test_loader
+    - executed_example
+    - all_arrays
     details: Released driver verifies the test partition and matrices. Metric reduction follows Appendix D.3; the imported
       gears_001 scorer was not distributed with the script.
   evidence:
@@ -388,6 +439,8 @@ protocols:
   - results
   - mse
   - test_loader
+  - executed_example
+  - all_arrays
   confidence: code_backed
   details: Mean squared error over the matched test cells and scored genes in Appendix D.3.
   cell_sample_size:
@@ -477,6 +530,7 @@ protocols:
     evidence:
     - test_loader
     - de_subset
+    - executed_example
     details: Released driver verifies the test partition and matrices. Metric reduction follows Appendix D.3; the imported
       gears_001 scorer was not distributed with the script.
   evidence:
@@ -485,6 +539,7 @@ protocols:
   - mse
   - test_loader
   - de_subset
+  - executed_example
   confidence: code_backed
   details: Mean squared error over the matched test cells and scored genes in Appendix D.3.
   cell_sample_size:
@@ -507,6 +562,8 @@ reporting_pipelines:
   confidence: explicit
   evidence:
   - mpc
+  - public_mpc
+  - public_mpc_loop
   steps:
   - operation: aggregation
     unit: gene
@@ -514,5 +571,7 @@ reporting_pipelines:
     weight_source: uniform
     evidence:
     - mpc
+    - public_mpc
+    - public_mpc_loop
     confidence: explicit
     details: Average individual gene correlations over the gene panel.

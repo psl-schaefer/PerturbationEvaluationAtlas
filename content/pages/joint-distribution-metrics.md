@@ -15,4 +15,4 @@ These metrics can be expensive and statistically difficult to estimate when each
 
 Unequal sample sizes can change empirical scores independently of model quality. Protocols should record subsampling, balancing, estimator choice, embedding, ground cost or kernel, and any regularization.
 
-The GGE software exposes these choices for optimal transport, maximum mean discrepancy, and energy distance. For example, two MMD results can use different feature spaces or kernel bandwidths, both of which affect the reported discrepancy [@gge].
+The GGE software exposes these choices for optimal transport, maximum mean discrepancy, and energy distance. Its [multivariate MMD implementation](https://github.com/AndreaRubbi/GGE/blob/759502396107062cfc767478b365ece3ef1971f7/src/gge/metrics/distances.py#L594-L668) accepts raw, PCA, or DEG space and uses an RBF kernel with a user-supplied bandwidth or a median heuristic [@gge].

@@ -420,7 +420,7 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                         supported_code=supported_code,
                     )
                 )
-        self.assertEqual(len(reviewed), 2260)
+        self.assertEqual(len(reviewed), 2267)
         self.assertEqual(
             [row for row in reviewed if row["semantic_review_status"] != "pass"],
             [],
@@ -2113,6 +2113,8 @@ class EvaluationProtocolPilotTests(unittest.TestCase):
                 "otf",
                 "grnpfn_combination_screens",
                 "wfr_mfm_synthetic_perturbations",
+                "replogle2022_k562_unspecified",
+                "stamp_prjna609688_k562",
             },
         )
         identifier_map = load_dataset_identifier_map()

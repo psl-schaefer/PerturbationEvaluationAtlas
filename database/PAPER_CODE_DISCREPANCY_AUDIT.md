@@ -7,10 +7,10 @@ underspecification resolved by code is excluded.
 
 ## Overview
 
-- Total AtomicProtocols audited: **2260** across **311** distinct works
-- Code-evidence-linked AtomicProtocols: **1529** across **215** distinct works
-- AtomicProtocols with documented paper–code discrepancies: **511** (33.4% of code-linked protocols)
-- Distinct works with at least one documented discrepancy: **108** (50.2% of code-linked works)
+- Total AtomicProtocols audited: **2267** across **313** distinct works
+- Code-evidence-linked AtomicProtocols: **1553** across **218** distinct works
+- AtomicProtocols with documented paper–code discrepancies: **521** (33.5% of code-linked protocols)
+- Distinct works with at least one documented discrepancy: **112** (51.4% of code-linked works)
 
 ## Counts by discrepancy kind
 
@@ -20,9 +20,9 @@ A protocol may carry multiple kinds when two distinct mismatches co-occur.
 | --- | ---: | ---: |
 | `aggregation_axis_mismatch` | 34 | 14 |
 | `de_method_mismatch` | 60 | 14 |
-| `feature_selection_mismatch` | 212 | 42 |
-| `formula_bug` | 158 | 48 |
-| `other` | 86 | 26 |
+| `feature_selection_mismatch` | 214 | 43 |
+| `formula_bug` | 164 | 51 |
+| `other` | 93 | 28 |
 | `preprocessing_mismatch` | 127 | 23 |
 | `reference_mismatch` | 26 | 13 |
 | `target_policy_mismatch` | 30 | 7 |
@@ -31,9 +31,9 @@ A protocol may carry multiple kinds when two distinct mismatches co-occur.
 
 | Ranking impact | Protocols | Distinct works |
 | --- | ---: | ---: |
-| `changes_rankings` | 458 | 95 |
+| `changes_rankings` | 462 | 97 |
 | `rank_preserving` | 8 | 5 |
-| `unknown` | 45 | 18 |
+| `unknown` | 51 | 21 |
 
 ## Counts by paper
 
@@ -46,7 +46,8 @@ A protocol may carry multiple kinds when two distinct mismatches co-occur.
 | `brouwerDrugResponsePrediction2025` | 2 | `feature_selection_mismatch` | `changes_rankings` |
 | `cellflow` | 14 | `feature_selection_mismatch`, `formula_bug`, `preprocessing_mismatch` | `changes_rankings` |
 | `cellot` | 1 | `formula_bug` | `changes_rankings` |
-| `changPertSpectraInterpretableMatrix2025` | 2 | `aggregation_axis_mismatch`, `other` | `changes_rankings` |
+| `changPertSpectraInterpretableMatrix2025` | 2 | `aggregation_axis_mismatch`, `feature_selection_mismatch`, `other` | `changes_rankings` |
+| `chenFastScalableWasserstein12025` | 3 | `other` | `unknown` |
 | `chenPopCornPredictingPerturbation2026` | 2 | `formula_bug` | `changes_rankings` |
 | `clamp` | 2 | `preprocessing_mismatch`, `reference_mismatch` | `changes_rankings` |
 | `coleFoundationModelsImprove2026` | 1 | `other` | `unknown` |
@@ -74,6 +75,7 @@ A protocol may carry multiple kinds when two distinct mismatches co-occur.
 | `grape` | 4 | `other` | `unknown` |
 | `haoLargescaleFoundationModel2024` | 3 | `other`, `reference_mismatch` | `changes_rankings`, `unknown` |
 | `hoEMBERContextualizedGene2026` | 4 | `preprocessing_mismatch` | `changes_rankings` |
+| `huangCellLinesThat2026` | 1 | `other` | `unknown` |
 | `huangPredictingSinglecellCellular2024` | 6 | `feature_selection_mismatch` | `changes_rankings` |
 | `hyperMap` | 1 | `feature_selection_mismatch` | `changes_rankings` |
 | `liBenchmarkingAIModels2025` | 4 | `feature_selection_mismatch` | `changes_rankings` |
@@ -83,6 +85,7 @@ A protocol may carry multiple kinds when two distinct mismatches co-occur.
 | `liSystematicComparisonSingleCell2025` | 18 | `formula_bug`, `other` | `changes_rankings` |
 | `liouGraphguidedFlowMatching2026` | 30 | `feature_selection_mismatch` | `changes_rankings` |
 | `liuScRGPPredictionSinglecell2025` | 1 | `formula_bug` | `changes_rankings` |
+| `liuTranscriptionalPerturbationEffects2026` | 2 | `formula_bug` | `unknown` |
 | `luoCrossmodalTransferEnables2026` | 1 | `formula_bug` | `changes_rankings` |
 | `maoBenchmarkingVirtualCell2026` | 3 | `formula_bug`, `preprocessing_mismatch` | `changes_rankings` |
 | `mapPFN` | 6 | `feature_selection_mismatch`, `formula_bug`, `preprocessing_mismatch` | `changes_rankings` |
@@ -146,7 +149,8 @@ A protocol may carry multiple kinds when two distinct mismatches co-occur.
 | `yuPerturbLDMConditionalLatent2026` | 1 | `aggregation_axis_mismatch`, `formula_bug` | `changes_rankings` |
 | `zengCellFMLargescaleFoundation2024` | 2 | `other` | `changes_rankings` |
 | `zhangCommunityMachineLearning2026` | 5 | `formula_bug` | `changes_rankings` |
-| `zhuAUPRCMetricEvaluating2025` | 2 | `other` | `unknown` |
+| `zhangIdentifiabilityGuaranteesCausal2023` | 5 | `formula_bug`, `other` | `changes_rankings`, `unknown` |
+| `zhuAUPRCMetricEvaluating2025` | 1 | `formula_bug` | `changes_rankings` |
 
 ## Protocol-level discrepancy inventory
 
@@ -185,8 +189,11 @@ The full machine-readable table is written to `audit_outputs/paper_code_discrepa
 | `cellflow__reported_energy_satija_pca20` | `formula_bug` | `changes_rankings` | Supplement defines energy distance with Euclidean pairwise distances, whereas compute_e_distance uses squared Euclidean distances, collapsing to 2*\|\|mu_obs - mu_pred\|\|_2^2. |
 | `cellflow__sinkhorn_satija_pca20` | `formula_bug` | `changes_rankings` | Supplementary Methods 2.4 defines Sinkhorn divergence as the mean across epsilon in {0.1, 1, 10}, whereas allocate_results_gene_hold_out.ipynb#L364 and allocate_results_pathway_cell_line_hold_out.ipynb#L86 sum sinkhorn_div_1 + sinkhorn_div_10 + sinkhorn_div_100 (over {1, 10, 100} and without dividing by 3). |
 | `cellot__mmd_rbf_top50_de` | `formula_bug` | `changes_rankings` | Paper states an unbiased estimate of MMD, but pinned mmd.py retains the diagonal self-kernel entries (xx.mean() + yy.mean() - 2*xy.mean()), yielding a biased V-statistic whose finite-sample bias depends on sample size and predicted dispersion and can alter model rankings. |
-| `changPertSpectraInterpretableMatrix2025__a549_combination_spearman` | `aggregation_axis_mismatch`, `other` | `changes_rankings` | The manuscript describes condition-specific predicted means and a 30% combination holdout. The linked notebook uses five-fold combination holdouts and compares each observed condition to the mean of the full held-out reconstruction array. Figure 2 additionally includes singleton scores. Both the predicted vector and mixture of test units can alter rankings. |
-| `changPertSpectraInterpretableMatrix2025__k562_combination_spearman` | `aggregation_axis_mismatch`, `other` | `changes_rankings` | The manuscript describes condition-specific predicted means and a 30% combination holdout. The linked notebook uses five-fold combination holdouts and compares each observed condition to the mean of the full held-out reconstruction array. Figure 2 additionally includes singleton scores. Both the predicted vector and mixture of test units can alter rankings. |
+| `changPertSpectraInterpretableMatrix2025__a549_combination_spearman` | `aggregation_axis_mismatch`, `feature_selection_mismatch`, `other` | `changes_rankings` | The manuscript describes condition-specific predicted means and a 30% combination holdout. The linked notebook uses five-fold combination holdouts and compares each observed condition to the mean of the full held-out reconstruction array. Figure 2 additionally includes singleton scores. Both the predicted vector and mixture of test units can alter rankings. Both preprocessing notebooks also union measured perturbation labels into the HVGs before removing noise-prefix genes. |
+| `changPertSpectraInterpretableMatrix2025__k562_combination_spearman` | `aggregation_axis_mismatch`, `feature_selection_mismatch`, `other` | `changes_rankings` | The manuscript describes condition-specific predicted means and a 30% combination holdout. The linked notebook uses five-fold combination holdouts and compares each observed condition to the mean of the full held-out reconstruction array. Figure 2 additionally includes singleton scores. Both the predicted vector and mixture of test units can alter rankings. Both preprocessing notebooks also union measured perturbation labels into the HVGs before removing noise-prefix genes. |
+| `chenFastScalableWasserstein12025__squared_pearson` | `other` | `unknown` | The paper names quisinostat (JNJ-26481585) among nine drugs. The released OOD runner lists JNJ-26854165 (serdemetan) instead. The exact drug panel used for Figure 3c and its effect on model rankings are unresolved. |
+| `chenFastScalableWasserstein12025__l2_distance` | `other` | `unknown` | The paper names quisinostat (JNJ-26481585) among nine drugs. The released OOD runner lists JNJ-26854165 (serdemetan) instead. The exact drug panel used for Figure 3c and its effect on model rankings are unresolved. |
+| `chenFastScalableWasserstein12025__biased_multibandwidth_rbf_mmd_squared` | `other` | `unknown` | The paper names quisinostat (JNJ-26481585) among nine drugs. The released OOD runner lists JNJ-26854165 (serdemetan) instead. The exact drug panel used for Figure 3c and its effect on model rankings are unresolved. |
 | `chenPopCornPredictingPerturbation2026__direct_spearman` | `formula_bug` | `changes_rankings` | Supplementary Note 4 defines Spearman correlation (SCC) as Pearson correlation between within-vector ranks, whereas train.py#L71-L78 (_safe_spearman) computes np.argsort(np.argsort(...)) instead of average midranks, assigning arbitrary state-index ranks to tied zero cell-state proportions and potentially changing model rankings. |
 | `chenPopCornPredictingPerturbation2026__direct_delta_spearman` | `formula_bug` | `changes_rankings` | Supplementary Note 4 defines Spearman correlation (SCC) as Pearson correlation between within-vector ranks, whereas train.py#L71-L78 (_safe_spearman) computes np.argsort(np.argsort(...)) instead of average midranks, assigning arbitrary state-index ranks to ties and potentially changing model rankings. |
 | `clamp__top1_cosine_retrieval` | `preprocessing_mismatch`, `reference_mismatch` | `changes_rankings` | Paper defines top-1 retrieval over held-out double-perturbation shifts, whereas pinned ode_fitting.py recomputes the retrieval similarity matrix against training single-perturbation targets (self.train_targets) and projects shifts into frozen encoder latent space z (self.encoder.encode) for PCA/scGPT/scPRINT rather than comparing gene-space expression vectors, altering both the candidate pool and feature representation and potentially changing model rankings. |
@@ -284,6 +291,7 @@ The full machine-readable table is written to `audit_outputs/paper_code_discrepa
 | `hoEMBERContextualizedGene2026__lincs_control_reference_pearson` | `preprocessing_mismatch` | `changes_rankings` | Paper states that LINCS drug responses are evaluated on level-5 moderated z-score signatures, but pinned evaluation code consumes a DESeq2 log2 fold-change atlas (atlas.h5ad), changing the response representation and potentially model rankings. |
 | `hoEMBERContextualizedGene2026__lincs_perturbed_reference_spearman` | `preprocessing_mismatch` | `changes_rankings` | Paper states that LINCS drug responses are evaluated on level-5 moderated z-score signatures, but pinned evaluation code consumes a DESeq2 log2 fold-change atlas (atlas.h5ad), changing the response representation and potentially model rankings. |
 | `hoEMBERContextualizedGene2026__lincs_control_reference_spearman` | `preprocessing_mismatch` | `changes_rankings` | Paper states that LINCS drug responses are evaluated on level-5 moderated z-score signatures, but pinned evaluation code consumes a DESeq2 log2 fold-change atlas (atlas.h5ad), changing the response representation and potentially model rankings. |
+| `huangCellLinesThat2026__op3_dmso` | `other` | `unknown` | Supplementary Table 9 specifies the other five immune types as predictors for each target. The released primary same/other Pearson branch uses four T/NK types for B cells and myeloid cells, and uses the other five types for the remaining targets. The table-level effect is unknown. |
 | `huangPredictingSinglecellCellular2024__clipped_r2_all_mean` | `feature_selection_mismatch` | `changes_rankings` | Paper Sections 3.1 and 3.5 state evaluation uses genome-wide expression profiles or the entire transcriptome, whereas pinned preprocessing and model architectures restrict the evaluated universe to 2,000 HVGs on sci-Plex3 and 1,500 genes (is_pert union HVG) on Replogle K562 and RPE1, changing the evaluated feature set and potentially model rankings. |
 | `huangPredictingSinglecellCellular2024__clipped_r2_top50_mean` | `feature_selection_mismatch` | `changes_rankings` | Paper defines DEGs by a log2 fold-change threshold (\|log2 fc\| >= 1) on genome-wide profiles, whereas pinned code restricts the candidate universe to 2,000 HVGs (sci-Plex3) or 1,500 is_pert \| HVG genes (Replogle K562/RPE1) and selects the top 50 genes purely by largest absolute mean expression difference abs(drug_mean - control) without a fold-change filter, changing the evaluated gene panel and potentially model rankings. |
 | `huangPredictingSinglecellCellular2024__clipped_r2_all_median` | `feature_selection_mismatch` | `changes_rankings` | Paper Section 3.1 states evaluation uses genome-wide expression profiles, whereas pinned sci-Plex3 preprocessing (sciplex_filter.py#L124-L128) and sciplex3_model.py restrict evaluation to 2,000 HVGs, changing the evaluated feature set and potentially model rankings. |
@@ -351,6 +359,8 @@ The full machine-readable table is written to `audit_outputs/paper_code_discrepa
 | `liouGraphguidedFlowMatching2026__energy_distance_top80_de` | `feature_selection_mismatch` | `changes_rankings` | Methods (line 320) states per-condition DEGs were ranked by absolute effect size using a Wilcoxon rank-sum test, whereas analysis/scripts/preprocess_data.py#L63-L70 calls sc.tl.rank_genes_groups(..., method="wilcoxon", rankby_abs=True), which ranks genes by descending absolute Wilcoxon test statistic rather than fold-change effect size and can alter the selected top-K gene set and model rankings. |
 | `liouGraphguidedFlowMatching2026__energy_distance_top100_de` | `feature_selection_mismatch` | `changes_rankings` | Methods (line 320) states per-condition DEGs were ranked by absolute effect size using a Wilcoxon rank-sum test, whereas analysis/scripts/preprocess_data.py#L63-L70 calls sc.tl.rank_genes_groups(..., method="wilcoxon", rankby_abs=True), which ranks genes by descending absolute Wilcoxon test statistic rather than fold-change effect size and can alter the selected top-K gene set and model rankings. |
 | `liuScRGPPredictionSinglecell2025__direction_accuracy_deg` | `formula_bug` | `changes_rankings` | Methods define sign(Delta)=1 iff Delta > 0 and 0 iff Delta <= 0, but pinned scRGP/inference.py thresholds at >= 0, mapping exact-zero predicted or observed deltas to class 1 instead of 0; on sparse single-cell deltas this changes agreement rates unevenly across models and can alter rankings. |
+| `liuTranscriptionalPerturbationEffects2026__des` | `formula_bug` | `unknown` | For the DE-frequency baseline, the paper removes each gene’s own training perturbation from the frequency denominator. The released S4 implementation divides all columns by the same number of training perturbations. This can change the ordering of tied discovery counts and hence a top-k boundary. The original main-panel raw-score builder is unavailable, and the empirical impact on model rankings is unknown. |
+| `liuTranscriptionalPerturbationEffects2026__residual_des` | `formula_bug` | `unknown` | For the DE-frequency baseline, the paper removes each gene’s own training perturbation from the frequency denominator. The released S4 implementation divides all columns by the same number of training perturbations. This can change the ordering of tied discovery counts and hence a top-k boundary. The original main-panel raw-score builder is unavailable, and the empirical impact on model rankings is unknown. |
 | `luoCrossmodalTransferEnables2026__pearson_all_976_genes` | `formula_bug` | `changes_rankings` | Methods state that constant predictions against non-constant measured profiles are assigned correlation 0, but pinned experiments/metrics.py passes constant_pred_zero=False for all_r, leaving NaNs omitted from the mean rather than penalizing constant predictions with 0, which can change model rankings. |
 | `maoBenchmarkingVirtualCell2026__pca_lfc_spearman` | `formula_bug`, `preprocessing_mismatch` | `changes_rankings` | Paper describes projecting gene-space log-fold-change vectors into 50-PC space, whereas pinned code projects single cells to 50 PCs first and then computes pseudocount-0.1 log2 ratios of signed PC means (replacing NaNs from negative ratios with 0), which can substantially change model rankings. |
 | `maoBenchmarkingVirtualCell2026__rlogfc` | `formula_bug` | `changes_rankings` | Paper defines RLogFC as predicted-query ranking with denominator N-1 and unspecified tie handling, whereas pinned code iterates over observed reference columns and ranks predicted rows (observed-query ranking), breaks ties with random_shuffle, and divides by N, altering retrieval scores and potentially rankings. |
@@ -511,7 +521,7 @@ The full machine-readable table is written to `audit_outputs/paper_code_discrepa
 | `schrodCODEXCOunterfactualDeep2024__gene_pert_pcc_all` | `other` | `changes_rankings` | Paper Sec. 3.4 describes evaluating unseen test perturbations across 5 GEARS splits, whereas CODEX_gene_perturbation.py#L57 invokes fit_CODEX_reconstruction_mse(..., test_data) omitting ood_data (where test_data is a 25% validation holdout of split != 'test' rather than held-out PertData test conditions). |
 | `schrodCODEXCOunterfactualDeep2024__gene_pert_pcc_de20` | `other` | `changes_rankings` | Paper Sec. 3.4 describes evaluating unseen test perturbations across 5 GEARS splits, whereas CODEX_gene_perturbation.py#L57 invokes fit_CODEX_reconstruction_mse(..., test_data) omitting ood_data (where test_data is a 25% validation holdout of split != 'test' rather than held-out PertData test conditions). |
 | `schrodCODEXCOunterfactualDeep2024__gene_pert_mse_de20` | `other` | `changes_rankings` | Paper Sec. 3.4 reports top-20 DEG MSE normalized by a random baseline across 5 GEARS test splits, whereas evaluate_mse returns unnormalized mean_squared_error (no random-baseline division in released code) and CODEX_gene_perturbation.py#L57 passes validation test_data while omitting ood_data. |
-| `sethuramanNODAGSFlowNonlinearCyclic2023a__mae` | `aggregation_axis_mismatch` | `changes_rankings` | The paper describes averaging absolute residuals per observation. Code first averages cells for each gene and intervention. Opposite signed residuals can cancel before the absolute value, changing rankings. |
+| `sethuramanNODAGSFlowNonlinearCyclic2023a__mae` | `aggregation_axis_mismatch` | `changes_rankings` | The experiment notebook implements the paper’s per-observation residual formula. A separate validation CLI instead simulates cells, averages each gene within intervention before computing absolute errors, and permits cancellation. The released notebook illustrates co-culture; the figure-wide invocation is unavailable. |
 | `shengURFPertUnrolledRegulatory2026__common_degs_top100` | `de_method_mismatch`, `feature_selection_mismatch`, `target_policy_mismatch` | `changes_rankings` | Appendix K defines C-DEGs using top-K genes with the largest \|LFC\| via Scanpy default parameters (t-test), whereas eval_main.py calls method='wilcoxon' with rankby_abs=False (signed Wilcoxon z-score); additionally, main_single.py and main_comb.py zero target gene entries in training inputs/targets despite Appendix H retention and unzeroed evaluation targets/controls. |
 | `shengURFPertUnrolledRegulatory2026__delta_pcc_top100` | `de_method_mismatch`, `feature_selection_mismatch`, `target_policy_mismatch` | `changes_rankings` | Appendix K specifies \|LFC\| ranking via Scanpy default parameters (t-test) for top-K DEGs, whereas eval_main.py selects top_genes_real via Wilcoxon with rankby_abs=False; additionally, main_single.py/main_comb.py zero target gene entries in training inputs/targets against unzeroed evaluation targets/controls. |
 | `shengURFPertUnrolledRegulatory2026__edist_top100` | `de_method_mismatch`, `feature_selection_mismatch`, `target_policy_mismatch` | `changes_rankings` | Appendix K specifies \|LFC\| ranking via Scanpy default parameters (t-test) for top-K DEGs, whereas eval_main.py selects top_genes_real via Wilcoxon with rankby_abs=False; additionally, main_single.py/main_comb.py zero target gene entries in training inputs/targets against unzeroed evaluation targets. |
@@ -663,5 +673,9 @@ The full machine-readable table is written to `audit_outputs/paper_code_discrepa
 | `zhangCommunityMachineLearning2026__cart_ranking_auc_filtered` | `formula_bug` | `changes_rankings` | Paper defines ranking AUC as the continuous area under the cumulative prefix-overlap curve over [0, 1], whereas pinned get_auc computes the discrete uniform average (1/K) * sum_{k=1}^K overlap(k); differing endpoint weights at finite K can alter relative model rankings. |
 | `zhangCommunityMachineLearning2026__cart_ranking_auc_unfiltered` | `formula_bug` | `changes_rankings` | Paper defines ranking AUC as the continuous area under the cumulative prefix-overlap curve over [0, 1], whereas pinned get_auc computes the discrete uniform average (1/K) * sum_{k=1}^K overlap(k); differing endpoint weights at finite K can alter relative model rankings. |
 | `zhangCommunityMachineLearning2026__challenge3_objective_ranking_auc_unfiltered` | `formula_bug` | `changes_rankings` | Paper defines ranking AUC as the continuous area under the cumulative prefix-overlap curve over [0, 1], whereas pinned get_auc (heatmap_scores.ipynb#L76-L89, which omits f_{challenge 3}) computes the discrete uniform average (1/K) * sum_{k=1}^K overlap(k); differing endpoint weights at finite K can alter relative model rankings. Additionally, the Screen 2 scoring notebook (data_screen2/notebooks/score_perturbations.ipynb#L434-L531) implements f_{challenge 3} with target = [1,0,0,0,0] and LCB denominator (2 * N_i) rather than the paper's Q = (0.95, 0, 0, 0.05, 0) and numerator factor 2 / N_i (d72098ff...:L370,L375), altering target-proximity and finite-sample penalty weights. |
-| `zhuAUPRCMetricEvaluating2025__kang_auprc` | `other` | `unknown` | The manuscript describes nonlinear interpolation. The released analysis calls yardstick pr_auc, which uses trapezoidal integration. |
-| `zhuAUPRCMetricEvaluating2025__kaggle_auprc` | `other` | `unknown` | The manuscript describes nonlinear interpolation. The released analysis calls yardstick pr_auc, which uses trapezoidal integration. |
+| `zhangIdentifiabilityGuaranteesCausal2023__linear_regression_r25000` | `formula_bug`, `other` | `changes_rankings` | The paper describes regressing generated on ground-truth means and reports 112 double interventions. The notebook fits no regression: sklearn receives generated means as y_true and uses their model-dependent variance in the denominator. Its saved loop spans 131 labels. These choices can change model order; the published-input subset is unresolved. |
+| `zhangIdentifiabilityGuaranteesCausal2023__linear_regression_r220` | `formula_bug`, `other` | `changes_rankings` | The paper describes regressing generated on ground-truth means and reports 112 double interventions. The notebook fits no regression: sklearn receives generated means as y_true and uses their model-dependent variance in the denominator. Its saved loop spans 131 labels. These choices can change model order; the published-input subset is unresolved. |
+| `zhangIdentifiabilityGuaranteesCausal2023__rmse5000` | `other` | `unknown` | The paper reports 112 held-out double perturbations. The saved evaluation loops over 131 labels; a different set can alter a method summary, but its effect on the published result is unknown. |
+| `zhangIdentifiabilityGuaranteesCausal2023__rmse20` | `other` | `unknown` | The paper reports 112 held-out double perturbations. The saved evaluation loops over 131 labels; a different set can alter a method summary, but its effect on the published result is unknown. |
+| `zhangIdentifiabilityGuaranteesCausal2023__mmd` | `formula_bug`, `other` | `changes_rankings` | Appendix C.1 specifies an unbiased squared MMD. The implementation averages the entire within-sample Gram blocks, including self-comparisons, producing a biased V-statistic. Kernel self-similarity corrections can vary across models. The saved notebook uses 131 double-intervention labels, while the paper reports 112. |
+| `zhuAUPRCMetricEvaluating2025__kang_auprc` | `formula_bug` | `changes_rankings` | The manuscript specifies nonlinear interpolation of the PR curve. The Kang notebook exports yardstick values, which use trapezoids directly between threshold points. The interpolation can change model rankings, particularly with ties or widely spaced recall values. |

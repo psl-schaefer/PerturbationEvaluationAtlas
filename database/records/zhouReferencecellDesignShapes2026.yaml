@@ -217,6 +217,42 @@ evidence:
     expression data
   locator: Manuscript, line 192
   interpretation: Additional 39 evaluation donors enter neither fitting nor family selection.
+- id: program_mse
+  source_type: code
+  repo_url: https://github.com/hz424/Refara
+  commit: b97d2cd7fef4afcab4881db7e19dba4be104fef7
+  file_path: evidence/program_responses/replay.py
+  permalink: https://github.com/hz424/Refara/blob/b97d2cd7fef4afcab4881db7e19dba4be104fef7/evidence/program_responses/replay.py#L24-L45
+  excerpt: a=values[b];e=(a[:,1:]-a[:,0,None])**2
+  interpretation: Original-donor replay computes squared error independently for each fitted seed and observation block
+    from saved program scores, followed by donor-level means.
+- id: program_extension
+  source_type: code
+  repo_url: https://github.com/hz424/Refara
+  commit: b97d2cd7fef4afcab4881db7e19dba4be104fef7
+  file_path: evidence/program_responses/replay.py
+  permalink: https://github.com/hz424/Refara/blob/b97d2cd7fef4afcab4881db7e19dba4be104fef7/evidence/program_responses/replay.py#L9-L15
+  excerpt: for (b,o),values in groups.items():batches.setdefault(b,[]).append(mean(values))
+  interpretation: The additional-cohort replay balances donors within batch and capture orientation, then orientations
+    within batch and the eight batches.
+- id: kang_replay
+  source_type: code
+  repo_url: https://github.com/hz424/Refara
+  commit: b97d2cd7fef4afcab4881db7e19dba4be104fef7
+  file_path: analysis/kang_reference_audit.py
+  permalink: https://github.com/hz424/Refara/blob/b97d2cd7fef4afcab4881db7e19dba4be104fef7/analysis/kang_reference_audit.py#L64-L85
+  excerpt: observed = treated - A
+  interpretation: Kang-specific replay fixes treated minus A, subtracts B from the predicted state, and separately varies
+    the input for Ridge and CellFlow.
+- id: norman_score
+  source_type: code
+  repo_url: https://github.com/hz424/Refara
+  commit: b97d2cd7fef4afcab4881db7e19dba4be104fef7
+  file_path: analysis/norman_reference/code/norman_reference.py
+  permalink: https://github.com/hz424/Refara/blob/b97d2cd7fef4afcab4881db7e19dba4be104fef7/analysis/norman_reference/code/norman_reference.py#L149-L171
+  excerpt: atomic[..., :3, ti] = -np.mean(residual * residual, axis=-1)
+  interpretation: The Norman scorer standardizes state/effect residuals, computes negative mean square and averages
+    atomic tuples within role pattern.
 protocols:
 - id: donor_shared
   contexts:
@@ -606,15 +642,16 @@ protocols:
   code_review:
     outcome: code_evidence_linked
     evidence:
-    - std_util
-    details: The inspected scoring routine standardizes the observed-minus-predicted residual before computing squared
-      utility. Block allocation and matching are established in Methods.
+    - kang_replay
+    details: Kang-specific analysis uses separated observation and prediction references with fixed and alternative
+      model-input blocks.
   evidence:
   - state
   - direct
   - roles
   - kang
   - std_util
+  - kang_replay
   confidence: code_backed
   details: Observation and prediction controls are disjoint four-cell blocks; rotate the model-input block. Errors are
     divided by training-control gene scales before squaring and negated for utility.
@@ -713,15 +750,15 @@ protocols:
   code_review:
     outcome: code_evidence_linked
     evidence:
-    - std_util
-    details: The inspected scoring routine standardizes the observed-minus-predicted residual before computing squared
-      utility. Block allocation and matching are established in Methods.
+    - norman_score
+    details: Norman-specific scorer computes the tuple-level gene-scale standardized utility and averages role assignments.
   evidence:
   - state
   - direct
   - roles
   - norman
   - std_util
+  - norman_score
   confidence: code_backed
   details: S and M share the observed and predicted reference, while model-input sharing varies. Errors are divided
     by training-control gene scales before squaring and negated for utility.
@@ -817,15 +854,15 @@ protocols:
   code_review:
     outcome: code_evidence_linked
     evidence:
-    - std_util
-    details: The inspected scoring routine standardizes the observed-minus-predicted residual before computing squared
-      utility. Block allocation and matching are established in Methods.
+    - norman_score
+    details: Norman-specific scorer computes the tuple-level gene-scale standardized utility and averages role assignments.
   evidence:
   - state
   - direct
   - roles
   - norman
   - std_util
+  - norman_score
   confidence: code_backed
   details: P, O and D separate observation and prediction controls; model input can coincide with either or neither.
     Errors are divided by training-control gene scales before squaring and negated for utility.
@@ -978,8 +1015,8 @@ protocols:
     - program_score
     - program_roles
     - program_report
-    details: S and M share the observed and predicted reference, while model-input sharing varies. Errors are divided
-      by training-control gene scales before squaring and negated for utility.
+    details: Observed treated profile minus B1. Average gene effects standardized by training scales within each eligible
+      Hallmark set.
   predicted_representation:
     input_state:
       population: SC
@@ -992,6 +1029,7 @@ protocols:
       - perturbation
     - operation: subtract_reference
       reference_population: control
+      details: For state-output models only. Direct-effect models supply their emitted effects.
     - operation: embed
       target_space: BIO
       method: other
@@ -1007,8 +1045,8 @@ protocols:
     - program_score
     - program_roles
     - program_report
-    details: S and M share the observed and predicted reference, while model-input sharing varies. Errors are divided
-      by training-control gene scales before squaring and negated for utility.
+    details: State-output prediction uses B1 for input and prediction centering. Direct-effect models emit the effect.
+      Average gene effects standardized by training scales within each eligible Hallmark set.
   comparison_features:
     feature_set: Other
     details: 37 eligible pathway coordinates derived from the fixed 2,000-gene panel.
@@ -1024,22 +1062,26 @@ protocols:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: Mean squared Hallmark program error
+  metric_reported: Squared error of standardized Hallmark program responses
   metric_canonical: mse
   ranking_equivalence_family: squared-error
   comparison_axis: across_features_per_condition
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    evidence: []
-    details: The inspected focal scorer concerns gene-space utility. The program-level transformations and aggregation
-      are specified separately in Methods.
+    outcome: code_evidence_linked
+    evidence:
+    - program_mse
+    - program_extension
+    details: The replay computes original-cohort errors from saved program scores and reaggregates saved errors for
+      39 additional donors. Gene-to-program transformation is specified in the paper.
   evidence:
   - flu_program
   - program_score
   - program_roles
   - program_report
-  confidence: explicit
+  - program_mse
+  - program_extension
+  confidence: code_backed
   details: Average standardized gene effects within each of 37 eligible Hallmark sets before comparing predicted and
     observed programs. Results contrast O-selected and S-selected model families.
   reference_construction:
@@ -1050,11 +1092,10 @@ protocols:
     pairing: shared_observed
     confidence: explicit
     evidence:
-    - state
-    - direct
-    - roles
-    - hvg
-    details: S and M share the observed and predicted reference, while model-input sharing varies.
+    - program_roles
+    - flu_program
+    details: State-output predictions are centered on B1; the observed effect uses B1. Selected direct-effect models
+      emit effects directly.
 - id: hallmark_disjoint
   contexts:
   - flu
@@ -1086,8 +1127,8 @@ protocols:
     - program_score
     - program_roles
     - program_report
-    details: P, O and D separate observation and prediction controls; model input can coincide with either or neither.
-      Errors are divided by training-control gene scales before squaring and negated for utility.
+    details: Observed treated profile minus B2. Average gene effects standardized by training scales within each eligible
+      Hallmark set.
   predicted_representation:
     input_state:
       population: SC
@@ -1100,6 +1141,7 @@ protocols:
       - perturbation
     - operation: subtract_reference
       reference_population: control
+      details: For state-output models only. Direct-effect models supply their emitted effects.
     - operation: embed
       target_space: BIO
       method: other
@@ -1115,8 +1157,8 @@ protocols:
     - program_score
     - program_roles
     - program_report
-    details: P, O and D separate observation and prediction controls; model input can coincide with either or neither.
-      Errors are divided by training-control gene scales before squaring and negated for utility.
+    details: State-output prediction uses B1 for input and prediction centering. Direct-effect models emit the effect.
+      Average gene effects standardized by training scales within each eligible Hallmark set.
   comparison_features:
     feature_set: Other
     details: 37 eligible pathway coordinates derived from the fixed 2,000-gene panel.
@@ -1132,22 +1174,26 @@ protocols:
   feature_weighting:
     weighting: uniform
   metric_family: centroid
-  metric_reported: Mean squared Hallmark program error
+  metric_reported: Squared error of standardized Hallmark program responses
   metric_canonical: mse
   ranking_equivalence_family: squared-error
   comparison_axis: across_features_per_condition
   reference_population: control
   code_review:
-    outcome: no_verifiable_code
-    evidence: []
-    details: The inspected focal scorer concerns gene-space utility. The program-level transformations and aggregation
-      are specified separately in Methods.
+    outcome: code_evidence_linked
+    evidence:
+    - program_mse
+    - program_extension
+    details: The replay computes original-cohort errors from saved program scores and reaggregates saved errors for
+      39 additional donors. Gene-to-program transformation is specified in the paper.
   evidence:
   - flu_program
   - program_score
   - program_roles
   - program_report
-  confidence: explicit
+  - program_mse
+  - program_extension
+  confidence: code_backed
   details: Average standardized gene effects within each of 37 eligible Hallmark sets before comparing predicted and
     observed programs. Results contrast O-selected and S-selected model families.
   reference_construction:
@@ -1158,14 +1204,13 @@ protocols:
     pairing: split_observed
     confidence: explicit
     evidence:
-    - state
-    - direct
-    - roles
-    - hvg
-    details: P, O and D separate observation and prediction controls; model input can coincide with either or neither.
+    - program_roles
+    - flu_program
+    details: State-output predictions are centered on B1; the observed effect uses B2. Selected direct-effect models
+      emit effects directly.
 reporting_pipelines:
 - id: donor_tasks
-  label: Mean of task utilities within donor, before averaging allocations, fitted seeds and donors.
+  label: Task utilities aggregated within donors and across roles, allocations, seeds and donors.
   inputs:
   - donor_shared
   - donor_disjoint
@@ -1175,13 +1220,156 @@ reporting_pipelines:
   evidence:
   - parse
   - report
+  - roles
   steps:
   - operation: aggregation
-    unit: perturbation
+    unit: other
     function: mean
     weight_source: uniform
+    details: Average eligible task utilities within each donor. Parse gives each eligible cytokine and cell-type task
+      equal weight.
     evidence:
     - parse
     - report
+    - roles
     confidence: explicit
-    details: Mean of task utilities within donor, before averaging allocations, fitted seeds and donors.
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    details: Average assignments within a given reference-role pattern.
+    evidence:
+    - parse
+    - report
+    - roles
+    confidence: explicit
+  - operation: aggregation
+    unit: resample
+    function: mean
+    weight_source: uniform
+    details: Average control allocations within reference depth.
+    evidence:
+    - parse
+    - report
+    - roles
+    confidence: explicit
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    details: Average utilities from separately scored fits.
+    evidence:
+    - parse
+    - report
+    - roles
+    confidence: explicit
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    details: Give each of eight held donors equal weight.
+    evidence:
+    - parse
+    - report
+    - roles
+    confidence: explicit
+- id: original_hallmark
+  label: Hallmark squared error in the original eight donors.
+  inputs:
+  - hallmark_shared
+  - hallmark_disjoint
+  status: encoded
+  confidence: explicit
+  evidence:
+  - program_report
+  - program_mse
+  steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    details: Average eligible Hallmark programs and five cell types within donor, separately for each scored fit.
+    evidence:
+    - program_report
+    - program_mse
+    confidence: explicit
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    details: Average errors across fitted seeds.
+    evidence:
+    - program_report
+    - program_mse
+    confidence: explicit
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    details: Average the eight original donors equally.
+    evidence:
+    - program_report
+    - program_mse
+    confidence: explicit
+- id: extension_hallmark
+  label: Hallmark squared error in the 39 additional donors.
+  inputs:
+  - hallmark_shared
+  - hallmark_disjoint
+  status: encoded
+  confidence: explicit
+  evidence:
+  - prospective
+  - program_extension
+  - program_report
+  steps:
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    details: Average eligible Hallmark programs and two cell types within donor, separately for each scored fit.
+    evidence:
+    - prospective
+    - program_extension
+    - program_report
+    confidence: explicit
+  - operation: aggregation
+    unit: seed
+    function: mean
+    weight_source: uniform
+    details: Average errors across fitted seeds.
+    evidence:
+    - prospective
+    - program_extension
+    - program_report
+    confidence: explicit
+  - operation: aggregation
+    unit: context
+    function: mean
+    weight_source: uniform
+    details: Average the 39 additional donors within batch and capture orientation.
+    evidence:
+    - prospective
+    - program_extension
+    - program_report
+    confidence: explicit
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    details: Average both capture orientations within batch.
+    evidence:
+    - prospective
+    - program_extension
+    - program_report
+    confidence: explicit
+  - operation: aggregation
+    unit: other
+    function: mean
+    weight_source: uniform
+    details: Average the eight batches equally.
+    evidence:
+    - prospective
+    - program_extension
+    - program_report
+    confidence: explicit

@@ -21,6 +21,14 @@ The WFR-MFM paper establishes a synthetic benchmark with 5,100 parameter-triplet
 
 AlphaCell describes OTF as a transcription-factor-overexpression corpus, but neither the paper nor a recoverable official code release identifies an accession or originating experiment. The label is insufficient to map it to the Joung TF Atlas or another public screen.
 
+### VCLMU Replogle K562 panel
+
+VCLMU reports a K562 screen from Replogle et al. The source provides no accession, target count or processed manifest distinguishing the essential-gene and genome-wide panels.
+
+### STAMP K562 direct-capture arm
+
+STAMP identifies BioProject PRJNA609688. It includes separate CRISPRi and CRISPRa K562 experiments. The challenge grouping and supplementary assay label disagree, and the public evaluation code does not identify the selected sample.
+
 ## Deferred catalog limitations
 
 ### X-Atlas/Pisces provenance
@@ -41,9 +49,9 @@ The public challenge page establishes the adipocyte CRISPR resource but does not
 
 ## Record-level uncertainty index
 
-Generated from **180 records** containing **1436 flagged objects**:
+Generated from **177 records** containing **1410 flagged objects**:
 
-- `confidence=uncertain`: 1361
+- `confidence=uncertain`: 1335
 - `status=not_publicly_documented`: 39
 - `status=unresolved`: 99
 
@@ -240,11 +248,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[6].reference_construction` — **confidence=uncertain** — One minus residual-to-truth signal energy. Independently reproduced Tahoe response geometry is evaluated across five held contexts.
 - `protocols[8].comparison_features.target_gene_policy` — **confidence=uncertain** — Double-center each intervention × stimulation tensor within gene to isolate held-donor response geometry.
 - `protocols[9].comparison_features.target_gene_policy` — **confidence=uncertain** — Double-center each intervention × stimulation tensor within gene to isolate held-donor response geometry.
-
-### [changPertSpectraInterpretableMatrix2025.yaml](records/changPertSpectraInterpretableMatrix2025.yaml)
-
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Retained highly variable genes in the model expression matrix.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Retained highly variable genes in the model expression matrix.
 
 ### [chenHarmonisedBenchmarkingFoundation2026.yaml](records/chenHarmonisedBenchmarkingFoundation2026.yaml)
 
@@ -511,7 +514,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 ### [fanCARDCausalRepresentation2026.yaml](records/fanCARDCausalRepresentation2026.yaml)
 
 - `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Mean squared error on the 20 non-dropout DE genes divided by error of the unperturbed mean on the same genes.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Correlation across all measured coordinates between condition-level expression means.
 - `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — Pearson between perturbed expression means on the observed top-20 non-dropout DE genes.
 - `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — Pearson after subtracting the same control-gene means from predicted and measured profiles.
 - `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — Fraction of genes assigned an incorrect direction relative to the control. The code exposes both opposite-sign and zero-versus-nonzero cases; the plotted combination is unspecified.
@@ -569,6 +571,10 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `reporting_pipelines[4]` — **confidence=uncertain** — Apply the same sequence separately for STATE in Figure 4d and CellFlow in Figure 4g; base_eval_st.yaml and base_eval_cf.yaml default to test_fraction=1.0, train_fraction=0.10, and no_ctrl=false (without CLI overrides or regenerate_summary_csvs.py), and fig4_clean.ipynb consumes unreleased ../frozen/figs/decoder_only_{st,cf}.csv files while st_pert.py is absent.
 - `reporting_pipelines[5]` — **confidence=uncertain** — Apply the same sequence separately for STATE in Figure 4d and CellFlow in Figure 4g; base_eval_st.yaml and base_eval_cf.yaml default to test_fraction=1.0, train_fraction=0.10, and no_ctrl=false (without CLI overrides or regenerate_summary_csvs.py), and fig4_clean.ipynb consumes unreleased ../frozen/figs/decoder_only_{st,cf}.csv files while st_pert.py is absent.
 - `reporting_pipelines[6]` — **confidence=uncertain** — Apply the same sequence separately for STATE in Figure 4d and CellFlow in Figure 4g; base_eval_st.yaml and base_eval_cf.yaml default to test_fraction=1.0, train_fraction=0.10, and no_ctrl=false (without CLI overrides or regenerate_summary_csvs.py), and fig4_clean.ipynb consumes unreleased ../frozen/figs/decoder_only_{st,cf}.csv files while st_pert.py is absent.
+
+### [gallone2026.yaml](records/gallone2026.yaml)
+
+- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Per-perturbation top 20 DE genes, from study HVGs; DE test and target-gene masking are unspecified.
 
 ### [gandhiTahoex1ScalingPerturbationTrained2025.yaml](records/gandhiTahoex1ScalingPerturbationTrained2025.yaml)
 
@@ -669,6 +675,7 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 ### [jiangLearningLatentDynamical2026.yaml](records/jiangLearningLatentDynamical2026.yaml)
 
+- `protocols[0]` — **confidence=uncertain** — Root mean squared error between the observed and predicted condition–time expression means; the order of the outer root and pooling is unspecified.
 - `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Table 2 and Table 5 all-gene evaluation view. The primary screen also has a training-HVG pipeline; the scored all-gene dimension is not stated for Table 2.
 - `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Table 2 and Table 5 all-gene evaluation view. The primary screen also has a training-HVG pipeline; the scored all-gene dimension is not stated for Table 2.
 - `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — Table 2 and Table 5 all-gene evaluation view. The primary screen also has a training-HVG pipeline; the scored all-gene dimension is not stated for Table 2.
@@ -795,11 +802,16 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[1].cell_sample_size` — **confidence=uncertain** — Table 2 does not specify sampling of test cells.
 - `protocols[2].cell_sample_size` — **confidence=uncertain** — Table 2 does not specify sampling of test cells.
 
+### [liuEffectsDistanceMetrics2025.yaml](records/liuEffectsDistanceMetrics2025.yaml)
+
+- `protocols[0].reference_construction` — **confidence=uncertain** — Observed hESC and transferred K562 deltas each use their own cell line controls.
+- `protocols[1].reference_construction` — **confidence=uncertain** — Observed hESC and transferred K562 deltas each use their own cell line controls.
+- `protocols[2].reference_construction` — **confidence=uncertain** — Observed hESC and transferred K562 deltas each use their own cell line controls.
+- `protocols[3].reference_construction` — **confidence=uncertain** — Observed hESC and transferred K562 deltas each use their own cell line controls.
+
 ### [liuEvaluatingUtilitiesFoundation2024.yaml](records/liuEvaluatingUtilitiesFoundation2024.yaml)
 
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — All genes.
 - `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — DE indices supplied in each GEARS batch. When gene indices differ by perturbation the paper does not explain alignment before computing MPC.
-- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — All genes.
 - `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — DE indices supplied in each GEARS batch. When gene indices differ by perturbation the paper does not explain alignment before computing MPC.
 
 ### [liuPerturbBridgeConditionalLatent2026.yaml](records/liuPerturbBridgeConditionalLatent2026.yaml)
@@ -1330,7 +1342,7 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — Spearman rank correlation. Table 1 labels this DE-Spearman. The ranking universe and DE selection method are unspecified.
 - `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — Pearson correlation of expression changes relative to control.
 - `protocols[4].reference_construction` — **confidence=uncertain** — Pearson correlation of expression changes relative to control.
-- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — Pearson correlation after adjustment for control–perturbation baseline bias. Table 1 distinguishes this score from ordinary Pearson Δ. The article cites Viñas Torné et al. for this adjustment without specifying the fitted reference.
+- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — The manuscript does not specify a target-gene exception.
 - `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — Perturbation discrimination score of predicted expression profiles. The text cites Wu et al. but does not specify the scoring distance or candidate-pool construction.
 
 ### [sharmaHowFarCan2026.yaml](records/sharmaHowFarCan2026.yaml)
@@ -1608,13 +1620,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `reporting_pipelines[6]` — **status=unresolved, confidence=uncertain** — Section 4.3 reports only the min-max range across three seeds (42, 123, 2026) without a cross-seed mean or explicit statement of within-seed perturbation aggregation.
 - `reporting_pipelines[7]` — **status=unresolved, confidence=uncertain** — Section 4.3 reports only the min-max range across three seeds (42, 123, 2026) without a cross-seed mean or explicit statement of within-seed perturbation aggregation.
 
-### [tornePACERAcyclicCausal2026.yaml](records/tornePACERAcyclicCausal2026.yaml)
-
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Approximately one thousand retained expression features.
-- `protocols[1]` — **confidence=uncertain** — Mean absolute deviation of predicted and observed held-out responses. The feature-wise errors use cell-level expression as the source. The order of averaging over genes and cells is unresolved.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Approximately one thousand retained expression features.
-- `protocols[1].cell_sample_size` — **confidence=uncertain** — The scoring description does not resolve within-condition aggregation or sampling.
-
 ### [trVAE.yaml](records/trVAE.yaml)
 
 - `protocols[10]` — **confidence=uncertain** — Squared Pearson correlation between predicted and observed condition-mean expression across 2,000 HVGs for each of eight PBMC cell types held out from IFN-beta stimulation (Fig. 6f). Unresolved without the Fig. 6f script; paper describes 2,000 dimensions while methodComparison-Kang.ipynb (NK holdout) silently restricts to 1,000 Wilcoxon DEGs.
@@ -1644,23 +1649,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[0]` — **confidence=uncertain** — One overlap fraction per knockout, as plotted in Figure S9C (bottom). The numerator counts overlapping DEGs; whether it requires the same direction and which list size supplies the denominator remain unresolved. The upper panel is a separate enrichment test.
 - `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Filtering requires knockout TFs to be present in model fitting. The sources do not establish how those genes enter the final DEG comparison.
 - `protocols[0].reference_construction` — **confidence=uncertain** — Uses control as the reference population; exact stratification factors and observed-versus-predicted pairing are not specified in the migrated protocol summary.
-
-### [wangReliableSinglecellPerturbations2026.yaml](records/wangReliableSinglecellPerturbations2026.yaml)
-
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — Observed top 100 DE genes.
-- `protocols[0].reference_construction` — **confidence=uncertain** — Evaluate held-out perturbation profiles. Published quality-filtered scores are summarized relative to the benchmark baseline. Specific perturbations additionally receive noise-ceiling normalization.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Top 1,000 genes by control expression.
-- `protocols[1].reference_construction` — **confidence=uncertain** — Evaluate held-out perturbation profiles. Published quality-filtered scores are summarized relative to the benchmark baseline. Specific perturbations additionally receive noise-ceiling normalization.
-- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — Observed top 100 DE genes.
-- `protocols[2].reference_construction` — **confidence=uncertain** — Evaluate held-out perturbation profiles. Compare nested training arms on one common test pool; ratios to train-all are inverted for MSE.
-- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — Observed top 100 DE genes.
-- `protocols[3].reference_construction` — **confidence=uncertain** — Evaluate held-out perturbation profiles. Compare nested training arms on one common test pool; ratios to train-all are inverted for MSE.
-- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — Top 1,000 genes by control expression.
-- `protocols[4].reference_construction` — **confidence=uncertain** — Evaluate held-out perturbation profiles. Compare nested training arms on one common test pool; ratios to train-all are inverted for MSE.
-- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — Observed top 100 DE genes.
-- `protocols[5].reference_construction` — **confidence=uncertain** — Evaluate held-out perturbation profiles. Compare nested training arms on one common test pool; ratios to train-all are inverted for MSE.
-- `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — Gene-expression vectors.
-- `protocols[6].reference_construction` — **confidence=uncertain** — Evaluate held-out perturbation profiles. Compare nested training arms on one common test pool; ratios to train-all are inverted for MSE.
 
 ### [wangScOTMDeepLearning2025.yaml](records/wangScOTMDeepLearning2025.yaml)
 
@@ -1969,15 +1957,6 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[1].reference_construction` — **confidence=uncertain** — Uses control as the reference population; exact stratification factors and observed-versus-predicted pairing are not specified in the migrated protocol summary.
 - `protocols[4].reference_construction` — **confidence=uncertain** — Uses control as the reference population; exact stratification factors and observed-versus-predicted pairing are not specified in the migrated protocol summary.
 
-### [zhangIdentifiabilityGuaranteesCausal2023.yaml](records/zhangIdentifiabilityGuaranteesCausal2023.yaml)
-
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — All 5,000 variable genes.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — Top 20 most differentially expressed genes for each intervention.
-- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — All 5,000 variable genes.
-- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — Top 20 most differentially expressed genes for each intervention.
-- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — Variable-gene expression space.
-- `protocols[4].cell_sample_size` — **confidence=uncertain** — Figure 14 reports estimates by batch.
-
 ### [zhangPredictingTranscriptionalInteractions2026.yaml](records/zhangPredictingTranscriptionalInteractions2026.yaml)
 
 - `protocols[0].reference_construction` — **confidence=uncertain** — Uses training perturbations as the reference population; exact stratification factors and observed-versus-predicted pairing are not specified in the migrated protocol summary.
@@ -2019,9 +1998,3 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — S and M share the observed and predicted reference, while model-input sharing varies. Errors are divided by training-control gene scales before squaring and negated for utility.
 - `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — P, O and D separate observation and prediction controls; model input can coincide with either or neither. Errors are divided by training-control gene scales before squaring and negated for utility.
 - `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — The observed effect uses the designated observed control. The model directly emits an effect, without a second reference subtraction. Errors are divided by training-control gene scales before squaring and negated for utility.
-
-### [zhuStructuredStudyCrosscondition2026.yaml](records/zhuStructuredStudyCrosscondition2026.yaml)
-
-- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — At most 25 genes passing Wilcoxon p < 0.1 and absolute log fold change > 1.5 among 5,000 HVGs.
-- `protocols[1].comparison_features.target_gene_policy` — **confidence=uncertain** — At most 25 genes passing Wilcoxon p < 0.1 and absolute log fold change > 1.5 among 5,000 HVGs.
-- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — At most 25 genes passing Wilcoxon p < 0.1 and absolute log fold change > 1.5 among 5,000 HVGs.

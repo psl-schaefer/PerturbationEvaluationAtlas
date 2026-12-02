@@ -7,4 +7,4 @@ Raw protocol scores rarely appear in a paper without further processing. They ma
 
 These operations form an ordered reporting pipeline. Two studies can use the same atomic representation–metric construction yet report materially different results because their transformations and aggregation differ.
 
-For uncertainty estimates, report interval coverage on the genes that drive the decision. Gallone et al. found that 90% marginal coverage could coincide with only 27–34% coverage on differentially expressed genes. To evaluate experimental prioritization, they measured whether selecting a fixed number of cells by predicted confidence reduced DE-gene error relative to random selection [@gallone2026].
+For uncertainty estimates, report interval coverage on the genes that drive the decision. In the Norman in-distribution audit, Gallone et al. measured 90% coverage over all cell–gene pairs, but only 27% (Ridge) and 34% (scVI) over cell–DE-gene pairs. In a separate retrospective cell-ranking analysis, they compared DE-gene error among the most confident cells with error among equally many randomly selected cells [@gallone2026].

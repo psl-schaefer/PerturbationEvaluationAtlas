@@ -25,7 +25,7 @@ Squared error measures absolute discrepancy and penalizes large feature-wise err
 - Many weakly changing features can dominate an unweighted all-gene average.
 - Report whether the comparison uses absolute expression, control-centered deltas, or another reference-derived representation.
 
-The reference population also affects the error of the observed effect estimate. Kernfeld compared subtracting the control mean with subtracting a mean pooled over other perturbations. A larger reference pool reduces sampling variance and can lower MSE when that reduction exceeds the squared bias introduced by the other perturbations [@kernfeld2025mse].
+The reference population also affects the error of the observed effect estimate. Kernfeld compared subtracting the control mean with subtracting a mean pooled over other perturbations. Under the derivation’s independent, equal-variance sampling model, a larger reference pool reduces sampling variance and can lower MSE when that reduction exceeds the squared bias introduced by the other perturbations [@kernfeld2025mse].
 
 ## Related evaluation components
 

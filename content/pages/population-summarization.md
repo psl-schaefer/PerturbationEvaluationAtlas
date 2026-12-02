@@ -19,7 +19,7 @@ Centroids are inexpensive and interpretable but discard heterogeneity and featur
 - Unequal cell counts can affect empirical distributional scores even when biological prediction quality is unchanged.
 - Summarizing raw counts and averaging normalized cells are different operations.
 
-For a control-centered centroid, Loc and Van derived the treated-cell count needed to resolve its direction at a chosen angular tolerance. The count depends on effect magnitude, variation perpendicular to the effect, and control-pool size. With too few controls, even an arbitrarily large treated sample cannot meet the tolerance [@locHowManyCells2026].
+For a control-centered centroid, Loc and Van derived a first-order estimate of the treated-cell count needed to keep root-mean-square angular error within a chosen tolerance when the directional signal is strong. In their [two-arm model](https://github.com/huulocmedvnu/sample_sufficiency_calculator/blob/d5b8002342c3173e5a28984d6e147cb157691d90/src/engine.py#L34-L53), the count depends on effect magnitude, variation perpendicular to the effect, and control-pool size. With too few controls, even an arbitrarily large treated sample cannot meet the tolerance [@locHowManyCells2026].
 
 ## Related evaluation components
 
