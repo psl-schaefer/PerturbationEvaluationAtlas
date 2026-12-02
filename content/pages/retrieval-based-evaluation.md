@@ -14,14 +14,14 @@ Hit retrieval relaxes the single-hit assumption by allowing multiple perturbatio
 
 Phenocopy retrieval evaluates whether predicted responses preserve similarity relationships among perturbations—for instance, identifying druggable perturbations that mimic an undruggable anchor target $a$. Observed data define the top-$K$ true phenocopies of $a$, and predictions are scored (e.g. via Recall@$K$) on how well predicted similarities recover those phenocopies.
 
-## Transposed retrieval rank
+## Perturbation discrimination score (PDS)
 
-Transposed retrieval rank flips the query direction: fix the **predicted** response $\mathcal{X}^{(a,\mathrm{pred})}$ as the query and rank all **observed** perturbation responses by similarity to it (used in Perturbation Discrimination Score / PDS and centroid accuracy). This formulation specifically exposes **mode collapse**, where a model predicts nearly identical profiles across perturbations and therefore fails to match each prediction back to its own observed perturbation.
+The perturbation discrimination score (PDS; equivalently, **transposed retrieval rank**) flips the query direction: fix the **predicted** response $\mathcal{X}^{(a,\mathrm{pred})}$ as the query and rank all **observed** perturbation responses by similarity to it. PDS reports the complementary normalized rank $1 - (\mathrm{rank} - 1)/(N_{\mathcal{A}} - 1)$ ($1$, best), whereas transposed retrieval rank reports $(\mathrm{rank} - 1)/(N_{\mathcal{A}} - 1)$ directly ($0$, best; centroid accuracy is the top-1 special case). This formulation specifically exposes **mode collapse**, where a model predicts nearly identical profiles across perturbations and therefore fails to match each prediction back to its own observed perturbation.
 
 ## Practical considerations
 
 - Define the query direction, candidate set, hit truth, representation, distance/similarity measure, target-gene handling, and ranking summary.
-- L1- and L2-based transposed retrieval can become sensitive to the overall scale of predicted delta vectors; scale-invariant similarities (such as cosine similarity) avoid magnitude-driven ranking artifacts.
+- L1- and L2-based PDS / transposed retrieval can become sensitive to the overall scale of predicted delta vectors; scale-invariant similarities (such as cosine similarity) avoid magnitude-driven ranking artifacts.
 - Prior-knowledge hit definitions may reward models that already encode the same biological prior.
 
 ## Related evaluation components

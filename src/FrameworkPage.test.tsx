@@ -34,8 +34,9 @@ describe('FrameworkDirectory', () => {
     expect(html).toContain('Aitchison distance')
     expect(html).toContain('Jaccard similarity')
     expect(html).toContain('AUPRC')
-    expect(html).toContain('#/framework/retrieval-based-evaluation#transposed-retrieval-rank')
+    expect(html).toContain('#/framework/retrieval-based-evaluation#perturbation-discrimination-score-pds')
     expect(html).toContain('#/framework/effect-size-evaluation#magnitude-summaries')
+    expect(html).toContain('#/framework/baseline-normalization#negative-reference')
     expect(html).toContain('#/framework/baseline-normalization#positive-reference')
     expect(html).toContain('#/framework/aggregation-reporting#stratified-reporting')
 
@@ -60,6 +61,7 @@ describe('TaxonomyDiagram views', () => {
     expect(html).toContain('Evaluation protocol overview pipeline')
     expect(html).toContain('Preprocessing')
     expect(html).toContain('Pseudobulk')
+    expect(html).toContain('Reference centering')
     expect(html).toContain('Delta vector')
     expect(html).toContain('Single-cell matrix')
     expect(html).toContain('Group proportions')

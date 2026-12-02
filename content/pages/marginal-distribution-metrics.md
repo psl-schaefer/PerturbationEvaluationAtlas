@@ -2,7 +2,7 @@
 
 Marginal distribution metrics compare observed and predicted cells separately for each feature and then aggregate the feature-level scores.
 
-Examples include [Poisson NLL](#/framework/poisson-nll), [negative-binomial NLL](#/framework/nb-nll), [Welch's t-statistic](#/framework/welch-t-statistic), [Wilcoxon–Mann–Whitney statistics](#/framework/rank-sum-statistic), and [Kolmogorov–Smirnov statistics](#/framework/kolmogorov-smirnov).
+Examples include [Poisson NLL](#/framework/poisson-nll) and [negative-binomial NLL](#/framework/nb-nll) (equivalently, Poisson or negative-binomial deviance up to a data-dependent constant), [Welch's t-statistic](#/framework/welch-t-statistic), [Wilcoxon–Mann–Whitney statistics](#/framework/rank-sum-statistic), and [Kolmogorov–Smirnov statistics](#/framework/kolmogorov-smirnov).
 
 ## Interpretation
 

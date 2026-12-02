@@ -891,7 +891,7 @@ function OverviewTaxonomyDiagram() {
                 </div>
                 <div className="trp-ov-track-subrow">
                   <a className="trp-ov-op-pill" href="#/framework/effect-isolation">
-                    Centering
+                    Reference centering
                   </a>
                   <RouteArrow className="trp-ov-mini-arrow" />
                   <div className="trp-ov-data-box" ref={deltaRef}>
@@ -981,7 +981,7 @@ function OverviewTaxonomyDiagram() {
           </section>
 
           <div className="trp-ov-downstream-between" aria-hidden="true">
-            <RouteArrow />
+            <RouteArrow dependent />
           </div>
 
           <section
@@ -1009,7 +1009,7 @@ function OverviewTaxonomyDiagram() {
         <div className="trp-ov-legend-items">
           <span><i className="trp-ov-swatch trp-ov-swatch-op" aria-hidden="true" /> Operation / design choice</span>
           <span><i className="trp-ov-swatch trp-ov-swatch-data" aria-hidden="true" /> Data representation</span>
-          <span><i className="trp-ov-swatch trp-ov-swatch-opt" aria-hidden="true" /> Optional step</span>
+          <span><i className="trp-ov-swatch trp-ov-swatch-opt" aria-hidden="true" /> Optional step / path</span>
         </div>
       </footer>
     </section>

@@ -18,7 +18,7 @@ $$
 
 ## Interpretation
 
-Poisson negative log-likelihood captures mean-dependent count variance ($\operatorname{Var}(X_g) = \lambda_g$) at the single-cell level. However, because real scRNA-seq counts are typically overdispersed relative to a Poisson model, the [negative-binomial negative log-likelihood](#/framework/nb-nll) is often preferred when within-condition variability exceeds Poisson sampling noise.
+Poisson negative log-likelihood captures mean-dependent count variance ($\operatorname{Var}(X_g) = \lambda_g$) at the single-cell level. Equivalently, **Poisson deviance** rescales the difference between this negative log-likelihood and the saturated model's negative log-likelihood by a factor of two; for a fixed observed dataset, Poisson NLL and Poisson deviance differ only by an additive constant and constant factor of two, so they induce identical model rankings. However, because real scRNA-seq counts are typically overdispersed relative to a Poisson model, the [negative-binomial negative log-likelihood](#/framework/nb-nll) is often preferred when within-condition variability exceeds Poisson sampling noise.
 
 ## Practical considerations
 

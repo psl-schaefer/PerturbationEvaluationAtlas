@@ -18,7 +18,7 @@ $$
 
 ## Interpretation
 
-Unlike Poisson NLL, negative-binomial NLL accounts for gene-specific overdispersion in single-cell RNA-seq counts, penalizing models that match mean expression while misestimating cell-to-cell count variability. Because genes are modeled independently, it does not capture cross-gene covariance.
+Unlike Poisson NLL, negative-binomial NLL accounts for gene-specific overdispersion in single-cell RNA-seq counts, penalizing models that match mean expression while misestimating cell-to-cell count variability. For fixed dispersion $\theta_g$ on a given observed dataset, **negative-binomial deviance** is twice the difference between this negative log-likelihood and the saturated model's negative log-likelihood, differing from NB NLL only by a data-dependent additive constant and scale factor of two. Because genes are modeled independently, it does not capture cross-gene covariance.
 
 ## Practical considerations
 
