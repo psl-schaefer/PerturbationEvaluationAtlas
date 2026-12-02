@@ -1,0 +1,370 @@
+paper:
+  work_id: lit_01M8TVZ4EDQS9JM9ZHX6DCMV8F
+  citekey: chenFastScalableWasserstein12025
+  role: model_paper
+  record_type: paper
+coverage: Figure 3c, unseen cell type on sci-Plex 3
+contexts:
+- id: held_cell_type
+  datasets:
+  - srivatsan2020_sciplex3
+  intervention_compositions:
+  - chemical: 1
+  target_context_data: controls_only
+  split_provenance: Fit each drug on the available cell types. Use controls from the unseen type to predict its treated
+    population in each of five runs.
+  details: Nine selected drugs in the Figure 3c sci-Plex 3 panel.
+  evidence:
+  - split
+  - ood
+  - ood_masks
+  dataset_selections:
+    srivatsan2020_sciplex3:
+      subset_scope: selected
+      subset_details: Nine selected drugs in the Figure 3c sci-Plex 3 panel.
+evidence:
+- id: split
+  source_type: paper
+  source_url: https://pmc.ncbi.nlm.nih.gov/articles/PMC12261427/pdf/btaf253.pdf
+  document_sha256: a7681cc58dd22831b0d1aa72ee05cde5d4343d31480abe5831e5d7c936503ab3
+  line_start: 228
+  line_end: 228
+  excerpt: We then test our method in the challenging o.o.d. scenario on the "sciplex3" dataset, where both the testing
+  locator: Manuscript, line 228
+  interpretation: The testing source and target consist of the held-out cell type.
+- id: genes
+  source_type: paper
+  source_url: https://pmc.ncbi.nlm.nih.gov/articles/PMC12261427/pdf/btaf253.pdf
+  document_sha256: a7681cc58dd22831b0d1aa72ee05cde5d4343d31480abe5831e5d7c936503ab3
+  line_start: 224
+  line_end: 224
+  excerpt: 'To evaluate performance, we use three metrics: $r^{2}$ (correlation coefficient), $l_{2}$ (Euclidean distance)
+    between feature means, and Maximum'
+  locator: Manuscript, line 224
+  interpretation: All three comparisons use the top 50 differential genes on the RNA dataset.
+- id: ood
+  source_type: code
+  repo_url: https://github.com/poseidonchan/w1ot
+  commit: 4598d6c51636d1e1a9d04dab0aff2006ceac44ac
+  file_path: Experiments/sciplex3-ood.py
+  permalink: https://github.com/poseidonchan/w1ot/blob/4598d6c51636d1e1a9d04dab0aff2006ceac44ac/Experiments/sciplex3-ood.py#L11-L19
+  excerpt: tasks = run_ood_perturbation(
+  interpretation: The driver withholds a cell type and repeats five times.
+- id: mask
+  source_type: code
+  repo_url: https://github.com/poseidonchan/w1ot
+  commit: 4598d6c51636d1e1a9d04dab0aff2006ceac44ac
+  file_path: w1ot/experiments.py
+  permalink: https://github.com/poseidonchan/w1ot/blob/4598d6c51636d1e1a9d04dab0aff2006ceac44ac/w1ot/experiments.py#L200-L213
+  excerpt: 'if top_k > target_adata.shape[1]:'
+  interpretation: Use the stored drug marker ranking when supplied, otherwise rank against controls.
+- id: summary
+  source_type: code
+  repo_url: https://github.com/poseidonchan/w1ot
+  commit: 4598d6c51636d1e1a9d04dab0aff2006ceac44ac
+  file_path: w1ot/eval.py
+  permalink: https://github.com/poseidonchan/w1ot/blob/4598d6c51636d1e1a9d04dab0aff2006ceac44ac/w1ot/eval.py#L55-L68
+  excerpt: r2 = corr_coeff ** 2
+  interpretation: Square the Pearson coefficient, calculate Euclidean distance on means and average 50 Gaussian MMD
+    values.
+- id: kernel
+  source_type: code
+  repo_url: https://github.com/poseidonchan/w1ot
+  commit: 4598d6c51636d1e1a9d04dab0aff2006ceac44ac
+  file_path: w1ot/eval.py
+  permalink: https://github.com/poseidonchan/w1ot/blob/4598d6c51636d1e1a9d04dab0aff2006ceac44ac/w1ot/eval.py#L22-L26
+  excerpt: return xx.mean() + yy.mean() - 2 * xy.mean()
+  interpretation: Within-sample terms include diagonals, yielding biased MMD squared.
+- id: balance
+  source_type: code
+  repo_url: https://github.com/poseidonchan/w1ot
+  commit: 4598d6c51636d1e1a9d04dab0aff2006ceac44ac
+  file_path: w1ot/experiments.py
+  permalink: https://github.com/poseidonchan/w1ot/blob/4598d6c51636d1e1a9d04dab0aff2006ceac44ac/w1ot/experiments.py#L193-L198
+  excerpt: eval_sample_size = min(source_adata.shape[0], target_adata.shape[0])
+  interpretation: Sample both sides without replacement at the smaller of source and target cell counts.
+- id: ood_masks
+  source_type: code
+  repo_url: https://github.com/poseidonchan/w1ot
+  commit: 4598d6c51636d1e1a9d04dab0aff2006ceac44ac
+  file_path: w1ot/experiments.py
+  permalink: https://github.com/poseidonchan/w1ot/blob/4598d6c51636d1e1a9d04dab0aff2006ceac44ac/w1ot/experiments.py#L726-L751
+  excerpt: ood_values = adata.obs[ood_attribute].unique()
+  interpretation: Both source and target training masks exclude the sampled cell type. Testing uses held-type controls
+    and treated cells.
+protocols:
+- id: squared_pearson
+  contexts:
+  - held_cell_type
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - genes
+    - mask
+    - summary
+    - balance
+    details: Condition-mean expression on the selected genes.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - genes
+    - mask
+    - summary
+    - balance
+    details: Condition-mean expression on the selected genes.
+  comparison_features:
+    feature_set: DEG
+    details: Top 50 genes ranked for the drug versus control.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence:
+      - genes
+      - mask
+      - summary
+      details: This intervention has no directly perturbed gene in the comparison panel.
+    k: 50
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: unknown
+      top_k: 50
+      top_k_rule: fixed
+      details: Top 50 genes ranked for the drug versus control.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: r²
+  metric_canonical: squared_pearson
+  ranking_equivalence_family: squared-pearson
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - mask
+    - summary
+    - balance
+    details: The released evaluator selects the marker panel and calculates the score in expression space. The populations
+      are size-matched before computing any scores.
+  evidence:
+  - genes
+  - mask
+  - summary
+  - balance
+  confidence: code_backed
+  details: Score measured and transported gene-wise means.
+- id: l2_distance
+  contexts:
+  - held_cell_type
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - genes
+    - mask
+    - summary
+    - balance
+    details: Condition-mean expression on the selected genes.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps:
+    - operation: mean_expression_across_cells
+      group_by:
+      - context
+      - perturbation
+    output:
+      population: PBULK
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - genes
+    - mask
+    - summary
+    - balance
+    details: Condition-mean expression on the selected genes.
+  comparison_features:
+    feature_set: DEG
+    details: Top 50 genes ranked for the drug versus control.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence:
+      - genes
+      - mask
+      - summary
+      details: This intervention has no directly perturbed gene in the comparison panel.
+    k: 50
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: unknown
+      top_k: 50
+      top_k_rule: fixed
+      details: Top 50 genes ranked for the drug versus control.
+  feature_weighting:
+    weighting: uniform
+  metric_family: centroid
+  metric_reported: L2
+  metric_canonical: l2_distance
+  ranking_equivalence_family: squared-error
+  comparison_axis: across_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - mask
+    - summary
+    - balance
+    details: The released evaluator selects the marker panel and calculates the score in expression space. The populations
+      are size-matched before computing any scores.
+  evidence:
+  - genes
+  - mask
+  - summary
+  - balance
+  confidence: code_backed
+  details: Score measured and transported gene-wise means.
+- id: biased_multibandwidth_rbf_mmd_squared
+  contexts:
+  - held_cell_type
+  observed_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - genes
+    - mask
+    - summary
+    - kernel
+    - balance
+    details: Expression in gene coordinates after decoding.
+  predicted_representation:
+    input_state:
+      population: SC
+      space: GEX
+      expression_scale: unknown
+    steps: []
+    output:
+      population: SC
+      space: GEX
+    pipeline_completeness: partial
+    evidence:
+    - genes
+    - mask
+    - summary
+    - kernel
+    - balance
+    details: Expression in gene coordinates after decoding.
+  comparison_features:
+    feature_set: DEG
+    details: Top 50 genes ranked for the drug versus control.
+    target_gene_policy:
+      policy: not_applicable
+      confidence: explicit
+      evidence:
+      - genes
+      - mask
+      - summary
+      - kernel
+      details: This intervention has no directly perturbed gene in the comparison panel.
+    k: 50
+    de_definition:
+      method: unknown
+      reference_population: control
+      multiple_testing: unknown
+      evidence_basis: unknown
+      evaluated_object: top_k_set
+      thresholds: []
+      applies_to: observed
+      ranking_basis: unknown
+      top_k: 50
+      top_k_rule: fixed
+      details: Top 50 genes ranked for the drug versus control.
+  feature_weighting:
+    weighting: uniform
+  metric_family: joint_distribution
+  metric_reported: MMD
+  metric_canonical: biased_multibandwidth_rbf_mmd_squared
+  ranking_equivalence_family: mmd-rbf
+  comparison_axis: across_cells_and_features_per_condition
+  reference_population: none
+  code_review:
+    outcome: code_evidence_linked
+    evidence:
+    - mask
+    - summary
+    - kernel
+    - balance
+    details: The released evaluator selects the marker panel and calculates the score in expression space. The populations
+      are size-matched before computing any scores.
+  evidence:
+  - genes
+  - mask
+  - summary
+  - kernel
+  - balance
+  confidence: code_backed
+  details: Arithmetic mean of biased MMD² at 50 log-spaced gamma values from 10 to 0.001.
+  cell_sample_size:
+    policy: matched_equal
+    confidence: code_backed
+    evidence:
+    - balance
+    details: Independently sample each side without replacement to min(n_source, n_target) for this drug and held-out
+      cell type.
+reporting_pipelines: []

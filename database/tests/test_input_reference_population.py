@@ -156,6 +156,7 @@ class InputReferencePopulationTests(unittest.TestCase):
         self.assertEqual(
             papers_with_other,
             {
+                "EB-MoCAVI",  # Quantitative log fold changes.
                 "lcd",
                 "liuScRGPPredictionSinglecell2025",
                 "stamp",

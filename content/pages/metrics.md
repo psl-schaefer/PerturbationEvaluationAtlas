@@ -11,3 +11,5 @@ The framework groups metrics by evaluated object:
 - [Differential-expression metrics](#/framework/differential-expression-metrics) compare DE scores, rankings, sets, or directions.
 
 These are families of evaluation objects, not claims that every reported metric is mathematically a distance metric. Exact interpretation requires the representation, feature set, reference, score transformation, and reporting pipeline.
+
+When perturbation effects are small relative to baseline expression, a model that returns nearly the same profile for every intervention can score well on absolute-expression agreement. Palla illustrates how [perturbation retrieval](#/framework/retrieval-based-evaluation) tests whether those predictions retain enough information to distinguish interventions [@pallaVirtualCellPerturbation2025].

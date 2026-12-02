@@ -6,14 +6,14 @@ coherence, feature, target-gene-policy and DE semantics, metric registry compati
 cross-perturbation construction, mandatory code-review disposition, and
 ReportingPipeline linkage.
 
-- AtomicProtocols reviewed: **2054**
-- Semantic review: **2054 pass**, **0 require review**
-- Code-review outcomes: `{'code_evidence_linked': 1436, 'no_verifiable_code': 618}`
-- Documented paper–code discrepancies: **504 protocols across 104 distinct works**
-- Discrepancy kinds: `{'aggregation_axis_mismatch': 31, 'de_method_mismatch': 60, 'feature_selection_mismatch': 212, 'formula_bug': 157, 'other': 81, 'preprocessing_mismatch': 127, 'reference_mismatch': 26, 'target_policy_mismatch': 30}`
-- Discrepancy ranking impact: `{'changes_rankings': 455, 'rank_preserving': 7, 'unknown': 42}`
-- Comparison axis distribution: `{'across_cells_and_features_per_condition': 229, 'across_conditions': 146, 'across_conditions_and_features': 172, 'across_conditions_per_feature': 48, 'across_features_per_cell': 19, 'across_features_per_condition': 1378, 'other': 33, 'unresolved': 29}`
-- Cross-perturbation classification: `{'ordinary_per_case': 1897, 'perturbation_discrimination': 100, 'effect_size': 23, 'hit_retrieval': 21, 'relational_structure': 11, 'unresolved': 2}`
+- AtomicProtocols reviewed: **2260**
+- Semantic review: **2260 pass**, **0 require review**
+- Code-review outcomes: `{'no_verifiable_code': 731, 'code_evidence_linked': 1529}`
+- Documented paper–code discrepancies: **511 protocols across 108 distinct works**
+- Discrepancy kinds: `{'aggregation_axis_mismatch': 34, 'de_method_mismatch': 60, 'feature_selection_mismatch': 212, 'formula_bug': 158, 'other': 86, 'preprocessing_mismatch': 127, 'reference_mismatch': 26, 'target_policy_mismatch': 30}`
+- Discrepancy ranking impact: `{'changes_rankings': 458, 'rank_preserving': 8, 'unknown': 45}`
+- Comparison axis distribution: `{'across_cells_and_features_per_condition': 255, 'across_conditions': 152, 'across_conditions_and_features': 211, 'across_conditions_per_feature': 49, 'across_features_per_cell': 21, 'across_features_per_condition': 1491, 'other': 36, 'unresolved': 45}`
+- Cross-perturbation classification: `{'ordinary_per_case': 2097, 'relational_structure': 12, 'perturbation_discrimination': 105, 'effect_size': 23, 'hit_retrieval': 21, 'unresolved': 2}`
 - Conservative evidence-token exceptions manually adjudicated: **5**
 
 The audit validates the ontology-level scientific construction against the

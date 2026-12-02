@@ -8,6 +8,8 @@ No single evaluation protocol suits every biological context or prediction task.
 
 The train–test split, pretraining data, and evaluation procedure should match the generalization claim. Closely related training and test conditions, contaminated pretraining corpora, or representations fitted using held-out data can make performance appear stronger than the intended task warrants.
 
+Gallone et al. traced an apparent perturbation-prediction result to a benchmark that supplied each test cell’s measured expression as input. An identity predictor achieved a perturbation-effect correlation of 1 on every split. They also found that the inference code silently replaced unseen perturbation labels with a control label [@gallone2026].
+
 ## Task alignment & interpretability
 
 > Does the evaluation protocol measure the aspect of prediction quality that matters for the intended use case, and can its values be meaningfully interpreted?
@@ -20,11 +22,15 @@ Different goals require different evidence. Experimental prioritization, realist
 
 A protocol should detect perturbation-specific effects rather than primarily reflecting technical variation, shared reference noise, or performance achievable by trivial baselines. Useful checks include control separation, perturbation discrimination, and comparisons with positive and negative references.
 
+Borra tested metric sensitivity on the Adamson Perturb-seq screen by mixing cells from two perturbations in known proportions. At each proportion, the test asked how often a metric ranked an independent sample from the reference condition closer to the reference than the mixture [@BorraSilicoPerturbationSingle2024].
+
 ## Complementarity
 
 > Do the components of the evaluation protocol capture distinct aspects of prediction quality rather than redundant ones?
 
 Reporting several protocols is useful only when they add meaningfully different information. Highly correlated or mathematically similar components can create the appearance of broad evidence while repeatedly measuring the same behavior.
+
+The CZI Virtual Cells Workshop recommended documenting the biological question each metric addresses and releasing versioned evaluation code and split procedures so others can reproduce the comparison [@fahsbenderBenchmarkingEvaluationAI2025].
 
 ## Scalability & estimation error
 

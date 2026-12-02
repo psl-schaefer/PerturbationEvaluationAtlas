@@ -228,7 +228,7 @@ class PerturbationDiscriminationValidationTests(unittest.TestCase):
 
 
 class PerturbationDiscriminationCorpusTests(unittest.TestCase):
-    def test_corpus_has_no_identity_matching_and_all_96_have_subblocks(self) -> None:
+    def test_corpus_has_no_identity_matching_and_all_discrimination_protocols_have_subblocks(self) -> None:
         disc_protocols = []
         for path in sorted(RECORDS_DIR.glob("*.yaml")):
             doc = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -248,7 +248,7 @@ class PerturbationDiscriminationCorpusTests(unittest.TestCase):
                 else:
                     self.assertNotIn("perturbation_discrimination", proto)
 
-        self.assertEqual(len(disc_protocols), 100)
+        self.assertEqual(len(disc_protocols), 105)
 
     def test_weicapra_median_rank_has_dedicated_mse_median_family(self) -> None:
         doc = yaml.safe_load(
@@ -266,7 +266,7 @@ class PerturbationDiscriminationCorpusTests(unittest.TestCase):
         with PROTOCOLS_CSV.open(newline="", encoding="utf-8") as handle:
             rows = list(csv.DictReader(handle))
         disc_rows = [r for r in rows if r["cross_perturbation_group"] == "perturbation_discrimination"]
-        self.assertEqual(len(disc_rows), 100)
+        self.assertEqual(len(disc_rows), 105)
         for row in disc_rows:
             self.assertTrue(row["discrimination_distance_metric"])
             self.assertTrue(row["discrimination_candidate_pool"])

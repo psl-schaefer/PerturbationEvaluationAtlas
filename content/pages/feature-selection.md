@@ -6,6 +6,8 @@ Common selections include all measured genes, highly expressed genes, highly var
 
 Target-gene handling is an independent feature-selection choice. A benchmark may treat the perturbation target like any other gene, remove only the current target, remove every gene in the perturbation panel, or force the target into an HVG/DEG panel. These choices produce different evaluation protocols even when the metric and nominal feature count match.
 
+In a CRISPRi screen, predicting a large decrease in the targeted transcript can improve retrieval or top-DEG scores even when the downstream response is poorly predicted. For retrieval, Kernfeld proposed excluding both candidate targets in each pairwise rank comparison so that the two distances use the same genes [@kernfeld2025targetgene].
+
 ## Interpretation
 
 Restricting evaluation to strongly responsive genes focuses the score on the most visible perturbation effects. Evaluating all genes asks whether a model reproduces the broader profile, but many weakly changing features can dilute the contribution of the affected subset. Neither choice is universally preferable; the feature universe must match the benchmark question.

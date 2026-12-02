@@ -581,6 +581,7 @@ export const PROTOCOL_DISPLAY_LABELS: Readonly<Record<ProtocolDisplayField, Fiel
     effect: label('Effect size'),
     effect_size: label('Effect size'),
     inverse_variance: label('Inverse variance'),
+    variance_ratio: label('Variance ratio'),
     other: label('Other', 'Other weight source'),
     significance: label('Statistical significance'),
   },

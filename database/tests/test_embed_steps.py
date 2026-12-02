@@ -186,6 +186,10 @@ class EmbedStepValidationTests(unittest.TestCase):
                             if ck == "fuBenchmarkingGeneExpression2026":
                                 self.assertEqual(step["method"], "ulm")
                                 self.assertEqual(step["fit_scope"], "pretrained")
+                            elif ck == "cgc":
+                                self.assertEqual(step["method"], "other")
+                                self.assertEqual(step["fit_scope"], "pretrained")
+                                self.assertIn("signed pathway projection", step["details"])
                             else:
                                 self.assertEqual(step["method"], "waggr")
                                 self.assertEqual(step["fit_scope"], "not_applicable")
@@ -193,8 +197,8 @@ class EmbedStepValidationTests(unittest.TestCase):
                             self.fail("broad_obesity_ml_competition_2025 should not retain placeholder embed steps")
                         if ck == "zhangCommunityMachineLearning2026" and side == "predicted_representation":
                             self.fail("zhangCommunity predicted_representation should not retain placeholder embed steps")
-        self.assertEqual(embed_count, 267)
-        self.assertEqual(progeny_steps, 8)
+        self.assertEqual(embed_count, 286)
+        self.assertEqual(progeny_steps, 10)
 
 
 if __name__ == "__main__":

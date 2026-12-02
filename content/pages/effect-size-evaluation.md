@@ -9,6 +9,8 @@ Common scalar summaries of perturbation strength include:
 - **Delta norm:** the Euclidean ($\mathrm{L2}$) or $\mathrm{L1}$ norm of a control-centered pseudobulk delta vector, compatible with models that predict only mean responses.
 - **DEG count:** the number of statistically significant differentially expressed genes relative to control cells, applicable when models output cell-level distributions suitable for differential-expression testing (sensitive to cell count per perturbation).
 
+Raju quantified within-perturbation directional coherence by averaging the cosine similarity between each cell’s displacement from the control centroid and the mean displacement. Across six Perturb-seq datasets, coherence correlated strongly with effect magnitude (Spearman $ρ=0.84$–$0.98$), so reporting both can give redundant evidence [@rajuDirectionalCoherenceEffect2026].
+
 ## Cross-perturbation agreement
 
 Once every perturbation has an observed and predicted scalar magnitude, cross-perturbation agreement can be summarized either as:

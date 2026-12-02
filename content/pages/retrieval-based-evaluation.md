@@ -18,10 +18,14 @@ Phenocopy retrieval evaluates whether predicted responses preserve similarity re
 
 The perturbation discrimination score (PDS; equivalently, **transposed retrieval rank**) flips the query direction: fix the **predicted** response $\mathcal{X}^{(a,\mathrm{pred})}$ as the query and rank all **observed** perturbation responses by similarity to it. PDS reports the complementary normalized rank $1 - (\mathrm{rank} - 1)/(N_{\mathcal{A}} - 1)$ ($1$, best), whereas transposed retrieval rank reports $(\mathrm{rank} - 1)/(N_{\mathcal{A}} - 1)$ directly ($0$, best; centroid accuracy is the top-1 special case). This formulation specifically exposes **mode collapse**, where a model predicts nearly identical profiles across perturbations and therefore fails to match each prediction back to its own observed perturbation.
 
+## Classifier discrimination score (CDS)
+
+CDS averages a classifier’s per-cell probabilities within each perturbation and ranks candidate labels by their mean probabilities. On observed Tahoe-100M and Virtual Cell Challenge cells, Marrakchi et al. recovered the perturbation identity from groups of cells even when the same classifier assigned individual cells poorly. This provides a check on how reliably the measured populations themselves can be distinguished [@marrakchiScoreDistributionsNot2026].
+
 ## Practical considerations
 
 - Define the query direction, candidate set, hit truth, representation, distance/similarity measure, target-gene handling, and ranking summary.
-- L1- and L2-based PDS / transposed retrieval can become sensitive to the overall scale of predicted delta vectors; scale-invariant similarities (such as cosine similarity) avoid magnitude-driven ranking artifacts.
+- Multiplying every predicted delta by the same positive constant can change L1- and L2-based PDS while preserving every predicted direction. Cosine-based PDS is invariant to this rescaling [@liuEffectsDistanceMetrics2025].
 - Prior-knowledge hit definitions may reward models that already encode the same biological prior.
 
 ## Related evaluation components
