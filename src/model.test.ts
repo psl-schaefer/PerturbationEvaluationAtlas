@@ -81,7 +81,7 @@ describe('wide protocol model', () => {
       wide_display_family: 'squared-error', feature_set: 'HVG',
       feature_k_bin: '>1000', space: 'PCA',
     }))).toBe(
-      'MSE · Pseudobulk (PBULK) · Control-centered · Highly variable genes (HVGs) (>1,000) · Principal-component space (PCA)',
+      'Squared error · Pseudobulk (PBULK) · Control-centered · Highly variable genes (HVGs) (>1,000) · Principal-component space (PCA)',
     )
   })
 
@@ -156,7 +156,7 @@ describe('wide protocol model', () => {
     expect(bandValueLabel('metric', 'clipped-r2')).toBe('R² (clipped at 0)')
     expect(bandValueLabel('metric', 'explained-variance')).toBe('Explained variance')
     expect(bandValueLabel('metric', 'marginal-nll')).toBe('Per-gene marginal NLL')
-    expect(bandValueLabel('metric', 'squared-error')).toBe('MSE')
+    expect(bandValueLabel('metric', 'squared-error')).toBe('Squared error')
     expect(bandValueLabel('metric', 'topk-overlap')).toBe('Top-K set overlap')
     expect(bandValueLabel('metric', 'topk-precision')).toBe('Precision@K')
     expect(bandValueLabel('metric', 'recall-at-k')).toBe('Recall@K')
@@ -571,7 +571,7 @@ describe('exported public snapshot', () => {
     expect(bandValueDescription('size', '51-250')).toContain('51–250 range')
     expect(bandValueDescription('size', 'truth-set-sized')).not.toContain('truth-set-sized range')
     expect(bandValueDescription('size', 'variable')).not.toContain('variable range')
-    expect(compareBandValues('metric', 'squared-error', 'pearson')).toBeLessThan(0)
+    expect(compareBandValues('metric', 'topk-precision', 'r2')).toBeLessThan(0)
     expect(visiblePublicationRole('model_release')).toBe('model_paper')
   })
 })

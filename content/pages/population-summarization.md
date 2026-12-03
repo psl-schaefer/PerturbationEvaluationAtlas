@@ -23,4 +23,4 @@ For a control-centered centroid, Loc and Van derived a first-order estimate of t
 
 ## Related evaluation components
 
-[Centroid metrics](#/framework/centroid-metrics), [joint-distribution metrics](#/framework/joint-distribution-metrics), and [composition metrics](#/framework/composition-metrics) require different population representations.
+[Centroid metrics](#/framework/centroid-metrics), [joint distribution metrics](#/framework/joint-distribution-metrics), and [composition metrics](#/framework/composition-metrics) require different population representations.

@@ -46,7 +46,7 @@ const cellAnnotationOperation: CoreOperation = {
 
 const contrastingOperations: CoreOperation[] = [
   { id: 'reference-centering', label: 'Reference centering', shortLabel: 'Center on reference', description: 'Express an aggregate response relative to a reference.', href: '#/framework/effect-isolation' },
-  { id: 'differential-expression-analysis', label: 'Differential expression analysis', shortLabel: 'Analyze differential expression', description: 'Test each feature against a reference population.', href: '#/framework/effect-isolation' },
+  { id: 'differential-expression-analysis', label: 'Differential-expression analysis', shortLabel: 'Analyze differential expression', description: 'Test each feature against a reference population.', href: '#/framework/effect-isolation' },
 ]
 
 const featureSpaceOperations: CoreOperation[] = [
@@ -66,7 +66,7 @@ const fundamentalComparisonFormats: ComparisonFormat[] = [
   { id: 'single-cell-format', label: 'Single-cell distribution', source: 'Retain cells', metricIds: ['marginal', 'joint'] },
   { id: 'mean-vector-format', label: 'Pseudobulk', source: 'Aggregate expression', metricIds: ['centroid'] },
   { id: 'composition-format', label: 'Composition vector', source: 'Aggregate group proportions', metricIds: ['composition'] },
-  { id: 'de-format', label: 'Differential-expression statistics', source: 'Contrast and test', metricIds: ['de'] },
+  { id: 'de-format', label: 'Differential-expression outputs', source: 'Contrast and test', metricIds: ['de'] },
 ]
 
 interface TransformationRowDefinition {
@@ -149,8 +149,7 @@ function ReportingStage({ cardRef, labelRef }: { cardRef?: RefObject<HTMLElement
       <a className="trp-downstream-domain-label" href="#/framework/reporting" ref={labelRef}><span>Score transformation</span><span>&amp; reporting</span></a>
       <div className="trp-downstream-links-stacked">
         <a href="#/framework/baseline-normalization">Baseline normalization</a>
-        <a href="#/framework/aggregation-reporting#perturbations-and-contexts">Aggregation</a>
-        <a href="#/framework/aggregation-reporting#stratified-reporting">Stratification</a>
+        <a href="#/framework/aggregation-reporting">Aggregation &amp; stratification</a>
       </div>
     </section>
   )
@@ -528,7 +527,7 @@ function AggregationNetwork() {
 function ContrastingNetwork() {
   const sources = ['Single-cell distribution', 'Pseudobulk']
   const operations = [contrastingOperations[1], contrastingOperations[0]]
-  const outputs = ['Differential-expression statistics', 'Pseudobulk']
+  const outputs = ['Differential-expression outputs', 'Pseudobulk']
   return (
     <section className="trp-transformation-group" aria-labelledby="trp-network-contrasting-title">
       <div className="trp-transformation-group-title">
@@ -540,8 +539,8 @@ function ContrastingNetwork() {
         <div className="trp-transformation-operations">{operations.map((operation) => <CoreOperationLink compact key={operation.id} operation={operation} />)}</div>
         <RelationshipConnectors edges={[[0, 0], [1, 1]]} fromCount={operations.length} markerId="trp-contrasting-arrow-right" toCount={outputs.length} />
         <div className="trp-transformation-outputs">
-          {outputs.map((output) => output === 'Differential-expression statistics'
-            ? <span className="trp-de-statistics-output" key={output}>Differential-expression<br />statistics</span>
+          {outputs.map((output) => output === 'Differential-expression outputs'
+            ? <span className="trp-de-statistics-output" key={output}>Differential-expression<br />outputs</span>
             : <span key={output}>{output}</span>)}
         </div>
       </article>
@@ -601,13 +600,13 @@ const overviewMetricFamilies: OverviewMetricFamily[] = [
   },
   {
     id: 'marginal',
-    label: 'Marginal distribution',
+    label: 'Marginal distribution metrics',
     examples: "Welch's t · KS · Poisson / NB NLL",
     href: '#/framework/marginal-distribution-metrics',
   },
   {
     id: 'joint',
-    label: 'Joint distribution',
+    label: 'Joint distribution metrics',
     examples: 'Wasserstein · MMD · Energy',
     href: '#/framework/joint-distribution-metrics',
   },
@@ -619,7 +618,7 @@ const overviewMetricFamilies: OverviewMetricFamily[] = [
   },
   {
     id: 'de',
-    label: 'Differential expression',
+    label: 'Differential-expression metrics',
     examples: 'F1 · AUROC / AUPRC · Top-K',
     href: '#/framework/differential-expression-metrics',
   },
@@ -879,7 +878,7 @@ function OverviewTaxonomyDiagram() {
               <div className="trp-ov-track trp-ov-track-centroid">
                 <div className="trp-ov-track-subrow">
                   <a className="trp-ov-op-pill" href="#/framework/population-summarization" ref={summarizeRef}>
-                    Summarize
+                    Expression aggregation
                   </a>
                   <RouteArrow className="trp-ov-mini-arrow" />
                   <div className="trp-ov-data-box" ref={pseudobulkRef}>
@@ -903,27 +902,27 @@ function OverviewTaxonomyDiagram() {
               <div className="trp-ov-track trp-ov-track-sc">
                 <RouteArrow className="trp-ov-mini-arrow trp-ov-sc-pass-arrow" />
                 <div className="trp-ov-data-box" ref={singleCellRef}>
-                  <strong>Single-cell matrix</strong>
+                  <strong>Single-cell distribution</strong>
                 </div>
               </div>
 
               <div className="trp-ov-track trp-ov-track-comp">
                 <a className="trp-ov-op-pill" href="#/framework/population-summarization" ref={proportionsRef}>
-                  Group proportions
+                  Composition summarization
                 </a>
                 <RouteArrow className="trp-ov-mini-arrow" />
                 <div className="trp-ov-data-box" ref={compositionRef}>
-                  <strong>Composition</strong>
+                  <strong>Composition vector</strong>
                 </div>
               </div>
 
               <div className="trp-ov-track trp-ov-track-de">
                 <a className="trp-ov-op-pill" href="#/framework/effect-isolation" ref={deTestRef}>
-                  DE test
+                  Differential-expression analysis
                 </a>
                 <RouteArrow className="trp-ov-mini-arrow" />
                 <div className="trp-ov-data-box" ref={deStatsRef}>
-                  <strong>DE statistics</strong>
+                  <strong>Differential-expression outputs</strong>
                 </div>
               </div>
             </div>

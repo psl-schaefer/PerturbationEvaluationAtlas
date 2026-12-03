@@ -23,4 +23,4 @@ The regularization strength $\varepsilon$ controls a continuum between transport
 
 ## Related evaluation components
 
-[Wasserstein distance](#/framework/wasserstein-distance), [embedding](#/framework/embedding), and [joint-distribution metrics](#/framework/joint-distribution-metrics).
+[Wasserstein distance](#/framework/wasserstein-distance), [embedding](#/framework/embedding), and [joint distribution metrics](#/framework/joint-distribution-metrics).

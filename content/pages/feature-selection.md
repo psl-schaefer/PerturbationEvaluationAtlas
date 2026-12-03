@@ -24,4 +24,4 @@ Restricting evaluation to strongly responsive genes focuses the score on the mos
 
 ## Related evaluation components
 
-Feature selection is often coupled to [differential-expression metrics](#/framework/differential-expression-metrics) and can substantially change [centroid](#/framework/centroid-metrics) or [joint-distribution](#/framework/joint-distribution-metrics) comparisons.
+Feature selection is often coupled to [differential-expression metrics](#/framework/differential-expression-metrics) and can substantially change [centroid](#/framework/centroid-metrics) or [joint distribution](#/framework/joint-distribution-metrics) comparisons.

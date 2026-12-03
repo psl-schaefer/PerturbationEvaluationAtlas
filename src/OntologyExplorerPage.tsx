@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { loadOntologyReference } from './data'
-import { bandValueExpandedLabel, bandValueLabel, displayToken } from './model'
+import { bandValueExpandedLabel, bandValueLabel, displayToken, formatRegistryLabel } from './model'
 import type {
   CanonicalMetricEntry,
   OntologyEntitySpec,
@@ -666,7 +666,7 @@ function MetricRegistrySection({ data }: { data: OntologyReferenceData }) {
                 return (
                   <tr key={metric.id}>
                     <td>
-                      <strong>{metric.label}</strong>
+                      <strong>{formatRegistryLabel(metric.id, metric.label)}</strong>
                       <div><code className="onto-token">{metric.id}</code></div>
                     </td>
                     <td><span className={`onto-orient onto-orient-${badge.tone}`}>{badge.text}</span></td>
@@ -772,7 +772,7 @@ function WideFamilyCard({
                 <div className="onto-eq-head">
                   <div>
                     <span className="onto-eq-kicker">Ranking-equivalence family</span>
-                    <h4>{eq.label} <code>{eq.id}</code></h4>
+                    <h4>{formatRegistryLabel(eq.id, eq.label)} <code>{eq.id}</code></h4>
                   </div>
                   <span className="onto-eq-counts">{eq.protocol_count} protocols · {eq.paper_count} sources</span>
                 </div>
@@ -784,7 +784,7 @@ function WideFamilyCard({
                     return (
                       <div className="onto-canonical-card" key={metric.id}>
                         <div className="onto-canonical-top">
-                          <strong>{metric.label}</strong>
+                          <strong>{formatRegistryLabel(metric.id, metric.label)}</strong>
                           <span className={`onto-orient onto-orient-${badge.tone}`}>{badge.text}</span>
                         </div>
                         <code className="onto-token">{metric.id}</code>
@@ -879,7 +879,7 @@ function ExamplesSection({ data }: { data: OntologyReferenceData }) {
                 const rawVal = example.matrix_bands[band.key] ?? 'N/A'
                 const tone = bandValueTone(rawVal)
                 const accent = band.key === 'metric'
-                  ? colorFor('metricGroup', 'Expression centroid')
+                  ? colorFor('metricGroup', example.matrix_bands.metricFamily ?? 'Expression centroid')
                   : colorFor(band.paletteKey, rawVal)
                 const bandKey = band.key as keyof WideProtocol
                 const compact = band.key === 'metric'
@@ -903,7 +903,7 @@ function ExamplesSection({ data }: { data: OntologyReferenceData }) {
                 )
               })}
               <div className="onto-ribbon-row">
-                <span className="onto-ribbon-label">Evaluation scope</span>
+                <span className="onto-ribbon-label">Comparison scope</span>
                 <span className="onto-value-pill">{example.matrix_bands.crossPerturbation}</span>
                 <span className="onto-ribbon-expanded" />
               </div>

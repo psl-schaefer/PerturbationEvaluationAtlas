@@ -122,10 +122,10 @@ export function AtlasScopeFilters({
     : selectedTargets.length === 0
       ? 'None selected'
       : selectedTargets.length === targetContextOptions.length
-        ? 'All settings'
+        ? 'All target-context data'
         : selectedTargets.length === 1
           ? targetContextDataLabel(selectedTargets[0])
-          : `${selectedTargets.length} settings`
+          : `${selectedTargets.length} selected`
 
   useEffect(() => {
     const closeOnOutsideClick = (event: PointerEvent) => {
@@ -146,9 +146,9 @@ export function AtlasScopeFilters({
     setOpenMenu((current) => current === menu ? null : menu)
   }
 
-  return <section ref={rootRef} className="atlas-scope-filters" aria-label="Evaluation scope filters">
+  return <section ref={rootRef} className="atlas-scope-filters" aria-label="Task filters">
     <div className="asf-dropdown-rail">
-      <div className="asf-bar-heading"><span>Evaluation</span><strong>Scope</strong></div>
+      <div className="asf-bar-heading"><span>Task</span><strong>Filters</strong></div>
       <FilterMenu
         id="interventions" label="Interventions" value={interventionSummary}
         description="Filter by intervention composition"
@@ -194,7 +194,7 @@ export function AtlasScopeFilters({
       </FilterMenu>
       <FilterMenu
         id="target-context" label="Target-context data" value={targetSummary}
-        description="Include one setting or compare several"
+        description="Include one target-context option or compare several"
         open={openMenu === 'target-context'} onToggle={() => toggleMenu('target-context')}
         onClose={() => setOpenMenu(null)}
       >
@@ -209,7 +209,7 @@ export function AtlasScopeFilters({
             key={value} checked={selectedTargetContexts.has(value)}
             onChange={() => onToggleTargetContext(value)}
           >{targetContextDataLabel(value)}</CheckOption>)
-          : <p className="asf-empty-options">Select at least one intervention and dataset to see available settings.</p>}</div>
+          : <p className="asf-empty-options">Select at least one intervention and dataset to see available target-context options.</p>}</div>
       </FilterMenu>
     </div>
   </section>

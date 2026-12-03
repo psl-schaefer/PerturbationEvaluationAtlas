@@ -17,4 +17,4 @@ These metrics can detect feature-wise changes in variance, skewness, or multimod
 
 ## Related evaluation components
 
-[Population summarization](#/framework/population-summarization), [feature selection and weighting](#/framework/feature-selection), and [joint-distribution metrics](#/framework/joint-distribution-metrics).
+[Population summarization](#/framework/population-summarization), [feature selection and weighting](#/framework/feature-selection), and [joint distribution metrics](#/framework/joint-distribution-metrics).

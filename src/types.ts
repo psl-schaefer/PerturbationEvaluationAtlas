@@ -72,6 +72,13 @@ export interface Protocol {
   target_policy_evidence_ids?: string
   target_policy_confidence?: string
   target_policy_unresolved_reason?: string
+  cell_sample_size_policy?: string
+  cell_sample_size_n?: string
+  cell_sample_size_equal_guaranteed?: string
+  cell_sample_size_details?: string
+  cell_sample_size_evidence_ids?: string
+  cell_sample_size_confidence?: string
+  cell_sample_size_unresolved_reason?: string
   space: string
   space_method?: string
   weighting: string

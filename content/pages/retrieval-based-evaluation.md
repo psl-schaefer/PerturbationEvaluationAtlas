@@ -16,7 +16,7 @@ Phenocopy retrieval evaluates whether predicted responses preserve similarity re
 
 ## Perturbation discrimination score (PDS)
 
-The perturbation discrimination score (PDS; equivalently, **transposed retrieval rank**) flips the query direction: fix the **predicted** response $\mathcal{X}^{(a,\mathrm{pred})}$ as the query and rank all **observed** perturbation responses by similarity to it. PDS reports the complementary normalized rank $1 - (\mathrm{rank} - 1)/(N_{\mathcal{A}} - 1)$ ($1$, best), whereas transposed retrieval rank reports $(\mathrm{rank} - 1)/(N_{\mathcal{A}} - 1)$ directly ($0$, best; centroid accuracy is the top-1 special case). This formulation specifically exposes **mode collapse**, where a model predicts nearly identical profiles across perturbations and therefore fails to match each prediction back to its own observed perturbation.
+The perturbation discrimination score (PDS; equivalently, **transposed retrieval rank**) flips the query direction: fix the **predicted** response $\mathcal{X}^{(a,\mathrm{pred})}$ as the query and rank all **observed** perturbation responses by similarity to it. PDS (and Systema's **centroid accuracy**, computed with Euclidean centroid distances) reports the complementary normalized rank $1 - (\mathrm{rank} - 1)/(N_{\mathcal{A}} - 1)$ ($1$, best), whereas transposed retrieval rank reports $(\mathrm{rank} - 1)/(N_{\mathcal{A}} - 1)$ directly ($0$, best). This formulation specifically exposes **mode collapse**, where a model predicts nearly identical profiles across perturbations and therefore fails to match each prediction back to its own observed perturbation.
 
 ## Classifier discrimination score (CDS)
 

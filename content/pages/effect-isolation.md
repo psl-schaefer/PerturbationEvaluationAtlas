@@ -4,7 +4,7 @@ Perturbation-effect isolation expresses a response relative to a reference popul
 
 Two common constructions are:
 
-- **Reference centering:** subtract a reference centroid or representation to form a delta vector (either during evaluation via `subtract_reference` or upstream when an observed or predicted pipeline starts with `input_state.reference_population` already set while preserving its underlying `expression_scale`).
+- **Reference centering:** subtract a reference centroid or representation to form a delta vector (either during evaluation or upstream when an observed or predicted representation arrives already referenced to a baseline while preserving its underlying expression scale).
 - **Differential-expression analysis:** contrast perturbed and reference populations to obtain effect estimates, test statistics, rankings, sets, or directions.
 
 ## Interpretation

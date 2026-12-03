@@ -72,7 +72,7 @@ const SECONDARY_PROTOCOL_FILTERS: ProtocolFilterKey[] = [
 const GUIDE_PROTOCOL_ROWS = [
   { key: 'population', label: 'Representation', first: 'PBULK', second: 'PBULK', colorKey: 'population', colorValue: 'PBULK' },
   { key: 'space', label: 'Feature space', first: 'GEX', second: 'GEX', colorKey: 'space', colorValue: 'GEX' },
-  { key: 'referencePopulation', label: 'Reference population', first: 'Control', second: 'Control', colorKey: 'referencePopulation', colorValue: 'controls' },
+  { key: 'referencePopulation', label: 'Reference population', first: 'Control', second: 'Control', colorKey: 'referencePopulation', colorValue: 'Control' },
   { key: 'featureSet', label: 'Feature set', first: 'DEG', second: 'DEG', colorKey: 'featureSet', colorValue: 'DEG', focal: true },
   { key: 'size', label: 'Feature number', first: '51–250', second: '51–250', colorKey: 'size', colorValue: '51-250' },
   { key: 'targetPolicy', label: 'Target-gene policy', first: 'Ordinary', second: 'Own target excluded', colorKey: 'targetPolicy', colorValue: 'ordinary', secondColorValue: 'exclude_own_target', focal: true, changed: true },
@@ -549,7 +549,7 @@ export function AtlasPage({ query = '' }: { query?: string }) {
                 <option value="main">Only main</option>
                 <option value="supplementary">Only supplementary</option>
               </select></label>
-              <label><span>Evaluation scope</span><select value={evaluationScope} onChange={(event) => setEvaluationScope(event.target.value as EvaluationScope)}>
+              <label><span>Comparison scope</span><select value={evaluationScope} onChange={(event) => setEvaluationScope(event.target.value as EvaluationScope)}>
                 <option value="per-condition">Per-condition</option>
                 <option value="cross-condition">Cross-condition</option>
               </select></label>
@@ -655,10 +655,10 @@ export function AtlasPage({ query = '' }: { query?: string }) {
             onSelect={handleSelect}
             bandOrder={bandOrder}
             emptyTitle={selectedInterventions.size === 0 || selectedDatasetIds.size === 0 || effectiveTargetContexts.size === 0
-              ? 'No evaluation scope selected'
+              ? 'No task filters selected'
               : undefined}
             emptyMessage={selectedInterventions.size === 0 || selectedDatasetIds.size === 0 || effectiveTargetContexts.size === 0
-              ? 'Select at least one intervention, dataset, and target-context setting above to display matching protocols.'
+              ? 'Select at least one intervention, dataset, and target-context data option above to display matching protocols.'
               : undefined}
           />
         </section>

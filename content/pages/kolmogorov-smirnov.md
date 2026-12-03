@@ -30,4 +30,4 @@ Unlike mean-focused statistics such as Welch's $t$-test, the KS statistic respon
 
 ## Related evaluation components
 
-[Marginal distribution metrics](#/framework/marginal-distribution-metrics), [Welch's t-statistic](#/framework/welch-t-statistic), and [joint-distribution metrics](#/framework/joint-distribution-metrics).
+[Marginal distribution metrics](#/framework/marginal-distribution-metrics), [Welch's t-statistic](#/framework/welch-t-statistic), and [joint distribution metrics](#/framework/joint-distribution-metrics).

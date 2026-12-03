@@ -75,7 +75,7 @@ describe('protocol explorer snapshot', () => {
 
   it('labels pairs that the analysis did not compare', () => {
     const item = explorer.tasks[0]
-    expect(compare(item, mean(0), { protocol: 1, aggregation: 'median' }).kind).toBe('unanalysed')
+    expect(compare(item, mean(0), { protocol: 1, aggregation: 'median' }).kind).toBe('unanalyzed')
     expect(compare(item, mean(0), mean(0)).kind).toBe('same')
   })
 })

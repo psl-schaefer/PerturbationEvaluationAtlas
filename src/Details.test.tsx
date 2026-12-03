@@ -410,7 +410,7 @@ describe('CellDetails evidence hierarchy', () => {
     expect(html).toContain('Replogle K562')
     expect(html).toContain('CRISPRi, Small molecule')
     expect(html).toContain('Highest dose only')
-    expect(html).toContain('Reporting &amp; score transformation (1)')
+    expect(html).toContain('Score transformation &amp; reporting (1)')
     expect(html).toContain('Official leaderboard composite')
     expect(html).toContain('Composite score excerpt')
     expect(html).toContain('Median total counts per cell')

@@ -9,7 +9,7 @@ export type ComparisonKind =
   | 'aggregation' // one protocol, mean versus median
   | 'matched' // two protocols that differ in exactly one evaluation choice
   | 'other' // two protocols that differ in several choices
-  | 'unanalysed' // two protocols with a median on either side; not part of the analysis
+  | 'unanalyzed' // two protocols with a median on either side; not part of the analysis
 
 export interface Comparison {
   kind: ComparisonKind
@@ -68,7 +68,7 @@ export function compare(task: ExplorerTask, a: Side, b: Side): Comparison {
     choice = matchedChoice(task, a.protocol, b.protocol)
     kind = choice ? 'matched' : 'other'
   } else {
-    kind = 'unanalysed'
+    kind = 'unanalyzed'
     first = task.protocols[a.protocol][a.aggregation]
     second = task.protocols[b.protocol][b.aggregation]
   }

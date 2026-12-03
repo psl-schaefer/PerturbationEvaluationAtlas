@@ -1,3 +1,4 @@
+import ontologyReferenceSource from '../content/ontology_reference.json'
 import type {
   Dataset, MatrixCell, Paper, Protocol, ProtocolContext, PublicationRole,
   ReportingTier, WideProtocol,
@@ -9,10 +10,16 @@ export const DEFAULT_REPORTING_TIER: ReportingTier = 'main_and_supplementary'
 export type VisiblePublicationRole = Exclude<PublicationRole, 'model_release'>
 
 export const ROLE_LABELS: Record<PublicationRole, string> = {
-  benchmark_paper: 'Benchmark Papers',
-  model_paper: 'Model Papers',
-  model_release: 'Model Releases',
-  competition: 'Competitions',
+  benchmark_paper: 'Benchmark papers',
+  model_paper: 'Model papers',
+  model_release: 'Model releases',
+  competition: 'Community challenges',
+}
+export const ROLE_SINGULAR_LABELS: Record<PublicationRole, string> = {
+  benchmark_paper: 'Benchmark paper',
+  model_paper: 'Model paper',
+  model_release: 'Model release',
+  competition: 'Community challenge',
 }
 export const ROLE_ORDER: PublicationRole[] = [
   'benchmark_paper', 'model_paper', 'model_release', 'competition',
@@ -35,7 +42,7 @@ export const REPRESENTATION_BAND_ORDER = [
   'population', 'space', 'referencePopulation', 'featureSet', 'size', 'targetPolicy', 'weighting',
 ] as const satisfies ReadonlyArray<keyof WideProtocol>
 export const POPULATION_REPRESENTATION_ORDER = [
-  'PBULK', 'DE', 'SC', 'COMP', 'MASS', 'VAR',
+  'PBULK', 'DE', 'SC', 'COMP', 'VAR',
 ] as const
 export const BAND_VALUE_ORDER: Partial<Record<keyof WideProtocol, readonly string[]>> = {
   population: POPULATION_REPRESENTATION_ORDER,
@@ -135,16 +142,20 @@ export function formatCoverageNote(value = ''): string {
 }
 
 const DISPLAY_TOKENS: Record<string, string> = {
-  auc: 'AUC', auprc: 'AUPRC', auroc: 'AUROC', benjamini: 'Benjamini', bio: 'BIO',
-  de: 'DE', deg: 'DEG', deseq2: 'DESeq2', elbo: 'ELBO', euclidean: 'Euclidean',
-  f1: 'F1', fdr: 'FDR', fm: 'FM', frechet: 'Fréchet', frobenius: 'Frobenius',
-  gaussian: 'Gaussian', gex: 'GEX', gsea: 'GSEA', heg: 'HEG', hochberg: 'Hochberg',
-  hvg: 'HVG', k: 'K', kl: 'KL', l1: 'L1', l2: 'L2', mae: 'MAE', mann: 'Mann',
-  manhattan: 'Manhattan', mmd: 'MMD', mse: 'MSE', n: 'N', nle: 'NLE', nll: 'NLL',
-  pbulk: 'PBULK', pca: 'PCA', pearson: 'Pearson', pr: 'PR', r2: 'R²', rand: 'Rand',
-  rbf: 'RBF', rbo: 'RBO', rmse: 'RMSE', sc: 'SC', sinkhorn: 'Sinkhorn',
-  spearman: 'Spearman', top1: 'Top-1', top5: 'Top-5', top10: 'Top-10',
-  topk: 'Top-K', var: 'VAR', wasserstein: 'Wasserstein', whitney: 'Whitney',
+  '1nn': '1-NN', ari: 'ARI', auc: 'AUC', aucell: 'AUCell', auprc: 'AUPRC', auroc: 'AUROC',
+  benjamini: 'Benjamini', bio: 'BIO', cds: 'CDS', de: 'DE', deg: 'DEG', degs: 'DEGs',
+  deseq2: 'DESeq2', edger: 'edgeR', elbo: 'ELBO', euclidean: 'Euclidean', f1: 'F1',
+  fdr: 'FDR', fm: 'FM', frechet: 'Fréchet', frobenius: 'Frobenius', gaussian: 'Gaussian',
+  gex: 'GEX', gsea: 'GSEA', gsva: 'GSVA', heg: 'HEG', hegs: 'HEGs', hochberg: 'Hochberg',
+  hvg: 'HVG', hvgs: 'HVGs', ilisi: 'iLISI', jsd: 'JSD', k: 'K', kl: 'KL', knn: 'kNN',
+  ks: 'KS', l1: 'L1', l2: 'L2', limma: 'limma', mae: 'MAE', mann: 'Mann',
+  manhattan: 'Manhattan', mdt: 'MDT', mlm: 'MLM', mmd: 'MMD', mse: 'MSE', n: 'N',
+  nb: 'NB', nle: 'NLE', nll: 'NLL', nmi: 'NMI', ora: 'ORA', ot: 'OT', pbulk: 'PBULK',
+  pca: 'PCA', pcs: 'PCs', pds: 'PDS', pearson: 'Pearson', pr: 'PR', r2: 'R²',
+  rand: 'Rand', rbf: 'RBF', rbo: 'RBO', rmse: 'RMSE', sc: 'SC', sinkhorn: 'Sinkhorn',
+  spearman: 'Spearman', svd: 'SVD', top1: 'Top-1', top5: 'Top-5', top10: 'Top-10',
+  topk: 'Top-K', tvd: 'TVD', udt: 'UDT', ulm: 'ULM', umap: 'UMAP', umi: 'UMI',
+  var: 'VAR', viper: 'VIPER', waggr: 'WAGGR', wasserstein: 'Wasserstein', whitney: 'Whitney',
 }
 
 const DISPLAY_LABELS: Record<string, string> = {
@@ -198,13 +209,14 @@ const DISPLAY_LABELS: Record<string, string> = {
   retrieval_reciprocal_rank: 'Retrieval reciprocal rank (MRR)',
   'retrieval-top1-MAE': 'Top-1 identity retrieval (MAE)',
   'sampling-corrected-panel-MSE-ratio': 'Sampling-corrected panel MSE ratio',
+  'scanpy-score-genes': 'Scanpy score_genes',
   'set-overlap-at-truth-size': 'Set overlap at truth-set size',
   'similarity-matrix-frobenius': 'Similarity-matrix Frobenius distance',
   'sinkhorn-wasserstein-2': 'Sinkhorn Wasserstein-2',
   'sliced-wasserstein-1': 'Sliced Wasserstein-1',
   'source-cell-retrieval-rank-MSE': 'Source-cell retrieval rank (MSE)',
   'squared-pearson': 'Squared Pearson correlation',
-  'squared-error': 'MSE',
+  'squared-error': 'Squared error',
   sum_marginal_wasserstein_1: 'Sum marginal Wasserstein-1',
   'symmetric-gaussian-kl': 'Symmetric Gaussian KL',
   't-test': 't-test',
@@ -286,6 +298,20 @@ export function displayToken(value = ''): string {
     .join(' ')
 }
 
+export function formatRegistryLabel(id: string, registryLabel?: string): string {
+  const direct = DISPLAY_LABELS[id] ?? NORMALIZED_DISPLAY_LABELS.get(id.toLowerCase().replaceAll('_', '-'))
+  if (direct) return direct
+  const cleaned = (registryLabel ?? '').trim()
+  if (cleaned) {
+    const normalizedId = id.replaceAll('_', ' ').replaceAll('-', ' ').trim().toLowerCase()
+    const normalizedCleaned = cleaned.replaceAll('-', ' ').trim().toLowerCase()
+    if (normalizedCleaned !== normalizedId) {
+      return cleaned
+    }
+  }
+  return displayToken(id)
+}
+
 export type DisplayLabelMode = 'compact' | 'expanded'
 
 export type ProtocolDisplayField =
@@ -304,6 +330,7 @@ export type ProtocolDisplayField =
   | 'targetPolicy'
   | 'targetExclusionStage'
   | 'targetPolicyBackfill'
+  | 'cellSampleSizePolicy'
   | 'weighting'
   | 'metricFamily'
   | 'comparisonAxis'
@@ -318,272 +345,101 @@ export type ProtocolDisplayField =
   | 'weightSource'
   | 'deObject'
   | 'size'
+  | 'interventionMechanism'
+  | 'targetContextData'
 
 type DisplayLabel = Readonly<{ compact: string; expanded: string }>
 type FieldLabels = Readonly<Record<string, DisplayLabel>>
+type OntologyVocabTerm = Readonly<{ compact: string; expanded?: string; atlas_filter_value?: string }>
 
 const label = (compact: string, expanded = compact): DisplayLabel => ({ compact, expanded })
 
+const ONTOLOGY_VOCABS = ontologyReferenceSource.vocabularies as Record<
+  string,
+  { terms: Record<string, OntologyVocabTerm> }
+>
+
+function vocabLabels(vocabId: string, extra: FieldLabels = {}): FieldLabels {
+  const terms = ONTOLOGY_VOCABS[vocabId]?.terms ?? {}
+  const entries: Record<string, DisplayLabel> = {}
+  for (const [key, meta] of Object.entries(terms)) {
+    const item = label(meta.compact, meta.expanded ?? meta.compact)
+    entries[key] = item
+    if (meta.atlas_filter_value && meta.atlas_filter_value !== key) {
+      entries[meta.atlas_filter_value] = item
+    }
+  }
+  return { ...entries, ...extra }
+}
+
+const comparisonAxisLabels = vocabLabels('comparison_axis')
+const crossGroupLabels = vocabLabels('cross_perturbation_group')
+
 /**
- * Reader-facing vocabulary for controlled protocol values. Database values are
- * deliberately left untouched; field context determines the wording shown to
- * readers (for example, `other` is not the same label in every field).
+ * Reader-facing vocabulary for controlled protocol values, derived directly
+ * from `content/ontology_reference.json` as the single source of truth so the
+ * Atlas matrix, filters, drawers, and Technical Ontology Explorer stay in sync.
  */
 export const PROTOCOL_DISPLAY_LABELS: Readonly<Record<ProtocolDisplayField, FieldLabels>> = {
-  population: {
-    PBULK: label('PBULK', 'Pseudobulk (PBULK)'),
-    SC: label('SC', 'Single-cell (SC)'),
-    DE: label('DE', 'Differential expression (DE)'),
-    COMP: label('COMP', 'Cell composition (COMP)'),
-    MASS: label('MASS', 'Population abundance (MASS)'),
-    VAR: label('VAR', 'Feature-wise variance (VAR)'),
-  },
-  space: {
-    GEX: label('GEX', 'Gene expression (GEX)'),
-    PCA: label('PCA', 'Principal-component space (PCA)'),
-    NLE: label('NLE', 'Nonlinear embedding (NLE)'),
-    FM: label('FM', 'Foundation-model embedding (FM)'),
-    BIO: label('BIO', 'Biologically derived features (BIO)'),
-    OTHER: label('Other', 'Other feature space'),
-    NR: label('N/A', 'Not applicable'),
-  },
-  expressionScale: {
-    counts: label('Counts', 'Raw counts'),
-    linear_normalized_expression: label('Linear norm.', 'Linear normalized expression'),
-    log_expression: label('Log-expr.', 'Log-transformed expression'),
-    standardized_expression: label('Standardized', 'Standardized expression (z-scored)'),
-    not_applicable: label('N/A', 'Not applicable (non-expression)'),
-    other: label('Other', 'Other expression scale'),
-    unknown: label('Unknown', 'Unknown expression scale'),
-  },
-  inputReferencePopulation: {
-    none: label('Uncentered', 'Uncentered input'),
-    control: label('Control-referenced', 'Already referenced to control'),
-    training_perturbations: label('Train-pert.-referenced', 'Already referenced to training perturbations'),
-    additive_single_perturbations: label('Additive-singles-referenced', 'Already referenced to additive single perturbations'),
-    other: label('Other reference', 'Already referenced to another baseline'),
-    unknown: label('Reference unknown', 'Input reference state unknown'),
-  },
+  population: vocabLabels('population'),
+  space: vocabLabels('space'),
+  expressionScale: vocabLabels('expression_scale'),
+  inputReferencePopulation: vocabLabels('input_reference_population'),
   centering: {
     uncentered: label('Uncentered'),
     'control-centered': label('Control-centered'),
     'pert-centered': label('Perturbation-centered'),
     other: label('Other', 'Other centering'),
   },
-  referencePopulation: {
-    none: label('No reference'),
-    None: label('No reference'),
-    control: label('Control', 'Control population'),
-    Control: label('Control', 'Control population'),
-    training_perturbations: label('Training perturbations'),
-    'Training Perturbations': label('Training perturbations'),
-    additive_single_perturbations: label('Additive singles', 'Additive single perturbations'),
-    'Additive Single Perturbations': label('Additive singles', 'Additive single perturbations'),
-    other: label('Other', 'Other reference'),
-    Other: label('Other', 'Other reference'),
-  },
-  referenceMatchingPolicy: {
-    matched: label('Matched'),
-    no_matching: label('No matching', 'Explicitly unmatched'),
-    unspecified: label('Matching unspecified'),
-  },
-  referenceMatchingFactor: {
-    batch: label('Batch'),
-    plate: label('Plate'),
-    replicate: label('Replicate'),
-    cell_line: label('Cell line'),
-    cell_type: label('Cell type'),
-    donor: label('Donor'),
-    timepoint: label('Timepoint'),
-    cell_level: label('Cell-level'),
-    other: label('Other'),
-  },
-  referencePairing: {
-    shared_observed: label('Shared observed', 'Shared observed reference'),
-    split_observed: label('Split observed', 'Disjoint split observed references'),
-    separate_predicted: label('Separate predicted', 'Separate observed and predicted references'),
-    observed_only: label('Observed only', 'Reference applied on observed side only'),
-    unspecified: label('Pairing unspecified'),
-  },
-  referenceSampling: {
-    fixed_count: label('Fixed count'),
-    sampled_unspecified: label('Subsampled (size N/R)', 'Subsampled (exact count unreported)'),
-  },
-  featureSet: {
-    All: label('All', 'All features'),
-    DEG: label('DEG', 'Differentially expressed genes (DEGs)'),
-    HVG: label('HVG', 'Highly variable genes (HVGs)'),
-    HEG: label('HEG', 'Highly expressed genes (HEGs)'),
-    Curated: label('Curated', 'Curated feature set'),
-    Other: label('Other', 'Other feature set'),
-  },
+  referencePopulation: vocabLabels('reference_population'),
+  referenceMatchingPolicy: vocabLabels('reference_matching_policy'),
+  referenceMatchingFactor: vocabLabels('reference_matching_factors'),
+  referencePairing: vocabLabels('reference_pairing'),
+  referenceSampling: vocabLabels('reference_sampling'),
+  featureSet: vocabLabels('feature_set'),
   featureRanking: {
     effect: label('Effect size'),
     significance: label('Statistical significance'),
+    expression: label('Expression level'),
     other: label('Other', 'Other feature ranking'),
     '': label('N/A', 'Not applicable'),
   },
-  targetPolicy: {
-    ordinary: label('Ordinary', 'Target treated as an ordinary feature'),
-    exclude_own_target: label('Own target excluded'),
-    exclude_all_panel_targets: label('All panel targets excluded'),
-    force_include_target: label('Target forced in'),
-    not_applicable: label('N/A', 'No gene target applies'),
-    unspecified: label('Unspecified'),
-  },
-  targetExclusionStage: {
-    before_feature_selection: label('Before feature selection', 'Excluded before feature selection'),
-    after_feature_selection: label('After feature selection', 'Excluded after feature selection'),
-    not_applicable: label('N/A', 'No subset selection applies'),
-    unknown: label('Unknown', 'Exclusion stage unknown'),
-  },
-  targetPolicyBackfill: {
-    yes: label('Backfilled', 'Backfilled to preserve K'),
-    no: label('No backfill', 'No backfill (panel shrinks)'),
-    not_applicable: label('N/A', 'No fixed-K panel'),
-    unknown: label('Unknown', 'Backfill unknown'),
-  },
-  weighting: {
-    uniform: label('Uniform'),
-    Uniform: label('Uniform'),
-    continuous: label('Weighted', 'Continuously weighted'),
-    weighted: label('Weighted'),
-    Weighted: label('Weighted'),
-  },
-  metricFamily: {
-    centroid: label('Expression centroid'),
-    'Expression centroid': label('Expression centroid'),
-    composition: label('Cell composition'),
-    'Cell composition': label('Cell composition'),
-    differential_expression: label('Differential expression'),
-    'Differential expression': label('Differential expression'),
-    joint_distribution: label('Joint distribution'),
-    'Joint distribution': label('Joint distribution'),
-    marginal_distribution: label('Marginal distribution'),
-    'Marginal distribution': label('Marginal distribution'),
-    abundance: label('Population abundance'),
-    'Population abundance': label('Population abundance'),
-    Other: label('Other evaluated object'),
-  },
-  comparisonAxis: {
-    across_features_per_condition: label(
-      'Across features (per condition)',
-      'Per-condition · Across features per condition',
-    ),
-    across_cells_and_features_per_condition: label(
-      'Across cells & features (per condition)',
-      'Per-condition · Across cells and features per condition',
-    ),
-    across_features_per_cell: label(
-      'Across features (per cell)',
-      'Per-condition · Across features per cell',
-    ),
-    unresolved: label(
-      'Unresolved',
-      'Per-condition · Comparison axis unresolved',
-    ),
-    across_conditions: label(
-      'Across conditions',
-      'Cross-condition · Across conditions',
-    ),
-    across_conditions_per_feature: label(
-      'Across conditions (per feature)',
-      'Cross-condition · Across conditions per feature',
-    ),
-    across_conditions_and_features: label(
-      'Across conditions & features',
-      'Cross-condition · Across conditions and features',
-    ),
-    other: label(
-      'Other cross-condition axis',
-      'Cross-condition · Other comparison axis',
-    ),
-  },
+  targetPolicy: vocabLabels('target_gene_policy'),
+  targetExclusionStage: vocabLabels('target_policy_exclusion_stage'),
+  targetPolicyBackfill: vocabLabels('target_policy_backfill'),
+  cellSampleSizePolicy: vocabLabels('cell_sample_size_policy'),
+  weighting: vocabLabels('weighting', {
+    Uniform: vocabLabels('weighting').uniform,
+    weighted: label('Weighted', 'Continuously weighted'),
+    Weighted: label('Weighted', 'Continuously weighted'),
+  }),
+  metricFamily: vocabLabels('metric_family', {
+    Other: label('Other metric family'),
+  }),
+  comparisonAxis: comparisonAxisLabels,
   crossPerturbation: {
     '': label('Per-condition'),
     'Per condition': label('Per-condition'),
-    effect_size: label('Effect-size agreement', 'Cross-condition · Effect-size agreement'),
-    'Effect Size': label('Effect-size agreement', 'Cross-condition · Effect-size agreement'),
-    hit_retrieval: label('Hit retrieval', 'Cross-condition · Hit retrieval'),
-    'Hit Retrieval': label('Hit retrieval', 'Cross-condition · Hit retrieval'),
-    perturbation_discrimination: label('Perturbation discrimination', 'Cross-condition · Perturbation discrimination'),
-    'Perturbation Discrimination': label('Perturbation discrimination', 'Cross-condition · Perturbation discrimination'),
-    relational_structure: label('Relational structure', 'Cross-condition · Relational structure'),
-    'Relational Structure': label('Relational structure', 'Cross-condition · Relational structure'),
-    across_conditions_per_feature: label('Across conditions (per feature)', 'Cross-condition · Across conditions per feature'),
-    'Across Conditions Per Feature': label('Across conditions (per feature)', 'Cross-condition · Across conditions per feature'),
-    across_conditions_and_features: label('Across conditions & features', 'Cross-condition · Across conditions and features'),
-    'Across Conditions And Features': label('Across conditions & features', 'Cross-condition · Across conditions and features'),
-    other: label('Other cross-condition', 'Cross-condition · Other comparison axis'),
-    Other: label('Other cross-condition', 'Cross-condition · Other comparison axis'),
+    ...crossGroupLabels,
+    across_conditions_per_feature: comparisonAxisLabels.across_conditions_per_feature,
+    'Across Conditions Per Feature': comparisonAxisLabels.across_conditions_per_feature,
+    across_conditions_and_features: comparisonAxisLabels.across_conditions_and_features,
+    'Across Conditions And Features': comparisonAxisLabels.across_conditions_and_features,
+    other: label('Other cross-condition', comparisonAxisLabels.other.expanded),
+    Other: label('Other cross-condition', comparisonAxisLabels.other.expanded),
   },
-  discriminationDistanceMetric: {
-    l1: label('L1 (Manhattan)'),
-    euclidean: label('Euclidean (L2)'),
-    mse: label('MSE'),
-    rmse: label('RMSE'),
-    squared_euclidean: label('Squared Euclidean'),
-    cosine: label('Cosine'),
-    pearson: label('Pearson'),
-    energy: label('Energy distance'),
-    mae: label('MAE'),
-    topk_recall: label('Top-K DEG recall'),
-    unspecified: label('Unspecified'),
-  },
-  discriminationCandidatePool: {
-    held_out_only: label('Held-out only', 'Held-out test perturbations only'),
-    held_out_plus_training: label('Held-out + training', 'Held-out plus training perturbations'),
-    held_out_plus_controls: label('Held-out + controls', 'Held-out perturbations plus controls'),
-    cross_context_pooled: label('Cross-context pooled', 'Pooled across contexts'),
-    subsampled: label('Subsampled', 'Randomly subsampled candidate pool'),
-    other: label('Other'),
-    unspecified: label('Unspecified'),
-  },
-  discriminationTieHandling: {
-    strict: label('Strict (< / >)'),
-    inclusive: label('Inclusive (<= / >=)'),
-    midrank: label('Midrank (average)'),
-    index_order: label('Index order'),
-    random_shuffle: label('Random shuffle'),
-    other: label('Other'),
-    unspecified: label('Unspecified'),
-  },
-  discriminationRankDenominator: {
-    n: label('N'),
-    n_minus_1: label('N − 1'),
-    not_applicable: label('N/A', 'Not applicable'),
-    unspecified: label('Unspecified'),
-  },
-  codeReview: {
-    code_evidence_linked: label('Code evidence linked'),
-    code_unavailable: label('Code unavailable'),
-    implementation_not_found: label('Implementation not found'),
-    no_verifiable_code: label('No verifiable code'),
-    pending_review: label('Pending review'),
-  },
-  discrepancyKind: {
-    formula_bug: label('Formula bug', 'Mathematical formula or estimator bug'),
-    feature_selection_mismatch: label('Feature-selection mismatch'),
-    preprocessing_mismatch: label('Preprocessing mismatch'),
-    aggregation_axis_mismatch: label('Aggregation-axis mismatch'),
-    target_policy_mismatch: label('Target-gene policy mismatch'),
-    reference_mismatch: label('Reference-population mismatch'),
-    de_method_mismatch: label('DE method mismatch'),
-    other: label('Other discrepancy'),
-  },
-  discrepancyRankingImpact: {
-    changes_rankings: label('May change rankings', 'May change model rankings'),
-    rank_preserving: label('Rank-preserving'),
-    unknown: label('Ranking impact unknown'),
-  },
+  discriminationDistanceMetric: vocabLabels('discrimination_distance_metric'),
+  discriminationCandidatePool: vocabLabels('discrimination_candidate_pool'),
+  discriminationTieHandling: vocabLabels('discrimination_tie_handling'),
+  discriminationRankDenominator: vocabLabels('discrimination_rank_denominator'),
+  codeReview: vocabLabels('code_review_outcome'),
+  discrepancyKind: vocabLabels('code_review_discrepancy_kinds'),
+  discrepancyRankingImpact: vocabLabels('code_review_discrepancy_ranking_impact'),
   weightSource: {
     DE_statistic: label('DE statistic', 'Differential-expression statistic'),
-    effect: label('Effect size'),
-    effect_size: label('Effect size'),
-    inverse_variance: label('Inverse variance'),
+    effect_magnitude: label('Effect magnitude'),
     variance_ratio: label('Variance ratio'),
     other: label('Other', 'Other weight source'),
-    significance: label('Statistical significance'),
   },
   deObject: {
     'N/A': label('N/A', 'Not applicable'),
@@ -591,17 +447,12 @@ export const PROTOCOL_DISPLAY_LABELS: Readonly<Record<ProtocolDisplayField, Fiel
     'DE ranking': label('DE ranking', 'Differential-expression ranking'),
     'DEG set': label('DEG set', 'Differentially expressed gene set'),
     'DEG direction': label('DEG direction', 'Differential-expression direction'),
-    'Pending evidence review': label('Pending review', 'Pending evidence review'),
   },
-  size: {
+  size: vocabLabels('feature_k_bin', {
     'N/A': label('N/A', 'Not applicable'),
-    '1-50': label('1–50'),
-    '51-250': label('51–250'),
-    '251-1000': label('251–1,000'),
-    '>1000': label('>1,000'),
-    'truth-set-sized': label('Truth-set size', 'Observed truth-set size'),
-    variable: label('Variable'),
-  },
+  }),
+  interventionMechanism: vocabLabels('intervention_mechanism'),
+  targetContextData: vocabLabels('target_context_data'),
 }
 
 export function hasProtocolDisplayLabel(field: ProtocolDisplayField, value: string): boolean {
@@ -735,10 +586,7 @@ export function interventionLabel(key: string): string {
 }
 
 export function targetContextDataLabel(value: string): string {
-  if (value === 'no_target_context_data') return 'No target-context data'
-  if (value === 'controls_only') return 'Controls only (zero-shot)'
-  if (value === 'perturbation_responses_available') return 'Perturbation responses available (few-shot)'
-  return formatToken(value)
+  return protocolValueLabel('targetContextData', value, 'expanded')
 }
 
 export function contextHasIntervention(context: ProtocolContext, key: string): boolean {
@@ -910,7 +758,7 @@ export function wideProtocolTitle(protocol: Protocol): string {
   const wide = wideProtocol(protocol)
   const feature = wide.size === 'N/A'
     ? protocolValueLabel('featureSet', wide.featureSet)
-    : `${protocolValueLabel('featureSet', wide.featureSet)} (${protocolValueLabel('size', wide.size)})`
+    : `${protocolValueLabel('featureSet', wide.featureSet)} (${protocolValueLabel('size', wide.size, 'compact')})`
   return [
     displayToken(wide.metric),
     protocolValueLabel('population', wide.population),
@@ -923,7 +771,7 @@ export function wideProtocolTitle(protocol: Protocol): string {
 export function wideProtocolDisplayTitle(protocol: WideProtocol): string {
   const feature = protocol.size === 'N/A'
     ? protocolValueLabel('featureSet', protocol.featureSet)
-    : `${protocolValueLabel('featureSet', protocol.featureSet)} (${protocolValueLabel('size', protocol.size)})`
+    : `${protocolValueLabel('featureSet', protocol.featureSet)} (${protocolValueLabel('size', protocol.size, 'compact')})`
   return [
     displayToken(protocol.metric),
     protocolValueLabel('population', protocol.population),

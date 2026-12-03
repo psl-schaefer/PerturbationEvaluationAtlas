@@ -1,6 +1,6 @@
 import {
   CROSS_CONDITION_AXES, displayToken, formatToken, itemTypeLabel, paperLabel, protocolValueLabel,
-  ROLE_LABELS, splitIds, targetContextDataLabel, wideProtocolTitle,
+  ROLE_SINGULAR_LABELS, splitIds, targetContextDataLabel, wideProtocolTitle,
 } from './model'
 import type { Evidence, MatrixCell, Paper, Protocol, ProtocolContext, ReportingPipeline } from './types'
 import type { Hover } from './ui-types'
@@ -182,9 +182,26 @@ function confidenceLabel(value: string) {
   return CONFIDENCE_LABELS[value] ?? `Evidence: ${formatToken(value)}`
 }
 
+function cellSampleSizeSummary(protocol: Protocol): string {
+  const policy = (protocol.cell_sample_size_policy ?? '').trim()
+  if (!policy) return ''
+  const parts: string[] = [protocolValueLabel('cellSampleSizePolicy', policy)]
+  const nCells = (protocol.cell_sample_size_n ?? '').trim()
+  if (nCells) {
+    parts.push(`${formatFeatureCount(nCells)} cells`)
+  }
+  if (protocol.cell_sample_size_equal_guaranteed === 'true') {
+    parts.push('equal counts guaranteed')
+  } else if (protocol.cell_sample_size_equal_guaranteed === 'false') {
+    parts.push('equal counts not guaranteed')
+  }
+  return parts.join(' · ')
+}
+
 function evidencePresentation(sourceType: string) {
   if (sourceType === 'paper') return { kind: 'paper', label: 'Paper' }
   if (sourceType === 'supplement') return { kind: 'supplement', label: 'Supplement' }
+  if (sourceType === 'dataset') return { kind: 'dataset', label: 'Dataset' }
   if (sourceType === 'source_data') return { kind: 'source-data', label: 'Source data' }
   if (sourceType === 'project_documentation' || sourceType === 'documentation') {
     return { kind: 'documentation', label: 'Documentation' }
@@ -196,7 +213,7 @@ function evidencePresentation(sourceType: string) {
 export function PaperDetails({ paper, visibleCount }: { paper: Paper; visibleCount: number }) {
   return (
     <div className="details-content">
-      <p className="detail-type">{ROLE_LABELS[paper.publication_role]}</p>
+      <p className="detail-type">{ROLE_SINGULAR_LABELS[paper.publication_role]}</p>
       <h2>{paper.title}</h2>
       <p className="authors">{paper.authors_display || 'Authorship not recorded'}</p>
       <dl className="metadata-list">
@@ -229,24 +246,8 @@ function weightingNote(protocol: Protocol): string {
   return parts.join(' · ')
 }
 
-const INTERVENTION_MECHANISM_LABELS: Record<string, string> = {
-  crispri: 'CRISPRi',
-  crispra: 'CRISPRa',
-  crispr_ko: 'CRISPR-KO',
-  rna_knockdown: 'RNA knockdown',
-  orf_overexpression: 'ORF overexpression',
-  engineered_or_coding_variant: 'Coding / engineered variant',
-  small_molecule: 'Small molecule',
-  cytokine_or_ligand: 'Cytokine / ligand',
-  antibody: 'Antibody',
-  infection_or_microbial_stimulus: 'Infection / microbial',
-  differentiation_or_disease_state: 'Differentiation / disease state',
-  unperturbed_reference: 'Unperturbed reference',
-  unspecified: 'Unspecified',
-}
-
 function formatMechanismLabel(value: string): string {
-  return INTERVENTION_MECHANISM_LABELS[value] ?? formatToken(value)
+  return protocolValueLabel('interventionMechanism', value, 'compact')
 }
 
 function contextLine(
@@ -320,6 +321,13 @@ export function CellDetails({
             protocol.reference_construction_unresolved_reason
             || referenceEvidence.length
             || (protocol.reference_details && (protocol.reference_matching_policy || protocol.reference_pairing)),
+          )
+          const cellSampleSizeEvidence = splitIds(protocol.cell_sample_size_evidence_ids ?? '')
+            .map((id) => evidenceById.get(id)).filter(Boolean) as Evidence[]
+          const hasCellSampleSizeDetails = Boolean(
+            protocol.cell_sample_size_details
+            || protocol.cell_sample_size_unresolved_reason
+            || cellSampleSizeEvidence.length,
           )
           const hasDiscrepancy = protocol.code_review_has_discrepancy === 'true'
           const discrepancyKinds = splitIds(protocol.code_review_discrepancy_kinds ?? '')
@@ -430,6 +438,34 @@ export function CellDetails({
                     </dd>
                   ) : null}
                 </div>
+                {protocol.cell_sample_size_policy ? (
+                  <div>
+                    <dt>Cell sample size</dt>
+                    <dd>{cellSampleSizeSummary(protocol)}</dd>
+                    {hasCellSampleSizeDetails ? (
+                      <dd className="detail-full-row">
+                        <details className="structured-details">
+                          <summary>Cell sample-size details</summary>
+                          <div className="structured-details-body">
+                            {protocol.cell_sample_size_details ? <p>{protocol.cell_sample_size_details}</p> : null}
+                            {protocol.cell_sample_size_unresolved_reason ? (
+                              <p><strong>Unresolved reason.</strong> {protocol.cell_sample_size_unresolved_reason}</p>
+                            ) : null}
+                            {cellSampleSizeEvidence.length ? (
+                              <div className="component-evidence">
+                                {cellSampleSizeEvidence.map((item) => (
+                                  <a key={item.evidence_id} href={item.permalink || item.source_url} target="_blank" rel="noreferrer">
+                                    {evidencePresentation(item.source_type).label}: {item.locator || item.file_path || item.evidence_id}
+                                  </a>
+                                ))}
+                              </div>
+                            ) : null}
+                          </div>
+                        </details>
+                      </dd>
+                    ) : null}
+                  </div>
+                ) : null}
                 <div>
                   <dt>Feature weighting</dt>
                   <dd>
@@ -440,7 +476,7 @@ export function CellDetails({
                     {weightExtra ? <p className="detail-note">{weightExtra}</p> : null}
                   </dd>
                 </div>
-                <div><dt>Evaluated object</dt><dd>{protocolValueLabel('metricFamily', protocol.metric_family)}</dd></div>
+                <div><dt>Metric family</dt><dd>{protocolValueLabel('metricFamily', protocol.metric_family)}</dd></div>
                 {protocol.comparison_axis ? (
                   <div>
                     <dt>Comparison axis</dt>
@@ -448,7 +484,7 @@ export function CellDetails({
                   </div>
                 ) : null}
                 <div>
-                  <dt>Evaluation scope</dt>
+                  <dt>Comparison scope</dt>
                   <dd>
                     {protocol.cross_perturbation_group
                       ? protocolValueLabel('crossPerturbation', protocol.cross_perturbation_group)
@@ -573,7 +609,7 @@ function ReportingPipelinesDetails({
 }) {
   return (
     <details className="structured-details reporting-pipelines-details">
-      <summary>Reporting &amp; score transformation ({pipelines.length})</summary>
+      <summary>Score transformation &amp; reporting ({pipelines.length})</summary>
       <div className="reporting-pipelines-list">
         {pipelines.map((pipeline) => {
           const steps = parsedArray(pipeline.steps)
@@ -586,7 +622,7 @@ function ReportingPipelinesDetails({
               <div className="reporting-pipeline-head">
                 <strong>{pipeline.label || formatToken(pipeline.reporting_pipeline_id)}</strong>
                 {pipeline.status && pipeline.status !== 'reported' && pipeline.status !== 'encoded' ? (
-                  <span className="reporting-pipeline-status">{formatToken(pipeline.status)}</span>
+                  <span className="reporting-pipeline-status">{displayToken(pipeline.status)}</span>
                 ) : null}
               </div>
               {steps.length ? (
@@ -797,7 +833,7 @@ export function HoverCard({
     const paper = hover.paper
     return (
       <div className="hover-card" style={{ left: hover.x, top: hover.y }}>
-        <p className="hover-kicker">{ROLE_LABELS[paper.publication_role]}</p>
+        <p className="hover-kicker">{ROLE_SINGULAR_LABELS[paper.publication_role]}</p>
         <h3>{paper.title}</h3>
         <p>{paper.authors.slice(0, 6).join(', ')}{paper.authors.length > 6 ? ' et al.' : ''}</p>
         <footer>{paper.date || 'Date unavailable'} · {hover.visibleCount} visible protocols</footer>

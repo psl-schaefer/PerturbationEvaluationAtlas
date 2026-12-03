@@ -63,7 +63,7 @@ function layoutRows(rows: DotRow[], sizes: { rowHeight: number; plotOffset: numb
 }
 
 /**
- * Horizontal rows on a 0–100% axis: an optional bar per row and coloured points per series.
+ * Horizontal rows on a 0–100% axis: an optional bar per row and colored points per series.
  * On narrow screens the row labels move above their rows so the axis keeps the full width.
  */
 export function DotRows({

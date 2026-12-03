@@ -337,7 +337,7 @@ function BumpChart({ explorer, task, comparison, a, b }: { explorer: Explorer; t
         {tooltip.element}
       </div>
       <p className="analysis-figure-caption">
-        Rank 1 is best. Models that win under A or B are coloured; all other models are grey. Hover or tap a line for scores.
+        Rank 1 is best. Models that win under A or B are colored; all other models are gray. Hover or tap a line for scores.
       </p>
     </figure>
   )

@@ -7,7 +7,7 @@ export function SoftwarePage() {
       <header className="page-hero compact"><p className="page-kicker">Software</p><h1>Selected evaluation software</h1><p>Reusable libraries and benchmark frameworks that support evaluation beyond a single paper-specific analysis.</p></header>
       {categories.map((category) => (
         <section className="software-category" key={category}>
-          <div className="section-heading-row"><div><p className="page-kicker">Catalogue</p><h2>{category}</h2></div></div>
+          <div className="section-heading-row"><div><p className="page-kicker">Catalog</p><h2>{category}</h2></div></div>
           <div className="software-grid">
             {software.filter((item) => item.category === category).map((item) => {
               const atlasPaperId = 'atlas_paper_id' in item ? item.atlas_paper_id : undefined

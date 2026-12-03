@@ -20,4 +20,4 @@ Energy distance compares between-population distances with within-population dis
 
 ## Related evaluation components
 
-[Joint-distribution metrics](#/framework/joint-distribution-metrics), [embedding](#/framework/embedding), and [population summarization](#/framework/population-summarization).
+[Joint distribution metrics](#/framework/joint-distribution-metrics), [embedding](#/framework/embedding), and [population summarization](#/framework/population-summarization).

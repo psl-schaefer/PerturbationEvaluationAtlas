@@ -4,7 +4,7 @@ Works that address the same prediction task rarely evaluate their models in the 
 
 ## How much do evaluation protocols differ?
 
-We described every evaluation reported in the Atlas as a protocol: one combination of seven evaluation choices from the [Evaluation Framework](#/framework): [representation](#/framework/representation), [embedding](#/framework/embedding), [perturbation effect isolation](#/framework/effect-isolation), [feature selection](#/framework/feature-selection), target-gene policy, feature weighting, and [metric](#/framework/metrics). The census covers 210 works (167 model papers, 37 benchmark studies, and 6 community challenges) that together report 717 distinct protocols.
+We described every evaluation reported in the Atlas as a protocol: one combination of seven evaluation choices from the [Evaluation Framework](#/framework): [population summarization](#/framework/population-summarization) (representation), [embedding](#/framework/embedding), [perturbation-effect isolation](#/framework/effect-isolation), [feature selection](#/framework/feature-selection), target-gene policy, feature weighting, and [metric](#/framework/metrics). The census covers 210 works (167 model papers, 37 benchmark papers, and 6 community challenges) that together report 717 distinct protocols.
 
 Works were grouped into prediction tasks by intervention modality and order (for example, single genetic perturbations) and by the data available from the target context: perturbation responses (few-shot) or only control cells (zero-shot). We report the six tasks with at least 20 works.
 
@@ -24,7 +24,7 @@ To test whether the divergence matters, we scored the same model predictions und
 
 - **Genetic single, few-shot:** perturbation generalization on Replogle K562 essential genes, with perturbed genes held out in five folds. Ten models and three baselines.
 - **Genetic single, zero-shot:** genetic context transfer across four cell lines (K562, RPE1, HepG2, Jurkat), each held out in turn. Four models and three baselines.
-- **Chemical single, zero-shot:** chemical context transfer across the three sci-Plex3 cell lines (A549, K562, MCF7). Six models and three baselines.
+- **Chemical single, zero-shot:** chemical context transfer across the three sci-Plex 3 cell lines (A549, K562, MCF7). Six models and three baselines.
 
 The baselines are the training mean of each fold (Fold mean), a linear model, and No change (the control profile). Under each protocol, scores were averaged within each fold and then across folds, and the model with the best average is the winner. Two protocols are compared on the evaluation units both of them define.
 

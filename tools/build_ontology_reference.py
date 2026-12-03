@@ -72,8 +72,16 @@ def _wide_bands_for_protocol(row: dict[str, str]) -> dict[str, str]:
     ref_pop = (row.get("reference_population") or "none").replace("_", " ").title()
     cross_group = row.get("cross_perturbation_group") or ""
     cross_band = cross_group.replace("_", " ").title() if cross_group else "Per condition"
+    metric_family_labels = {
+        "centroid": "Expression centroid",
+        "marginal_distribution": "Marginal distribution",
+        "joint_distribution": "Joint distribution",
+        "differential_expression": "Differential expression",
+        "composition": "Cell composition",
+    }
     return {
         "population": row.get("population", ""),
+        "metricFamily": metric_family_labels.get(row.get("metric_family", ""), "Other"),
         "metric": row.get("wide_display_family") or row.get("metric_canonical", ""),
         "space": space,
         "referencePopulation": ref_pop,

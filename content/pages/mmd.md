@@ -22,4 +22,4 @@ With a characteristic kernel, MMD is zero only when the distributions match. In 
 
 ## Related evaluation components
 
-[Joint-distribution metrics](#/framework/joint-distribution-metrics), [embedding](#/framework/embedding), and [population summarization](#/framework/population-summarization).
+[Joint distribution metrics](#/framework/joint-distribution-metrics), [embedding](#/framework/embedding), and [population summarization](#/framework/population-summarization).

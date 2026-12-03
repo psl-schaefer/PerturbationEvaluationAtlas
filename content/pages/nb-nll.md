@@ -28,4 +28,4 @@ Unlike Poisson NLL, negative-binomial NLL accounts for gene-specific overdispers
 
 ## Related evaluation components
 
-[Marginal distribution metrics](#/framework/marginal-distribution-metrics), [Poisson NLL](#/framework/poisson-nll), and [joint-distribution metrics](#/framework/joint-distribution-metrics).
+[Marginal distribution metrics](#/framework/marginal-distribution-metrics), [Poisson NLL](#/framework/poisson-nll), and [joint distribution metrics](#/framework/joint-distribution-metrics).
