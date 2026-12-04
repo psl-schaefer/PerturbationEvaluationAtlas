@@ -7,10 +7,10 @@ underspecification resolved by code is excluded.
 
 ## Overview
 
-- Total AtomicProtocols audited: **2267** across **313** distinct works
-- Code-evidence-linked AtomicProtocols: **1553** across **218** distinct works
-- AtomicProtocols with documented paper–code discrepancies: **521** (33.5% of code-linked protocols)
-- Distinct works with at least one documented discrepancy: **112** (51.4% of code-linked works)
+- Total AtomicProtocols audited: **2254** across **312** distinct works
+- Code-evidence-linked AtomicProtocols: **1540** across **217** distinct works
+- AtomicProtocols with documented paper–code discrepancies: **521** (33.8% of code-linked protocols)
+- Distinct works with at least one documented discrepancy: **112** (51.6% of code-linked works)
 
 ## Counts by discrepancy kind
 

@@ -10,9 +10,9 @@ handling unless the source establishes that the same matrix is scored.
 | --- | ---: | ---: |
 | `exclude_all_panel_targets` | 26 | 4 |
 | `exclude_own_target` | 181 | 40 |
-| `force_include_target` | 120 | 28 |
+| `force_include_target` | 111 | 27 |
 | `not_applicable` | 686 | 129 |
-| `ordinary` | 875 | 139 |
+| `ordinary` | 871 | 138 |
 | `unspecified` | 379 | 84 |
 
 ## Exclusion timing and backfill
@@ -65,18 +65,18 @@ target policy; the ‘after’ identity includes it.
 
 | Distinct-work threshold | Families before | Families after | Change |
 | ---: | ---: | ---: | ---: |
-| 1 | 846 | 1141 | +295 |
-| 2 | 204 | 230 | +26 |
-| 3 | 117 | 106 | -11 |
-| 5 | 63 | 48 | -15 |
+| 1 | 845 | 1139 | +294 |
+| 2 | 202 | 222 | +20 |
+| 3 | 113 | 106 | -7 |
+| 5 | 62 | 48 | -14 |
 
 For the current global-eligibility threshold of two independent works,
-the eligible-family count changes from **204**
-to **230**.
+the eligible-family count changes from **202**
+to **222**.
 
 ## Families split by target policy
 
-**187** pre-policy families split into multiple target-policy families.
+**186** pre-policy families split into multiple target-policy families.
 The complete mapping is in `audit_outputs/target_gene_policy_family_splits.csv`.
 
 ## Unresolved cases
