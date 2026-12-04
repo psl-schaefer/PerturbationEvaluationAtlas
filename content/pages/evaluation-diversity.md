@@ -1,12 +1,12 @@
 # Evaluation practice diverges, and the choice of protocol changes which model wins
 
-Studies that address the same prediction task rarely evaluate their models in the same way: for 81–93% of pairs of such studies, not one evaluation protocol is shared. In a controlled benchmark, these differences are not cosmetic. Depending on the task, 46–62% of pairs of literature protocols select different best-performing models from the same predictions.
+Studies that address the same prediction task rarely evaluate their models in the same way: for 86–93% of pairs of such studies, not one evaluation protocol is shared. In a controlled benchmark, these differences are not cosmetic. Depending on the task, 46–62% of pairs of literature protocols select different best-performing models from the same predictions.
 
 ## How much do evaluation protocols differ?
 
 We described every evaluation reported in the Atlas as a protocol: one combination of six evaluation choices from the [Evaluation Framework](#/framework): [population summarization](#/framework/population-summarization) (representation), [embedding](#/framework/embedding), [perturbation-effect isolation](#/framework/effect-isolation), [feature selection](#/framework/feature-selection) (including target-gene handling for genetic perturbations), feature weighting, and [metric](#/framework/metrics). The census covers 304 studies (237 model papers, 61 benchmark papers, and 6 community challenges) that together report 1,141 distinct protocols.
 
-Studies were grouped into prediction tasks by intervention modality and order (for example, single genetic perturbations) and by the data available from the target context: perturbation responses (few-shot) or only control cells (zero-shot). We report the eight tasks with at least 20 studies.
+Studies were grouped into prediction tasks by intervention modality and order (for example, single genetic perturbations) and by the data available from the target context: perturbation responses (few-shot) or only control cells (zero-shot). We report the six tasks with at least 30 studies.
 
 For every pair of studies in a task, we asked whether they share a protocol. Because most studies report several protocols, two studies share a protocol if **at least one** protocol of each matches on every choice compared. The charts show the opposite: the share of pairs of studies that disagree.
 
@@ -14,9 +14,9 @@ For every pair of studies in a task, we asked whether they share a protocol. Bec
 census-disagreement
 ```
 
-Taken one at a time (left), four choices are rarely contested: at most 20% of pairs disagree on the representation, embedding, effect isolation, or feature weighting. Feature selection (58–82%, including target-gene handling) and the metric (34–59%) are where studies part ways.
+Taken one at a time (left), four choices are rarely contested: at most 20% of pairs disagree on the representation, embedding, effect isolation, or feature weighting. Feature selection (58–82%, including target-gene handling) and the metric (39–59%) are where studies part ways.
 
-Combined (right), the disagreement accumulates. Once feature selection is added, 70–89% of pairs share no protocol; with all six choices, 81–93% do not. A row adds its choice to every row above it, so how much a row adds depends on the order of the choices, which here follows the taxonomy.
+Combined (right), the disagreement accumulates. Once feature selection is added, 71–89% of pairs share no protocol; with all six choices, 86–93% do not. A row adds its choice to every row above it, so how much a row adds depends on the order of the choices, which here follows the taxonomy.
 
 ## Do these differences change which model wins?
 
