@@ -9,7 +9,7 @@ import { ProtocolExplorer } from './Explorer'
 import { isFewShot, taskColor } from './taskColors'
 import type { Census, CensusRow, Ranking } from './types'
 
-const ATLAS_REPOSITORY = 'https://github.com/psl-schaefer/PerturbationEvaluationAtlas'
+const ATLAS_REPOSITORY = 'https://github.com/saezlab/PerturbationEvaluationAtlas'
 const SCPERTEVAL_REPOSITORY = 'https://github.com/Virtual-Cell-Research-Community/scPertEval'
 const REPRODUCIBILITY_REPOSITORY = 'https://github.com/Virtual-Cell-Research-Community/scPertEval-reproducibility'
 

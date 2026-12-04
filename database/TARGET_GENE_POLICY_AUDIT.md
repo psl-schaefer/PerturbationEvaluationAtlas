@@ -12,7 +12,7 @@ handling unless the source establishes that the same matrix is scored.
 | `exclude_own_target` | 181 | 40 |
 | `force_include_target` | 111 | 27 |
 | `not_applicable` | 686 | 129 |
-| `ordinary` | 871 | 138 |
+| `ordinary` | 865 | 137 |
 | `unspecified` | 379 | 84 |
 
 ## Exclusion timing and backfill
@@ -66,13 +66,13 @@ target policy; the ‘after’ identity includes it.
 | Distinct-work threshold | Families before | Families after | Change |
 | ---: | ---: | ---: | ---: |
 | 1 | 845 | 1139 | +294 |
-| 2 | 202 | 222 | +20 |
+| 2 | 202 | 221 | +19 |
 | 3 | 113 | 106 | -7 |
-| 5 | 62 | 48 | -14 |
+| 5 | 61 | 48 | -13 |
 
 For the current global-eligibility threshold of two independent works,
 the eligible-family count changes from **202**
-to **222**.
+to **221**.
 
 ## Families split by target policy
 

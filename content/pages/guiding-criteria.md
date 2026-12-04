@@ -52,4 +52,4 @@ These questions are starting points rather than an exhaustive agenda. We expect 
 
 ## Join the discussion
 
-These criteria are deliberately open for discussion and revision. We welcome contributions that challenge the current framing, propose additional criteria, share relevant empirical evidence, or help translate these ideas into practical evaluation guidance. You can [propose a revision to the Guiding Criteria](https://github.com/psl-schaefer/PerturbationEvaluationAtlas/issues/new?template=guiding-criteria.yml), explore the other [contribution options](#/contribute), or [contact us directly](mailto:philipp.schaefer@uni-heidelberg.de).
+These criteria are deliberately open for discussion and revision. We welcome contributions that challenge the current framing, propose additional criteria, share relevant empirical evidence, or help translate these ideas into practical evaluation guidance. You can [propose a revision to the Guiding Criteria](https://github.com/saezlab/PerturbationEvaluationAtlas/issues/new?template=guiding-criteria.yml), explore the other [contribution options](#/contribute), or [contact us directly](mailto:philipp.schaefer@uni-heidelberg.de).

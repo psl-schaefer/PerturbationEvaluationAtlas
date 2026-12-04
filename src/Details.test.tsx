@@ -559,4 +559,24 @@ describe('CellDetails evidence hierarchy', () => {
     expect(html).toContain('Already referenced to control')
     expect(html).not.toContain('log_expression')
   })
+
+  it('collapses long per-protocol dataset & context lists behind an expand button', () => {
+    const protocolA = protocol('protocol-a', 'Pearson', '')
+    const contexts = Array.from({ length: 5 }, (_, index) => ({
+      ...context(`context-${index + 1}`, 'protocol-a'),
+      dataset: `dataset-${index + 1}`,
+      dataset_reported: `Dataset ${index + 1}`,
+    }))
+    const html = renderToStaticMarkup(<CellDetails
+      cell={{ ...cell, protocolIds: ['protocol-a'], contextIds: contexts.map((item) => item.protocol_context_id) }}
+      protocolsById={new Map([[protocolA.protocol_id, protocolA]])}
+      contextsById={new Map(contexts.map((item) => [item.protocol_context_id, item]))}
+      evidenceById={new Map()}
+    />)
+
+    expect(html).toContain('Dataset 1')
+    expect(html).toContain('Dataset 3')
+    expect(html).not.toContain('Dataset 4')
+    expect(html).toContain('Show all 5 (+2 more)')
+  })
 })

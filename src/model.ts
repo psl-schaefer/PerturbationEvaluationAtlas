@@ -365,7 +365,7 @@ function vocabLabels(vocabId: string, extra: FieldLabels = {}): FieldLabels {
   for (const [key, meta] of Object.entries(terms)) {
     const item = label(meta.compact, meta.expanded ?? meta.compact)
     entries[key] = item
-    if (meta.atlas_filter_value && meta.atlas_filter_value !== key) {
+    if (meta.atlas_filter_value && meta.atlas_filter_value !== key && !(meta.atlas_filter_value in terms)) {
       entries[meta.atlas_filter_value] = item
     }
   }

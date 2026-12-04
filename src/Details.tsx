@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   CROSS_CONDITION_AXES, displayToken, formatToken, itemTypeLabel, paperLabel, protocolValueLabel,
   ROLE_SINGULAR_LABELS, splitIds, targetContextDataLabel, wideProtocolTitle,
@@ -246,6 +247,32 @@ function weightingNote(protocol: Protocol): string {
   return parts.join(' · ')
 }
 
+const PREVIEW_CONTEXT_COUNT = 3
+
+function ProtocolContextList({ lines }: { lines: string[] }) {
+  const [expanded, setExpanded] = useState(false)
+  const collapsible = lines.length > PREVIEW_CONTEXT_COUNT
+  const visible = collapsible && !expanded ? lines.slice(0, PREVIEW_CONTEXT_COUNT) : lines
+  const hiddenCount = lines.length - PREVIEW_CONTEXT_COUNT
+  return (
+    <>
+      <ul className="protocol-context-list">
+        {visible.map((line) => <li key={line}>{line}</li>)}
+      </ul>
+      {collapsible ? (
+        <button
+          type="button"
+          className="protocol-context-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          {expanded ? 'Show fewer' : `Show all ${lines.length} (+${hiddenCount} more)`}
+        </button>
+      ) : null}
+    </>
+  )
+}
+
 function formatMechanismLabel(value: string): string {
   return protocolValueLabel('interventionMechanism', value, 'compact')
 }
@@ -345,9 +372,7 @@ export function CellDetails({
                   <div>
                     <dt>Datasets &amp; contexts</dt>
                     <dd>
-                      <ul className="protocol-context-list">
-                        {uniqueContextLines.map((line) => <li key={line}>{line}</li>)}
-                      </ul>
+                      <ProtocolContextList lines={uniqueContextLines} />
                     </dd>
                   </div>
                 ) : null}
