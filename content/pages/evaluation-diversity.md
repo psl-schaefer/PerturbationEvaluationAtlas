@@ -1,6 +1,6 @@
 # Evaluation practice diverges, and the choice of protocol changes which model wins
 
-Studies that address the same prediction task rarely evaluate their models in the same way: for 86–92% of pairs of such studies, not one evaluation protocol is shared. In a controlled benchmark, these differences are not cosmetic. Depending on the task, 47–62% of pairs of literature protocols select different best-performing models from the same predictions.
+Studies that address the same prediction task rarely evaluate their models in the same way: for 86–92% of pairs of such studies, not one evaluation protocol is shared. In a controlled benchmark, these differences are not cosmetic. Depending on the task, 52–64% of pairs of literature protocols select different best-performing models from the same predictions.
 
 ## How much do evaluation protocols differ?
 
@@ -22,17 +22,17 @@ Combined (right), the disagreement accumulates. Once feature selection is added,
 
 To test whether the divergence matters, we scored the same model predictions under every protocol that the literature uses repeatedly. Starting from the Atlas, we took each protocol family reported by at least two independent studies and implementable in [scPertEval](https://github.com/Virtual-Cell-Research-Community/scPertEval): 124 families (out of 193 recurring families), of which 124, 124, and 104 are compared across the three benchmark tasks.
 
-- **Genetic single, few-shot:** perturbation generalization on Replogle K562 essential genes, with perturbed genes held out in five folds. Ten models and three baselines.
-- **Genetic single, zero-shot:** genetic context transfer across four cell lines (K562, RPE1, HepG2, Jurkat), each held out in turn. Four models and three baselines.
-- **Chemical single, zero-shot:** chemical context transfer across the three sci-Plex 3 cell lines (A549, K562, MCF7). Six models and three baselines.
+- **Genetic single, few-shot:** perturbation generalization on Replogle K562 essential genes, with perturbed genes held out in five folds. Twelve models and four baselines.
+- **Genetic single, zero-shot:** genetic context transfer across four cell lines (K562, RPE1, HepG2, Jurkat), each held out in turn. Six models and three baselines.
+- **Chemical single, zero-shot:** chemical context transfer across the three sci-Plex 3 cell lines (A549, K562, MCF7). Eight models and three baselines.
 
-The baselines are the training mean of each fold (Fold mean), a linear model, and No change (the control profile). Under each protocol, scores were averaged within each fold and then across folds, and the model with the best average is the winner. Two protocols are compared on the evaluation units both of them define.
+The baselines are the training mean of each fold (Fold mean), a linear model, No change (the control profile), and, for unseen genetic perturbations, a CRISPR-informed mean that sets the targeted gene to zero. Under each protocol, scores were averaged within each fold and then across folds, and the model with the best average is the winner. Two protocols are compared on the evaluation units both of them define.
 
 ```chart
 ranking-task-disagreement
 ```
 
-The winner depends on the protocol across all three tasks (62%, 50%, and 47% of protocol pairs). Even in genetic context transfer—where simple baselines win 97% of protocols—the linear baseline (77 of 124 protocols) and the training mean (41 of 124) split the protocols between them, producing 50% winner disagreement.
+The winner depends on the protocol across all three tasks (64%, 53%, and 52% of protocol pairs). Even in genetic context transfer—where simple baselines win 92% of protocols—the linear baseline (77 of 124 protocols) and the training mean (35 of 124) split most protocols between them, while OCCAM wins 6 transposed-retrieval protocols, producing 53% winner disagreement.
 
 ```chart
 ranking-winner-shares
@@ -46,7 +46,7 @@ To attribute changes to individual choices, we compared protocol pairs that diff
 ranking-choice-sensitivity
 ```
 
-Changing the representation (pseudobulk, single-cell, or differential-expression comparison) changes the winner in 70% of matched pairs in the chemical task and 30% in the genetic tasks. Feature selection changes the winner in 39% of matched pairs for perturbation generalization, 32% for genetic context transfer, and 16% for chemical context transfer, while switching between mean and median aggregation changes the winner in 41% of chemical protocols and 18% of genetic protocols.
+Changing the representation (pseudobulk, single-cell, or differential-expression comparison) changes the winner in 72% of matched pairs in the chemical task and 30–33% in the genetic tasks. Feature selection changes the winner in 39% of matched pairs for perturbation generalization, 33% for genetic context transfer, and 23% for chemical context transfer, while switching between mean and median aggregation changes the winner in 43% of chemical protocols and 18–19% of genetic protocols.
 
 ```chart
 ranking-switches
