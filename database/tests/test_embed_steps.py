@@ -197,7 +197,7 @@ class EmbedStepValidationTests(unittest.TestCase):
                             self.fail("broad_obesity_ml_competition_2025 should not retain placeholder embed steps")
                         if ck == "zhangCommunityMachineLearning2026" and side == "predicted_representation":
                             self.fail("zhangCommunity predicted_representation should not retain placeholder embed steps")
-        self.assertEqual(embed_count, 286)
+        self.assertEqual(embed_count, 292)
         self.assertEqual(progeny_steps, 10)
 
 

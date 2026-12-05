@@ -8,12 +8,12 @@ handling unless the source establishes that the same matrix is scored.
 
 | Policy | Protocols | Distinct works |
 | --- | ---: | ---: |
-| `exclude_all_panel_targets` | 26 | 4 |
-| `exclude_own_target` | 181 | 40 |
+| `exclude_all_panel_targets` | 28 | 5 |
+| `exclude_own_target` | 198 | 43 |
 | `force_include_target` | 111 | 27 |
-| `not_applicable` | 686 | 129 |
-| `ordinary` | 865 | 137 |
-| `unspecified` | 379 | 84 |
+| `not_applicable` | 692 | 131 |
+| `ordinary` | 879 | 138 |
+| `unspecified` | 404 | 88 |
 
 ## Exclusion timing and backfill
 
@@ -26,17 +26,17 @@ replace excluded targets to preserve panel size `k`.
 
 | Exclusion stage | Protocols | Distinct works |
 | --- | ---: | ---: |
-| `after_feature_selection` | 55 | 19 |
+| `after_feature_selection` | 56 | 20 |
 | `before_feature_selection` | 61 | 7 |
-| `not_applicable` | 35 | 16 |
+| `not_applicable` | 53 | 18 |
 | `unknown` | 56 | 6 |
 
 ### By backfill
 
 | Backfill | Protocols | Distinct works |
 | --- | ---: | ---: |
-| `no` | 41 | 16 |
-| `not_applicable` | 53 | 18 |
+| `no` | 42 | 17 |
+| `not_applicable` | 71 | 20 |
 | `unknown` | 58 | 7 |
 | `yes` | 55 | 5 |
 
@@ -48,13 +48,13 @@ replace excluded targets to preserve panel size `k`.
 | `exclude_all_panel_targets` | `after_feature_selection` | `not_applicable` | 2 | 1 |
 | `exclude_all_panel_targets` | `before_feature_selection` | `not_applicable` | 2 | 1 |
 | `exclude_all_panel_targets` | `before_feature_selection` | `yes` | 13 | 1 |
-| `exclude_all_panel_targets` | `not_applicable` | `not_applicable` | 1 | 1 |
-| `exclude_own_target` | `after_feature_selection` | `no` | 33 | 15 |
+| `exclude_all_panel_targets` | `not_applicable` | `not_applicable` | 3 | 2 |
+| `exclude_own_target` | `after_feature_selection` | `no` | 34 | 16 |
 | `exclude_own_target` | `after_feature_selection` | `not_applicable` | 12 | 3 |
 | `exclude_own_target` | `before_feature_selection` | `not_applicable` | 2 | 1 |
 | `exclude_own_target` | `before_feature_selection` | `unknown` | 2 | 1 |
 | `exclude_own_target` | `before_feature_selection` | `yes` | 42 | 4 |
-| `exclude_own_target` | `not_applicable` | `not_applicable` | 34 | 16 |
+| `exclude_own_target` | `not_applicable` | `not_applicable` | 50 | 18 |
 | `exclude_own_target` | `unknown` | `unknown` | 56 | 6 |
 
 ## Global family replication
@@ -65,23 +65,23 @@ target policy; the ‘after’ identity includes it.
 
 | Distinct-work threshold | Families before | Families after | Change |
 | ---: | ---: | ---: | ---: |
-| 1 | 845 | 1139 | +294 |
-| 2 | 202 | 221 | +19 |
-| 3 | 113 | 106 | -7 |
-| 5 | 61 | 48 | -13 |
+| 1 | 848 | 1151 | +303 |
+| 2 | 204 | 232 | +28 |
+| 3 | 116 | 111 | -5 |
+| 5 | 64 | 49 | -15 |
 
 For the current global-eligibility threshold of two independent works,
-the eligible-family count changes from **202**
-to **221**.
+the eligible-family count changes from **204**
+to **232**.
 
 ## Families split by target policy
 
-**186** pre-policy families split into multiple target-policy families.
+**190** pre-policy families split into multiple target-policy families.
 The complete mapping is in `audit_outputs/target_gene_policy_family_splits.csv`.
 
 ## Unresolved cases
 
-**379 protocols across 84 works** remain unresolved.
+**404 protocols across 88 works** remain unresolved.
 They are retained as `unspecified`, never silently treated as ordinary.
 The machine-readable audit contains the evidence reviewed and the reason for
 each unresolved row. Work-level counts are:
@@ -91,6 +91,7 @@ each unresolved row. Work-level counts are:
 - `ambrosia`: 2
 - `annFlux`: 4
 - `baiScLongBillionparameterFoundation2026`: 2
+- `brilliRetrievalNotPretraining2026`: 15
 - `broad_obesity_ml_competition_2025`: 4
 - `brouwerDrugResponsePrediction2025`: 2
 - `c3tl`: 2
@@ -118,7 +119,9 @@ each unresolved row. Work-level counts are:
 - `houAccessibleReproducibleDeployment2026`: 2
 - `hyperMap`: 5
 - `jiangLearningLatentDynamical2026`: 9
+- `leeImmuneVirtualCells2026`: 2
 - `liControlAnchoredResidualFlow2026`: 5
+- `liangKiPERTPredictsResponses2026`: 3
 - `lingshuCell`: 6
 - `liuEvaluatingUtilitiesFoundation2024`: 2
 - `lopezLargeScaleDifferentiableCausal2022`: 1
@@ -168,5 +171,6 @@ each unresolved row. Work-level counts are:
 - `yuInDyVAEInteractionDependencyaware2027`: 7
 - `zengBaiZeMultiViewDynamic2026`: 1
 - `zengCellFMLargescaleFoundation2024`: 1
+- `zhangMeasurementAllocationLimits2026`: 5
 - `zhengTransferringDenseResponse2026`: 4
 - `zhouReferencecellDesignShapes2026`: 3

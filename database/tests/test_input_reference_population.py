@@ -157,6 +157,8 @@ class InputReferencePopulationTests(unittest.TestCase):
             papers_with_other,
             {
                 "EB-MoCAVI",  # Quantitative log fold changes.
+                "brilliRetrievalNotPretraining2026",  # Cell-Eval log fold changes.
+                "liangKiPERTPredictsResponses2026",  # Transfer-panel log fold changes.
                 "lcd",
                 "liuScRGPPredictionSinglecell2025",
                 "stamp",

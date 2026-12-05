@@ -11,6 +11,8 @@ A negative reference anchors the score of an uninformative or simple baseline pr
 
 Common transformations report the difference from the baseline, the error ratio relative to the baseline, or improvement clipped at zero (note that clipping hides how far below baseline weak models fall).
 
+Zhang et al. report Skill as $1 - \mathrm{SSE}_{\mathrm{model}}/\mathrm{SSE}_{\mathrm{reference}}$. For held-out study families, positive Skill means the model improves on predicting zero response. For globally held-out targets in the development panel, it means the model improves on the outer-fold training mean. The same numerical score therefore denotes an improvement over different predictors [@zhangMeasurementAllocationLimits2026].
+
 ## Positive reference
 
 A positive reference approximates the attainable ceiling set by experimental reproducibility—most commonly a **technical duplicate**, constructed by splitting observed cells for each perturbation into two disjoint subsets and scoring one subset against the other. Rescaling a model score between the negative reference and the positive reference expresses what fraction of the empirically attainable gap is closed.

@@ -49,9 +49,9 @@ The public challenge page establishes the adipocyte CRISPR resource but does not
 
 ## Record-level uncertainty index
 
-Generated from **177 records** containing **1410 flagged objects**:
+Generated from **181 records** containing **1448 flagged objects**:
 
-- `confidence=uncertain`: 1335
+- `confidence=uncertain`: 1373
 - `status=not_publicly_documented`: 39
 - `status=unresolved`: 99
 
@@ -179,6 +179,34 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[12].reference_construction` — **confidence=uncertain** — Uses control as the reference population; exact stratification factors and observed-versus-predicted pairing are not specified in the migrated protocol summary.
 - `protocols[16].reference_construction` — **confidence=uncertain** — Uses control as the reference population; exact stratification factors and observed-versus-predicted pairing are not specified in the migrated protocol summary.
 - `protocols[17].reference_construction` — **confidence=uncertain** — Uses control as the reference population; exact stratification factors and observed-versus-predicted pairing are not specified in the migrated protocol summary.
+
+### [brilliRetrievalNotPretraining2026.yaml](records/brilliRetrievalNotPretraining2026.yaml)
+
+- `protocols[0].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[0].reference_construction` — **confidence=uncertain** — Correlate the predicted and observed perturbation mean shifts relative to query-context controls.
+- `protocols[1].reference_construction` — **confidence=uncertain** — Correlate the predicted and observed perturbation mean shifts relative to query-context controls.
+- `protocols[2].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[2].reference_construction` — **confidence=uncertain** — Mean squared difference of the predicted and observed control-relative responses across the query line’s output genes.
+- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[5].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[7].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[8].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[9].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[10].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[10].cell_sample_size` — **confidence=uncertain** — The upstream distance evaluator can subsample each group independently.
+- `protocols[11].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[11].cell_sample_size` — **confidence=uncertain** — The upstream distance evaluator can subsample each group independently.
+- `protocols[12].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[12].cell_sample_size` — **confidence=uncertain** — The upstream distance evaluator can subsample each group independently.
+- `protocols[13].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[13].reference_construction` — **confidence=uncertain** — Rank predicted significant genes by absolute log-fold change and compare with the observed list at its size. Table 2 or 3 uses the named Cell-Eval endpoint; the exact scorer configuration is unavailable in the Zo-1 release.
+- `protocols[14].reference_construction` — **confidence=uncertain** — Rank predicted significant genes by absolute log-fold change and compare with the observed list at its size. Table 2 or 3 uses the named Cell-Eval endpoint; the exact scorer configuration is unavailable in the Zo-1 release.
+- `protocols[15].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[15].reference_construction` — **confidence=uncertain** — Observed significant genes define the evaluation panel. Table 2 or 3 uses the named Cell-Eval endpoint; the exact scorer configuration is unavailable in the Zo-1 release.
+- `protocols[16].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[16].reference_construction` — **confidence=uncertain** — Observed significant genes define the evaluation panel. Table 2 or 3 uses the named Cell-Eval endpoint; the exact scorer configuration is unavailable in the Zo-1 release.
 
 ### [broad_obesity_ml_competition_2025.yaml](records/broad_obesity_ml_competition_2025.yaml)
 
@@ -731,6 +759,12 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 - `protocols[2].reference_construction` — **confidence=uncertain** — average observed training-perturbation condition mean, called the perturbed centroid in the final publication
 
+### [leeImmuneVirtualCells2026.yaml](records/leeImmuneVirtualCells2026.yaml)
+
+- `protocols[3].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[4].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[6].cell_sample_size` — **confidence=uncertain** — The replay consumes saved cell arrays.
+
 ### [leiPredictingTranscriptionalResponses2026.yaml](records/leiPredictingTranscriptionalResponses2026.yaml)
 
 - `protocols[0].reference_construction` — **confidence=uncertain** — vehicle-control pseudobulk used by the Tahoe response release
@@ -774,6 +808,14 @@ labels describe documentation coverage, not a discrete unresolved claim.
 - `protocols[10].reference_construction` — **confidence=uncertain** — Predicted representation subtracts observed control.h5ad pseudobulk replicates (sample_col=None), whereas observed representation is curated target-set membership with no control reference.
 - `protocols[11].reference_construction` — **confidence=uncertain** — Observed side uses ctrl_real and predicted side uses ctrl_pred (separate_predicted) in run_vc_eval.py and compute_pathway_metrics.py. Methods 4.2.3 and Supp. A.4 specify dataset-matched controls, while run_vc_eval.py uses one control_pert centroid per input AnnData unless --cellline-col is passed.
 - `protocols[12].reference_construction` — **confidence=uncertain** — Observed side uses ctrl_real and predicted side uses ctrl_pred (separate_predicted) in run_vc_eval.py and compute_pathway_metrics.py. Methods 4.2.3 and Supp. A.4 specify dataset-matched controls, while run_vc_eval.py uses one control_pert centroid per input AnnData unless --cellline-col is passed.
+
+### [liangKiPERTPredictsResponses2026.yaml](records/liangKiPERTPredictsResponses2026.yaml)
+
+- `protocols[9].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[10].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[11].reference_construction` — **confidence=uncertain** — Compute row-wise similarity or error on the 6,642-dimensional observed and predicted expression changes, using the corresponding control means.
+- `protocols[12].comparison_features.target_gene_policy` — **confidence=uncertain** — The final scoring panel is described without a metric-specific target-gene rule.
+- `protocols[12].reference_construction` — **confidence=uncertain** — Compute row-wise similarity or error on the 6,642-dimensional observed and predicted expression changes, using the corresponding control means.
 
 ### [lingshuCell.yaml](records/lingshuCell.yaml)
 
@@ -1956,6 +1998,14 @@ labels describe documentation coverage, not a discrete unresolved claim.
 
 - `protocols[1].reference_construction` — **confidence=uncertain** — Uses control as the reference population; exact stratification factors and observed-versus-predicted pairing are not specified in the migrated protocol summary.
 - `protocols[4].reference_construction` — **confidence=uncertain** — Uses control as the reference population; exact stratification factors and observed-versus-predicted pairing are not specified in the migrated protocol summary.
+
+### [zhangMeasurementAllocationLimits2026.yaml](records/zhangMeasurementAllocationLimits2026.yaml)
+
+- `protocols[6].comparison_features.target_gene_policy` — **confidence=uncertain** — Final target-gene handling is unspecified for this comparison.
+- `protocols[9].comparison_features.target_gene_policy` — **confidence=uncertain** — Final target-gene handling is unspecified for this comparison.
+- `protocols[10].comparison_features.target_gene_policy` — **confidence=uncertain** — Final target-gene handling is unspecified for this comparison.
+- `protocols[11].comparison_features.target_gene_policy` — **confidence=uncertain** — Final target-gene handling is unspecified for this comparison.
+- `protocols[12].comparison_features.target_gene_policy` — **confidence=uncertain** — Final target-gene handling is unspecified for this comparison.
 
 ### [zhangPredictingTranscriptionalInteractions2026.yaml](records/zhangPredictingTranscriptionalInteractions2026.yaml)
 
